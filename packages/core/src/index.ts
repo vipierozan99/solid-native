@@ -49,3 +49,6 @@ export function Text(props: TextProps): JSX.Element {
 }
 
 const TextAncestor = createContext(false);
+
+export { Pressable, type PressableProps, type PressableState } from "./pressable";
+export { Pressability, type PressabilityConfig, type Rect, type RectOrSize } from "./pressability";

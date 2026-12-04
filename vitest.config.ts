@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { transformAsync } from "@babel/core";
 import { defineConfig, type Plugin } from "vitest/config";
 
@@ -26,9 +27,18 @@ function solidUniversal(): Plugin {
 // Without "browser", Node resolves solid-js to its server build, which has no reactivity.
 const conditions = ["browser", "development"];
 
+// RN's Flow sources can't load under Node; components' deep imports get stubs instead.
+const rnStub = (name: string) => fileURLToPath(new URL(`packages/renderer/src/testing/react-native/${name}.ts`, import.meta.url));
+
 export default defineConfig({
   plugins: [solidUniversal()],
-  resolve: { conditions },
+  resolve: {
+    conditions,
+    alias: {
+      "react-native/Libraries/Utilities/Platform": rnStub("Platform"),
+      "react-native/Libraries/Components/Sound/SoundManager": rnStub("SoundManager"),
+    },
+  },
   ssr: { resolve: { conditions, externalConditions: conditions } },
   test: {
     include: ["{packages,apps}/*/test/**/*.test.{ts,tsx}"],

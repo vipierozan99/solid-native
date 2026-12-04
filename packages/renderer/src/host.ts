@@ -1,4 +1,4 @@
-import { getFabric, type FabricUIManager, type RawProps, type ShadowNode } from "./binding";
+import { getFabric, type FabricUIManager, type MeasureCallback, type RawProps, type ShadowNode } from "./binding";
 import { flattenStyle, toNativeValue } from "./props";
 
 /**
@@ -13,7 +13,7 @@ export class HostNode {
   parent: HostNode | null = null;
   readonly children: HostNode[] = [];
   /** Function props by name, looked up at event dispatch; native only sees `true`. */
-  readonly handlers: Record<string, (event: never) => void> = {};
+  readonly handlers: Record<string, EventHandler> = {};
   /** Full current native props (flattened, processed); what `createNode` gets. */
   readonly nativeProps: RawProps = {};
   /** Native props changed since the last commit, `null` meaning reset. */
@@ -36,6 +36,18 @@ export class HostNode {
 
   get virtual(): boolean {
     return this.viewName === SENTINEL;
+  }
+
+  /** Like RN's `HostInstance.measure`; never calls back before the node's first commit. */
+  measure(callback: MeasureCallback): void {
+    if (this.shadow) getFabric().measure(this.shadow, callback);
+  }
+
+  /** Whether the node is in a surface's tree (it may not be committed yet). */
+  get isAttached(): boolean {
+    let node: HostNode = this;
+    while (node.parent) node = node.parent;
+    return node.viewName === ROOT;
   }
 }
 
@@ -108,7 +120,7 @@ export const hostOps = {
 function setProperty(node: HostNode, name: string, value: unknown): void {
   if (name === "children" || name === "ref") return;
   if (name === "style") return setStyle(node, value);
-  if (typeof value === "function") node.handlers[name] = value as (event: never) => void;
+  if (typeof value === "function") node.handlers[name] = value as EventHandler;
   else delete node.handlers[name];
   updateNativeProp(node, name, toNativeValue(name, value));
 }
@@ -192,6 +204,9 @@ function buildChildren(node: HostNode, rootTag: number, fabric: FabricUIManager)
   for (const child of node.children) if (!child.virtual) children.push(build(child, rootTag, fabric));
   return children;
 }
+
+// Handlers are called with event objects built in ./events.ts; responder negotiation handlers return booleans.
+export type EventHandler = (event: never) => unknown;
 
 let nextTag = 0;
 let scheduled = false;

@@ -1,4 +1,4 @@
-import type { FabricEventHandler, FabricUIManager, RawProps, ShadowNode } from "../binding";
+import type { FabricEventHandler, FabricUIManager, MeasureCallback, RawProps, ShadowNode } from "../binding";
 
 /**
  * In-memory stand-in for `nativeFabricUIManager` that enforces the semantics the renderer
@@ -8,6 +8,9 @@ import type { FabricEventHandler, FabricUIManager, RawProps, ShadowNode } from "
  */
 export class FakeFabric implements FabricUIManager {
   readonly calls: Record<CallName, number> = emptyCalls();
+  /** Every `setIsJSResponder` call, as `[tag, isJSResponder, blockNativeResponder]`. */
+  readonly jsResponderCalls: [number, boolean, boolean][] = [];
+  private readonly layouts = new Map<number, Layout>();
   private readonly surfaces = new Map<number, FakeNode[]>();
   private eventHandler: FabricEventHandler | null = null;
 
@@ -47,6 +50,21 @@ export class FakeFabric implements FabricUIManager {
   dispatchEvent(target: FakeNode, type: string, payload: Record<string, unknown> = {}): void {
     if (!this.eventHandler) throw new Error("No event handler registered");
     this.eventHandler(target.instanceHandle, type, { ...payload, target: target.tag });
+  }
+
+  /**
+   * Simulates a touch on `target` at page coordinates `point` (default: 0,0). Like Fabric,
+   * `touches` lists the touches still down, so it's empty on end and cancel.
+   */
+  touch(target: FakeNode, phase: "Start" | "Move" | "End" | "Cancel", point: { pageX: number; pageY: number } = { pageX: 0, pageY: 0 }): void {
+    const touch = { identifier: 0, locationX: point.pageX, locationY: point.pageY, target: target.tag, timestamp: Date.now(), ...point };
+    const down = phase === "Start" || phase === "Move";
+    this.dispatchEvent(target, `topTouch${phase}`, { ...touch, touches: down ? [touch] : [], changedTouches: [touch] });
+  }
+
+  /** Layout that `measure` reports for `node`'s tag; unset nodes measure as all zeros. */
+  setLayout(node: FakeNode, layout: Layout): void {
+    this.layouts.set(node.tag, layout);
   }
 
   resetCalls(): void {
@@ -103,6 +121,15 @@ export class FakeFabric implements FabricUIManager {
   registerEventHandler(handler: FabricEventHandler): void {
     this.eventHandler = handler;
   }
+
+  measure(node: ShadowNode, callback: MeasureCallback): void {
+    const { x, y, width, height, pageX, pageY } = this.layouts.get(unwrap(node).tag) ?? ZERO_LAYOUT;
+    callback(x, y, width, height, pageX, pageY);
+  }
+
+  setIsJSResponder(node: ShadowNode, isJSResponder: boolean, blockNativeResponder: boolean): void {
+    this.jsResponderCalls.push([unwrap(node).tag, isJSResponder, blockNativeResponder]);
+  }
 }
 
 export class FakeNode {
@@ -121,6 +148,17 @@ export class FakeNode {
     return new FakeNode(this.tag, this.viewName, this.rootTag, props, [...children], this.instanceHandle);
   }
 }
+
+export interface Layout {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  pageX: number;
+  pageY: number;
+}
+
+const ZERO_LAYOUT: Layout = { x: 0, y: 0, width: 0, height: 0, pageX: 0, pageY: 0 };
 
 export type JSONNode = string | { type: string; props: RawProps; children: JSONNode[] };
 
@@ -142,7 +180,7 @@ function mergeProps(base: Readonly<RawProps>, update: RawProps): RawProps {
 const wrap = (node: FakeNode) => node as unknown as ShadowNode;
 const unwrap = (node: ShadowNode) => node as unknown as FakeNode;
 
-type CallName = Exclude<keyof FabricUIManager, "registerEventHandler">;
+type CallName = Exclude<keyof FabricUIManager, "registerEventHandler" | "measure" | "setIsJSResponder">;
 
 function emptyCalls(): Record<CallName, number> {
   return {

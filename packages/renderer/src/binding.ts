@@ -27,7 +27,20 @@ export interface FabricUIManager {
   completeRoot(rootTag: number, children: ShadowNode[]): void;
   /** One handler per runtime; `instanceHandle` is whatever was passed to `createNode`. */
   registerEventHandler(handler: FabricEventHandler): void;
+  /** Synchronous; reads the last committed layout (all zeros if the surface has none). */
+  measure(node: ShadowNode, callback: MeasureCallback): void;
+  /** Tells native views (e.g. scroll views) that JS owns the touch, so they don't steal it. */
+  setIsJSResponder(node: ShadowNode, isJSResponder: boolean, blockNativeResponder: boolean): void;
 }
+
+export type MeasureCallback = (
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  pageX: number,
+  pageY: number,
+) => void;
 
 export type FabricEventHandler = (
   instanceHandle: object | null,

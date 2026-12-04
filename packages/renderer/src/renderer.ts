@@ -1,4 +1,4 @@
-import { createRenderer } from "@solidjs/universal";
+import { createRenderer } from "./vendor/universal";
 import type { JSX } from "./jsx-runtime";
 import { installEventHandler } from "./events";
 import { createRoot, hostOps, releaseRoot, type HostNode } from "./host";

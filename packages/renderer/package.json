@@ -11,8 +11,7 @@
     "./testing": "./src/testing/index.ts"
   },
   "dependencies": {
-    "@react-native/normalize-colors": "0.88.1",
-    "@solidjs/universal": "2.0.4"
+    "@react-native/normalize-colors": "0.88.1"
   },
   "peerDependencies": {
     "solid-js": "^2.0.4"

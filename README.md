@@ -61,12 +61,12 @@ the changed path, sibling subtrees are shared by pointer, same-tick writes produ
   and, in dev, LogBox, which renders a React surface on the first error. So the app needs its
   own environment setup that keeps RN's polyfills but skips `AppRegistry`, LogBox and React
   DevTools. `registerApp` overwrites `RN$AppRegistry` for the same reason.
-- **Text node churn (known gap):** `@solidjs/universal`'s `normalize` creates new text nodes
-  for every string in a mixed children array on each update. `<Text>Count: {n()}</Text>`
-  therefore recreates both raw texts instead of updating one prop. `@solidjs/web` reuses the
-  text node at the same position and updates it in place (`normalize` in `dist/web.js`). The
-  universal renderer already has `isTextNode`/`replaceText`, so the plan is to port that
-  upstream. A single template string updates in place today.
+- **Text node churn (patched locally):** `@solidjs/universal`'s `normalize` creates new text
+  nodes for every string in a mixed children array on each update, so `<Text>Count: {n()}</Text>`
+  recreated both raw texts instead of updating one prop. `@solidjs/web` reuses them. We vendor
+  the universal renderer (`packages/renderer/src/vendor`) with text reuse in the apply phase,
+  so held transitions don't show new text early. Vendored rather than a pnpm patch so the fix
+  ships with the package. TODO: upstream it and drop the vendor copy.
 - **Solid 2.0 shipped** (2.0.4) since the architecture notes were written: `For` passes the
   item as a value in keyed mode (the notes' sketch calls `contact()`). The universal renderer
   moved to `@solidjs/universal`, and renderers now own their JSX types.

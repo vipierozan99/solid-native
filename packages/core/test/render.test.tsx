@@ -111,19 +111,34 @@ describe("updates", () => {
     expect(fabric.findByTestID(ROOT, "static")).toBe(staticBefore);
   });
 
-  // Known gap: @solidjs/universal's `normalize` creates fresh text nodes for every string in a
-  // mixed children array on each update (the DOM renderer reuses them), so the static
-  // "Count: " is recreated too. Fix upstream or in our own `insert`; until then a single
-  // template string updates in place (previous test).
-  it("recreates every raw text in mixed static/dynamic text children (known gap)", async () => {
+  it("updates mixed static/dynamic text in place, keeping the static text node", async () => {
     const [count, setCount] = createSignal(0);
     await mount(() => <Text testID="label">Count: {count()}</Text>);
+    const [staticText] = fabric.findByTestID(ROOT, "label").children;
 
     setCount(1);
     await nextCommit();
 
-    expect(textOf(fabric.findByTestID(ROOT, "label"))).toBe("Count: 1");
-    expect(fabric.calls).toMatchObject({ createNode: 2, cloneNodeWithNewProps: 0, cloneNodeWithNewChildren: 1 });
+    const label = fabric.findByTestID(ROOT, "label");
+    expect(textOf(label)).toBe("Count: 1");
+    expect(label.children[0]).toBe(staticText);
+    expect(fabric.calls).toMatchObject({ createNode: 0, cloneNodeWithNewProps: 1, cloneNodeWithNewChildren: 1 });
+  });
+
+  it("renders a null slot next to other children without a stray text node", async () => {
+    const [on, setOn] = createSignal(false);
+    await mount(() => (
+      <View testID="parent">
+        <Text>a</Text>
+        {on() ? <Text>b</Text> : null}
+      </View>
+    ));
+    const texts = () => fabric.findByTestID(ROOT, "parent").children.map(textOf);
+    expect(texts()).toEqual(["a"]);
+
+    setOn(true);
+    await nextCommit();
+    expect(texts()).toEqual(["a", "b"]);
   });
 
   it("batches writes from the same tick into one commit", async () => {
@@ -235,6 +250,41 @@ describe("events", () => {
 });
 
 describe("async", () => {
+  it("doesn't update reused text nodes until every async read in the transition settles", async () => {
+    const [query, setQuery] = createSignal("a");
+    const resolvers: Record<string, (value: string) => void> = {};
+    const request = (name: string, q: string) =>
+      new Promise<string>((r) => (resolvers[name] = (v) => r(`${q}:${v}`)));
+    await mount(() => {
+      const fast = createMemo(() => request("fast", query()));
+      const slow = createMemo(() => request("slow", query()));
+      return (
+        <Loading fallback={<Text>Loading</Text>}>
+          <Text testID="fast">Fast: {fast()}</Text>
+          <Text testID="slow">Slow: {slow()}</Text>
+        </Loading>
+      );
+    });
+    resolvers.fast!("1");
+    resolvers.slow!("1");
+    await nextCommit();
+    const label = (id: string) => textOf(fabric.findByTestID(ROOT, id));
+    expect([label("fast"), label("slow")]).toEqual(["Fast: a:1", "Slow: a:1"]);
+
+    setQuery("b");
+    await nextCommit();
+    resolvers.fast!("2");
+    await nextCommit();
+    // "fast" has settled, but the transition is held until "slow" settles too.
+    expect([label("fast"), label("slow")]).toEqual(["Fast: a:1", "Slow: a:1"]);
+
+    fabric.resetCalls();
+    resolvers.slow!("2");
+    await nextCommit();
+    expect([label("fast"), label("slow")]).toEqual(["Fast: b:2", "Slow: b:2"]);
+    expect(fabric.calls).toMatchObject({ completeRoot: 1, createNode: 0 });
+  });
+
   it("shows the fallback, then keeps the old tree on screen until a refetch settles", async () => {
     const [query, setQuery] = createSignal("a");
     let resolve!: (value: string) => void;

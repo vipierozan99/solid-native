@@ -45,9 +45,6 @@ importers:
       '@react-native/normalize-colors':
         specifier: 0.88.1
         version: 0.88.1
-      '@solidjs/universal':
-        specifier: 2.0.4
-        version: 2.0.4(solid-js@2.0.4)
     devDependencies:
       solid-js:
         specifier: 2.0.4
@@ -320,12 +317,6 @@ packages:
   '@solidjs/signals@2.0.4':
     resolution: {integrity: sha512-U/Z0DOsoJO18Wsw/5piSrJhtj85nMOOD/ldn8ZP+CCA5RVcu4GDheNTOECOZwxCS+l7BVIzIakToJC91Q6lMXQ==}
     engines: {node: '>=22.12.0'}
-
-  '@solidjs/universal@2.0.4':
-    resolution: {integrity: sha512-e0XLvi4MBydY7me0Hxo5jNGtWeqZhMvQWW6x31cEBkSw4b7+qEEf8zwcxhkGPjG0MbRV4a3gWGobNZ1JVfYkeQ==}
-    engines: {node: '>=22.12.0'}
-    peerDependencies:
-      solid-js: ^2.0.4
 
   '@types/babel__core@7.20.5':
     resolution: {integrity: sha512-qoQprZvz5wQFJwMDqeseRXWv3rqMvhgpbXFfVyWhbx9X47POIA6i/+dXefEmZKoAgOaTdaIgNSMqMIU61yRyzA==}
@@ -1115,10 +1106,6 @@ snapshots:
       parse5: 7.3.0
 
   '@solidjs/signals@2.0.4': {}
-
-  '@solidjs/universal@2.0.4(solid-js@2.0.4)':
-    dependencies:
-      solid-js: 2.0.4
 
   '@types/babel__core@7.20.5':
     dependencies:

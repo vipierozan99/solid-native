@@ -77,8 +77,12 @@ the changed path, sibling subtrees are shared by pointer, same-tick writes produ
   item as a value in keyed mode (the notes' sketch calls `contact()`). The universal renderer
   moved to `@solidjs/universal`, and renderers now own their JSX types.
 
-## Next (rest of M1)
+## Device status (end of M1)
 
-1. First on-device run of the example app ([docs/device-bringup.md](docs/device-bringup.md)).
-2. Check, on device, that one Solid flush produces one mount per task (architecture §9.2).
-3. Profiling baseline to compare against M2's C++ binding.
+- **Android emulator:** the example app runs (debug and release), and every check in
+  [docs/device-bringup.md](docs/device-bringup.md) passes. iOS and physical devices are untested.
+- **One mount per task (architecture §9.2):** holds natively. RN mounts once per task however
+  many times we commit. JS can still commit more than once per task (batched touch events,
+  promise continuations), which is wasted JS work left for M2; see device-bringup.md, step 5.
+- **Baseline for M2:** `pnpm bench` measures update and startup costs on a connected device or
+  emulator; M1's emulator numbers are in [docs/benchmark.md](docs/benchmark.md).

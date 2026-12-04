@@ -1,5 +1,6 @@
 import { observeCommits, type CommitStats } from "@solid-native/renderer";
 import { App } from "./App";
+import { Bench } from "./Bench";
 import { MountChecks } from "./MountChecks";
 
 /**
@@ -7,14 +8,21 @@ import { MountChecks } from "./MountChecks";
  * `adb shell am start -n com.solidexample/.MainActivity --es screen mounts`.
  */
 export interface RootProps {
-  /** `mounts` for the §9.2 checks; anything else shows the demo app. */
+  /** `mounts` for the §9.2 checks, `bench` for the benchmark; anything else shows the demo app. */
   screen?: string;
+  /** With `screen: "bench"`, runs only the named scenario. */
+  scenario?: string;
   /** Set by native when `log.tag.SolidMount` is DEBUG (MountLogger.kt). */
   logCommits?: boolean;
 }
 
 export function Root(props: RootProps) {
-  if (props.logCommits) observeCommits(logCommit);
+  if (props.logCommits) {
+    // Startup timing for scripts/bench.mjs; Metro's prelude sets it on the performance.now() clock.
+    console.log(`[SolidBench] bundleStart=${(globalThis as { __BUNDLE_START_TIME__?: number }).__BUNDLE_START_TIME__?.toFixed(3)}`);
+    observeCommits(logCommit);
+  }
+  if (props.screen === "bench") return <Bench only={props.scenario} />;
   return props.screen === "mounts" ? <MountChecks /> : <App />;
 }
 

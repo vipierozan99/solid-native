@@ -6,7 +6,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "check:bundle": "node apps/example/scripts/check-bundle.mjs"
+    "check:bundle": "node apps/example/scripts/check-bundle.mjs",
+    "bench": "node apps/example/scripts/bench.mjs"
   },
   "devDependencies": {
     "@babel/core": "^7.29.0",

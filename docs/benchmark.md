@@ -98,9 +98,19 @@ commit 14, first commit → mounted 19). In two of three runs of ten cold starts
 What stands out:
 
 - **One commit and one mount per step, in every scenario.** §9.2 holds for single-task updates.
-- **Creating 1,000 rows spends more time in Solid's flush (145 ms) than in Fabric (87 ms).**
-  The flush includes our mirror-tree host ops, and this breakdown can't separate those from
-  Solid's own work. A JS profile (Hermes sampling profiler) would.
+- **Creating 1,000 rows spends more time in Solid's flush (145 ms) than in Fabric (87 ms),
+  and most of the flush is Solid, not our renderer.** The create makes 15,000 host-op calls
+  (3,000 `createElement`, 2,000 `createTextNode`, 3,000 `setProperty`, 5,000 `insertNode`,
+  2,000 `getFirstChild`), each constant-time: every row is appended without an anchor, so
+  nothing searches a children array. Replaying that recorded call sequence on the device,
+  without Solid, takes 20.6 ms median (15–30), so our host ops are at most ~14% of the flush.
+  The other ~125 ms is Solid's reactive work (signals, `For`, effects), the vendored universal
+  renderer and the core components. Under Node with Solid's production builds, a V8 CPU
+  profile of the same scenario put Solid at 59% of the time, GC at 16%, the universal
+  renderer at 7% and our host ops at 2%. Hermes has no JS sampling profiler in this release
+  build (`HermesInternal` doesn't expose one), so the device split comes from the replay.
+  Altogether, creating 1,000 rows on the device: ~125 ms Solid and the layers above us, ~20 ms
+  host ops, 22.5 ms building ShadowNodes over JSI, 87 ms in Fabric (84 of them layout).
 - **Inserting a row re-measures the text of every row in the list.** Appending one row to
   1,000 spends 44 ms in Yoga layout; removing one spends 7. A simpleperf profile of the JS
   thread during appends put 70% of its time in `ParagraphShadowNode::measureContent`, which

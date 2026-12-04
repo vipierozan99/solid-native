@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { render } from "@solid-native/renderer";
+import { render, type HostNode } from "@solid-native/renderer";
 import { FakeFabric, nextCommit, type FakeNode } from "@solid-native/renderer/testing";
 import { Text, View } from "@solid-native/core";
 
@@ -118,7 +118,7 @@ describe("mounting", () => {
 });
 
 describe("updates", () => {
-  it("commits a tap synchronously, cloning only the changed path", async () => {
+  it("commits a tap at the end of its task, cloning only the changed path", async () => {
     await mount(() => {
       const [count, setCount] = createSignal(0);
       return (
@@ -136,7 +136,7 @@ describe("updates", () => {
 
     fabric.dispatchEvent(fabric.findByTestID(ROOT, "button"), "topTouchEnd");
 
-    // No await: discrete events flush and commit synchronously.
+    // No await: the event is a task, and the commit runs at its end (FakeFabric.runTask).
     expect(textOf(fabric.findByTestID(ROOT, "button"))).toBe("Count: 1");
     expect(fabric.calls).toEqual({
       createNode: 0,
@@ -148,6 +148,55 @@ describe("updates", () => {
     });
     // The untouched sibling subtree is shared by pointer, so Fabric's differ skips it.
     expect(fabric.findByTestID(ROOT, "static")).toBe(staticBefore);
+  });
+
+  it("commits once for events delivered in one batch, like a tap's down and up", async () => {
+    const log: string[] = [];
+    await mount(() => {
+      const [count, setCount] = createSignal(0);
+      return (
+        <View
+          testID="button"
+          onTouchStart={() => setCount(count() + 1)}
+          onTouchEnd={() => {
+            // Solid ran the first handler's work before this event: no stale read.
+            log.push(`end saw ${count()}`);
+            setCount(count() + 1);
+          }}
+        >
+          <Text>{`Count: ${count()}`}</Text>
+        </View>
+      );
+    });
+    const button = fabric.findByTestID(ROOT, "button");
+
+    fabric.runTask(() => {
+      fabric.dispatchEvent(button, "topTouchStart");
+      fabric.dispatchEvent(button, "topTouchEnd");
+      expect(fabric.calls.completeRoot).toBe(0);
+    });
+
+    expect(log).toEqual(["end saw 1"]);
+    expect(textOf(fabric.findByTestID(ROOT, "button"))).toBe("Count: 2");
+    expect(fabric.calls.completeRoot).toBe(1);
+  });
+
+  it("commits pending changes before measuring, so layout reads are current", async () => {
+    const [wide, setWide] = createSignal(false);
+    let host!: HostNode;
+    await mount(() => <View ref={(node: HostNode) => (host = node)} style={{ width: wide() ? 200 : 100 }} />);
+    const widths: number[] = [];
+
+    fabric.runTask(() => {
+      setWide(true);
+      host.measure((_x, _y, width) => widths.push(width));
+      expect(fabric.calls.completeRoot).toBe(1);
+      expect(fabric.root(ROOT)![0]!.props.width).toBe(200);
+    });
+
+    // Nothing was left for the end of the task to commit.
+    expect(fabric.calls.completeRoot).toBe(1);
+    expect(widths).toHaveLength(1);
   });
 
   it("updates mixed static/dynamic text in place, keeping the static text node", async () => {

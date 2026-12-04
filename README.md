@@ -81,8 +81,9 @@ the changed path, sibling subtrees are shared by pointer, same-tick writes produ
 
 - **Android emulator:** the example app runs (debug and release), and every check in
   [docs/device-bringup.md](docs/device-bringup.md) passes. iOS and physical devices are untested.
-- **One mount per task (architecture §9.2):** holds natively. RN mounts once per task however
-  many times we commit. JS can still commit more than once per task (batched touch events,
-  promise continuations), which is wasted JS work left for M2; see device-bringup.md, step 5.
+- **One mount per task (architecture §9.2):** holds natively, and since M2's first step JS also
+  commits once per task. The renderer's C++ module (`packages/renderer/cpp`) runs the commit
+  in RN's "update the rendering" step, after the task's microtasks; see device-bringup.md,
+  step 5.
 - **Baseline for M2:** `pnpm bench` measures update and startup costs on a connected device or
   emulator; M1's emulator numbers are in [docs/benchmark.md](docs/benchmark.md).

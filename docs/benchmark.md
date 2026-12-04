@@ -244,6 +244,11 @@ So M2 doesn't need a command buffer. Per-call JSI functions with nodes held in C
 get the measurable part of the saving (no wrapper per node). The rest of `createNode` is
 Fabric's props parsing, which every renderer pays.
 
+M2's first step moves the commit to the end of the task (device-bringup.md, step 5). On the
+benchmark that changes nothing measurable: every scenario already committed once per step,
+and three runs of `list-create-1k` gave 187, 167 and 183 ms to scheduled, within the
+emulator's spread for M1 (166–183).
+
 Two build details for M2's own C++. First, the app's `CMakeLists.txt` has to compile with
 RN's `folly_FLAGS`. Without them, our `folly::dynamic` doesn't match libreactnative's, and
 the first `createNode` crashes in `YogaStylableProps`. Second, a C++ TurboModule is reachable

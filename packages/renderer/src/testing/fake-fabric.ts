@@ -1,4 +1,4 @@
-import type { FabricEventHandler, FabricUIManager, MeasureCallback, RawProps, ShadowNode } from "../binding";
+import type { FabricEventHandler, FabricUIManager, MeasureCallback, RawProps, ShadowNode, SolidNativeModule } from "../binding";
 
 /**
  * In-memory stand-in for `nativeFabricUIManager` that enforces the semantics the renderer
@@ -13,10 +13,48 @@ export class FakeFabric implements FabricUIManager {
   private readonly layouts = new Map<number, Layout>();
   private readonly surfaces = new Map<number, FakeNode[]>();
   private eventHandler: FabricEventHandler | null = null;
+  private renderingCallback: (() => void) | null = null;
+  private inTask = false;
+  private pendingRenderingUpdates = 0;
+
+  /**
+   * Stands in for the renderer's C++ module (`SolidNativeModule`) the way RN's event loop
+   * runs it: inside a task (`runTask`, which every dispatched event is), rendering updates
+   * wait for the task's end. Outside one there's no event loop to defer to, so it declines
+   * and the renderer commits in a microtask.
+   */
+  readonly solidNative: SolidNativeModule = {
+    setRenderingCallback: (callback) => {
+      this.renderingCallback = callback;
+    },
+    scheduleRenderingUpdate: () => {
+      if (!this.inTask) return false;
+      this.pendingRenderingUpdates++;
+      return true;
+    },
+  };
 
   install(): this {
-    (globalThis as { nativeFabricUIManager?: FabricUIManager }).nativeFabricUIManager = this;
+    const g = globalThis as { nativeFabricUIManager?: FabricUIManager; nativeModuleProxy?: Record<string, unknown> };
+    g.nativeFabricUIManager = this;
+    g.nativeModuleProxy = { SolidNative: this.solidNative };
     return this;
+  }
+
+  /**
+   * Runs `work` as one event-loop task, then its "update the rendering" step: the rendering
+   * updates it scheduled, so the renderer's commit. Microtasks don't run in between, unlike
+   * on device; await them inside `work` if a test needs them. Nested calls join the outer task.
+   */
+  runTask(work: () => void): void {
+    if (this.inTask) return work();
+    this.inTask = true;
+    try {
+      work();
+    } finally {
+      this.inTask = false;
+    }
+    for (; this.pendingRenderingUpdates > 0; this.pendingRenderingUpdates--) this.renderingCallback?.();
   }
 
   /** Committed children of a surface, or `undefined` if it never committed. */
@@ -46,10 +84,11 @@ export class FakeFabric implements FabricUIManager {
     return node;
   }
 
-  /** Simulates native dispatching an event through the node's EventEmitter. */
+  /** Simulates native dispatching an event through the node's EventEmitter, as its own task (`runTask`). */
   dispatchEvent(target: FakeNode, type: string, payload: Record<string, unknown> = {}): void {
-    if (!this.eventHandler) throw new Error("No event handler registered");
-    this.eventHandler(target.instanceHandle, type, { ...payload, target: target.tag });
+    const handler = this.eventHandler;
+    if (!handler) throw new Error("No event handler registered");
+    this.runTask(() => handler(target.instanceHandle, type, { ...payload, target: target.tag }));
   }
 
   /**

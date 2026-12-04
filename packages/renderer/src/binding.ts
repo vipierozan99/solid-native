@@ -91,3 +91,27 @@ export function getFabric(): FabricUIManager {
   }
   return cached!;
 }
+
+/** The renderer's own C++ module (packages/renderer/cpp/SolidNativeModule.h). */
+export interface SolidNativeModule {
+  /** The function rendering updates call; set once per runtime. */
+  setRenderingCallback(callback: () => void): void;
+  /**
+   * Calls the rendering callback in this task's "update the rendering" step, after its
+   * microtasks and before Fabric mounts. False if it can't, so the caller must fall back.
+   */
+  scheduleRenderingUpdate(surfaceId: number): boolean;
+}
+
+/** `SolidNative` if the app links it (`nativeModuleProxy` is bridgeless RN's module registry); tests have none. */
+export function getSolidNative(): SolidNativeModule | undefined {
+  const proxy = (globalThis as { nativeModuleProxy?: Record<string, unknown> }).nativeModuleProxy;
+  if (proxy !== moduleProxy) {
+    moduleProxy = proxy;
+    solidNative = (proxy?.SolidNative as SolidNativeModule | null | undefined) ?? undefined;
+  }
+  return solidNative;
+}
+
+let moduleProxy: Record<string, unknown> | undefined;
+let solidNative: SolidNativeModule | undefined;

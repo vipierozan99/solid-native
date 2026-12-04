@@ -64,12 +64,17 @@ export function dispatchEvent(
     if (event.stopped) break;
   }
   if (type.startsWith("topTouch")) handleTouch(instanceHandle, type, payload as unknown as TouchEventPayload);
-  // Discrete events commit synchronously (docs/architecture.md §8) so the UI reflects the
-  // tap in the same frame; continuous ones coalesce into the next microtask commit.
-  if (!CONTINUOUS.test(type)) flushSync();
+  // Discrete events run Solid's pending work now (docs/architecture.md §8), so a handler's
+  // writes and their effects land before the next event in the same batch is dispatched.
+  // The commit stays at the end of the task: the mount waits for that step anyway, and down
+  // and up often arrive in one batch, which would otherwise commit twice.
+  if (!CONTINUOUS.test(type)) flush();
 }
 
-/** Runs pending Solid work and commits now, for discrete events and sync layout reads. */
+/**
+ * Runs pending Solid work and commits now. Layout reads (`measure`) commit by themselves;
+ * this is for code that must hand native a committed tree before the task ends.
+ */
 export function flushSync(): void {
   flush();
   commit();

@@ -1,4 +1,5 @@
-import { getFabric, type FabricUIManager, type MeasureCallback, type RawProps, type ShadowNode } from "./binding";
+import { flush } from "solid-js";
+import { getFabric, getSolidNative, type FabricUIManager, type MeasureCallback, type RawProps, type ShadowNode, type SolidNativeModule } from "./binding";
 import { flattenStyle, toNativeValue } from "./props";
 
 /**
@@ -39,8 +40,15 @@ export class HostNode {
     return this.viewName === SENTINEL;
   }
 
-  /** Like RN's `HostInstance.measure`; never calls back before the node's first commit. */
+  /**
+   * Like RN's `HostInstance.measure`. Commits pending changes first, so the layout read is
+   * current (architecture §8: the equivalent of reading layout in `useLayoutEffect`). Never
+   * calls back for a node that isn't in a surface.
+   */
   measure(callback: MeasureCallback): void {
+    // Solid's pending work first: a write just before this call hasn't reached the tree yet.
+    flush();
+    if (scheduled) commit();
     if (this.shadow) getFabric().measure(this.shadow, callback);
   }
 
@@ -165,8 +173,40 @@ function markDirty(node: HostNode): void {
   for (let n: HostNode | null = node; n && !n.dirty; n = n.parent) n.dirty = true;
   if (!scheduled) {
     scheduled = true;
-    // Queued from inside Solid's microtask flush, so it runs after that flush completes.
-    queueMicrotask(commit);
+    scheduleCommit();
+  }
+}
+
+/**
+ * Commits once per task, at its "update the rendering" step, through the renderer's C++
+ * module (architecture §9.2): after every microtask of the task, so promise continuations and
+ * batched events can't cause a second commit. Without the module (tests, or an app that
+ * doesn't link it), commits in a microtask, which runs after Solid's microtask flush.
+ */
+function scheduleCommit(): void {
+  const native = getSolidNative();
+  if (native) {
+    if (native !== callbackSetOn) {
+      native.setRenderingCallback(renderingUpdate);
+      callbackSetOn = native;
+    }
+    const root = roots.values().next().value;
+    if (native.scheduleRenderingUpdate(root?.rootTag ?? -1)) return;
+  }
+  queueMicrotask(commit);
+}
+
+/**
+ * Native calls this outside the task's error handling, so an error is rethrown from a
+ * microtask, which RN reports like any task error (at the next task's microtask checkpoint).
+ */
+function renderingUpdate(): void {
+  try {
+    commit();
+  } catch (error) {
+    queueMicrotask(() => {
+      throw error;
+    });
   }
 }
 
@@ -256,6 +296,7 @@ let commitObserver: ((stats: CommitStats) => void) | null = null;
 let created = 0;
 let cloned = 0;
 let scheduled = false;
+let callbackSetOn: SolidNativeModule | undefined;
 const roots = new Set<HostNode>();
 
 const ROOT = "__SolidNativeRoot";

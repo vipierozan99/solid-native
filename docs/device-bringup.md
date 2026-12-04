@@ -88,24 +88,31 @@ React isn't in it.
    (`observeCommits`, `apps/example/src/Root.tsx`). Native logs `schedule t=…` when a commit
    produces a mount transaction and `mount start=… end=…` when the UI thread runs it
    (`MountLogger.kt`). Both sides use the same monotonic clock in ms, so the times compare
-   directly. Expect exactly one `schedule` and one `mount` per task. That held on the emulator
-   for every case on the screen:
+   directly. Expect exactly one `[SolidCommit]`, one `schedule` and one `mount` per task. On
+   the emulator, release build:
 
-   | Button | JS commits in the tap's task | Native mounts |
+   | Button | JS commits in the tap's task (M1 → now) | Native mounts |
    |---|---|---|
-   | A | 2 | 1 |
-   | A + B | 2 | 1 |
-   | A, then B in a microtask | 3 | 1 |
-   | A, then B after `setTimeout 0` | 2, then 1 in the timer's task | 1, then 1 |
+   | A | 2 → 1 | 1 |
+   | A + B | 2 → 1 | 1 |
+   | A, then B in a microtask | 3 → 1 | 1 |
+   | A, then B after `setTimeout 0` | 2 → 1, then 1 in the timer's task | 1, then 1 |
 
-   Native mounts once per task because RN's event loop collects every `completeRoot` of a task
-   into one mount transaction at its "update rendering" step (`RuntimeScheduler_Modern.cpp`).
-   JS is less tidy: a tap's down and up events reach JS in one batch, and promise
-   continuations run after our commit microtask, so one task can commit several times. Native
-   discards every tree but the last, so each extra commit is wasted JS work (0.3–1.4 ms each on
-   the emulator in a dev build). This is accepted for M1: removing it needs an end-of-task hook,
-   which is M2's job (architecture §13). Each tap is also followed by the press-out task (the
-   130 ms `minPressDuration` timer), with its own commit and mount.
+   RN's event loop runs each task, then its microtasks, then an "update the rendering" step
+   that drains a queue of rendering updates; Fabric's mount is one of them
+   (`RuntimeScheduler_Modern.cpp`, `Scheduler::uiManagerDidFinishTransaction`). In M1 the
+   renderer committed in a microtask, so a tap's down and up events (delivered in one batch)
+   and promise continuations made a task commit 2–3 times; native mounted only the last tree.
+   Now the renderer's C++ module (`packages/renderer/cpp/SolidNativeModule.cpp`) queues the
+   commit as a rendering update, so it runs once, after every microtask, and the mount it
+   produces is drained in the same step. Discrete events still run Solid's pending work
+   immediately, so the next event in a batch sees the previous one's writes. Each tap is also
+   followed by the press-out task (the 130 ms `minPressDuration` timer), with its own commit
+   and mount.
+
+   If the logs show 2–3 commits per tap, the app isn't linking the module: check that
+   `nativeModuleProxy.SolidNative` exists (the renderer falls back to a microtask commit
+   without it).
 
    Taps can be scripted: `adb shell input tap X Y`, `adb shell input swipe X Y X Y 900` for a long
    press, and `adb shell input motionevent DOWN|MOVE|UP X Y` for press-and-slide-off.

@@ -6,7 +6,7 @@
  */
 
 // Copied from react-native/ReactAndroid/cmake-utils/default-app-setup (RN 0.88.1) to add the
-// benchmark's C++ module, SolidBench; otherwise unchanged.
+// renderer's C++ module, SolidNative, and the benchmark's, SolidBench; otherwise unchanged.
 //
 // If you wish to customize it (because you want to manually link a C++ library
 // or pass a custom compilation flag) you can:
@@ -27,6 +27,7 @@
 // }
 
 #include "SolidBench.h"
+#include "SolidNativeModule.h"
 
 #include <DefaultComponentsRegistry.h>
 #include <DefaultTurboModuleManagerDelegate.h>
@@ -72,6 +73,9 @@ std::shared_ptr<TurboModule> cxxModuleProvider(
   //   return std::make_shared<NativeCxxModuleExample>(jsInvoker);
   // }
 
+  if (name == SolidNativeModule::kModuleName) {
+    return std::make_shared<SolidNativeModule>(jsInvoker);
+  }
   if (name == SolidBench::kModuleName) {
     return std::make_shared<SolidBench>(jsInvoker);
   }

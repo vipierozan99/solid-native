@@ -210,8 +210,44 @@ What this means:
   the wrapper round trips, but not the props parsing. Its reasons stay the ones in the
   architecture doc: one commit per task, synchronous flushes for discrete events and layout
   reads. Batching only matters if it lets M2 skip `createNode`'s JS-facing work, such as
-  passing props as `folly::dynamic` built in C++ rather than from a JS object, which needs
-  measuring before it's designed in.
+  passing props as `folly::dynamic` built in C++ rather than from a JS object. The next
+  section measures that: it doesn't.
+
+### Props from C++
+
+The example app now builds RN's default app C++ plus a benchmark-only module,
+`apps/example/android/app/src/main/jni/SolidBench.cpp`. It calls `UIManager::createNode`
+directly, the way M2's binding would, in four ways. The JSI screen runs them after the cases
+above (`cpp-*` lines). Two runs, medians in ns, with the stock binding for comparison:
+
+| Variant | View, 2 style props | Text, 2 style props | One row |
+|---|---|---|---|
+| Stock binding, methods read once | 3,809 / 3,948 | 6,184 / 6,512 | 17,124 / 17,020 |
+| Copy of the stock binding in our module (control) | 4,130 / 4,067 | 6,448 / 6,590 | – |
+| Props read once into `folly::dynamic` | 5,016 / 5,480 | 6,223 / 6,377 | 25,008 / 25,240 |
+| Same, node kept in C++, nothing returned to JS | 3,336 / 3,384 | 6,309 / 6,394 | – |
+| Batch: one call per 200 rows, encoded in an `Int32Array`, props built in C++ | – | – | 16,821 / 16,930 |
+
+The control matches the stock binding, so the module adds no overhead of its own.
+
+- **Converting props to `folly::dynamic` in C++ doesn't help.** Fabric reads a JS props
+  object twice (once to parse, once for Android's copy), but `jsi::dynamicFromValue` does
+  the same reads, and `RawProps` in dynamic mode then copies the map for Android. The work
+  moves; it doesn't shrink. Per row it's slower, and its spread between runs is wide.
+- **Keeping nodes in C++ saves about 0.7 µs per View.** That's wrapping the ShadowNode for JS
+  and finalizing the wrapper later. For Text the difference is within noise.
+- **Batching saves little: the median row costs the same, the best rounds 2 µs less.** That's
+  at most 2 ms per 1,000 rows (minimums 13.6–14.0 µs against 15.6–15.9), and it brings an
+  op encoding, a string table and per-batch handle arrays.
+
+So M2 doesn't need a command buffer. Per-call JSI functions with nodes held in C++ handles
+get the measurable part of the saving (no wrapper per node). The rest of `createNode` is
+Fabric's props parsing, which every renderer pays.
+
+Two build details for M2's own C++. First, the app's `CMakeLists.txt` has to compile with
+RN's `folly_FLAGS`. Without them, our `folly::dynamic` doesn't match libreactnative's, and
+the first `createNode` crashes in `YogaStylableProps`. Second, a C++ TurboModule is reachable
+in bridgeless mode as `nativeModuleProxy.<name>`, not through `__turboModuleProxy`.
 
 ## Compared with React
 

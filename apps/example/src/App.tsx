@@ -1,5 +1,5 @@
 import { createMemo, createSignal, For, isPending, Loading, Show } from "solid-js";
-import { Text, View, type ViewProps } from "@solid-native/core";
+import { Pressable, Text, View, type ViewProps } from "@solid-native/core";
 
 export function App() {
   return (
@@ -12,7 +12,7 @@ export function App() {
   );
 }
 
-/** A tap commits synchronously and only clones the path to the changed text. */
+/** A tap commits synchronously and only clones the path to the changed text. Long-press + adds 10. */
 function Counter() {
   const [count, setCount] = createSignal(0);
   return (
@@ -22,7 +22,12 @@ function Counter() {
       </Text>
       <Row>
         <Button testID="decrement" label="−" onPress={() => setCount(count() - 1)} />
-        <Button testID="increment" label="+" onPress={() => setCount(count() + 1)} />
+        <Button
+          testID="increment"
+          label="+"
+          onPress={() => setCount(count() + 1)}
+          onLongPress={() => setCount(count() + 10)}
+        />
       </Row>
     </Section>
   );
@@ -96,12 +101,16 @@ function Row(props: { children: ViewProps["children"] }) {
   return <View style={styles.row}>{props.children}</View>;
 }
 
-// TODO: replace with Pressable once it exists; raw touch events have no press feedback or cancel.
-function Button(props: { label: string; testID?: string; onPress: () => void }) {
+function Button(props: { label: string; testID?: string; onPress: () => void; onLongPress?: () => void }) {
   return (
-    <View testID={props.testID} style={styles.button} onTouchEnd={() => props.onPress()}>
+    <Pressable
+      testID={props.testID}
+      style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
+      onPress={() => props.onPress()}
+      onLongPress={props.onLongPress && (() => props.onLongPress!())}
+    >
       <Text style={styles.buttonLabel}>{props.label}</Text>
-    </View>
+    </Pressable>
   );
 }
 
@@ -116,5 +125,6 @@ const styles = {
   items: { marginTop: 8, gap: 4 },
   item: { padding: 8, borderRadius: 6, backgroundColor: "#eef1f5" },
   button: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 8, backgroundColor: "#2c4f7c" },
+  buttonPressed: { backgroundColor: "#1b3352" },
   buttonLabel: { color: "white", fontWeight: "600" },
 };

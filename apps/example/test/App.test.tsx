@@ -12,8 +12,8 @@ const textOf = (node: FakeNode): string =>
 const text = (testID: string) => textOf(fabric.findByTestID(ROOT, testID));
 const tap = (testID: string) => {
   const node = fabric.findByTestID(ROOT, testID);
-  fabric.dispatchEvent(node, "topTouchStart");
-  fabric.dispatchEvent(node, "topTouchEnd");
+  fabric.touch(node, "Start");
+  fabric.touch(node, "End");
 };
 
 beforeEach(async () => {
@@ -34,6 +34,19 @@ describe("example app", () => {
     tap("increment");
     tap("decrement");
     expect(text("count")).toBe("Count: 1");
+  });
+
+  it("adds 10 on a long press of +, and shows the pressed style while held", async () => {
+    const button = () => fabric.findByTestID(ROOT, "increment");
+    const idleColor = button().props.backgroundColor;
+    fabric.touch(button(), "Start");
+    expect(button().props.backgroundColor).not.toBe(idleColor);
+
+    await vi.advanceTimersByTimeAsync(500);
+    fabric.touch(button(), "End");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text("count")).toBe("Count: 10");
+    expect(button().props.backgroundColor).toBe(idleColor);
   });
 
   it("adds, removes and reverses list items", () => {

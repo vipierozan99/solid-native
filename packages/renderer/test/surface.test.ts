@@ -49,6 +49,21 @@ describe("registerApp", () => {
     expect(native.RN$AppRegistry).not.toBe(reactRegistry);
   });
 
+  it("never sends the dev-only __self and __source JSX props to native", async () => {
+    registerApp("Main", () => {
+      const node = createElement("RCTView");
+      setProp(node, "testID", "view");
+      setProp(node, "__self", globalThis);
+      setProp(node, "__source", { fileName: "App.tsx", lineNumber: 1 });
+      return node as never;
+    });
+
+    native.RN$AppRegistry.runApplication("Main", { rootTag: 1 });
+    await nextCommit();
+
+    expect(Object.keys(fabric.findByTestID(1, "view").props)).toEqual(["testID"]);
+  });
+
   it("explains unknown app keys", () => {
     expect(() => native.RN$AppRegistry.runApplication("Missing", { rootTag: 1 })).toThrow(
       'No app registered as "Missing"',

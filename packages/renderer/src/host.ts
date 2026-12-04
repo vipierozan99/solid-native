@@ -118,7 +118,9 @@ export const hostOps = {
 };
 
 function setProperty(node: HostNode, name: string, value: unknown): void {
-  if (name === "children" || name === "ref") return;
+  // __self/__source come from React's dev JSX transforms (e.g. @react-native/babel-preset); __self
+  // is the global object, which native would try to convert until it runs out of memory.
+  if (name === "children" || name === "ref" || name === "__self" || name === "__source") return;
   if (name === "style") return setStyle(node, value);
   if (typeof value === "function") node.handlers[name] = value as EventHandler;
   else delete node.handlers[name];

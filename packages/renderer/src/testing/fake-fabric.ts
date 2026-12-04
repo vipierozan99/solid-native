@@ -161,8 +161,11 @@ export class FakeFabric implements FabricUIManager {
     this.eventHandler = handler;
   }
 
+  /** Like Fabric, measures in the committed tree: a node that isn't in it measures as zeros. */
   measure(node: ShadowNode, callback: MeasureCallback): void {
-    const { x, y, width, height, pageX, pageY } = this.layouts.get(unwrap(node).tag) ?? ZERO_LAYOUT;
+    const tag = unwrap(node).tag;
+    const committed = [...this.surfaces.keys()].some((root) => this.findAll(root, (n) => n.tag === tag).length > 0);
+    const { x, y, width, height, pageX, pageY } = (committed && this.layouts.get(tag)) || ZERO_LAYOUT;
     callback(x, y, width, height, pageX, pageY);
   }
 

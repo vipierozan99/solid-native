@@ -199,6 +199,25 @@ describe("updates", () => {
     expect(widths).toHaveLength(1);
   });
 
+  it("doesn't measure a node that has left the tree, like React's host instances", async () => {
+    const [shown, setShown] = createSignal(true);
+    let host!: HostNode;
+    await mount(() => (
+      <Show when={shown()}>
+        <View testID="box" ref={(node: HostNode) => (host = node)} />
+      </Show>
+    ));
+    fabric.setLayout(fabric.findByTestID(ROOT, "box"), { x: 1, y: 2, width: 30, height: 40, pageX: 1, pageY: 2 });
+    const calls: number[][] = [];
+    host.measure((...args) => calls.push(args));
+    expect(calls).toEqual([[1, 2, 30, 40, 1, 2]]);
+
+    // Removed in this task: measure commits that first, then finds the node gone.
+    setShown(false);
+    host.measure((...args) => calls.push(args));
+    expect(calls).toHaveLength(1);
+  });
+
   it("updates mixed static/dynamic text in place, keeping the static text node", async () => {
     const [count, setCount] = createSignal(0);
     await mount(() => <Text testID="label">Count: {count()}</Text>);

@@ -42,14 +42,16 @@ export class HostNode {
 
   /**
    * Like RN's `HostInstance.measure`. Commits pending changes first, so the layout read is
-   * current (architecture §8: the equivalent of reading layout in `useLayoutEffect`). Never
-   * calls back for a node that isn't in a surface.
+   * current (architecture §8: the equivalent of reading layout in `useLayoutEffect`). Like
+   * React's host instances, never calls back for a node that isn't in a surface; Fabric would
+   * report zeros, which look like a real layout. Reading layout with changes pending costs an
+   * extra commit in the task, as forcing layout does in a browser.
    */
   measure(callback: MeasureCallback): void {
     // Solid's pending work first: a write just before this call hasn't reached the tree yet.
     flush();
     if (scheduled) commit();
-    if (this.shadow) getFabric().measure(this.shadow, callback);
+    if (this.shadow && this.isAttached) getFabric().measure(this.shadow, callback);
   }
 
   /** Whether the node is in a surface's tree (it may not be committed yet). */

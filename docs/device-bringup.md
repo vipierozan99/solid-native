@@ -117,6 +117,22 @@ React isn't in it.
    Taps can be scripted: `adb shell input tap X Y`, `adb shell input swipe X Y X Y 900` for a long
    press, and `adb shell input motionevent DOWN|MOVE|UP X Y` for press-and-slide-off.
 
+6. **Lifecycle.** Reloading tears down the React instance (and with it the renderer's C++
+   module and its JS callback) while the process lives; Back stops the surface and keeps the
+   instance. Both must leave the app working. With a debug build and Metro running:
+
+   ```bash
+   adb shell am start -n com.solidexample/.MainActivity --es screen bench   # commits constantly
+   for i in $(seq 30); do curl -s -X POST localhost:8081/reload; sleep 1; done
+   adb shell input keyevent 4                                                # Back
+   adb shell am start -n com.solidexample/.MainActivity --es screen mounts
+   ```
+
+   On the emulator: 30 reloads at random 0.2–4 s intervals during the benchmark, then 5
+   Back/reopen cycles, with no crash, the same process throughout, and one commit per tap
+   afterwards. Back did nothing before `setup.ts` loaded RN's `BackHandler`: Android sends the
+   press to JS, and `BackHandler` is what returns it to the activity when nothing handles it.
+
 ## Known gaps
 
 - Fast Refresh: the dev bundle carries `react-refresh`'s runtime, but no Solid HMR is set up, so

@@ -91,6 +91,9 @@ importers:
       '@react-native/normalize-colors':
         specifier: 0.88.1
         version: 0.88.1
+      react-native:
+        specifier: 0.88.x
+        version: 0.88.1(@babel/core@7.29.17)(@react-native-community/cli@20.2.0(typescript@7.0.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(react@19.3.0)
     devDependencies:
       solid-js:
         specifier: 2.0.4

@@ -164,11 +164,43 @@ function markDirty(node: HostNode): void {
   }
 }
 
+/** What one `completeRoot` did and cost; see {@link observeCommits}. */
+export interface CommitStats {
+  rootTag: number;
+  /**
+   * `performance.now()` before building the tree, before calling `completeRoot` (the tree is
+   * built), and after it returned. `end - built` is Fabric's commit: layout, diff and the
+   * mount transaction, run synchronously on the JS thread.
+   */
+  start: number;
+  built: number;
+  end: number;
+  /** ShadowNodes made this commit: `createNode` and `cloneNode*` calls. */
+  created: number;
+  cloned: number;
+}
+
+/**
+ * Calls `observer` after every `completeRoot`, for instrumentation (the on-device mount checks
+ * and the benchmark). One observer at a time; returns a function that removes it.
+ */
+export function observeCommits(observer: (stats: CommitStats) => void): () => void {
+  commitObserver = observer;
+  return () => {
+    if (commitObserver === observer) commitObserver = null;
+  };
+}
+
 function commitRoot(root: HostNode, fabric: FabricUIManager): void {
   if (!root.dirty) return;
-  fabric.completeRoot(root.rootTag!, buildChildren(root, root.rootTag!, fabric));
+  const start = commitObserver ? performance.now() : 0;
+  created = cloned = 0;
+  const children = buildChildren(root, root.rootTag!, fabric);
+  const built = commitObserver ? performance.now() : 0;
+  fabric.completeRoot(root.rootTag!, children);
   root.dirty = false;
   root.childrenChanged = false;
+  commitObserver?.({ rootTag: root.rootTag!, start, built, end: performance.now(), created, cloned });
 }
 
 function build(node: HostNode, rootTag: number, fabric: FabricUIManager): ShadowNode {
@@ -176,6 +208,7 @@ function build(node: HostNode, rootTag: number, fabric: FabricUIManager): Shadow
   let shadow: ShadowNode;
   if (node.shadow === null) {
     shadow = fabric.createNode(node.tag, node.viewName, rootTag, { ...node.nativeProps }, node);
+    created++;
     for (const child of node.children) {
       if (!child.virtual) fabric.appendChild(shadow, build(child, rootTag, fabric));
     }
@@ -183,6 +216,7 @@ function build(node: HostNode, rootTag: number, fabric: FabricUIManager): Shadow
     // A rebuilt child always has a new ShadowNode, so the parent must point at it.
     const newChildren = node.childrenChanged || node.children.some((c) => c.dirty);
     const props = node.pendingProps;
+    if (newChildren || props) cloned++;
     if (newChildren) {
       const children = buildChildren(node, rootTag, fabric);
       shadow = props
@@ -211,6 +245,10 @@ function buildChildren(node: HostNode, rootTag: number, fabric: FabricUIManager)
 export type EventHandler = (event: never) => unknown;
 
 let nextTag = 0;
+let commitObserver: ((stats: CommitStats) => void) | null = null;
+// Per-commit counters for CommitStats.
+let created = 0;
+let cloned = 0;
 let scheduled = false;
 const roots = new Set<HostNode>();
 

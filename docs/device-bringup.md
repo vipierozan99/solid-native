@@ -74,12 +74,38 @@ React isn't in it.
      means React loaded. Run `pnpm check:bundle`.
    - The press state machine misbehaves: check `measure` and `setIsJSResponder`. The fake
      only mimics their signatures (`binding.ts`), and `measure` feeds the press-rect checks.
-5. **One mount per tap** (architecture §9.2). Each discrete event should produce exactly one
-   `completeRoot` and one native mount. The quick check is to temporarily log in `commitRoot()`
-   (`packages/renderer/src/host.ts`) and tap. A quick tap is three events, so it logs three
-   commits: touch down (pressed style), touch up (`onPress` and its state change), and the
-   `minPressDuration` timer (130 ms) that restores the unpressed style. "Next page" adds a fourth
-   when the fetch resolves. A Perfetto/systrace capture shows the native side.
+5. **One mount per task** (architecture §9.2). Turn on commit logging, which covers both sides,
+   and open the checks screen:
+
+   ```bash
+   adb shell setprop log.tag.SolidMount DEBUG   # read at app start; DEBUG→INFO turns it off
+   adb shell am force-stop com.solidexample
+   adb shell am start -n com.solidexample/.MainActivity --es screen mounts
+   adb logcat -s SolidMount:D ReactNativeJS:V
+   ```
+
+   Each JS `completeRoot` logs `[SolidCommit] start=… end=… created=… cloned=…`
+   (`observeCommits`, `apps/example/src/Root.tsx`). Native logs `schedule t=…` when a commit
+   produces a mount transaction and `mount start=… end=…` when the UI thread runs it
+   (`MountLogger.kt`). Both sides use the same monotonic clock in ms, so the times compare
+   directly. Expect exactly one `schedule` and one `mount` per task. That held on the emulator
+   for every case on the screen:
+
+   | Button | JS commits in the tap's task | Native mounts |
+   |---|---|---|
+   | A | 2 | 1 |
+   | A + B | 2 | 1 |
+   | A, then B in a microtask | 3 | 1 |
+   | A, then B after `setTimeout 0` | 2, then 1 in the timer's task | 1, then 1 |
+
+   Native mounts once per task because RN's event loop collects every `completeRoot` of a task
+   into one mount transaction at its "update rendering" step (`RuntimeScheduler_Modern.cpp`).
+   JS is less tidy: a tap's down and up events reach JS in one batch, and promise
+   continuations run after our commit microtask, so one task can commit several times. Native
+   discards every tree but the last, so each extra commit is wasted JS work (0.3–1.4 ms each on
+   the emulator in a dev build). This is accepted for M1: removing it needs an end-of-task hook,
+   which is M2's job (architecture §13). Each tap is also followed by the press-out task (the
+   130 ms `minPressDuration` timer), with its own commit and mount.
 
    Taps can be scripted: `adb shell input tap X Y`, `adb shell input swipe X Y X Y 900` for a long
    press, and `adb shell input motionevent DOWN|MOVE|UP X Y` for press-and-slide-off.

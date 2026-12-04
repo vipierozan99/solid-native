@@ -88,7 +88,7 @@ function fetchPage(page: number): Promise<string> {
   return new Promise((resolve) => setTimeout(() => resolve(`Page ${page} loaded`), ASYNC_DELAY_MS));
 }
 
-function Section(props: { title: string; children: ViewProps["children"] }) {
+export function Section(props: { title: string; children: ViewProps["children"] }) {
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{props.title}</Text>
@@ -97,11 +97,11 @@ function Section(props: { title: string; children: ViewProps["children"] }) {
   );
 }
 
-function Row(props: { children: ViewProps["children"] }) {
+export function Row(props: { children: ViewProps["children"] }) {
   return <View style={styles.row}>{props.children}</View>;
 }
 
-function Button(props: { label: string; testID?: string; onPress: () => void; onLongPress?: () => void }) {
+export function Button(props: { label: string; testID?: string; onPress: () => void; onLongPress?: () => void }) {
   return (
     <Pressable
       testID={props.testID}
@@ -114,7 +114,7 @@ function Button(props: { label: string; testID?: string; onPress: () => void; on
   );
 }
 
-const styles = {
+export const styles = {
   screen: { flex: 1, paddingTop: 56, paddingHorizontal: 16, backgroundColor: "#f6f7f9" },
   title: { fontSize: 28, fontWeight: "700", marginBottom: 16, color: "#111" },
   section: { backgroundColor: "white", borderRadius: 12, padding: 16, marginBottom: 12 },

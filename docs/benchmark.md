@@ -46,13 +46,15 @@ The host script (`apps/example/scripts/bench.mjs`) matches them up per step:
 | flush | `t0` → commit `start` | Solid's reactive flush. Includes our host ops (creating and updating JS mirror nodes), which run inside it. |
 | build | `start` → `built` | Building the ShadowNode tree: `createNode`/`clone*` over JSI for dirty paths. |
 | fabric commit | `built` → `end` | `completeRoot`: Fabric's commit, Yoga layout (including text measurement) and diff, synchronous on the JS thread. |
+| layout, diff | Fabric's telemetry | The layout and diff parts of the Fabric commit, from RN's `ReactMarker` Fabric markers, in whole ms. |
 | js | `t0` → `end` | Total time on the JS thread. |
 | mount wait | `end` → mount start | Waiting for the UI thread, which mounts on the next frame. |
 | mount | mount start → end | The UI thread applying the mount items to Android views. |
 | total | `t0` → mount end | The write until it's on screen (before the frame is drawn). |
 
 It also records, per step, the number of commits, schedules, mounts and the ShadowNodes created
-and cloned. Each should be the same in every run. Startup is timed over cold launches of the
+and cloned. Each should be the same in every run. "Layout nodes" is Fabric's count of nodes
+affected by the layout pass (`FABRIC_LAYOUT_AFFECTED_NODES`). Startup is timed over cold launches of the
 demo app: process start → bundle start (`__BUNDLE_START_TIME__`) → first commit → first mount.
 
 Results report the median, p95 and min of the 30 runs. On the emulator, two back-to-back runs
@@ -69,40 +71,57 @@ work unchanged, and `--label m2-emulator` gives a result to compare.
 
 ## M1 baseline: emulator
 
-`benchmarks/m1-emulator.json`: release build of the code in the commit that adds this file
-(the JSON records its parent, `32aff54`), RN 0.88.1, AVD `vox_pixel` (`sdk_gphone64_x86_64`,
-Android 16, x86_64) on an Intel Core Ultra X7 358H host. The emulator isn't a phone: x86_64 instead of arm64, and host load
-leaks in. Its absolute times don't predict a device; comparing M1 and M2 on the same AVD is
-what it's for.
+`benchmarks/m1-emulator.json`: release build of the code in the commit that last updated this
+file (the JSON records its parent, `f1e980f`), RN 0.88.1, AVD `vox_pixel`
+(`sdk_gphone64_x86_64`, Android 16, x86_64) on an Intel Core Ultra X7 358H host. The emulator
+isn't a phone: x86_64 instead of arm64, and host load leaks in. Its absolute times don't
+predict a device; comparing M1 and M2 on the same AVD is what it's for.
 
 Medians in ms (p95 in the JSON):
 
-| Scenario | js | flush | build | fabric commit | mount | total | created | cloned |
-|---|---|---|---|---|---|---|---|---|
-| counter | 1.98 | 0.52 | 0.17 | 1.26 | 1.28 | 17.7 | 0 | 4 |
-| deep-50-prop | 1.45 | 0.47 | 0.78 | 0.17 | 0.46 | 16.9 | 0 | 52 |
-| list-create-1k | 253 | 145 | 22.6 | 86.2 | 74.0 | 349 | 5000 | 2 |
-| list-clear-1k | 24.5 | 20.0 | 0.03 | 4.41 | 4.48 | 38.6 | 0 | 2 |
-| list-append-1k | 55.5 | 1.96 | 5.50 | 48.0 | 0.52 | 66.8 | 5 | 2 |
-| list-remove-first-1k | 23.3 | 1.40 | 6.73 | 15.2 | 3.31 | 36.2 | 0 | 2 |
-| list-swap-1k | 13.1 | 1.38 | 3.74 | 7.73 | 33.6 | 66.4 | 0 | 2 |
-| list-reverse-1k | 23.0 | 12.6 | 2.97 | 7.49 | 33.0 | 66.0 | 0 | 2 |
-| list-update-every-10th-1k | 29.7 | 11.2 | 4.57 | 14.0 | 2.77 | 35.7 | 0 | 302 |
+| Scenario | js | flush | build | fabric commit | layout | diff | mount | total | created | cloned | layout nodes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| counter | 1.95 | 0.51 | 0.16 | 1.25 | 1 | 0 | 1.24 | 17.7 | 0 | 4 | 4 |
+| deep-50-prop | 1.42 | 0.46 | 0.78 | 0.16 | 0 | 0 | 0.45 | 16.9 | 0 | 52 | 0 |
+| list-create-1k | 253 | 145 | 22.5 | 86.7 | 84 | 1 | 61.6 | 338 | 5000 | 2 | 3003 |
+| list-clear-1k | 24.3 | 19.9 | 0.04 | 4.54 | 0 | 2 | 4.64 | 37.5 | 0 | 2 | 3 |
+| list-append-1k | 54.7 | 1.94 | 4.53 | 47.3 | 44 | 3 | 0.59 | 66.7 | 5 | 2 | 1026 |
+| list-remove-first-1k | 22.5 | 1.40 | 6.70 | 14.4 | 7 | 4 | 2.07 | 35.1 | 0 | 2 | 1018 |
+| list-swap-1k | 12.9 | 1.46 | 3.75 | 7.75 | 0 | 6 | 32.8 | 65.7 | 0 | 2 | 0 |
+| list-reverse-1k | 20.4 | 12.5 | 2.49 | 7.39 | 0 | 5 | 33.8 | 66.6 | 0 | 2 | 0 |
+| list-update-every-10th-1k | 29.6 | 11.1 | 4.48 | 14.0 | 9 | 5 | 1.81 | 35.0 | 0 | 302 | 1203 |
 
-Startup, process start to first mount: 94 ms median (process → bundle 51, bundle → first
-commit 13, first commit → mounted 30). In both runs, one cold start in ten took about 0.9 s, all
-of it between the first commit and its mount.
+Startup, process start to first mount: 84 ms median (process → bundle 49, bundle → first
+commit 14, first commit → mounted 19). In two of three runs of ten cold starts, one took about
+0.9 s, all of it between the first commit and its mount; the third run had none.
 
 What stands out:
 
 - **One commit and one mount per step, in every scenario.** §9.2 holds for single-task updates.
-- **Creating 1,000 rows spends more time in Solid's flush (145 ms) than in Fabric (86 ms).**
+- **Creating 1,000 rows spends more time in Solid's flush (145 ms) than in Fabric (87 ms).**
   The flush includes our mirror-tree host ops, and this breakdown can't separate those from
   Solid's own work. A JS profile (Hermes sampling profiler) would.
-- **`completeRoot` dominates small list edits.** Appending one row to 1,000 costs 48 ms in
-  Fabric's commit, three times the cost of removing one (15 ms). That's native work (layout,
-  likely text measurement of siblings, and the diff), so M2 inherits it unless it changes what
-  Fabric relayouts. Worth a Perfetto trace before M2 starts.
+- **Inserting a row re-measures the text of every row in the list.** Appending one row to
+  1,000 spends 44 ms in Yoga layout; removing one spends 7. A simpleperf profile of the JS
+  thread during appends put 70% of its time in `ParagraphShadowNode::measureContent`, which
+  calls Java's `TextLayoutManager.measureText` over JNI. Experiments with throwaway variants
+  of the scenario (400 rows unless noted):
+
+  | Case | Layout (ms) |
+  |---|---|
+  | append | 34 |
+  | prepend | 34 |
+  | remove last | 6 |
+  | append, texts with fixed width and height (never measured) | 5 |
+  | append to ~50 / ~137 / 1,000 rows | 3 / 16 / ~45 |
+
+  So the cost is linear in the list's length, and it's all re-measurement. It isn't RN's
+  1,024-entry text measurement cache overflowing: lists with fewer texts than that pay it too.
+  JS clones the same 2 nodes for an insert as for a removal, so the work is in Fabric and
+  Yoga, not in our renderer, and M2 will pay it too. React submits the same trees, so it
+  should behave the same, but that hasn't been run. Why an insert changes the constraints
+  that sibling texts are measured with is still open; Yoga's measurement caching is the place
+  to look. Recycling lists (M5) bound it by keeping lists short.
 - **Build cost is per dirty path, as designed.** A change 50 levels deep clones 52 nodes in
   0.8 ms. Updating 100 rows clones 302.
 - **Most of a small update's total is waiting for the frame.** `counter` is on screen 17.7 ms
@@ -112,7 +131,10 @@ What stands out:
 
 - Startup is only the demo app's first mount. There's no app-level time to interactive.
 - JS memory and GC aren't recorded.
-- No per-frame tracing: a Perfetto capture of a scenario would show the native split
-  (layout, diff, mount) that `fabric commit` and `mount` lump together. RN only emits its
-  trace sections when built with tracing enabled.
+- No per-frame tracing of the UI thread: `mount` is one number. RN only emits its trace
+  sections when built with tracing enabled. For the JS thread, simpleperf works on a userdebug
+  emulator image: `adb root`, push the NDK's `simpleperf` and `simpleperf record -t <mqt_v_js
+  tid> --call-graph dwarf`, then symbolize with `binary_cache_builder.py -lib` pointed at
+  `apps/example/android/app/build/intermediates/cxx/RelWithDebInfo/*/obj/x86_64`, which holds
+  an unstripped `libreactnative.so`.
 - No physical device and no iOS.

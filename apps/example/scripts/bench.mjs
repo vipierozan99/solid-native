@@ -7,7 +7,8 @@
 // --startup  cold launches of the demo app to time (default 10; 0 skips).
 // --scenario runs one benchmark scenario (see apps/example/src/Bench.tsx).
 //
-// All timestamps come from the device's monotonic clock: JS `performance.now()` and native
+// Fabric's layout and diff durations come from its own telemetry, at whole-ms resolution.
+// All other timestamps come from the device's monotonic clock: JS `performance.now()` and native
 // `System.nanoTime()` (MountLogger.kt) share it, so JS and native events compare directly.
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -70,12 +71,29 @@ const lines = await launch(extras, (line) => line.includes("[SolidBench] done"),
 const samples = lines.map(parseSample).filter(Boolean);
 const schedules = lines.map((l) => num(l.match(/\bschedule t=([\d.]+)/))).filter((t) => !Number.isNaN(t));
 const mounts = lines.map(parseMount).filter(Boolean);
+// Fabric's telemetry line has no timestamp; it follows its commit's `schedule` line.
+const fabric = [];
+let lastSchedule = NaN;
+for (const line of lines) {
+  const t = num(line.match(/\bschedule t=([\d.]+)/));
+  if (!Number.isNaN(t)) lastSchedule = t;
+  const m = line.match(/\bfabric layout=(\d+) diff=(\d+) affected=(\d+)/);
+  if (m) fabric.push({ t: lastSchedule, layout: Number(m[1]), diff: Number(m[2]), affected: Number(m[3]) });
+}
 
 const byScenario = new Map();
 for (const s of samples) {
   const inStep = (t) => t >= s.t0 && t < s.until;
   const stepMounts = mounts.filter((m) => inStep(m.start));
+  const stepFabric = fabric.filter((f) => inStep(f.t));
   const row = { commits: s.commits, created: s.created, cloned: s.cloned, schedules: schedules.filter(inStep).length, mounts: stepMounts.length };
+  if (stepFabric.length) {
+    Object.assign(row, {
+      layout: stepFabric.reduce((n, f) => n + f.layout, 0),
+      diff: stepFabric.reduce((n, f) => n + f.diff, 0),
+      "layout nodes": stepFabric.reduce((n, f) => n + f.affected, 0),
+    });
+  }
   if (s.commits > 0) {
     const mount = stepMounts.find((m) => m.start >= s.end);
     Object.assign(row, {
@@ -90,13 +108,15 @@ for (const s of samples) {
   byScenario.get(s.scenario).push(row);
 }
 
-const TIMES = ["flush", "build", "fabric commit", "js", "mount wait", "mount", "total"];
+const TIMES = ["flush", "build", "fabric commit", "layout", "diff", "js", "mount wait", "mount", "total"];
 const COUNTS = ["commits", "schedules", "mounts", "created", "cloned"];
+// Varies with the list's length during a scenario, so it's summarized like a time.
+const SIZES = ["layout nodes"];
 const scenarios = {};
 for (const [name, rows] of byScenario) {
   scenarios[name] = { runs: rows.length };
   for (const key of COUNTS) scenarios[name][key] = range(rows.map((r) => r[key]));
-  for (const key of TIMES) {
+  for (const key of [...TIMES, ...SIZES]) {
     const values = rows.map((r) => r[key]).filter((v) => v !== undefined);
     if (values.length) scenarios[name][key] = stats(values);
   }
@@ -196,10 +216,11 @@ function printTable({ startup, scenarios }) {
     for (const [k, s] of Object.entries(startup)) console.log(`  ${k.padEnd(16)} ${cell(s)}`);
   }
   console.log("\nScenarios, median (p95), ms");
-  const head = ["scenario", "js", "flush", "build", "fabric commit", "mount", "total", "commits", "mounts", "created", "cloned"];
+  const times = ["js", "flush", "build", "fabric commit", "layout", "mount", "total"];
+  const head = ["scenario", ...times, "commits", "mounts", "created", "cloned"];
   const rows = Object.entries(scenarios).map(([name, s]) => [
     name,
-    ...["js", "flush", "build", "fabric commit", "mount", "total"].map((k) => cell(s[k])),
+    ...times.map((k) => cell(s[k])),
     ...["commits", "mounts", "created", "cloned"].map((k) => String(s[k])),
   ]);
   const widths = head.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i].length)));

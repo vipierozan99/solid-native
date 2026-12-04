@@ -40,6 +40,15 @@ describe("registerApp", () => {
     expect(fabric.findByTestID(11, "second")).toBeDefined();
   });
 
+  it("replaces React's AppRegistry, which RN's environment setup installs first", () => {
+    const reactRegistry = { runApplication() {} };
+    native.RN$AppRegistry = reactRegistry;
+
+    registerApp("Main", App);
+
+    expect(native.RN$AppRegistry).not.toBe(reactRegistry);
+  });
+
   it("explains unknown app keys", () => {
     expect(() => native.RN$AppRegistry.runApplication("Missing", { rootTag: 1 })).toThrow(
       'No app registered as "Missing"',

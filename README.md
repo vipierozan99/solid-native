@@ -55,13 +55,18 @@ the changed path, sibling subtrees are shared by pointer, same-tick writes produ
 - **Colors:** Fabric parses color strings natively only behind `enableNativeCSSParsing`, so
   JS converts them with `@react-native/normalize-colors` (React-free). C++ reads the int as
   int64 and masks it, so the renderer sends signed ARGB on both platforms.
-- **One event handler per runtime:** `registerEventHandler` keeps a single callback. Anything
-  that loads `ReactFabric` (LogBox, React islands) would steal it. Needs a shared dispatcher
-  before React and Solid surfaces can coexist.
+- **React must never load (React + Solid surfaces are a non-goal):** `registerEventHandler`
+  keeps a single callback, and `ReactFabric` registers its own as soon as it loads. RN's
+  default environment setup (run before the entry module) installs React's `AppRegistry`
+  and, in dev, LogBox, which renders a React surface on the first error. So the app needs its
+  own environment setup that keeps RN's polyfills but skips `AppRegistry`, LogBox and React
+  DevTools. `registerApp` overwrites `RN$AppRegistry` for the same reason.
 - **Text node churn (known gap):** `@solidjs/universal`'s `normalize` creates new text nodes
   for every string in a mixed children array on each update. `<Text>Count: {n()}</Text>`
-  therefore recreates both raw texts instead of updating one prop. The DOM renderer reuses
-  them. A single template string updates in place. Fix upstream or in our own `insert`.
+  therefore recreates both raw texts instead of updating one prop. `@solidjs/web` reuses the
+  text node at the same position and updates it in place (`normalize` in `dist/web.js`). The
+  universal renderer already has `isTextNode`/`replaceText`, so the plan is to port that
+  upstream. A single template string updates in place today.
 - **Solid 2.0 shipped** (2.0.4) since the architecture notes were written: `For` passes the
   item as a value in keyed mode (the notes' sketch calls `contact()`). The universal renderer
   moved to `@solidjs/universal`, and renderers now own their JSX types.
@@ -69,7 +74,8 @@ the changed path, sibling subtrees are shared by pointer, same-tick writes produ
 ## Next (rest of M1)
 
 1. Example app: bridgeless RN app whose entry calls `registerApp`, with Metro + Babel config
-   for the Solid transform. First on-device run of the counter and list.
+   for the Solid transform and a React-free environment setup. First on-device run of the
+   counter and list.
 2. Check, on device, that one Solid flush produces one mount per task (architecture §9.2).
 3. `Pressable` (port Pressability) so demos stop using raw touch events.
 4. Profiling baseline to compare against M2's C++ binding.

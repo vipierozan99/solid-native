@@ -142,6 +142,8 @@ Prototype with **A** to learn the model, then move to **B**.
 4. **Commit hook** re-applying the latest UI-thread values to every JS commit.
 5. The **JS-thread Solid graph remains the source of app state**. The UI graph handles only animation, gesture, and input-transform values, with an explicit, narrow boundary (`toUI`, `toJS`).
 
+*Spike result (docs/ui-thread-spike.md):* items 1, 3 and 4 work today in a React-free app. RN 0.88's C++ `AnimationBackend` already splits each frame's mutations into direct view writes and one layout commit, and its commit hook keeps UI values over our JS commits. Worklets run React-free with one Metro redirect. It needs two RN feature flags (`useSharedAnimatedBackend`, `cxxNativeAnimatedEnabled`). Still open: same-frame delivery of JS-provided values (§9.1) and gestures.
+
 ---
 
 ## 7. Text input: UI-thread transforms

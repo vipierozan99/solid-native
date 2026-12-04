@@ -9,6 +9,8 @@ module.exports = reactBench
       // JSX, and in dev the preset's jsx-self/jsx-source would add `__self` (the global object) and
       // `__source` to every element; Solid passes them on as props, and native OOMs converting them.
       presets: [['module:@react-native/babel-preset', { useTransformReactJSXExperimental: true }]],
+      // Compiles 'worklet' functions so they can run on the UI runtime (the M3 spike, src/UISpike.tsx).
+      plugins: ['react-native-worklets/plugin'],
       overrides: [
         {
           // Solid JSX in our own code only; RN's sources contain React JSX we never bundle.

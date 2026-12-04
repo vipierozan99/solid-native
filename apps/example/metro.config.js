@@ -11,6 +11,10 @@ module.exports = mergeConfig(getDefaultConfig(__dirname), {
     nodeModulesPaths: [path.join(root, 'node_modules')],
     // LogBox.js imports React; RN requires it in dev. See @solid-native/renderer/logbox-stub.
     resolveRequest(context, moduleName, platform) {
+      // react-native-worklets only needs TurboModuleRegistry from the package index.
+      if (moduleName === 'react-native' && context.originModulePath.includes(`${path.sep}react-native-worklets${path.sep}`)) {
+        return { type: 'sourceFile', filePath: path.join(__dirname, 'shims', 'react-native-for-worklets.js') };
+      }
       const resolution = context.resolveRequest(context, moduleName, platform);
       if (resolution.type === 'sourceFile' && resolution.filePath.endsWith(logBox)) {
         return { type: 'sourceFile', filePath: require.resolve('@solid-native/renderer/logbox-stub') };

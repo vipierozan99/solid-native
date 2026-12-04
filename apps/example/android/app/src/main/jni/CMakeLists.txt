@@ -40,3 +40,5 @@ set(SOLID_NATIVE_CPP ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../../packages/r
 file(GLOB solid_native_SRC CONFIGURE_DEPENDS ${SOLID_NATIVE_CPP}/*.cpp)
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE ${solid_native_SRC})
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${SOLID_NATIVE_CPP})
+# The M3 spike logs to logcat directly.
+target_link_libraries(${CMAKE_PROJECT_NAME} log)

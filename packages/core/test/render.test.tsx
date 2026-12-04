@@ -64,6 +64,45 @@ describe("mounting", () => {
     ]);
   });
 
+  it("renders Text as RCTVirtualText when control flow puts it inside a Text", async () => {
+    const [shown, setShown] = createSignal(false);
+    await mount(() => (
+      <Text>
+        a
+        <Show when={shown()}>
+          <Text>b</Text>
+        </Show>
+        <View>
+          <Text>c</Text>
+        </View>
+      </Text>
+    ));
+    setShown(true);
+    await nextCommit();
+
+    const [outer] = fabric.root(ROOT)!;
+    expect(outer!.viewName).toBe("RCTText");
+    expect(outer!.children.map((c: FakeNode) => c.viewName)).toEqual(["RCTRawText", "RCTVirtualText", "RCTView"]);
+    expect(outer!.children[2]!.children[0]!.viewName).toBe("RCTText");
+  });
+
+  it("updates only dynamic props, and spread props reactively", async () => {
+    const [color, setColor] = createSignal("red");
+    const [props, setProps] = createSignal<Record<string, unknown>>({ testID: "a" });
+    await mount(() => (
+      <View testID="static" style={{ backgroundColor: color() }}>
+        <View {...props()} />
+      </View>
+    ));
+    setColor("blue");
+    setProps({ testID: "b" });
+    await nextCommit();
+
+    const [outer] = fabric.root(ROOT)!;
+    expect(outer!.props).toEqual({ testID: "static", backgroundColor: 0xff0000ff | 0 });
+    expect(outer!.children[0]!.props).toEqual({ testID: "b" });
+  });
+
   it("rejects raw text outside <Text>, like React Native", () => {
     expect(() => render(() => <View>oops</View>, ROOT)).toThrow(/Text strings must be rendered within a <Text>/);
   });

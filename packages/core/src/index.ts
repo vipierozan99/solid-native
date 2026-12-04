@@ -1,5 +1,15 @@
-import { createComponent, createContext, omit, useContext } from "solid-js";
-import { createElement, insert, spread, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
+import { $PROXY } from "solid-js";
+import {
+  createElement,
+  effect,
+  insert,
+  ref,
+  setProp,
+  spread,
+  type HostNode,
+  type JSX,
+  type NativeSyntheticEvent,
+} from "@solid-native/renderer";
 
 export type { NativeSyntheticEvent } from "@solid-native/renderer";
 
@@ -20,7 +30,7 @@ export interface ViewProps {
 
 export function View(props: ViewProps): JSX.Element {
   const node = createElement("RCTView");
-  spread(node, props);
+  applyProps(node, props);
   return node;
 }
 
@@ -30,25 +40,48 @@ export interface TextProps extends ViewProps {
 
 /**
  * Nested `<Text>` must be `RCTVirtualText` (a span inside the outer paragraph), like RN's
- * `TextAncestorContext`. Raw strings are only legal under either of them.
+ * `TextAncestorContext`. The host tree decides that when the node is inserted under a text
+ * container (`insertNode` in @solid-native/renderer), so `Text` needs no context provider.
+ * Raw strings are only legal under either of them.
  */
 export function Text(props: TextProps): JSX.Element {
-  const nested = useContext(TextAncestor);
-  const node = createElement(nested ? "RCTVirtualText" : "RCTText");
-  spread(node, omit(props, "children"), true);
-  insert(
-    node,
-    createComponent(TextAncestor, {
-      value: true,
-      get children() {
-        return props.children;
-      },
-    }),
-  );
+  const node = createElement("RCTText");
+  applyProps(node, props);
   return node;
 }
 
-const TextAncestor = createContext(false);
+/**
+ * Like the renderer's `spread`, but cheaper for the props compiled JSX passes: a plain object
+ * whose static props are data properties and whose dynamic props are getters. Static props are
+ * set once, with no reactive node; dynamic ones share one effect; children get one `insert`
+ * only if they are dynamic. A `spread` sets up an effect even when nothing can change, which
+ * was most of the cost of creating a list row (docs/benchmark.md). Merged or proxied props
+ * (`<View {...rest} />`) can gain keys later, so they still go through `spread`.
+ */
+function applyProps(node: HostNode, props: ViewProps): void {
+  if ($PROXY in props) {
+    spread(node, props);
+    return;
+  }
+  let dynamic: string[] | undefined;
+  for (const key of Object.keys(props)) {
+    const desc = Object.getOwnPropertyDescriptor(props, key)!;
+    if (key === "children") insert(node, desc.get ? () => props.children : desc.value);
+    else if (key === "ref") ref(() => props.ref as (node: HostNode) => void, node);
+    else if (desc.get) (dynamic ??= []).push(key);
+    else setProp(node, key, desc.value);
+  }
+  if (!dynamic) return;
+  const keys = dynamic;
+  effect(
+    () => keys.map((key) => props[key]),
+    (values: unknown[], prev?: unknown[]) => {
+      for (let i = 0; i < keys.length; i++) {
+        if (values[i] !== prev?.[i]) setProp(node, keys[i]!, values[i], prev?.[i]);
+      }
+    },
+  );
+}
 
 export { Pressable, type PressableProps, type PressableState } from "./pressable";
 export { Pressability, type PressabilityConfig, type Rect, type RectOrSize } from "./pressability";

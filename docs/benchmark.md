@@ -15,6 +15,8 @@ JAVA_HOME=/path/to/jdk-17 pnpm bench --build --label m1-emulator
 - `--build` builds and installs the release APK. Without it the script uses whatever is
   installed and warns if that's a debug build. Debug numbers are not comparable: in one debug
   run, `counter`'s JS time was 4.05 ms against 1.98 ms in release.
+  The app's build file makes the bundle task watch `packages/*/src` too; before that, a
+  change only in a workspace package left Gradle's bundle up to date and the APK stale.
 - `--label` names the output file, `benchmarks/<label>.json`.
 - `--startup N` sets how many cold starts to time (default 10, 0 skips them).
 - `--scenario NAME` runs one scenario.
@@ -74,7 +76,7 @@ work unchanged, and `--label m2-emulator` gives a result to compare.
 ## M1 baseline: emulator
 
 `benchmarks/m1-emulator.json`: release build of the code in the commit that last updated this
-file (the JSON records its parent, `ea1d73b`), RN 0.88.1, AVD `vox_pixel`
+file (the JSON records its parent, `73dc210`), RN 0.88.1, AVD `vox_pixel`
 (`sdk_gphone64_x86_64`, Android 16, x86_64) on an Intel Core Ultra X7 358H host. The emulator
 isn't a phone: x86_64 instead of arm64, and host load leaks in. Its absolute times don't
 predict a device; comparing M1 and M2 on the same AVD is what it's for.
@@ -83,47 +85,50 @@ Medians in ms (p95 in the JSON):
 
 | Scenario | js | flush | build | fabric commit | layout | diff | mount | total | created | cloned | layout nodes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| counter | 1.90 | 0.51 | 0.14 | 1.24 | 1 | 0 | 1.17 | 17.6 | 0 | 4 | 4 |
-| deep-50-prop | 1.42 | 0.46 | 0.80 | 0.17 | 0 | 0 | 0.46 | 16.8 | 0 | 52 | 0 |
-| list-create-1k | 255 | 143 | 22.5 | 87.4 | 84 | 2 | 62.4 | 346 | 5000 | 2 | 3003 |
-| list-clear-1k | 25.8 | 21.2 | 0.04 | 4.49 | 0 | 3 | 4.25 | 37.0 | 0 | 2 | 3 |
-| list-append-1k | 55.1 | 1.95 | 5.70 | 47.5 | 44 | 3 | 0.51 | 66.7 | 5 | 2 | 1026 |
-| list-remove-first-1k | 22.7 | 1.43 | 6.71 | 14.5 | 7 | 4 | 3.44 | 36.4 | 0 | 2 | 1018 |
-| list-swap-1k | 13.2 | 1.49 | 3.81 | 7.91 | 0 | 6 | 32.9 | 65.9 | 0 | 2 | 0 |
-| list-reverse-1k | 22.9 | 12.9 | 2.76 | 7.31 | 0 | 5 | 33.6 | 66.5 | 0 | 2 | 0 |
-| list-update-every-10th-1k | 29.4 | 11.2 | 4.60 | 13.7 | 9 | 5 | 2.80 | 35.7 | 0 | 302 | 1203 |
+| counter | 1.84 | 0.42 | 0.16 | 1.23 | 1 | 0 | 1.24 | 17.6 | 0 | 4 | 4 |
+| deep-50-prop | 1.39 | 0.42 | 0.78 | 0.16 | 0 | 0 | 0.46 | 16.9 | 0 | 52 | 0 |
+| list-create-1k | 170 | 57.1 | 24.9 | 89.5 | 86 | 1 | 65.5 | 263 | 5000 | 2 | 3003 |
+| list-clear-1k | 17.5 | 12.2 | 0.06 | 5.30 | 0 | 2 | 9.00 | 41.9 | 0 | 2 | 3 |
+| list-append-1k | 56.5 | 1.49 | 5.62 | 49.2 | 46 | 3 | 0.57 | 66.8 | 5 | 2 | 1026 |
+| list-remove-first-1k | 22.5 | 1.53 | 6.75 | 14.6 | 7 | 4 | 2.31 | 35.4 | 0 | 2 | 1018 |
+| list-swap-1k | 13.0 | 1.27 | 3.92 | 7.67 | 0 | 5 | 33.9 | 66.7 | 0 | 2 | 0 |
+| list-reverse-1k | 23.8 | 13.3 | 2.60 | 7.54 | 0 | 6 | 32.2 | 65.0 | 0 | 2 | 0 |
+| list-update-every-10th-1k | 26.5 | 4.67 | 7.59 | 14.2 | 9 | 5 | 3.13 | 35.9 | 0 | 302 | 1203 |
 
-Startup, process start to first mount: 82 ms median (process → bundle 51, bundle → first
-commit 15, first commit → mounted 22). In two of four runs of ten cold starts, one took about
+Startup, process start to first mount: 84 ms median (process → bundle 49, bundle → first
+commit 13, first commit → mounted 25). In three of five runs of ten cold starts, one took about
 0.9 s, all of it between the first commit and its mount; the other two runs had none.
 
 What stands out:
 
 - **One commit and one mount per step, in every scenario.** §9.2 holds for single-task updates.
-- **Creating 1,000 rows spends more time in Solid's flush (143 ms) than in Fabric (87 ms),
-  and most of the flush comes from how our core components use Solid.** The create makes
-  15,000 host-op calls (3,000 `createElement`, 2,000 `createTextNode`, 3,000 `setProperty`,
-  5,000 `insertNode`, 2,000 `getFirstChild`), each constant-time: every row is appended without
-  an anchor, so nothing searches a children array. Replaying that recorded call sequence on
-  the device, without Solid, takes 20.6 ms median (15–30): our host ops are at most ~14% of the
-  flush.
+- **Creating 1,000 rows spent most of its time in our core components, until they stopped
+  setting up reactive nodes for static props.** The create makes 15,000 host-op calls (3,000
+  `createElement`, 2,000 `createTextNode`, 3,000 `setProperty`, 5,000 `insertNode`, 2,000
+  `getFirstChild`), each constant-time: every row is appended without an anchor, so nothing
+  searches a children array. Replaying that recorded call sequence on the device, without
+  Solid, takes 20.6 ms median (15–30).
 
-  The rest is reactive bookkeeping. V8's call counts (Node, Solid's production builds) show
-  each row making about 1,400 function calls inside `@solidjs/signals`, against 74 in our
-  host ops and build and 47 in the universal renderer. Those calls set up 11 owners and 10
-  computations per row: `View` and `Text` are components that `spread` all their props (one
-  effect each, even when every prop is static), each `Text` wraps its children in a
-  `TextAncestor` context provider, and each `insert` adds an effect. Hermes interprets
-  bytecode and doesn't inline, so call count is roughly cost: ~1,400 calls × ~90 ns ≈ 125 µs
-  per row. V8 runs the same code about 10× faster.
+  The rest of the flush is reactive bookkeeping. At first, `View` and `Text` passed all
+  their props to the renderer's `spread`, which sets up an effect even when every prop is
+  static; each `Text` also wrapped its children in a `TextAncestor` context provider, and
+  each `insert` added an effect. That flush took 143 ms for 1,000 rows. Rows
+  written as host elements instead (`createElement`, a one-off `setProp` for static styles,
+  an effect only for the dynamic label, which is what Solid's compiler emits for intrinsic
+  elements) took 28 ms.
 
-  Rows written as host elements instead (`createElement` and a one-off `setProp` for static
-  styles, an effect only for the dynamic label, which is what Solid's compiler emits for
-  intrinsic elements) make 131 signals calls per row: 2 owners and 1 computation. On the
-  device that cuts the flush for 1,000 rows from 143 ms to 28 ms, and the clear from 21 to
-  9 ms. So our component layer, not Solid, is most of the cost; see "Compared with React".
-  Hermes has no JS sampling profiler in this release build (`HermesInternal` doesn't expose
-  one), so the device split comes from the replay and from that experiment.
+  Now `View` and `Text` read their props' descriptors: data properties (what compiled JSX
+  passes for static values) are set once, getters share one effect, and children get an
+  `insert`. Merged or proxied props (`{...rest}`) still go through `spread`. Whether a `Text`
+  is nested is decided by `insertNode` from its parent, not by context. The flush fell from
+  143 ms to 57, the clear's from 21 to 12, and the update of 100 rows' from 11 to 4.7. In
+  Node (Solid's production builds) the calls per row went from 455 to 346 and the time
+  from 15.6 to 8.4 ms per 1,000 rows. The remaining gap to the host-element rows is mostly
+  one effect per `Text` child, which a component can't avoid: compiled JSX passes
+  `{row.id}` as a getter, whether or not it can change. Hermes interprets bytecode and
+  doesn't inline, so call count is roughly cost. It has no JS sampling profiler in this
+  release build (`HermesInternal` doesn't expose one), so the device split comes from the
+  replay and these experiments.
 - **Inserting a row re-measures the text of every row in the list.** Appending one row to
   1,000 spends 44 ms in Yoga layout; removing one spends 7. A simpleperf profile of the JS
   thread during appends put 70% of its time in `ParagraphShadowNode::measureContent`, which
@@ -154,7 +159,7 @@ What stands out:
 
 `benchmarks/react-emulator.json`: the same scenarios written in React
 (`apps/example/react-bench/index.js`), in the same native app with the same instrumentation,
-on the same AVD, in the same session as the M1 baseline above. Rows are memoized and keyed by
+on the same AVD, on the same day as the M1 baseline above. Rows are memoized and keyed by
 id, and updates replace only the objects that changed. That's ordinary React, not tuned
 further. Build and run it with `pnpm bench --build --react --label react-emulator`. Gradle's
 `-PreactBench` switches the JS entry and Metro config and installs it as
@@ -165,28 +170,29 @@ native schedules the mount. That covers all JS work, Fabric's commit included. M
 
 | Scenario | Solid to scheduled | React to scheduled | Solid layout | React layout | Solid total | React total |
 |---|---|---|---|---|---|---|
-| counter | 1.96 | 2.00 | 1 | 1 | 17.6 | 17.6 |
-| deep-50-prop | 1.50 | 3.26 | 0 | 0 | 16.8 | 16.9 |
-| list-create-1k | 258 | 167 | 84 | 85 | 346 | 223 |
-| list-clear-1k | 26.2 | 14.5 | 0 | 0 | 37.0 | 19.2 |
-| list-append-1k | 55.1 | 50.1 | 44 | 40 | 66.7 | 66.5 |
-| list-remove-first-1k | 24.1 | 25.0 | 7 | 4 | 36.4 | 36.3 |
-| list-swap-1k | 16.8 | 20.4 | 0 | 1 | 65.9 | 65.4 |
-| list-reverse-1k | 26.5 | 28.6 | 0 | 1 | 66.5 | 64.2 |
-| list-update-every-10th-1k | 29.5 | 31.0 | 9 | 8 | 35.7 | 35.6 |
+| counter | 1.92 | 2.00 | 1 | 1 | 17.6 | 17.6 |
+| deep-50-prop | 1.50 | 3.26 | 0 | 0 | 16.9 | 16.9 |
+| list-create-1k | 174 | 167 | 86 | 85 | 263 | 223 |
+| list-clear-1k | 18.0 | 14.5 | 0 | 0 | 41.9 | 19.2 |
+| list-append-1k | 56.7 | 50.1 | 46 | 40 | 66.8 | 66.5 |
+| list-remove-first-1k | 24.0 | 25.0 | 7 | 4 | 35.4 | 36.3 |
+| list-swap-1k | 16.5 | 20.4 | 0 | 1 | 66.7 | 65.4 |
+| list-reverse-1k | 27.4 | 28.6 | 0 | 1 | 65.0 | 64.3 |
+| list-update-every-10th-1k | 26.6 | 31.0 | 9 | 8 | 35.9 | 35.6 |
 
 - **Fabric costs the same under both.** Layout and mount match within a few ms. React's
   append spends 40 ms in layout too: the re-measuring of every row's text is Fabric's, and
   any renderer pays it.
 - **Updates are even or favor Solid.** A prop 50 levels down takes Solid half React's time
-  (React re-renders the 50 components; Solid updates the leaf). Swap and reverse favor Solid
-  by 18% and 7%, append favors React by 9%, and removing and updating 100 rows are within 5%.
-- **Creating and clearing favor React, because of our core components.** React creates 1,000
-  rows in 167 ms to Solid's 258 and clears them in 14.5 to 26. With rows as host elements
-  (above), Solid's create is 167 ms and its clear 16, level with React. The cost is the
-  computations `View`/`Text` set up per element, which is ours to cut: set static props once
-  instead of through an effect, and find the nested-text case without a context provider
-  per `Text`.
+  (React re-renders the 50 components; Solid updates the leaf). Updating 100 rows favors
+  Solid by 14%, swap by 19% and reverse by 4%; append favors React by 13%, and removing is
+  within 5%.
+- **Creating and clearing are now close.** React creates 1,000 rows in 167 ms to Solid's 174
+  (258 before the core component change) and clears them in 14.5 to 18 (26 before). Solid's
+  create totals are further apart (263 to 223) because its mount varied more in this run
+  (p95 122 ms). What's left is mostly the effect per `Text` child (see the M1 findings) and
+  disposing those effects on clear. M2 removes part of the build phase (25 ms on create),
+  which would put the create ahead of React's.
 
 ## Not covered yet
 

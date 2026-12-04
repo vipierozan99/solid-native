@@ -132,3 +132,11 @@ dependencies {
         implementation jscFlavor
     }
 }
+
+// The bundle task only watches this app's folder; the app also bundles the workspace packages
+// (../../../packages), so without this a release build can ship a stale bundle.
+tasks.matching { it.name.startsWith("createBundle") }.configureEach {
+    inputs.files(fileTree("$rootDir/../../../packages") {
+        include "*/src/**"
+    }).withPropertyName("workspacePackages")
+}

@@ -26,7 +26,8 @@ export class HostNode {
   style: Record<string, unknown> = {};
 
   constructor(
-    readonly viewName: string,
+    /** Fixed once built; before that `insertNode` may switch a text between RCTText and RCTVirtualText. */
+    public viewName: string,
     /** Set only on surface roots. */
     readonly rootTag?: number,
   ) {
@@ -93,6 +94,11 @@ export const hostOps = {
       throw new Error(
         `Text strings must be rendered within a <Text> component. Text: "${String(node.nativeProps.text)}"`,
       );
+    }
+    // Like RN's TextAncestorContext: a Text inside a text container is a span of its paragraph.
+    // Only before the node's first build, since Fabric can't change a ShadowNode's component.
+    if (!node.shadow && TEXT_CONTAINERS.has(node.viewName)) {
+      node.viewName = TEXT_CONTAINERS.has(parent.viewName) ? "RCTVirtualText" : "RCTText";
     }
     if (node.parent) hostOps.removeNode(node.parent, node);
     const index = anchor ? parent.children.indexOf(anchor) : -1;

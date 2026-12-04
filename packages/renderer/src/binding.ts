@@ -54,6 +54,27 @@ declare const shadowNodeBrand: unique symbol;
 /** Opaque reference to an immutable C++ ShadowNode. */
 export type ShadowNode = { readonly [shadowNodeBrand]: true };
 
+const METHODS = [
+  "createNode",
+  "cloneNodeWithNewChildren",
+  "cloneNodeWithNewProps",
+  "cloneNodeWithNewChildrenAndProps",
+  "appendChild",
+  "completeRoot",
+  "registerEventHandler",
+  "measure",
+  "setIsJSResponder",
+] as const satisfies readonly (keyof FabricUIManager)[];
+
+let source: FabricUIManager | undefined;
+let cached: FabricUIManager | undefined;
+
+/**
+ * The binding's methods, read once. Every property read on `nativeFabricUIManager` goes into
+ * C++ (`UIManagerBinding::get`), which compares the name against each method's and creates a
+ * new function: ~230 ns on the emulator, against ~14 ns for calling a function already read
+ * (docs/benchmark.md, "JSI call costs"). React's Fabric renderer reads them once too.
+ */
 export function getFabric(): FabricUIManager {
   const fabric = (globalThis as { nativeFabricUIManager?: FabricUIManager }).nativeFabricUIManager;
   if (!fabric) {
@@ -61,5 +82,12 @@ export function getFabric(): FabricUIManager {
       "nativeFabricUIManager is not installed: Solid Native requires the bridgeless (Fabric) runtime.",
     );
   }
-  return fabric;
+  // Tests install a new fake per test, so the cache follows the installed object.
+  if (fabric !== source) {
+    const methods: Partial<Record<keyof FabricUIManager, unknown>> = {};
+    for (const name of METHODS) methods[name] = fabric[name].bind(fabric);
+    cached = methods as FabricUIManager;
+    source = fabric;
+  }
+  return cached!;
 }

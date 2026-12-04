@@ -155,6 +155,64 @@ What stands out:
 - **Most of a small update's total is waiting for the frame.** `counter` is on screen 17.7 ms
   after the write, but only 2 ms of that is JS.
 
+## JSI call costs
+
+What one call into Fabric's binding (`nativeFabricUIManager`) costs, to size M2's binding.
+`apps/example/src/JsiBench.tsx` times each operation 2,000 times per round, median of 15
+rounds. Its nodes are never committed. Run it on the release build:
+
+```bash
+adb shell am start -n com.solidexample/com.solidexample.MainActivity --es screen jsi
+adb logcat -v raw -s ReactNativeJS:I | grep SolidJsi
+```
+
+Same AVD as above, ns per operation:
+
+| Operation | ns |
+|---|---|
+| JS function call | 4 |
+| Read a number from the binding (`unstable_DefaultEventPriority`) | 70 |
+| Read a method from the binding (`appendChild`, not called) | 246 |
+| Call a trivial binding method, read once (`unstable_getCurrentEventPriority`) | 14 |
+| Same, read on every call | 225 |
+| `createNode` RCTView, no props | 3,122 |
+| `createNode` RCTView, 2 style props | 3,821 |
+| `createNode` RCTText, 2 style props | 6,178 |
+| `createNode` RCTRawText | 1,511 |
+| `appendChild` | 292 |
+| `cloneNodeWithNewProps`, 1 prop | 3,323 |
+| Encode one op into an `Int32Array` plus a props slot (a command buffer's JS side) | 71 |
+| One benchmark row (5 `createNode`, 5 `appendChild`), methods read once | 17,452 |
+| Same, methods read on every call | 21,307 |
+
+A simpleperf profile of the JS thread during the run (recipe under "Not covered yet") puts
+55% of its samples in `UIManager::createNode`. About three quarters of that is Fabric parsing
+props (`ConcreteComponentDescriptor::cloneProps`): `RawPropsParser` looks up every prop the
+component knows, which is why a View with no props still costs 3 µs. Over a quarter of that
+parsing (12% of samples) converts the JS props object to `folly::dynamic`, which Android
+keeps for its mounting layer (`RN_SERIALIZABLE_STATE`, always on there). Creating the
+family, state and ShadowNode is about 9% of samples. Wrapping ShadowNodes for JS and back is about 5% of samples. Finalizing collected
+ShadowNode wrappers is another 16% (the run makes garbage nodes on purpose).
+
+What this means:
+
+- **Crossing into C++ is cheap; Fabric's node construction is not.** A JSI call costs 14 ns,
+  so the 10,000 calls that build 1,000 rows cost about 0.14 ms in crossings. A command
+  buffer would save that and spend 71 ns per op encoding instead. It isn't worth building
+  for call overhead. The 17.5 µs a row costs is Fabric's `createNode`, and any renderer
+  that goes through `UIManager` pays it. React does: its create matches ours in Fabric time.
+- **Reading a binding method costs 16 times as much as calling it.** `UIManagerBinding::get`
+  compares the name against each method's and creates a new host function every time.
+  `getFabric()` now reads the methods once per installed binding. Creating 1,000 rows
+  spent 24.9 ms in the build phase before and 22.7 after (two runs each).
+- **M2's case is correctness, not create speed.** Of the 22.7 ms build, about 17.5 is
+  Fabric's own node construction. M2 can remove the JS mirror walk (the other ~5 ms) and
+  the wrapper round trips, but not the props parsing. Its reasons stay the ones in the
+  architecture doc: one commit per task, synchronous flushes for discrete events and layout
+  reads. Batching only matters if it lets M2 skip `createNode`'s JS-facing work, such as
+  passing props as `folly::dynamic` built in C++ rather than from a JS object, which needs
+  measuring before it's designed in.
+
 ## Compared with React
 
 `benchmarks/react-emulator.json`: the same scenarios written in React

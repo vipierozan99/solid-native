@@ -53,15 +53,18 @@ export function dispatchEvent(
   payload: Record<string, unknown>,
 ): void {
   if (!(instanceHandle instanceof HostNode)) return;
-  // Fabric normalizes names to `top<Name>`; handlers are `on<Name>`.
-  const handlerName = "on" + type.slice(3);
   const event = createEvent(type, payload, instanceHandle);
-  // TODO: RN's per-event bubbling/direct config and capture phase; M1 bubbles touch and pointer events only.
-  const bubbles = /^top(Touch|Pointer|Click)/.test(type);
-  for (let node: HostNode | null = instanceHandle; node; node = bubbles ? node.parent : null) {
-    if (!node.handlers[handlerName]) continue;
-    callHandler(node, handlerName, event);
-    if (event.stopped) break;
+  const phased = bubblingEventTypes.get(type);
+  if (phased) {
+    // As React's traverseTwoPhase: capture from the root down, then bubble back up.
+    const path: HostNode[] = [];
+    for (let node: HostNode | null = instanceHandle; node; node = node.parent) path.push(node);
+    for (let i = path.length - 1; i >= 0 && !event.stopped; i--) callHandler(path[i]!, phased.captured, event);
+    const last = phased.skipBubbling ? 1 : path.length;
+    for (let i = 0; i < last && !event.stopped; i++) callHandler(path[i]!, phased.bubbled, event);
+  } else {
+    // Fabric normalizes names to `top<Name>`; an event no config names is direct, `on<Name>`.
+    callHandler(instanceHandle, directEventTypes.get(type) ?? "on" + type.slice(3), event);
   }
   if (type.startsWith("topTouch")) handleTouch(instanceHandle, type, payload as unknown as TouchEventPayload);
   // Discrete events run Solid's pending work now (docs/architecture.md §8), so a handler's
@@ -105,6 +108,51 @@ export function callHandler(node: HostNode, name: string, event: NativeSynthetic
   event.currentTarget = node;
   return handler(event);
 }
+
+/** How a bubbling event type is handled: its handler prop names, as in RN's view configs. */
+export interface PhasedEventType {
+  bubbled: string;
+  captured: string;
+  /** Capture runs through the ancestors, but only the target's bubble handler runs (pointer enter/leave). */
+  skipBubbling?: boolean;
+}
+
+/**
+ * Adds event types a native component dispatches, like the `bubblingEventTypes` and
+ * `directEventTypes` of its RN view config. Types nobody registers are direct, with the
+ * handler `on<Name>` for `top<Name>`.
+ */
+export function registerEventTypes(types: {
+  bubbling?: Record<string, PhasedEventType>;
+  direct?: Record<string, string>;
+}): void {
+  for (const [type, config] of Object.entries(types.bubbling ?? {})) bubblingEventTypes.set(type, config);
+  for (const [type, handler] of Object.entries(types.direct ?? {})) directEventTypes.set(type, handler);
+}
+
+const phased = (name: string, skipBubbling?: boolean): PhasedEventType => ({
+  bubbled: `on${name}`,
+  captured: `on${name}Capture`,
+  ...(skipBubbling && { skipBubbling }),
+});
+
+/**
+ * RN's base view config (react-native/Libraries/NativeComponent/BaseViewConfig.{android,ios}.js),
+ * both platforms: native only sends the ones it has. Everything else is direct (`topLayout`,
+ * `topScroll`, ...), whose handlers are all `on<Name>`.
+ */
+const bubblingEventTypes = new Map<string, PhasedEventType>([
+  ...["Change", "Select", "Press", "Focus", "Blur", "SubmitEditing", "EndEditing", "KeyPress", "Click"].map(
+    (name) => [`top${name}`, phased(name)] as const,
+  ),
+  ...["Start", "Move", "End", "Cancel"].map((phase) => [`topTouch${phase}`, phased(`Touch${phase}`)] as const),
+  ...["Cancel", "Down", "Move", "Up", "Out", "Over"].map((phase) => [`topPointer${phase}`, phased(`Pointer${phase}`)] as const),
+  ["topPointerEnter", phased("PointerEnter", true)],
+  ["topPointerLeave", phased("PointerLeave", true)],
+  ["topGotPointerCapture", phased("GotPointerCapture")],
+  ["topLostPointerCapture", phased("LostPointerCapture")],
+]);
+const directEventTypes = new Map<string, string>();
 
 let installedOn: FabricUIManager | null = null;
 const CONTINUOUS = /^top(TouchMove|PointerMove|Scroll|Layout|Wheel)/;

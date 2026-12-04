@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { render, type HostNode } from "@solid-native/renderer";
+import { registerEventTypes, render, type HostNode, type NativeSyntheticEvent } from "@solid-native/renderer";
 import { FakeFabric, nextCommit, type FakeNode } from "@solid-native/renderer/testing";
 import { Text, View } from "@solid-native/core";
 
@@ -353,6 +353,77 @@ describe("events", () => {
 
     fabric.dispatchEvent(fabric.findByTestID(ROOT, "inner"), "topTouchEnd");
     expect(log).toEqual(["inner", "middle", "outer"]);
+  });
+
+  it("runs capture handlers from the root down, then bubble handlers back up, like React", async () => {
+    const log: string[] = [];
+    await mount(() => (
+      <View onTouchStartCapture={() => log.push("outer capture")} onTouchStart={() => log.push("outer")}>
+        <View onTouchStartCapture={() => log.push("inner capture")} testID="inner" onTouchStart={() => log.push("inner")} />
+      </View>
+    ));
+
+    fabric.dispatchEvent(fabric.findByTestID(ROOT, "inner"), "topTouchStart");
+    expect(log).toEqual(["outer capture", "inner capture", "inner", "outer"]);
+  });
+
+  it("stops at stopPropagation in either phase", async () => {
+    const log: string[] = [];
+    await mount(() => (
+      <View
+        onTouchStartCapture={(e: NativeSyntheticEvent) => {
+          log.push("outer capture");
+          e.stopPropagation();
+        }}
+        onTouchStart={() => log.push("outer")}
+      >
+        <View testID="inner" onTouchStart={() => log.push("inner")} />
+      </View>
+    ));
+
+    fabric.dispatchEvent(fabric.findByTestID(ROOT, "inner"), "topTouchStart");
+    expect(log).toEqual(["outer capture"]);
+  });
+
+  it("delivers direct events only to their target", async () => {
+    const log: string[] = [];
+    await mount(() => (
+      <View onLayout={() => log.push("outer layout")} onScroll={() => log.push("outer scroll")} onFancy={() => log.push("outer fancy")}>
+        <View testID="inner" onLayout={() => log.push("inner layout")} onFancy={() => log.push("inner fancy")} />
+      </View>
+    ));
+    const inner = fabric.findByTestID(ROOT, "inner");
+
+    fabric.dispatchEvent(inner, "topLayout");
+    fabric.dispatchEvent(inner, "topScroll");
+    // Not in any config: direct, with the handler name derived from the type.
+    fabric.dispatchEvent(inner, "topFancy");
+    expect(log).toEqual(["inner layout", "inner fancy"]);
+  });
+
+  it("captures pointer enter and leave through ancestors but bubbles them only at the target", async () => {
+    const log: string[] = [];
+    await mount(() => (
+      <View onPointerEnterCapture={() => log.push("outer capture")} onPointerEnter={() => log.push("outer")}>
+        <View testID="inner" onPointerEnter={() => log.push("inner")} />
+      </View>
+    ));
+
+    fabric.dispatchEvent(fabric.findByTestID(ROOT, "inner"), "topPointerEnter");
+    expect(log).toEqual(["outer capture", "inner"]);
+  });
+
+  it("bubbles event types a native component registers", async () => {
+    registerEventTypes({ bubbling: { topWobble: { bubbled: "onWobble", captured: "onWobbleCapture" } } });
+    const log: string[] = [];
+    await mount(() => (
+      <View onWobble={() => log.push("outer")}>
+        <View testID="inner" onWobble={() => log.push("inner")} />
+      </View>
+    ));
+
+    fabric.dispatchEvent(fabric.findByTestID(ROOT, "inner"), "topWobble");
+    expect(log).toEqual(["inner", "outer"]);
   });
 });
 

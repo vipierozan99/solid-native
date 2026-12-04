@@ -140,6 +140,7 @@ React isn't in it.
 - React DevTools and LogBox are intentionally absent.
 - iOS: never built (`pod install` not run). The template's Podfile resolves RN with `require.resolve`,
   so hoisting should be fine there.
-- Pressable: no `android_ripple`, hover or focus props. Events only bubble for touch, pointer and
-  click (`events.ts`). There's no per-event bubbling config or capture phase beyond the responder
-  system.
+- Pressable: no `android_ripple`, hover or focus props.
+- Events follow RN's base view config: bubbling types run `on<Name>Capture` from the root
+  down, then `on<Name>` back up; everything else is direct. Native components with their own
+  event types must call `registerEventTypes` (`events.ts`); RN's view configs aren't read.

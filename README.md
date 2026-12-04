@@ -3,15 +3,18 @@
 A native layer for Solid 2.0 on React Native's bridgeless architecture (Fabric, JSI). See
 [docs/architecture.md](docs/architecture.md) for the design, decisions and milestones.
 
-**Status: M1 (Strategy A) in progress.** The renderer and scheduler work against a fake
-Fabric binding in Node. They haven't run on a device yet.
+**Status: M1 (Strategy A) in progress.** The renderer, scheduler, responder system and
+`Pressable` work against a fake Fabric binding in Node, and the example app bundles without
+React. Nothing has run on a device yet: [docs/device-bringup.md](docs/device-bringup.md) is
+the first-run checklist.
 
 ## Layout
 
 | Package | What it is |
 |---|---|
 | `packages/renderer` (`@solid-native/renderer`) | Solid universal renderer over `nativeFabricUIManager`: JS host-node mirror, one batched commit per flush, event routing, surface start/stop, JSX types. `./testing` exports `FakeFabric`. |
-| `packages/core` (`@solid-native/core`) | `View`, `Text` (nested text becomes `RCTVirtualText`). |
+| `packages/core` (`@solid-native/core`) | `View`, `Text` (nested text becomes `RCTVirtualText`), `Pressable` (on a port of RN's `Pressability`). |
+| `apps/example` | Bare RN 0.88.1 app (Android/iOS) on a React-free startup: counter, keyed list, async refresh. `pnpm check:bundle` bundles it and fails if React gets in. |
 
 JSX is compiled by `@solidjs/babel-plugin` with `generate: "universal"` and
 `moduleName: "@solid-native/renderer"` (see `vitest.config.ts`; Metro will use the same config).
@@ -41,6 +44,9 @@ pnpm typecheck
   skips them.
 - Discrete events (taps) flush and commit synchronously. Continuous ones (move, scroll,
   layout) wait for the microtask commit.
+- Touches drive a JS gesture responder system (`responder.ts`, RN's `ResponderEventPlugin`
+  semantics: capture/bubble negotiation, termination requests, `setIsJSResponder`).
+  `Pressable` runs RN's `Pressability` state machine on top of it, ported unchanged.
 - `registerApp(appKey, App)` installs `RN$AppRegistry` / `RN$stopSurface`, the globals native
   calls to start and stop surfaces (`AppRegistryBinding.cpp`), replacing React's `AppRegistry`.
 
@@ -73,9 +79,6 @@ the changed path, sibling subtrees are shared by pointer, same-tick writes produ
 
 ## Next (rest of M1)
 
-1. Example app: bridgeless RN app whose entry calls `registerApp`, with Metro + Babel config
-   for the Solid transform and a React-free environment setup. First on-device run of the
-   counter and list.
+1. First on-device run of the example app ([docs/device-bringup.md](docs/device-bringup.md)).
 2. Check, on device, that one Solid flush produces one mount per task (architecture §9.2).
-3. `Pressable` (port Pressability) so demos stop using raw touch events.
-4. Profiling baseline to compare against M2's C++ binding.
+3. Profiling baseline to compare against M2's C++ binding.

@@ -1,0 +1,156 @@
+// React version of the benchmark screen (src/Bench.tsx), for comparing renderers on the same
+// native app and instrumentation. Built only with `-PreactBench` (android/app/build.gradle),
+// which installs it as com.solidexample.react; see docs/benchmark.md.
+//
+// Plain createElement instead of JSX: the app's Babel config leaves JSX to Solid's plugin.
+// Scenarios match Bench.tsx one for one, written the way React code normally is: rows are
+// memoized and keyed by id, and an update replaces only the objects that changed.
+import { createElement as h, memo, useEffect, useState } from "react";
+import { AppRegistry, Text, View } from "react-native";
+
+const WARMUP = 5;
+const RUNS = 30;
+const DEFAULT_GAP = 150;
+const ROWS = 1000;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const f = (ms) => ms.toFixed(3);
+
+let nextId = 1;
+const makeRows = (count) => Array.from({ length: count }, () => ({ id: nextId++, label: `Row ${nextId - 1}` }));
+
+const Row = memo(function Row({ row }) {
+  return h(
+    View,
+    { style: { flexDirection: "row", paddingVertical: 1 } },
+    h(Text, { style: { width: 60, fontSize: 9 } }, row.id),
+    h(Text, { style: { fontSize: 9 } }, row.label),
+  );
+});
+
+function RowList({ rows }) {
+  return h(View, null, rows.map((row) => h(Row, { key: row.id, row })));
+}
+
+function Deep({ depth, color }) {
+  return depth === 0
+    ? h(View, { style: { width: 20, height: 20, backgroundColor: color } })
+    : h(View, { style: { padding: 0 } }, h(Deep, { depth: depth - 1, color }));
+}
+
+/** A scenario's state lives in its view; `step` reaches it through the setter the view registers. */
+function stateful(initial, render) {
+  let set;
+  function Scenario() {
+    const [state, setState] = useState(initial);
+    set = setState;
+    return render(state);
+  }
+  return { view: () => h(Scenario), set: (update) => set(update) };
+}
+
+function listScenario(name, initial, step, gap) {
+  return {
+    name,
+    gap,
+    setup() {
+      const s = stateful(makeRows(initial), (rows) => h(RowList, { rows }));
+      return { view: s.view, step: (i) => s.set((rows) => step(rows, i) ?? rows) };
+    },
+  };
+}
+
+const SCENARIOS = [
+  {
+    name: "counter",
+    setup() {
+      const s = stateful(0, (count) => h(View, null, h(Text, null, "Count: ", count)));
+      return { view: s.view, step: (i) => s.set(i + 1) };
+    },
+  },
+  {
+    name: "deep-50-prop",
+    setup() {
+      const s = stateful("red", (color) => h(Deep, { depth: 50, color }));
+      return { view: s.view, step: (i) => s.set(i % 2 ? "red" : "blue") };
+    },
+  },
+  {
+    name: "list-create-clear",
+    gap: 600,
+    setup() {
+      const s = stateful([], (rows) => h(RowList, { rows }));
+      return {
+        view: s.view,
+        step(i) {
+          const create = i % 2 === 0;
+          s.set(create ? makeRows(ROWS) : []);
+          return create ? "list-create-1k" : "list-clear-1k";
+        },
+      };
+    },
+  },
+  listScenario("list-append-1k", ROWS, (rows) => [...rows, ...makeRows(1)]),
+  listScenario("list-remove-first-1k", ROWS + WARMUP + RUNS, (rows) => rows.slice(1)),
+  listScenario("list-swap-1k", ROWS, (rows) => {
+    const next = [...rows];
+    [next[1], next[ROWS - 2]] = [next[ROWS - 2], next[1]];
+    return next;
+  }),
+  listScenario("list-reverse-1k", ROWS, (rows) => [...rows].reverse(), 300),
+  listScenario("list-update-every-10th-1k", ROWS, (rows, i) =>
+    rows.map((row, r) => (r % 10 === 0 ? { id: row.id, label: `Row ${row.id} (${i})` } : row)),
+  ),
+];
+
+async function run(only, setCurrent, setStatus) {
+  const samples = [];
+  await sleep(500);
+  for (const scenario of SCENARIOS) {
+    if (only && scenario.name !== only) continue;
+    setStatus(scenario.name);
+    const { view, step } = scenario.setup();
+    setCurrent(() => view);
+    const gap = scenario.gap ?? DEFAULT_GAP;
+    await sleep(gap * 2);
+    let previous;
+    for (let i = 0; i < WARMUP + RUNS; i++) {
+      await sleep(gap);
+      const t0 = performance.now();
+      if (previous) previous.until = t0;
+      const name = step(i) ?? scenario.name;
+      previous = { scenario: name, t0, until: Infinity };
+      if (i >= WARMUP) samples.push(previous);
+    }
+    await sleep(gap);
+    if (previous) previous.until = performance.now();
+    setCurrent(() => null);
+    await sleep(gap * 2);
+  }
+  setStatus("Done");
+  // React has no commit hook here; scripts/bench.mjs times these from the native lines.
+  for (const { scenario, t0, until } of samples) {
+    console.log(`[SolidBench] sample ${scenario} t0=${f(t0)} until=${f(until)} commits=0`);
+  }
+  console.log("[SolidBench] done");
+}
+
+function Bench({ only }) {
+  const [current, setCurrent] = useState(null);
+  const [status, setStatus] = useState("Starting…");
+  useEffect(() => void run(only, setCurrent, setStatus), []);
+  return h(
+    View,
+    { style: { flex: 1, paddingTop: 48, paddingHorizontal: 8, backgroundColor: "white" } },
+    h(Text, { style: { fontSize: 14, color: "#666", marginBottom: 4 } }, status),
+    current ? current() : null,
+  );
+}
+
+/** Same launch props as src/Root.tsx. Without `screen: "bench"`, a placeholder: startup isn't compared (the Solid app starts on its demo screen). */
+function Root({ screen, scenario, logCommits }) {
+  if (logCommits) console.log(`[SolidBench] bundleStart=${globalThis.__BUNDLE_START_TIME__?.toFixed(3)}`);
+  return screen === "bench" ? h(Bench, { only: scenario }) : h(Text, null, "React bench");
+}
+
+AppRegistry.registerComponent("SolidExample", () => Root);

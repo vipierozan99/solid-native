@@ -1,0 +1,360 @@
+{
+  "label": "react-emulator",
+  "renderer": "react",
+  "date": "2026-12-04T17:59:27.406Z",
+  "commit": "ea1d73b",
+  "build": "release",
+  "device": {
+    "model": "sdk_gphone64_x86_64",
+    "android": "16",
+    "abi": "x86_64",
+    "avd": "vox_pixel",
+    "host": "Intel(R) Core(TM) Ultra X7 358H"
+  },
+  "reactNative": "0.88.1",
+  "unit": "ms; median/p95/min over runs",
+  "scenarios": {
+    "counter": {
+      "runs": 30,
+      "commits": 0,
+      "schedules": 1,
+      "mounts": 1,
+      "created": "NaN–NaN",
+      "cloned": "NaN–NaN",
+      "layout": {
+        "median": 1,
+        "p95": 2,
+        "min": 0
+      },
+      "diff": {
+        "median": 0,
+        "p95": 0,
+        "min": 0
+      },
+      "to scheduled": {
+        "median": 1.996,
+        "p95": 2.284,
+        "min": 0.535
+      },
+      "mount": {
+        "median": 1.149,
+        "p95": 1.482,
+        "min": 0.535
+      },
+      "total": {
+        "median": 17.579,
+        "p95": 17.883,
+        "min": 16.742
+      },
+      "layout nodes": {
+        "median": 5,
+        "p95": 5,
+        "min": 5
+      }
+    },
+    "deep-50-prop": {
+      "runs": 30,
+      "commits": 0,
+      "schedules": 1,
+      "mounts": 1,
+      "created": "NaN–NaN",
+      "cloned": "NaN–NaN",
+      "layout": {
+        "median": 0,
+        "p95": 1,
+        "min": 0
+      },
+      "diff": {
+        "median": 0,
+        "p95": 1,
+        "min": 0
+      },
+      "to scheduled": {
+        "median": 3.259,
+        "p95": 3.47,
+        "min": 1.019
+      },
+      "mount": {
+        "median": 0.421,
+        "p95": 0.527,
+        "min": 0.159
+      },
+      "total": {
+        "median": 16.891,
+        "p95": 17.116,
+        "min": 16.206
+      },
+      "layout nodes": {
+        "median": 54,
+        "p95": 54,
+        "min": 54
+      }
+    },
+    "list-clear-1k": {
+      "runs": 15,
+      "commits": 0,
+      "schedules": 1,
+      "mounts": 1,
+      "created": "NaN–NaN",
+      "cloned": "NaN–NaN",
+      "layout": {
+        "median": 0,
+        "p95": 0,
+        "min": 0
+      },
+      "diff": {
+        "median": 5,
+        "p95": 6,
+        "min": 4
+      },
+      "to scheduled": {
+        "median": 14.519,
+        "p95": 15.315,
+        "min": 13.757
+      },
+      "mount": {
+        "median": 3.097,
+        "p95": 5.69,
+        "min": 2.837
+      },
+      "total": {
+        "median": 19.238,
+        "p95": 21.558,
+        "min": 18.428
+      },
+      "layout nodes": {
+        "median": 4,
+        "p95": 4,
+        "min": 4
+      }
+    },
+    "list-create-1k": {
+      "runs": 15,
+      "commits": 0,
+      "schedules": 1,
+      "mounts": 1,
+      "created": "NaN–NaN",
+      "cloned": "NaN–NaN",
+      "layout": {
+        "median": 85,
+        "p95": 86,
+        "min": 83
+      },
+      "diff": {
+        "median": 2,
+        "p95": 2,
+        "min": 1
+      },
+      "to scheduled": {
+        "median": 167.398,
+        "p95": 184.749,
+        "min": 161.237
+      },
+      "mount": {
+        "median": 49.133,
+        "p95": 93.782,
+        "min": 40.665
+      },
+      "total": {
+        "median": 223.305,
+        "p95": 268.021,
+        "min": 211.026
+      },
+      "layout nodes": {
+        "median": 3004,
+        "p95": 3004,
+        "min": 3004
+      }
+    },
+    "list-append-1k": {
+      "runs": 30,
+      "commits": 0,
+      "schedules": 1,
+      "mounts": 1,
+      "created": "NaN–NaN",
+      "cloned": "NaN–NaN",
+      "layout": {
+        "median": 40,
+        "p95": 62,
+        "min": 38
+      },
+      "diff": {
+        "median": 3,
+        "p95": 3,
+        "min": 2
+      },
+      "to scheduled": {
+        "median": 50.084,
+        "p95": 72.041,
+        "min": 47.298
+      },
+      "mount": {
+        "median": 0.397,
+        "p95": 0.958,
+        "min": 0.324
+      },
+      "total": {
+        "median": 66.487,
+        "p95": 84.211,
+        "min": 49.493
+      },
+      "layout nodes": {
+        "median": 1027,
+        "p95": 1040,
+        "min": 1012
+      }
+    },
+    "list-remove-first-1k": {
+      "runs": 30,
+      "commits": 0,
+      "schedules": 1,
+      "mounts": 1,
+      "created": "NaN–NaN",
+      "cloned": "NaN–NaN",
+      "layout": {
+        "median": 4,
+        "p95": 6,
+        "min": 3
+      },
+      "diff": {
+        "median": 4,
+        "p95": 4,
+        "min": 3
+      },
+      "to scheduled": {
+        "median": 25.005,
+        "p95": 26.737,
+        "min": 23.244
+      },
+      "mount": {
+        "median": 3.246,
+        "p95": 3.536,
+        "min": 1.74
+      },
+      "total": {
+        "median": 36.332,
+        "p95": 36.612,
+        "min": 34.849
+      },
+      "layout nodes": {
+        "median": 1019,
+        "p95": 1032,
+        "min": 1004
+      }
+    },
+    "list-swap-1k": {
+      "runs": 30,
+      "commits": 0,
+      "schedules": 1,
+      "mounts": 1,
+      "created": "NaN–NaN",
+      "cloned": "NaN–NaN",
+      "layout": {
+        "median": 1,
+        "p95": 2,
+        "min": 1
+      },
+      "diff": {
+        "median": 5,
+        "p95": 6,
+        "min": 5
+      },
+      "to scheduled": {
+        "median": 20.436,
+        "p95": 21.448,
+        "min": 17.385
+      },
+      "mount": {
+        "median": 32.316,
+        "p95": 55.872,
+        "min": 30.605
+      },
+      "total": {
+        "median": 65.44,
+        "p95": 88.891,
+        "min": 63.666
+      },
+      "layout nodes": {
+        "median": 1004,
+        "p95": 1004,
+        "min": 1004
+      }
+    },
+    "list-reverse-1k": {
+      "runs": 30,
+      "commits": 0,
+      "schedules": 1,
+      "mounts": 1,
+      "created": "NaN–NaN",
+      "cloned": "NaN–NaN",
+      "layout": {
+        "median": 1,
+        "p95": 2,
+        "min": 1
+      },
+      "diff": {
+        "median": 7,
+        "p95": 8,
+        "min": 4
+      },
+      "to scheduled": {
+        "median": 28.612,
+        "p95": 29.597,
+        "min": 22.576
+      },
+      "mount": {
+        "median": 31.347,
+        "p95": 54.802,
+        "min": 30.355
+      },
+      "total": {
+        "median": 64.25,
+        "p95": 87.234,
+        "min": 62.74
+      },
+      "layout nodes": {
+        "median": 1004,
+        "p95": 1004,
+        "min": 1004
+      }
+    },
+    "list-update-every-10th-1k": {
+      "runs": 30,
+      "commits": 0,
+      "schedules": 1,
+      "mounts": 1,
+      "created": "NaN–NaN",
+      "cloned": "NaN–NaN",
+      "layout": {
+        "median": 8,
+        "p95": 9,
+        "min": 4
+      },
+      "diff": {
+        "median": 5,
+        "p95": 6,
+        "min": 3
+      },
+      "to scheduled": {
+        "median": 30.998,
+        "p95": 32.695,
+        "min": 23.681
+      },
+      "mount": {
+        "median": 2.751,
+        "p95": 3.423,
+        "min": 1.652
+      },
+      "total": {
+        "median": 35.569,
+        "p95": 36.279,
+        "min": 34.273
+      },
+      "layout nodes": {
+        "median": 1204,
+        "p95": 1204,
+        "min": 1204
+      }
+    }
+  }
+}

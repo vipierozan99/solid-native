@@ -1,8 +1,10 @@
 // Runs the benchmark (docs/benchmark.md) on the connected device or emulator and writes a summary.
 //
-//   pnpm bench [--build] [--label m1-emulator] [--startup 10] [--scenario name]
+//   pnpm bench [--build] [--react] [--label m1-emulator] [--startup 10] [--scenario name]
 //
 // --build    builds and installs the release APK first (needs JAVA_HOME pointing at JDK 17+).
+// --react    measures the React version of the bench (react-bench/index.js), installed as
+//            com.solidexample.react; startup isn't timed.
 // --label    results go to benchmarks/<label>.json (default: m1-<device model>).
 // --startup  cold launches of the demo app to time (default 10; 0 skips).
 // --scenario runs one benchmark scenario (see apps/example/src/Bench.tsx).
@@ -19,24 +21,27 @@ import { parseArgs } from "node:util";
 
 const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repoDir = join(appDir, "../..");
-const PACKAGE = "com.solidexample";
-const ACTIVITY = `${PACKAGE}/.MainActivity`;
-
 const { values: args } = parseArgs({
   options: {
     build: { type: "boolean", default: false },
+    react: { type: "boolean", default: false },
     label: { type: "string" },
     startup: { type: "string", default: "10" },
     scenario: { type: "string" },
   },
 });
 
+const PACKAGE = args.react ? "com.solidexample.react" : "com.solidexample";
+const ACTIVITY = `${PACKAGE}/com.solidexample.MainActivity`;
+if (args.react) args.startup = "0";
+
 const adb = (...argv) => execFileSync("adb", argv, { encoding: "utf8" }).trim();
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 if (args.build) {
   console.log("Building and installing the release APK…");
-  execFileSync("./gradlew", ["-q", "installRelease"], { cwd: join(appDir, "android"), stdio: "inherit" });
+  const gradleArgs = ["-q", "installRelease", ...(args.react ? ["-PreactBench"] : [])];
+  execFileSync("./gradlew", gradleArgs, { cwd: join(appDir, "android"), stdio: "inherit" });
 }
 
 const debuggable = adb("shell", "dumpsys", "package", PACKAGE).includes("DEBUGGABLE");
@@ -86,7 +91,15 @@ for (const s of samples) {
   const inStep = (t) => t >= s.t0 && t < s.until;
   const stepMounts = mounts.filter((m) => inStep(m.start));
   const stepFabric = fabric.filter((f) => inStep(f.t));
-  const row = { commits: s.commits, created: s.created, cloned: s.cloned, schedules: schedules.filter(inStep).length, mounts: stepMounts.length };
+  const stepSchedules = schedules.filter(inStep);
+  const row = { commits: s.commits, created: s.created, cloned: s.cloned, schedules: stepSchedules.length, mounts: stepMounts.length };
+  // Renderer-neutral: from the write until native schedules the (last) mount, and until the
+  // last mount is done. Works without a commit hook, so it's what compares Solid with React.
+  if (stepSchedules.length) row["to scheduled"] = Math.max(...stepSchedules) - s.t0;
+  if (stepMounts.length) {
+    row.mount = stepMounts.reduce((n, m) => n + m.end - m.start, 0);
+    row.total = Math.max(...stepMounts.map((m) => m.end)) - s.t0;
+  }
   if (stepFabric.length) {
     Object.assign(row, {
       layout: stepFabric.reduce((n, f) => n + f.layout, 0),
@@ -101,30 +114,34 @@ for (const s of samples) {
       build: s.built - s.start,
       "fabric commit": s.end - s.built,
       js: s.end - s.t0,
-      ...(mount && { "mount wait": mount.start - s.end, mount: mount.end - mount.start, total: mount.end - s.t0 }),
+      ...(mount && { "mount wait": mount.start - s.end }),
     });
   }
   if (!byScenario.has(s.scenario)) byScenario.set(s.scenario, []);
   byScenario.get(s.scenario).push(row);
 }
 
-const TIMES = ["flush", "build", "fabric commit", "layout", "diff", "js", "mount wait", "mount", "total"];
+const TIMES = ["flush", "build", "fabric commit", "layout", "diff", "js", "to scheduled", "mount wait", "mount", "total"];
 const COUNTS = ["commits", "schedules", "mounts", "created", "cloned"];
 // Varies with the list's length during a scenario, so it's summarized like a time.
 const SIZES = ["layout nodes"];
 const scenarios = {};
 for (const [name, rows] of byScenario) {
   scenarios[name] = { runs: rows.length };
-  for (const key of COUNTS) scenarios[name][key] = range(rows.map((r) => r[key]));
+  for (const key of COUNTS) {
+    const values = rows.map((r) => r[key]).filter((v) => v !== undefined);
+    if (values.length) scenarios[name][key] = range(values);
+  }
   for (const key of [...TIMES, ...SIZES]) {
     const values = rows.map((r) => r[key]).filter((v) => v !== undefined);
     if (values.length) scenarios[name][key] = stats(values);
   }
 }
 
-const label = args.label ?? `m1-${adb("shell", "getprop", "ro.product.model").replace(/\W+/g, "-").toLowerCase()}`;
+const label = args.label ?? `${args.react ? "react" : "m1"}-${adb("shell", "getprop", "ro.product.model").replace(/\W+/g, "-").toLowerCase()}`;
 const result = {
   label,
+  renderer: args.react ? "react" : "solid-native",
   date: new Date().toISOString(),
   commit: execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: repoDir, encoding: "utf8" }).trim(),
   build: debuggable ? "debug" : "release",
@@ -216,12 +233,12 @@ function printTable({ startup, scenarios }) {
     for (const [k, s] of Object.entries(startup)) console.log(`  ${k.padEnd(16)} ${cell(s)}`);
   }
   console.log("\nScenarios, median (p95), ms");
-  const times = ["js", "flush", "build", "fabric commit", "layout", "mount", "total"];
+  const times = ["js", "to scheduled", "flush", "build", "fabric commit", "layout", "mount", "total"];
   const head = ["scenario", ...times, "commits", "mounts", "created", "cloned"];
   const rows = Object.entries(scenarios).map(([name, s]) => [
     name,
     ...times.map((k) => cell(s[k])),
-    ...["commits", "mounts", "created", "cloned"].map((k) => String(s[k])),
+    ...["commits", "mounts", "created", "cloned"].map((k) => String(s[k] ?? "–")),
   ]);
   const widths = head.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i].length)));
   for (const r of [head, ...rows]) console.log("  " + r.map((c, i) => c.padEnd(widths[i])).join("  "));

@@ -1,0 +1,7 @@
+// pnpm workspace with node-linker=hoisted: packages live in the repo root's node_modules.
+pluginManagement { includeBuild("../../../node_modules/@react-native/gradle-plugin") }
+plugins { id("com.facebook.react.settings") }
+extensions.configure(com.facebook.react.ReactSettingsExtension){ ex -> ex.autolinkLibrariesFromCommand() }
+rootProject.name = 'SolidExample'
+include ':app'
+includeBuild('../../../node_modules/@react-native/gradle-plugin')

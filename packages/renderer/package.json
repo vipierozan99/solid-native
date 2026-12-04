@@ -8,15 +8,23 @@
     ".": "./src/index.ts",
     "./jsx-runtime": "./src/jsx-runtime.ts",
     "./jsx-dev-runtime": "./src/jsx-runtime.ts",
-    "./testing": "./src/testing/index.ts"
+    "./testing": "./src/testing/index.ts",
+    "./setup": "./src/setup.ts",
+    "./logbox-stub": "./src/logbox-stub.ts"
   },
   "dependencies": {
     "@react-native/normalize-colors": "0.88.1"
   },
   "peerDependencies": {
-    "solid-js": "^2.0.4"
+    "solid-js": "^2.0.4",
+    "react-native": "0.88.x"
   },
   "devDependencies": {
     "solid-js": "2.0.4"
+  },
+  "peerDependenciesMeta": {
+    "react-native": {
+      "optional": true
+    }
   }
 }

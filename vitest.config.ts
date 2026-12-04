@@ -31,7 +31,7 @@ export default defineConfig({
   resolve: { conditions },
   ssr: { resolve: { conditions, externalConditions: conditions } },
   test: {
-    include: ["packages/*/test/**/*.test.{ts,tsx}"],
+    include: ["{packages,apps}/*/test/**/*.test.{ts,tsx}"],
     server: { deps: { inline: [/solid-js/, /@solidjs\//] } },
   },
 });

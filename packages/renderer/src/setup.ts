@@ -1,0 +1,33 @@
+/**
+ * React-free replacement for RN's `InitializeCore` (`setUpDefaultReactNativeEnvironment` in
+ * react-native/src/private/setup). Run it before the entry module: Metro's
+ * `serializer.getModulesRunBeforeMainModule`, and import it first in the entry so it's in the
+ * bundle (Metro only runs listed modules that are already in the graph).
+ *
+ * Left out because they load React (checked by bundling each module alone):
+ * - setUpDOM and the Intersection/Mutation/Resize observers: pull in ReactFabric.
+ * - setUpReactDevTools: React DevTools backend.
+ * - LogBox.install(): its UI is a React surface. Uninstalled, LogBox ignores logs and dev
+ *   errors fall back to the native red box. TODO: Solid error overlay (architecture §11, layer 8).
+ * - AppRegistry: renders through React; `registerApp` replaces it.
+ */
+declare const __DEV__: boolean;
+
+require("react-native/Libraries/Core/setUpGlobals");
+require("react-native/src/private/setup/setUpPerformance").default();
+require("react-native/Libraries/Core/polyfillPromise");
+require("react-native/Libraries/Core/setUpTimers");
+require("react-native/Libraries/Core/setUpErrorHandling");
+require("react-native/Libraries/Core/setUpRegeneratorRuntime");
+require("react-native/Libraries/Core/setUpXHR");
+require("react-native/Libraries/Core/setUpAlert");
+require("react-native/Libraries/Core/setUpNavigator");
+require("react-native/Libraries/Core/setUpBatchedBridge");
+require("react-native/Libraries/Core/setUpSegmentFetcher");
+if (__DEV__) {
+  require("react-native/Libraries/Core/checkNativeVersion");
+  // HMR client and dev menu wiring; React-free.
+  require("react-native/Libraries/Core/setUpDeveloperTools");
+}
+
+export {};

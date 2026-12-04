@@ -1,0 +1,271 @@
+import { createMemo, createSignal, For, Loading, Show } from "solid-js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { render } from "@solid-native/renderer";
+import { FakeFabric, nextCommit, type FakeNode } from "@solid-native/renderer/testing";
+import { Text, View } from "@solid-native/core";
+
+const ROOT = 11;
+let fabric: FakeFabric;
+let dispose: (() => void) | undefined;
+
+beforeEach(() => {
+  fabric = new FakeFabric().install();
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = undefined;
+});
+
+async function mount(app: () => unknown): Promise<void> {
+  dispose = render(app as never, ROOT);
+  await nextCommit();
+  fabric.resetCalls();
+}
+
+const textOf = (node: FakeNode): string =>
+  node.viewName === "RCTRawText" ? String(node.props.text) : node.children.map(textOf).join("");
+
+describe("mounting", () => {
+  it("mounts the whole tree in one commit, with flattened style and processed colors", async () => {
+    dispose = render(
+      () => (
+        <View style={[{ flex: 1 }, { backgroundColor: "red" }]}>
+          <Text>Hello</Text>
+        </View>
+      ),
+      ROOT,
+    );
+    await nextCommit();
+
+    expect(fabric.toJSON(ROOT)).toEqual([
+      {
+        type: "RCTView",
+        props: { flex: 1, backgroundColor: 0xffff0000 | 0 },
+        children: [{ type: "RCTText", props: {}, children: ["Hello"] }],
+      },
+    ]);
+    expect(fabric.calls).toMatchObject({ completeRoot: 1, createNode: 3, cloneNodeWithNewChildren: 0 });
+  });
+
+  it("renders nested Text as RCTVirtualText", async () => {
+    await mount(() => (
+      <Text>
+        Hello <Text style={{ fontWeight: "bold" }}>world</Text>
+      </Text>
+    ));
+
+    expect(fabric.toJSON(ROOT)).toEqual([
+      {
+        type: "RCTText",
+        props: {},
+        children: ["Hello ", { type: "RCTVirtualText", props: { fontWeight: "bold" }, children: ["world"] }],
+      },
+    ]);
+  });
+
+  it("rejects raw text outside <Text>, like React Native", () => {
+    expect(() => render(() => <View>oops</View>, ROOT)).toThrow(/Text strings must be rendered within a <Text>/);
+  });
+
+  it("clears the surface on dispose", async () => {
+    await mount(() => <View />);
+    dispose!();
+    dispose = undefined;
+
+    expect(fabric.root(ROOT)).toEqual([]);
+    expect(fabric.calls.completeRoot).toBe(1);
+  });
+});
+
+describe("updates", () => {
+  it("commits a tap synchronously, cloning only the changed path", async () => {
+    await mount(() => {
+      const [count, setCount] = createSignal(0);
+      return (
+        <View testID="root">
+          <View testID="static">
+            <Text>Static</Text>
+          </View>
+          <View testID="button" onTouchEnd={() => setCount(count() + 1)}>
+            <Text>{`Count: ${count()}`}</Text>
+          </View>
+        </View>
+      );
+    });
+    const staticBefore = fabric.findByTestID(ROOT, "static");
+
+    fabric.dispatchEvent(fabric.findByTestID(ROOT, "button"), "topTouchEnd");
+
+    // No await: discrete events flush and commit synchronously.
+    expect(textOf(fabric.findByTestID(ROOT, "button"))).toBe("Count: 1");
+    expect(fabric.calls).toEqual({
+      createNode: 0,
+      cloneNodeWithNewProps: 1, // the raw text
+      cloneNodeWithNewChildren: 3, // Text, button View, root View
+      cloneNodeWithNewChildrenAndProps: 0,
+      appendChild: 0,
+      completeRoot: 1,
+    });
+    // The untouched sibling subtree is shared by pointer, so Fabric's differ skips it.
+    expect(fabric.findByTestID(ROOT, "static")).toBe(staticBefore);
+  });
+
+  // Known gap: @solidjs/universal's `normalize` creates fresh text nodes for every string in a
+  // mixed children array on each update (the DOM renderer reuses them), so the static
+  // "Count: " is recreated too. Fix upstream or in our own `insert`; until then a single
+  // template string updates in place (previous test).
+  it("recreates every raw text in mixed static/dynamic text children (known gap)", async () => {
+    const [count, setCount] = createSignal(0);
+    await mount(() => <Text testID="label">Count: {count()}</Text>);
+
+    setCount(1);
+    await nextCommit();
+
+    expect(textOf(fabric.findByTestID(ROOT, "label"))).toBe("Count: 1");
+    expect(fabric.calls).toMatchObject({ createNode: 2, cloneNodeWithNewProps: 0, cloneNodeWithNewChildren: 1 });
+  });
+
+  it("batches writes from the same tick into one commit", async () => {
+    const [a, setA] = createSignal("a");
+    const [b, setB] = createSignal("b");
+    await mount(() => (
+      <View>
+        <Text>{a()}</Text>
+        <Text>{b()}</Text>
+      </View>
+    ));
+
+    setA("A");
+    setB("B");
+    await nextCommit();
+
+    expect(fabric.calls.completeRoot).toBe(1);
+    expect(fabric.root(ROOT)!.map(textOf)).toEqual(["AB"]);
+  });
+
+  it("sends removed style keys as null so Fabric resets them", async () => {
+    const [on, setOn] = createSignal(true);
+    await mount(() => <View testID="box" style={{ width: 10, backgroundColor: on() ? "#00ff0080" : undefined }} />);
+    expect(fabric.findByTestID(ROOT, "box").props).toEqual({ testID: "box", width: 10, backgroundColor: 0x8000ff00 | 0 });
+
+    setOn(false);
+    await nextCommit();
+
+    expect(fabric.findByTestID(ROOT, "box").props).toEqual({ testID: "box", width: 10 });
+    expect(fabric.calls.cloneNodeWithNewProps).toBe(1);
+  });
+
+  it("toggles Show without sending Solid's anchor nodes to native", async () => {
+    const [on, setOn] = createSignal(false);
+    await mount(() => (
+      <View testID="parent">
+        <Text>A</Text>
+        <Show when={on()}>
+          <Text>B</Text>
+        </Show>
+        <Text>C</Text>
+      </View>
+    ));
+    const texts = () => fabric.findByTestID(ROOT, "parent").children.map(textOf);
+    expect(texts()).toEqual(["A", "C"]);
+
+    setOn(true);
+    await nextCommit();
+    expect(texts()).toEqual(["A", "B", "C"]);
+
+    setOn(false);
+    await nextCommit();
+    expect(texts()).toEqual(["A", "C"]);
+    expect(fabric.findAll(ROOT, (n) => n.viewName.startsWith("__"))).toEqual([]);
+  });
+});
+
+describe("lists", () => {
+  it("inserts, removes and reorders with For, reusing native nodes on moves", async () => {
+    const [items, setItems] = createSignal(["a", "b", "c"]);
+    await mount(() => (
+      <View testID="list">
+        <For each={items()}>{(item) => <Text>{item}</Text>}</For>
+      </View>
+    ));
+    const list = () => fabric.findByTestID(ROOT, "list").children;
+    const tagOf = (text: string) => list().find((n) => textOf(n) === text)!.tag;
+    const tagA = tagOf("a");
+
+    setItems(["a", "x", "b", "c"]);
+    await nextCommit();
+    expect(list().map(textOf)).toEqual(["a", "x", "b", "c"]);
+
+    setItems(["c", "b", "a"]);
+    await nextCommit();
+    expect(list().map(textOf)).toEqual(["c", "b", "a"]);
+    expect(tagOf("a")).toBe(tagA);
+
+    setItems([]);
+    await nextCommit();
+    expect(list()).toEqual([]);
+  });
+});
+
+describe("events", () => {
+  it("tells native a handler exists with `true` and routes the event back to it", async () => {
+    const layouts: unknown[] = [];
+    await mount(() => <View testID="box" onLayout={(e) => layouts.push(e.nativeEvent.layout)} />);
+    const box = fabric.findByTestID(ROOT, "box");
+    expect(box.props.onLayout).toBe(true);
+
+    fabric.dispatchEvent(box, "topLayout", { layout: { x: 0, y: 0, width: 10, height: 20 } });
+    expect(layouts).toEqual([{ x: 0, y: 0, width: 10, height: 20 }]);
+  });
+
+  it("bubbles touch events to ancestors until stopPropagation", async () => {
+    const log: string[] = [];
+    await mount(() => (
+      <View onTouchEnd={() => log.push("outer")}>
+        <View onTouchEnd={() => log.push("middle")}>
+          <View testID="inner" onTouchEnd={() => log.push("inner")} />
+        </View>
+      </View>
+    ));
+
+    fabric.dispatchEvent(fabric.findByTestID(ROOT, "inner"), "topTouchEnd");
+    expect(log).toEqual(["inner", "middle", "outer"]);
+  });
+});
+
+describe("async", () => {
+  it("shows the fallback, then keeps the old tree on screen until a refetch settles", async () => {
+    const [query, setQuery] = createSignal("a");
+    let resolve!: (value: string) => void;
+    await mount(() => {
+      const result = createMemo(() => {
+        const q = query();
+        return new Promise<string>((r) => (resolve = (v) => r(`${q}:${v}`)));
+      });
+      return (
+        <View testID="root">
+          <Loading fallback={<Text>Loading</Text>}>
+            <Text>{result()}</Text>
+          </Loading>
+        </View>
+      );
+    });
+    const content = () => textOf(fabric.findByTestID(ROOT, "root"));
+    expect(content()).toBe("Loading");
+
+    resolve("one");
+    await nextCommit();
+    expect(content()).toBe("a:one");
+
+    setQuery("b");
+    await nextCommit();
+    fabric.resetCalls();
+    expect(content()).toBe("a:one");
+
+    resolve("two");
+    await nextCommit();
+    expect(content()).toBe("b:two");
+    expect(fabric.calls.completeRoot).toBe(1);
+  });
+});

@@ -1,0 +1,23 @@
+{
+  "name": "@solid-native/renderer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Solid universal renderer targeting React Native's Fabric (nativeFabricUIManager).",
+  "exports": {
+    ".": "./src/index.ts",
+    "./jsx-runtime": "./src/jsx-runtime.ts",
+    "./jsx-dev-runtime": "./src/jsx-runtime.ts",
+    "./testing": "./src/testing/index.ts"
+  },
+  "dependencies": {
+    "@react-native/normalize-colors": "0.88.1",
+    "@solidjs/universal": "2.0.4"
+  },
+  "peerDependencies": {
+    "solid-js": "^2.0.4"
+  },
+  "devDependencies": {
+    "solid-js": "2.0.4"
+  }
+}

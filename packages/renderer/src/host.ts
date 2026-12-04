@@ -1,0 +1,203 @@
+import { getFabric, type FabricUIManager, type RawProps, type ShadowNode } from "./binding";
+import { flattenStyle, toNativeValue } from "./props";
+
+/**
+ * Strategy A (docs/architecture.md §4): a mutable JS mirror of the host tree. Solid's
+ * renderer mutates mirrors; each mutation marks the node and its ancestors dirty, and one
+ * commit per flush clones only the dirty paths and calls `completeRoot` once. Clean subtrees
+ * reuse their last ShadowNode, so Fabric's differ short-circuits on them by pointer.
+ */
+export class HostNode {
+  /** Even tags, like ReactFabric; surface (root) tags are assigned by native. */
+  readonly tag = (nextTag += 2);
+  parent: HostNode | null = null;
+  readonly children: HostNode[] = [];
+  /** Function props by name, looked up at event dispatch; native only sees `true`. */
+  readonly handlers: Record<string, (event: never) => void> = {};
+  /** Full current native props (flattened, processed); what `createNode` gets. */
+  readonly nativeProps: RawProps = {};
+  /** Native props changed since the last commit, `null` meaning reset. */
+  pendingProps: RawProps | null = null;
+  childrenChanged = false;
+  /** This node or a descendant changed since the last commit; set on every ancestor up to the root. */
+  dirty: boolean;
+  /** Last ShadowNode built for this node; `null` until its first commit. */
+  shadow: ShadowNode | null = null;
+  style: Record<string, unknown> = {};
+
+  constructor(
+    readonly viewName: string,
+    /** Set only on surface roots. */
+    readonly rootTag?: number,
+  ) {
+    // Sentinels never reach native, so they never need building.
+    this.dirty = viewName !== SENTINEL;
+  }
+
+  get virtual(): boolean {
+    return this.viewName === SENTINEL;
+  }
+}
+
+export function createRoot(rootTag: number): HostNode {
+  const root = new HostNode(ROOT, rootTag);
+  roots.add(root);
+  return root;
+}
+
+export function releaseRoot(root: HostNode): void {
+  commitRoot(root, getFabric());
+  roots.delete(root);
+}
+
+/** Commits every surface with pending changes: at most one `completeRoot` per surface. */
+export function commit(): void {
+  scheduled = false;
+  if (roots.size === 0) return;
+  const fabric = getFabric();
+  for (const root of roots) commitRoot(root, fabric);
+}
+
+export const hostOps = {
+  createElement(viewName: string, staticProps?: Record<string, unknown>): HostNode {
+    const node = new HostNode(viewName);
+    if (staticProps) for (const key in staticProps) setProperty(node, key, staticProps[key]);
+    return node;
+  },
+  createTextNode(text: string): HostNode {
+    const node = new HostNode(RAW_TEXT);
+    node.nativeProps.text = text;
+    return node;
+  },
+  // Solid uses empty text nodes as list anchors; native would reject raw text outside <Text>.
+  createSentinel: () => new HostNode(SENTINEL),
+  isTextNode: (node: HostNode) => node.viewName === RAW_TEXT,
+  replaceText(node: HostNode, text: string): void {
+    updateNativeProp(node, "text", text);
+  },
+  setProperty,
+  insertNode(parent: HostNode, node: HostNode, anchor?: HostNode): void {
+    if (node.viewName === RAW_TEXT && !TEXT_CONTAINERS.has(parent.viewName)) {
+      throw new Error(
+        `Text strings must be rendered within a <Text> component. Text: "${String(node.nativeProps.text)}"`,
+      );
+    }
+    if (node.parent) hostOps.removeNode(node.parent, node);
+    const index = anchor ? parent.children.indexOf(anchor) : -1;
+    if (index < 0) parent.children.push(node);
+    else parent.children.splice(index, 0, node);
+    node.parent = parent;
+    if (!node.virtual) childrenChanged(parent);
+  },
+  removeNode(parent: HostNode, node: HostNode): void {
+    const index = parent.children.indexOf(node);
+    if (index < 0) return;
+    parent.children.splice(index, 1);
+    node.parent = null;
+    if (!node.virtual) childrenChanged(parent);
+  },
+  getParentNode: (node: HostNode) => node.parent ?? undefined,
+  getFirstChild: (node: HostNode) => node.children[0],
+  // O(siblings); fine for M1, M2's C++ handles keep sibling links natively.
+  getNextSibling(node: HostNode): HostNode | undefined {
+    const siblings = node.parent?.children;
+    return siblings?.[siblings.indexOf(node) + 1];
+  },
+};
+
+function setProperty(node: HostNode, name: string, value: unknown): void {
+  if (name === "children" || name === "ref") return;
+  if (name === "style") return setStyle(node, value);
+  if (typeof value === "function") node.handlers[name] = value as (event: never) => void;
+  else delete node.handlers[name];
+  updateNativeProp(node, name, toNativeValue(name, value));
+}
+
+function setStyle(node: HostNode, style: unknown): void {
+  const next = flattenStyle(style);
+  for (const key in node.style) if (!(key in next)) updateNativeProp(node, key, null);
+  for (const key in next) updateNativeProp(node, key, toNativeValue(key, next[key]));
+  node.style = next;
+}
+
+function updateNativeProp(node: HostNode, key: string, value: unknown): void {
+  if (value === null) {
+    if (!(key in node.nativeProps)) return;
+    delete node.nativeProps[key];
+  } else {
+    if (node.nativeProps[key] === value) return;
+    node.nativeProps[key] = value;
+  }
+  // Before the first commit, createNode sends the full nativeProps anyway.
+  if (node.shadow) {
+    (node.pendingProps ??= {})[key] = value;
+    markDirty(node);
+  }
+}
+
+function childrenChanged(node: HostNode): void {
+  node.childrenChanged = true;
+  markDirty(node);
+}
+
+function markDirty(node: HostNode): void {
+  // Stopping at the first dirty ancestor keeps marking amortized O(1) per flush.
+  for (let n: HostNode | null = node; n && !n.dirty; n = n.parent) n.dirty = true;
+  if (!scheduled) {
+    scheduled = true;
+    // Queued from inside Solid's microtask flush, so it runs after that flush completes.
+    queueMicrotask(commit);
+  }
+}
+
+function commitRoot(root: HostNode, fabric: FabricUIManager): void {
+  if (!root.dirty) return;
+  fabric.completeRoot(root.rootTag!, buildChildren(root, root.rootTag!, fabric));
+  root.dirty = false;
+  root.childrenChanged = false;
+}
+
+function build(node: HostNode, rootTag: number, fabric: FabricUIManager): ShadowNode {
+  if (!node.dirty) return node.shadow!;
+  let shadow: ShadowNode;
+  if (node.shadow === null) {
+    shadow = fabric.createNode(node.tag, node.viewName, rootTag, { ...node.nativeProps }, node);
+    for (const child of node.children) {
+      if (!child.virtual) fabric.appendChild(shadow, build(child, rootTag, fabric));
+    }
+  } else {
+    // A rebuilt child always has a new ShadowNode, so the parent must point at it.
+    const newChildren = node.childrenChanged || node.children.some((c) => c.dirty);
+    const props = node.pendingProps;
+    if (newChildren) {
+      const children = buildChildren(node, rootTag, fabric);
+      shadow = props
+        ? fabric.cloneNodeWithNewChildrenAndProps(node.shadow, children, props)
+        : fabric.cloneNodeWithNewChildren(node.shadow, children);
+    } else if (props) {
+      shadow = fabric.cloneNodeWithNewProps(node.shadow, props);
+    } else {
+      shadow = node.shadow;
+    }
+  }
+  node.shadow = shadow;
+  node.pendingProps = null;
+  node.childrenChanged = false;
+  node.dirty = false;
+  return shadow;
+}
+
+function buildChildren(node: HostNode, rootTag: number, fabric: FabricUIManager): ShadowNode[] {
+  const children: ShadowNode[] = [];
+  for (const child of node.children) if (!child.virtual) children.push(build(child, rootTag, fabric));
+  return children;
+}
+
+let nextTag = 0;
+let scheduled = false;
+const roots = new Set<HostNode>();
+
+const ROOT = "__SolidNativeRoot";
+const SENTINEL = "__SolidNativeSentinel";
+export const RAW_TEXT = "RCTRawText";
+const TEXT_CONTAINERS = new Set(["RCTText", "RCTVirtualText"]);

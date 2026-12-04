@@ -1,0 +1,19 @@
+{
+  "name": "@solid-native/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Core components (View, Text) for Solid Native.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@solid-native/renderer": "workspace:*"
+  },
+  "peerDependencies": {
+    "solid-js": "^2.0.4"
+  },
+  "devDependencies": {
+    "solid-js": "2.0.4"
+  }
+}

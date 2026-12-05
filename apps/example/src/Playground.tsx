@@ -11,6 +11,7 @@ import { MotionDemo } from "./MotionDemo";
 import { SheetDemo } from "./SheetDemo";
 import { GalleryDemo } from "./GalleryDemo";
 import { TextInputDemo } from "./TextInputDemo";
+import { ListDemo } from "./ListDemo";
 import { MountChecks } from "./MountChecks";
 import { Bench } from "./Bench";
 import { UISpike } from "./UISpike";
@@ -49,6 +50,12 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
         title: "Text input",
         detail: "Native-owned text; format on the UI thread (uppercase code, phone mask); commands; a growing multiline with key presses and a selection prop",
         render: () => <TextInputDemo />,
+      },
+      {
+        id: "list",
+        title: "Recycling list",
+        detail: "List: 10,000 rows of measured heights, views reused as they scroll; onEndReached loads more, scrollToIndex",
+        render: () => <ListDemo />,
       },
     ],
   },

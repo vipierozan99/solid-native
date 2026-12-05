@@ -5,6 +5,7 @@ import { UISpike } from "./UISpike";
 import { SameFrame } from "./SameFrame";
 import { RegistryLeak } from "./RegistryLeak";
 import { BoxesBench } from "./BoxesBench";
+import { ListBench } from "./ListBench";
 import { findDemo, Playground } from "./Playground";
 
 /**
@@ -12,7 +13,7 @@ import { findDemo, Playground } from "./Playground";
  * `adb shell am start -n com.solidexample/.MainActivity --es screen mounts`.
  */
 export interface RootProps {
-  /** `bench` for the benchmark, `jsi` for JSI call costs, `ui` for the M3 spike, `frame` for the same-frame check, `leak` for the registry growth check, `boxes` for the animation benchmark (`scenario`: the box count), or a playground demo's id (Playground.tsx); anything else shows the playground menu. */
+  /** `bench` for the benchmark, `jsi` for JSI call costs, `ui` for the M3 spike, `frame` for the same-frame check, `leak` for the registry growth check, `boxes` for the animation benchmark (`scenario`: the box count), `listbench` for the list benchmark (`scenario`: the row count), or a playground demo's id (Playground.tsx); anything else shows the playground menu. */
   screen?: string;
   /** With `screen: "bench"`, runs only the named scenario; with `"boxes"`, the box count. */
   scenario?: string;
@@ -34,6 +35,7 @@ export function Root(props: RootProps) {
   if (props.screen === "frame") return <SameFrame mode={props.scenario} />;
   if (props.screen === "leak") return <RegistryLeak mode={props.scenario} />;
   if (props.screen === "boxes") return <BoxesBench n={props.scenario} />;
+  if (props.screen === "listbench") return <ListBench n={props.scenario} />;
   // A demo by its id (Playground.tsx), opened in the playground so Back leads to the menu; else the menu.
   return <Playground initial={findDemo(props.screen)} />;
 }

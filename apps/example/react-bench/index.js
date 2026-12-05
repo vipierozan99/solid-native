@@ -7,7 +7,7 @@
 // Scenarios match Bench.tsx one for one, written the way React code normally is: rows are
 // memoized and keyed by id, and an update replaces only the objects that changed.
 import { createElement as h, memo, useEffect, useState } from "react";
-import { AppRegistry, Text, View } from "react-native";
+import { AppRegistry, FlatList, Text, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 
 const WARMUP = 5;
@@ -169,10 +169,60 @@ function Boxes({ n }) {
   );
 }
 
-/** Same launch props as src/Root.tsx. Without `screen: "bench"` or `"boxes"`, a placeholder: startup isn't compared (the Solid app starts on its demo screen). */
+/** The rows of the list benchmark: same items as listBenchItems in src/ListBench.tsx. */
+const LIST_COLORS = ["#3182ce", "#38a169", "#d69e2e", "#e53e3e", "#805ad5", "#dd6b20"];
+const LIST_WORDS = "the list renders only the rows near the screen and reuses their views for the next ones in".split(" ");
+const listItems = (n) =>
+  Array.from({ length: n }, (_, id) => {
+    const words = 3 + ((id * 13) % 26);
+    return {
+      id,
+      title: `Row ${id}`,
+      body: Array.from({ length: words }, (_, w) => LIST_WORDS[(id + w) % LIST_WORDS.length]).join(" "),
+      color: LIST_COLORS[id % LIST_COLORS.length],
+    };
+  });
+
+let listT0 = 0;
+let listLogged = false;
+const ListRow = memo(function ListRow({ item, first }) {
+  return h(
+    View,
+    {
+      style: { flexDirection: "row", paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderColor: "#e2e8f0" },
+      onLayout: first
+        ? () => {
+            if (listLogged) return;
+            listLogged = true;
+            console.log(`[SolidBench] list mounted ms=${(performance.now() - listT0).toFixed(1)}`);
+          }
+        : undefined,
+    },
+    h(View, { style: { width: 36, height: 36, borderRadius: 18, marginRight: 12, backgroundColor: item.color } }),
+    h(
+      View,
+      { style: { flex: 1 } },
+      h(Text, { style: { fontSize: 16, fontWeight: "600", color: "#111" } }, item.title),
+      h(Text, { style: { fontSize: 14, color: "#4a5568", marginTop: 2 } }, item.body),
+    ),
+  );
+});
+const renderListRow = ({ item, index }) => h(ListRow, { item, first: index === 0 });
+const listKey = (item) => String(item.id);
+
+/** The list benchmark (src/ListBench.tsx) with FlatList, at its defaults: rows of unknown height, measured. */
+function ListScreen({ n }) {
+  if (listT0 === 0) listT0 = performance.now();
+  const [items] = useState(() => listItems(n));
+  useEffect(() => console.log(`[SolidBench] list n=${n}`), []);
+  return h(FlatList, { style: { flex: 1, backgroundColor: "white" }, data: items, renderItem: renderListRow, keyExtractor: listKey });
+}
+
+/** Same launch props as src/Root.tsx. Without `screen: "bench"`, `"boxes"` or `"listbench"`, a placeholder: startup isn't compared (the Solid app starts on its demo screen). */
 function Root({ screen, scenario, logCommits }) {
   if (logCommits) console.log(`[SolidBench] bundleStart=${globalThis.__BUNDLE_START_TIME__?.toFixed(3)}`);
   if (screen === "boxes") return h(Boxes, { n: Number(scenario ?? 100) });
+  if (screen === "listbench") return h(ListScreen, { n: Number(scenario ?? 10000) });
   return screen === "bench" ? h(Bench, { only: scenario }) : h(Text, null, "React bench");
 }
 

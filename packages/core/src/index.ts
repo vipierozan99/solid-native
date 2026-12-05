@@ -130,6 +130,7 @@ export function applyProps(node: HostNode, props: ViewProps): void {
   );
 }
 
+export { List, type ListHandle, type ListProps } from "./list";
 export { Pressable, type PressableProps, type PressableState } from "./pressable";
 export { TextInput, type TextInputChangeEvent, type TextInputHandle, type TextInputProps } from "./text-input";
 export { Pressability, type PressabilityConfig, type Rect, type RectOrSize } from "./pressability";

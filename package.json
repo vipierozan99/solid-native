@@ -8,7 +8,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "check:bundle": "node apps/example/scripts/check-bundle.mjs",
     "bench": "node apps/example/scripts/bench.mjs",
-    "bench:boxes": "node apps/example/scripts/boxes.mjs"
+    "bench:boxes": "node apps/example/scripts/boxes.mjs",
+    "bench:list": "node apps/example/scripts/list.mjs"
   },
   "devDependencies": {
     "@babel/core": "^7.29.0",

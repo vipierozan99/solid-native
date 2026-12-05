@@ -422,6 +422,6 @@ function SwipeRow(props: { contact: Contact }) {
 2. **M2, C++ binding (Strategy B).** Mutable handles, single commit per flush, event loop alignment, sync flush for discrete events and layout reads. Profile against M1.
 3. **M3, UI graph.** Worklets-based `createUIValue`/`createUIMemo`, non-layout fast path, layout batching, commit hook. Swipe row + collapsing header demo. *Built on Android (docs/animated.md): the graph, `toJS`, timing and spring animations, colors, UI-thread scroll and touch handlers with a pan, and the §9.3 Babel check. Collapsing header, drag and swipe-row demos run on the emulator; iOS unbuilt.*
 4. **M4, TextInput.** UI-thread `format`, native-owned text. *Built on Android (docs/textinput.md): `TextInput` in core with commands, `format` run on the UI thread in the change event and written back before the next frame; the raw keystroke was never drawn on the emulator. iOS unbuilt.*
-5. **M5, lists.** Recycling list primitive.
+5. **M5, lists.** Recycling list primitive. *Built (docs/list.md): `List` in core, plain Solid over `ScrollView`, recycling row slots between two spacers, measured or fixed heights, `onEndReached`, `scrollToIndex`. Checked on the Android emulator.*
 6. **M6, DX.** Metro config, fast refresh, error overlay, CLI template, prebuild integration.
 7. **M7, ecosystem.** Expo module audit and wrappers, router, dev client.

@@ -19,11 +19,11 @@
 // emulator shares the host's CPU, and a busy host slows a whole round.
 // CPU: the main (UI), JS and render threads' and the whole process's CPU time over the window, as
 // a share of one core.
-import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { adb, collect, cpu, cpuShare, device, launch, median, r1, sleep, spread, waitForLog } from "./frames.mjs";
 
 const { values: args } = parseArgs({
   options: {
@@ -40,66 +40,10 @@ const rounds = Number(args.rounds);
 const APPS = { solid: "com.solidexample", react: "com.solidexample.react" };
 const apps = args.apps.split(",");
 
-const adb = (...a) => execFileSync("adb", a, { encoding: "utf8", maxBuffer: 64 << 20 });
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const pct = (xs, p) => {
-  if (xs.length === 0) return NaN;
-  const sorted = [...xs].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))];
-};
-const ms = (ns) => ns / 1e6;
-const r1 = (x) => Math.round(x * 10) / 10;
-
-/** utime + stime, in clock ticks (100/s), of the process and of its threads by name. */
-function cpu(pid) {
-  const ticks = (stat) => {
-    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-    return Number(fields[11]) + Number(fields[12]);
-  };
-  const out = adb("shell", `cat /proc/${pid}/stat; for t in /proc/${pid}/task/*; do echo "$(cat $t/comm)|$(cat $t/stat)"; done`);
-  const [processLine, ...threads] = out.trim().split("\n");
-  const byName = {};
-  for (const line of threads) {
-    const [name, stat] = [line.slice(0, line.indexOf("|")), line.slice(line.indexOf("|") + 1)];
-    const isMain = stat.startsWith(`${pid} (`);
-    const key = isMain ? "ui" : /js/.test(name) ? "js" : name === "RenderThread" ? "render" : null;
-    if (key) byName[key] = (byName[key] ?? 0) + ticks(stat);
-  }
-  return { process: ticks(processLine), ...byName };
-}
-
-/** Adds framestats' frames (by IntendedVsync) to `frames`. */
-function collect(out, frames) {
-  const lines = out.split("\n");
-  const start = lines.findIndex((l) => l.startsWith("---PROFILEDATA---"));
-  if (start < 0) return;
-  const header = lines[start + 1].split(",");
-  const col = (name) => header.indexOf(name);
-  const [flags, vsync, anim, traversals, syncQueued, done] = [
-    "Flags",
-    "IntendedVsync",
-    "AnimationStart",
-    "PerformTraversalsStart",
-    "SyncQueued",
-    "FrameCompleted",
-  ].map(col);
-  for (let i = start + 2; i < lines.length && !lines[i].startsWith("---"); i++) {
-    const f = lines[i].split(",").map(Number);
-    if (f.length < header.length - 1 || f[flags] !== 0) continue;
-    frames.set(f[vsync], { vsync: f[vsync], frame: f[done] - f[vsync], anim: f[traversals] - f[anim], ui: f[syncQueued] - f[vsync] });
-  }
-}
-
 async function measure(app, n) {
   const pkg = APPS[app];
-  adb("shell", "am", "force-stop", pkg);
-  adb("logcat", "-c");
-  adb("shell", "am", "start", "-n", `${pkg}/com.solidexample.MainActivity`, "--es", "screen", "boxes", "--es", "scenario", String(n));
-  const deadline = Date.now() + 30000;
-  while (!adb("logcat", "-d", "-s", "ReactNativeJS:I").includes(`boxes n=${n}`)) {
-    if (Date.now() > deadline) throw new Error(`${app}: the boxes screen didn't start`);
-    await sleep(300);
-  }
+  launch(pkg, { screen: "boxes", scenario: n });
+  await waitForLog(new RegExp(`boxes n=${n}\\b`), `${app}: the boxes screen`);
   // Warm up: first frames, JIT, the animations' first steps.
   await sleep(3000);
   const pid = adb("shell", "pidof", pkg).trim();
@@ -114,20 +58,18 @@ async function measure(app, n) {
   const cpu1 = cpu(pid);
   const wall = (Date.now() - t0) / 1000;
   const list = [...frames.values()].sort((a, b) => a.vsync - b.vsync);
-  const span = ms(list[list.length - 1].vsync - list[0].vsync);
+  const span = (list[list.length - 1].vsync - list[0].vsync) / 1e6;
   const vsyncs = Math.round(span / (1000 / 60)) + 1;
-  const share = (key) => r1(((cpu1[key] ?? 0) - (cpu0[key] ?? 0)) / wall); // ticks/s = % of a core
-  const series = (key) => list.map((f) => ms(f[key]));
   return {
     app,
     n,
     frames: list.length,
     fps: r1((list.length / span) * 1000),
     dropped: r1((100 * (vsyncs - list.length)) / vsyncs),
-    frame: { p50: r1(pct(series("frame"), 50)), p90: r1(pct(series("frame"), 90)), p99: r1(pct(series("frame"), 99)) },
-    anim: { p50: r1(pct(series("anim"), 50)), p90: r1(pct(series("anim"), 90)), p99: r1(pct(series("anim"), 99)) },
-    ui: { p50: r1(pct(series("ui"), 50)), p90: r1(pct(series("ui"), 90)), p99: r1(pct(series("ui"), 99)) },
-    cpu: { ui: share("ui"), js: share("js"), render: share("render"), process: share("process") },
+    frame: spread(list, "frame"),
+    anim: spread(list, "anim"),
+    ui: spread(list, "ui"),
+    cpu: cpuShare(cpu0, cpu1, wall),
   };
 }
 
@@ -147,7 +89,6 @@ for (let round = 0; round < rounds; round++) {
 }
 // Per app and N, the median over rounds of each figure: one round slowed by the host (the
 // emulator shares its CPU) doesn't move it.
-const median = (xs) => pct(xs, 50);
 const summary = [];
 for (const n of counts) {
   for (const app of apps) {
@@ -182,10 +123,6 @@ if (args.label) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
   const file = join(root, "benchmarks", `${args.label}.json`);
   mkdirSync(dirname(file), { recursive: true });
-  const device = {
-    model: adb("shell", "getprop", "ro.product.model").trim(),
-    android: adb("shell", "getprop", "ro.build.version.release").trim(),
-  };
-  writeFileSync(file, JSON.stringify({ date: new Date().toISOString(), device, seconds, rounds, summary, results }, null, 2) + "\n");
+  writeFileSync(file, JSON.stringify({ date: new Date().toISOString(), device: device(), seconds, rounds, summary, results }, null, 2) + "\n");
   console.log(`Wrote ${file}`);
 }

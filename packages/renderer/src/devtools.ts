@@ -1,0 +1,438 @@
+import { OBSERVE } from "solid-js";
+import { getFabric } from "./binding";
+import { hostOps, isUIValue, liveRoots, RAW_TEXT, setDevtoolsHook, type HostNode } from "./host";
+
+/**
+ * The app's side of the Elements tab in RN DevTools (docs/devtools.md). Dev builds install it
+ * as `globalThis.__SOLID_NATIVE_DEVTOOLS__`; @solid-native/metro-config's inspector handler
+ * calls it with `Runtime.evaluate` to answer the tab's DOM, CSS and Overlay requests, and it
+ * reports tree changes back through a binding the handler adds (`Runtime.addBinding`), as
+ * the DOM domain's events.
+ *
+ * The tree is the host tree: each surface, its native views by name (`View`, `Text`, ...) and
+ * their raw text. A node's id is its tag. Props are attributes; `style` is one attribute too.
+ * Like Chrome's DOM agent, it only reports changes to nodes the frontend has been sent.
+ */
+
+export const BINDING = "__solidNativeDevtoolsEmit";
+const DOCUMENT_ID = 1;
+
+interface CdpNode {
+  nodeId: number;
+  backendNodeId: number;
+  parentId?: number;
+  nodeType: number;
+  nodeName: string;
+  localName: string;
+  nodeValue: string;
+  childNodeCount?: number;
+  children?: CdpNode[];
+  attributes?: string[];
+  documentURL?: string;
+  baseURL?: string;
+  xmlVersion?: string;
+}
+
+type Event = { method: string; params: Record<string, unknown> };
+
+/** Nodes the frontend has, by id. */
+const sent = new Map<number, HostNode>();
+/** Ids of the nodes whose children the frontend has. */
+const expanded = new Set<number>();
+/** The devtools' own views (the highlight), left out of the tree. */
+const own = new WeakSet<HostNode>();
+let queue: Event[] = [];
+let flushScheduled = false;
+let highlightNode: HostNode | null = null;
+/** The view the highlight outlines. */
+let highlightTarget: HostNode | null = null;
+/** While DevTools' "select an element" is on: a layer over each surface that takes the touches. */
+let inspectLayers: HostNode[] = [];
+
+const NAMES: Record<string, string> = {
+  RCTView: "View",
+  RCTText: "Text",
+  RCTVirtualText: "Text",
+  RCTScrollView: "ScrollView",
+  RCTScrollContentView: "ScrollContent",
+  AndroidHorizontalScrollView: "ScrollView",
+  AndroidHorizontalScrollContentView: "ScrollContent",
+  AndroidTextInput: "TextInput",
+  RCTSinglelineTextInputView: "TextInput",
+  RCTMultilineTextInputView: "TextInput",
+  __SolidNativeRoot: "Surface",
+};
+
+const idOf = (node: HostNode) => node.tag;
+/** `View` for RCTView; an Expo module's view by its module (`ExpoLinearGradient`), not its adapter. */
+const nameOf = (node: HostNode) => NAMES[node.viewName] ?? node.viewName.replace(/^ViewManagerAdapter_/, "");
+const isText = (node: HostNode) => node.viewName === RAW_TEXT;
+const visibleChildren = (node: HostNode) => node.children.filter((c) => !c.virtual && !own.has(c));
+
+function describe(node: HostNode, depth: number): CdpNode {
+  const id = idOf(node);
+  sent.set(id, node);
+  if (isText(node)) {
+    return { nodeId: id, backendNodeId: id, nodeType: 3, nodeName: "#text", localName: "", nodeValue: String(node.nativeProps.text ?? "") };
+  }
+  const children = visibleChildren(node);
+  const out: CdpNode = {
+    nodeId: id,
+    backendNodeId: id,
+    nodeType: 1,
+    nodeName: nameOf(node),
+    localName: nameOf(node),
+    nodeValue: "",
+    childNodeCount: children.length,
+    attributes: attributes(node),
+  };
+  // Like Chrome, a lone text child comes along, so `<Text>Hello</Text>` reads inline.
+  const loneText = children.length === 1 && isText(children[0]!);
+  if (depth !== 0 || loneText) {
+    out.children = children.map((c) => describe(c, depth - 1));
+    expanded.add(id);
+  }
+  return out;
+}
+
+function attributes(node: HostNode): string[] {
+  const out: string[] = [];
+  if (!node.parent && node.rootTag !== undefined) out.push("rootTag", String(node.rootTag));
+  const component = componentOf(node);
+  if (component) out.push("component", component);
+  for (const key in node.nativeProps) {
+    if (key in node.style || key === "text" || RESPONDER.test(key)) continue;
+    const value = node.nativeProps[key];
+    out.push(key, key in node.handlers ? "ƒ" : format(value));
+  }
+  const style = Object.entries(node.style)
+    .filter(([, v]) => v !== undefined)
+    .map(([k, v]) => `${k}: ${format(v)}`)
+    .join("; ");
+  if (style) out.push("style", style);
+  return out;
+}
+
+/**
+ * Components the tree doesn't name: Solid Native's primitives and Solid's control flow. A
+ * view's children are created inside the primitive that holds them, so without this every
+ * Text would read as made by `View`.
+ */
+const BUILT_IN = new Set([
+  "View", "Text", "ScrollView", "TextInput", "Pressable", "List",
+  "For", "Index", "Repeat", "Show", "Switch", "Match", "Loading", "Errored", "Reveal", "Dynamic", "Portal",
+  // Components without a name: nativeComponent's and requireNativeView's, among others.
+  "Anonymous",
+]);
+
+/** The innermost app component the view was created in (`Inbox`), from Solid's owner names. */
+function componentOf(node: HostNode): string | undefined {
+  const path = node.owner ? OBSERVE?.ownerPath(node.owner) : undefined;
+  if (!path) return undefined;
+  for (let i = path.length - 1; i >= 0; i--) {
+    const entry = path[i]!;
+    if (!entry.startsWith("<")) continue;
+    const component = entry.slice(1, -1);
+    if (!BUILT_IN.has(component)) return component;
+  }
+  return undefined;
+}
+
+/** The responder system's handlers, which Pressable and the like set on every view they make. */
+const RESPONDER = /^on(StartShouldSetResponder|MoveShouldSetResponder|Responder)/;
+
+function format(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (isUIValue(value)) return "(UI value)";
+  try {
+    // A UI value's JS side holds nothing to show; its value lives on the UI thread.
+    return JSON.stringify(value, (_key, v) => (isUIValue(v) ? "(UI value)" : v)) ?? String(value);
+  } catch {
+    return String(value);
+  }
+}
+
+function emit(event: Event): void {
+  queue.push(event);
+  if (flushScheduled) return;
+  flushScheduled = true;
+  // After the task's commit, so a burst of changes goes out as one message.
+  setTimeout(flush, 0);
+}
+
+function flush(): void {
+  flushScheduled = false;
+  const events = queue;
+  queue = [];
+  const binding = (globalThis as Record<string, unknown>)[BINDING] as ((payload: string) => void) | undefined;
+  if (binding && events.length) binding(JSON.stringify(events));
+}
+
+function previousId(parent: HostNode, node: HostNode): number {
+  const siblings = visibleChildren(parent);
+  const index = siblings.indexOf(node);
+  return index > 0 ? idOf(siblings[index - 1]!) : 0;
+}
+
+function forget(node: HostNode): void {
+  sent.delete(idOf(node));
+  expanded.delete(idOf(node));
+  for (const child of node.children) forget(child);
+}
+
+const parentId = (parent: HostNode) => idOf(parent);
+
+setDevtoolsHook({
+  inserted(parent, node) {
+    if (own.has(node) || !sent.has(parentId(parent))) return;
+    if (expanded.has(parentId(parent))) {
+      emit({ method: "DOM.childNodeInserted", params: { parentNodeId: parentId(parent), previousNodeId: previousId(parent, node), node: describe(node, 0) } });
+    } else {
+      emit({ method: "DOM.childNodeCountUpdated", params: { nodeId: parentId(parent), childNodeCount: visibleChildren(parent).length } });
+    }
+  },
+  removed(parent, node) {
+    if (own.has(node) || !sent.has(parentId(parent))) return;
+    if (expanded.has(parentId(parent))) emit({ method: "DOM.childNodeRemoved", params: { parentNodeId: parentId(parent), nodeId: idOf(node) } });
+    else emit({ method: "DOM.childNodeCountUpdated", params: { nodeId: parentId(parent), childNodeCount: visibleChildren(parent).length } });
+    forget(node);
+    if (contains(node, highlightTarget)) showHighlight(null);
+  },
+  propChanged(node) {
+    if (!sent.has(idOf(node))) return;
+    // The frontend diffs nothing itself: send every attribute's current value. Cheap enough
+    // for the nodes it has, which are the ones on screen in the tab.
+    const attrs = attributes(node);
+    for (let i = 0; i < attrs.length; i += 2) emit({ method: "DOM.attributeModified", params: { nodeId: idOf(node), name: attrs[i], value: attrs[i + 1] } });
+  },
+  textChanged(node) {
+    if (!sent.has(idOf(node))) return;
+    emit({ method: "DOM.characterDataModified", params: { nodeId: idOf(node), characterData: String(node.nativeProps.text ?? "") } });
+  },
+});
+
+/** Page coordinates and size of the node's last committed layout, or null when it has none. */
+function layout(node: HostNode): [number, number, number, number] | null {
+  if (!node.shadow) {
+    // A surface root: the size of its first child's surface is the screen's.
+    const first = visibleChildren(node)[0];
+    return first ? layout(first) : null;
+  }
+  let rect: [number, number, number, number] | null = null;
+  getFabric().measure(node.shadow, (_x, _y, width, height, pageX, pageY) => {
+    rect = [pageX, pageY, width, height];
+  });
+  return rect;
+}
+
+/** The deepest node under page point (x, y), by layout. */
+function nodeAt(node: HostNode, x: number, y: number): HostNode | null {
+  const children = visibleChildren(node);
+  for (let i = children.length - 1; i >= 0; i--) {
+    const child = children[i]!;
+    if (isText(child)) continue;
+    const hit = nodeAt(child, x, y);
+    if (hit) return hit;
+  }
+  if (!node.parent) return null;
+  const rect = layout(node);
+  return rect && x >= rect[0] && y >= rect[1] && x < rect[0] + rect[2] && y < rect[1] + rect[3] ? node : null;
+}
+
+function rootOf(node: HostNode): HostNode {
+  let n = node;
+  while (n.parent) n = n.parent;
+  return n;
+}
+
+/** Sends the frontend the path down to `node`, as setChildNodes for each closed ancestor. */
+function reveal(node: HostNode): void {
+  const path: HostNode[] = [];
+  for (let n: HostNode | null = node.parent; n; n = n.parent) path.unshift(n);
+  for (const ancestor of path) {
+    const id = idOf(ancestor);
+    if (expanded.has(id) || !sent.has(id)) continue;
+    expanded.add(id);
+    emit({ method: "DOM.setChildNodes", params: { parentId: id, nodes: visibleChildren(ancestor).map((c) => describe(c, 0)) } });
+  }
+  flush();
+}
+
+/** Outlines `node`'s view on the device, over everything in its surface; null removes it. */
+function showHighlight(node: HostNode | null): void {
+  const rect = node ? layout(node) : null;
+  if (highlightNode) {
+    const parent = highlightNode.parent;
+    if (parent) hostOps.removeNode(parent, highlightNode);
+    highlightNode = null;
+    highlightTarget = null;
+  }
+  if (!node || !rect) return;
+  const root = rootOf(node);
+  const box = hostOps.createElement("RCTView");
+  own.add(box);
+  hostOps.setProperty(box, "pointerEvents", "none");
+  hostOps.setProperty(box, "style", {
+    position: "absolute",
+    left: rect[0],
+    top: rect[1],
+    width: rect[2],
+    height: rect[3],
+    backgroundColor: "rgba(111, 168, 220, 0.66)",
+    borderColor: "rgba(255, 229, 153, 0.9)",
+    borderWidth: 1,
+  });
+  hostOps.insertNode(root, box);
+  highlightNode = box;
+  highlightTarget = node;
+}
+
+const contains = (ancestor: HostNode, node: HostNode | null) => {
+  for (let n = node; n; n = n.parent) if (n === ancestor) return true;
+  return false;
+};
+
+const find = (id: number) => sent.get(id) ?? null;
+
+const api = {
+  document(depth = 2): CdpNode {
+    sent.clear();
+    expanded.clear();
+    expanded.add(DOCUMENT_ID);
+    const children = [...liveRoots()].map((root) => describe(root, depth - 1));
+    return {
+      nodeId: DOCUMENT_ID,
+      backendNodeId: DOCUMENT_ID,
+      nodeType: 9,
+      nodeName: "#document",
+      localName: "",
+      nodeValue: "",
+      childNodeCount: children.length,
+      children,
+      documentURL: "solid-native://app",
+      baseURL: "solid-native://app",
+      // An XML document keeps names' case: <View>, not <view>.
+      xmlVersion: "1.0",
+    };
+  },
+  children(id: number, depth = 1): CdpNode[] {
+    const node = find(id);
+    if (!node) return [];
+    expanded.add(id);
+    return visibleChildren(node).map((c) => describe(c, depth - 1));
+  },
+  describe(id: number, depth = 0): CdpNode | null {
+    const node = find(id);
+    return node ? describe(node, depth) : null;
+  },
+  /** For `DOM.resolveNode`: the node itself, as a remote object (`$0` in the console). */
+  node(id: number): HostNode | null {
+    return find(id);
+  },
+  layout(id: number): [number, number, number, number] | null {
+    const node = find(id);
+    return node ? layout(node) : null;
+  },
+  style(id: number): [string, string][] {
+    const node = find(id);
+    if (!node) return [];
+    return Object.entries(node.style)
+      .filter(([, v]) => v !== undefined)
+      .map(([k, v]) => [k, format(v)]);
+  },
+  /** Outlines `id`'s view on the device; null hides it. */
+  highlight(id: number | null): void {
+    showHighlight(id === null ? null : find(id));
+  },
+  /**
+   * DevTools' "select an element" (`Overlay.setInspectMode`): while on, touching the app
+   * highlights the view under the finger, and lifting it selects that view in the tab.
+   */
+  inspect(on: boolean): void {
+    for (const layer of inspectLayers) if (layer.parent) hostOps.removeNode(layer.parent, layer);
+    inspectLayers = [];
+    if (!on) return;
+    for (const root of liveRoots()) {
+      const layer = hostOps.createElement("RCTView");
+      own.add(layer);
+      let current: HostNode | null = null;
+      const track = (event: { nativeEvent: { pageX: number; pageY: number } }) => {
+        const hit = nodeAt(root, event.nativeEvent.pageX, event.nativeEvent.pageY);
+        if (hit !== current) {
+          current = hit;
+          showHighlight(hit);
+        }
+      };
+      hostOps.setProperty(layer, "collapsable", false);
+      hostOps.setProperty(layer, "style", { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 });
+      hostOps.setProperty(layer, "onTouchStart", track);
+      hostOps.setProperty(layer, "onTouchMove", track);
+      hostOps.setProperty(layer, "onTouchEnd", () => {
+        showHighlight(null);
+        if (!current) return;
+        reveal(current);
+        emit({ method: "Overlay.inspectNodeRequested", params: { backendNodeId: idOf(current) } });
+      });
+      hostOps.insertNode(root, layer);
+      inspectLayers.push(layer);
+    }
+  },
+  /** The node at page point (x, y) in the first surface, revealed to the frontend; its id or 0. */
+  nodeAt(x: number, y: number): number {
+    for (const root of liveRoots()) {
+      const hit = nodeAt(root, x, y);
+      if (hit) {
+        reveal(hit);
+        return idOf(hit);
+      }
+    }
+    return 0;
+  },
+  /** For `DOM.pushNodesByBackendIdsToFrontend`: the ids, each revealed. */
+  push(ids: number[]): number[] {
+    return ids.map((id) => {
+      const node = find(id);
+      if (!node) return 0;
+      reveal(node);
+      return id;
+    });
+  },
+  /** Sets a prop from the tab (`DOM.setAttributeValue`); the app's next write of it wins. */
+  setAttribute(id: number, name: string, value: string): void {
+    const node = find(id);
+    if (!node) return;
+    let parsed: unknown = value;
+    if (name === "style") parsed = parseStyle(value);
+    else {
+      try {
+        parsed = JSON.parse(value);
+      } catch {}
+    }
+    hostOps.setProperty(node, name, parsed);
+  },
+};
+
+/** `flex: 1; backgroundColor: red` → `{ flex: 1, backgroundColor: "red" }`. */
+function parseStyle(text: string): Record<string, unknown> {
+  const style: Record<string, unknown> = {};
+  for (const part of text.split(";")) {
+    const colon = part.indexOf(":");
+    if (colon < 0) continue;
+    const key = part.slice(0, colon).trim();
+    const raw = part.slice(colon + 1).trim();
+    if (!key) continue;
+    try {
+      style[key] = JSON.parse(raw);
+    } catch {
+      style[key] = raw;
+    }
+  }
+  return style;
+}
+
+export function installDevtools(): void {
+  (globalThis as Record<string, unknown>).__SOLID_NATIVE_DEVTOOLS__ = api;
+}
+
+export type DevtoolsApi = typeof api;

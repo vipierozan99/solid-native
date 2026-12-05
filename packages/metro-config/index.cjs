@@ -27,7 +27,7 @@ const path = require('path');
  * node_modules.
  *
  * @param {import('metro-config').InputConfigT} config
- * @param {{ root?: string }} [options]
+ * @param {{ root?: string, devtools?: boolean }} [options] `devtools: false` leaves RN DevTools as RN ships it (no Elements tab).
  */
 function withSolidNative(config, options = {}) {
   const logBox = path.join('react-native', 'Libraries', 'LogBox', 'LogBox.js');
@@ -46,6 +46,8 @@ function withSolidNative(config, options = {}) {
     `${path.sep}node_modules${path.sep}`,
     ...['renderer', 'core', 'animated'].flatMap((name) => packageDir(`@solid-native/${name}`, config.projectRoot)),
   ];
+  // RN DevTools' Elements tab, for the dev server this config is loaded by (devtools.cjs).
+  if (options.devtools !== false) require('./devtools.cjs').installDevtools(config.projectRoot ?? process.cwd());
 
   return {
     ...config,

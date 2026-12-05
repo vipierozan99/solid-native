@@ -162,6 +162,11 @@ export function uiEventType(prop: string): string | null {
   return first >= 65 && first <= 90 ? `top${prop.slice(2, -2)}` : null;
 }
 
+/** Whether `value` is a UI-thread value (`@solid-native/animated`'s), for the devtools. */
+export function isUIValue(value: unknown): boolean {
+  return uiHandler !== null && uiHandler.isUIValue(value);
+}
+
 export function setUIPropsHandler(handler: UIPropsHandler | null): void {
   uiHandler = handler;
 }
@@ -183,6 +188,7 @@ export const hostOps = {
   isTextNode: (node: HostNode) => node.viewName === RAW_TEXT,
   replaceText(node: HostNode, text: string): void {
     updateNativeProp(node, "text", text);
+    devtoolsHook?.textChanged(node);
   },
   setProperty,
   insertNode(parent: HostNode, node: HostNode, anchor?: HostNode): void {
@@ -201,14 +207,20 @@ export const hostOps = {
     if (index < 0) parent.children.push(node);
     else parent.children.splice(index, 0, node);
     node.parent = parent;
-    if (!node.virtual) childrenChanged(parent);
+    if (!node.virtual) {
+      childrenChanged(parent);
+      devtoolsHook?.inserted(parent, node);
+    }
   },
   removeNode(parent: HostNode, node: HostNode): void {
     const index = parent.children.indexOf(node);
     if (index < 0) return;
     parent.children.splice(index, 1);
     node.parent = null;
-    if (!node.virtual) childrenChanged(parent);
+    if (!node.virtual) {
+      childrenChanged(parent);
+      devtoolsHook?.removed(parent, node);
+    }
   },
   getParentNode: (node: HostNode) => node.parent ?? undefined,
   getFirstChild: (node: HostNode) => node.children[0],
@@ -233,6 +245,7 @@ function setProperty(node: HostNode, name: string, value: unknown): void {
   // A JS handler for an event a UI handler also takes: the UI side decides whether JS sees it.
   if (node.uiEvents?.has(`${name}UI`)) uiHandler?.jsHandlerChanged?.(node, `${name}UI`);
   updateNativeProp(node, name, toNativeValue(name, value, node.viewName));
+  devtoolsHook?.propChanged(node);
 }
 
 function setStyle(node: HostNode, style: unknown): void {
@@ -262,6 +275,7 @@ function setStyle(node: HostNode, style: unknown): void {
   }
   node.style = next;
   if (ui) uiHandler?.update(node, ui);
+  devtoolsHook?.propChanged(node);
 }
 
 function updateNativeProp(node: HostNode, key: string, value: unknown): void {
@@ -416,6 +430,23 @@ let callbackSetOn: SolidNativeModule | undefined;
 let uiHandler: UIPropsHandler | null = null;
 const afterCommitCallbacks: (() => void)[] = [];
 const roots = new Set<HostNode>();
+
+/** The surfaces' roots, for the devtools (./devtools.ts). */
+export function liveRoots(): ReadonlySet<HostNode> {
+  return roots;
+}
+
+/** Tree changes, for the devtools' Elements tab (./devtools.ts). Dev only; `null` otherwise. */
+export interface DevtoolsHook {
+  inserted(parent: HostNode, node: HostNode): void;
+  removed(parent: HostNode, node: HostNode): void;
+  propChanged(node: HostNode): void;
+  textChanged(node: HostNode): void;
+}
+let devtoolsHook: DevtoolsHook | null = null;
+export function setDevtoolsHook(hook: DevtoolsHook | null): void {
+  devtoolsHook = hook;
+}
 
 const ROOT = "__SolidNativeRoot";
 const SENTINEL = "__SolidNativeSentinel";

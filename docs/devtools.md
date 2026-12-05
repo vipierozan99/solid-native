@@ -4,6 +4,39 @@ What a Solid Native app can use to debug today, what doesn't work, and what to b
 on the emulator (Android, debug build, RN 0.88.1, Solid 2.0.4) with an app made by
 `create-solid-native`.
 
+## The Elements tab
+
+RN DevTools (the dev menu's "Open DevTools", or `j` in the dev server's terminal) has an
+Elements tab for a Solid Native app, as for a web page:
+- **The tree**: each surface's native views by name (`View`, `Text`, `ScrollView`, a library's
+  `RNSScreen`, an Expo module's `ExpoImage`) and their text, with each view's props as attributes,
+  its style as one `style` attribute, and `component`: the app component it was created in
+  (Solid's owner names, past Solid Native's primitives and Solid's control flow). It follows
+  the app: views added, removed and changed show up as they happen.
+- **Hover** a node to outline its view on the device; the **Styles** pane shows its style,
+  **Computed** its style and layout, and the box model its frame.
+- **Select an element** (the arrow, or Ctrl+Shift+C): touch the device to outline the view
+  under your finger, lift to select it in the tree.
+- **Edit an attribute** (double-click it): the prop changes on the device, until the app writes
+  it again. `style="padding: 4; backgroundColor: red"` sets the style.
+
+Checked on the emulator with `react-native start` and with `expo start` (whose own "Expo
+Network" tab keeps working beside it).
+
+**How.** Hermes has no DOM, so RN's frontend leaves Elements out and the app rejects its
+requests. `withSolidNative` (`@solid-native/metro-config`, `devtools.cjs`) adds both halves to
+the dev server: it serves RN's DevTools page with the Elements panel registered, and gives the
+inspector proxy a custom message handler that answers the DOM, CSS and Overlay domains by
+calling the renderer's `__SOLID_NATIVE_DEVTOOLS__` (`packages/renderer/src/devtools.ts`, dev
+builds only) with `Runtime.evaluate`, and turns the app's reports of tree changes (through a
+`Runtime.addBinding` binding) into DOM events. Neither CLI lets an app's config pass the proxy
+a handler, but both create the dev middleware after loading `metro.config.js`: the config wraps
+`createDevMiddleware` there. `withSolidNative(config, { devtools: false })` leaves DevTools as
+RN ships it.
+
+Not yet: editing in the Styles pane (edit the `style` attribute instead), the console's `$0`
+(Hermes doesn't have the command line API's DOM helpers), padding and margin in the box model.
+
 ## What works
 
 **RN DevTools' JS debugger.** Metro lists the app as a Hermes target (`/json/list`, "React
@@ -18,6 +51,10 @@ DevTools on it. Driving the same protocol (CDP, through Metro's inspector proxy)
 
 The proxy accepts several debuggers at once (`supportsMultipleDebuggers`) and only clients
 whose `Origin` is the dev server's host (`localhost` and the like).
+
+**Network.** RN 0.88 reports the app's requests (fetch, XMLHttpRequest) from native, without
+React: the Network tab shows each with its headers, status, timing and response body. Checked
+with a `fetch` from the example app.
 
 **Logs.** `console.*` goes to logcat (`ReactNativeJS`) and to RN DevTools' Console. Not to
 Metro's terminal: RN stopped streaming logs there in 0.77, so this matches a React app.
@@ -44,7 +81,7 @@ apps" permission, as in any RN app).
 ## What doesn't
 
 - **Element Inspector** (dev menu): does nothing. RN implements it in React (its `AppContainer`
-  listens for `toggleElementInspector`).
+  listens for `toggleElementInspector`). The Elements tab's "select an element" does the same.
 - **React DevTools** (RN DevTools' Components and Profiler panels): React only. Our setup leaves
   out React DevTools' backend.
 - **`solid-devtools`** (the browser extension and its `@solid-devtools/*` packages): Solid 1.9
@@ -64,19 +101,7 @@ Solid 2 builds devtools hooks in, instead of leaving them to an extension:
 
 ## What to build
 
-In order of value for the work:
-
-1. **Solid's diagnostics in the overlay.** Subscribe to `OBSERVE.diagnostics` in the dev error
-   store, as warnings beside the errors (a count badge rather than a full-screen overlay). Small.
-2. **An element inspector.** Listen for the dev menu's `toggleElementInspector` event; while on,
-   a tap finds the native view under it (the renderer knows each view's node), highlights it,
-   and shows its component path (`OBSERVE.ownerPath` of the owner that created it), its props
-   and its layout. Medium: the renderer has to record which owner created each node, in dev.
-3. **A component and signal inspector.** A page Metro serves (middleware in
-   `@solid-native/metro-config`) that connects to the app as one more CDP client and calls into
-   a global the renderer installs in dev (`__SOLID_NATIVE_DEVTOOLS__`), built on `DEV`: the
-   owner tree, each owner's signals and their values, editing a value with `setSignal`, and
-   highlighting a component's views on the device. `Runtime.evaluate` is the whole transport,
-   so the app needs no socket of its own. Larger.
-
-RN DevTools can't host a custom panel today, so 3 would be a page of its own beside it.
+1. **Solid's warnings in the overlay**: subscribe to `OBSERVE.diagnostics` in the dev error
+   store, as warnings beside the errors.
+2. **Signals in DevTools**: a sidebar pane or a panel of the component tree's signals and their
+   values (`DEV.getSignals`, editing with `DEV.setSignal`), over the same handler and global.

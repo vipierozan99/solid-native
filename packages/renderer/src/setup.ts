@@ -33,6 +33,8 @@ if (__DEV__) {
   require("react-native/Libraries/Core/setUpDeveloperTools");
   // Fast refresh: Metro's HMR swaps edited components in place (./refresh.ts).
   require("./refresh").installRefresh();
+  // The Elements tab in RN DevTools: the host tree, for @solid-native/metro-config's inspector handler.
+  require("./devtools").installDevtools();
   // The dev overlay's stacks, mapped to source by Metro. React-free.
   require("./dev-errors").setSymbolicator({
     parse: (stack: string) => require("react-native/Libraries/Core/Devtools/parseErrorStack").default(stack),

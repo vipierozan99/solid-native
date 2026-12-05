@@ -1,0 +1,83 @@
+import { createRequire } from "node:module";
+import { transformSync } from "@babel/core";
+import { describe, expect, it } from "vitest";
+
+const plugin = createRequire(import.meta.url)("../babel.cjs");
+
+const compile = (code: string) =>
+  transformSync(code, { babelrc: false, configFile: false, plugins: [plugin], filename: "app.js" })!.code!;
+
+describe("babel plugin", () => {
+  it("rejects a JS signal read inside a worklet", () => {
+    expect(() =>
+      compile(`
+        import { createSignal } from "solid-js";
+        const [count, setCount] = createSignal(0);
+        function frame() {
+          "worklet";
+          return count() + 1;
+        }
+      `),
+    ).toThrow(/"count" comes from createSignal \(solid-js\)/);
+  });
+
+  it("rejects memos, stores and renamed imports, also in nested functions", () => {
+    expect(() =>
+      compile(`
+        import { createMemo as memo } from "solid-js";
+        const doubled = memo(() => 2);
+        const w = () => { "worklet"; return [1].map(() => doubled()); };
+      `),
+    ).toThrow(/"doubled" comes from createMemo/);
+    expect(() =>
+      compile(`
+        import { createStore } from "solid-js";
+        const [state] = createStore({ x: 1 });
+        const w = () => { "worklet"; return state.x; };
+      `),
+    ).toThrow(/"state" comes from createStore/);
+  });
+
+  it("allows passing a signal or setter to scheduleOnRN, and leaves other code alone", () => {
+    const out = compile(`
+      import { createSignal } from "solid-js";
+      import { scheduleOnRN } from "react-native-worklets";
+      const [count, setCount] = createSignal(0);
+      const local = 1;
+      const w = (n) => { "worklet"; scheduleOnRN(setCount, n + local); };
+      const js = () => count() + 1;
+    `);
+    expect(out).toContain("scheduleOnRN(setCount, n + local)");
+  });
+
+  it("ignores locals that shadow a signal's name", () => {
+    expect(() =>
+      compile(`
+        import { createSignal } from "solid-js";
+        const [count] = createSignal(0);
+        const w = () => { "worklet"; const count = () => 2; return count(); };
+      `),
+    ).not.toThrow();
+  });
+
+  it("makes createUIMemo's function a worklet", () => {
+    const out = compile(`
+      import { createUIMemo } from "@solid-native/animated";
+      const a = createUIMemo(() => x() * 2);
+      const b = createUIMemo(function () { return 1; });
+    `);
+    expect(out).toContain('createUIMemo(() => {\n  "worklet";\n\n  return x() * 2;\n})');
+    expect(out).toMatch(/function \(\) \{\n  "worklet";/);
+  });
+
+  it("checks createUIMemo's function once it's a worklet", () => {
+    expect(() =>
+      compile(`
+        import { createSignal } from "solid-js";
+        import { createUIMemo } from "@solid-native/animated";
+        const [count] = createSignal(0);
+        const a = createUIMemo(() => count() * 2);
+      `),
+    ).toThrow(/"count" comes from createSignal/);
+  });
+});

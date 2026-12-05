@@ -50,13 +50,20 @@ const height = createUIMemo(() => {
 - **Lifetimes.** Values, memos, `toJS` watchers and a node's bindings are disposed with the
   reactive owner that created them; disposing a value stops its animation.
 
-Not yet: gestures, scroll handlers on the UI thread, and the compile-time error for JS
-signals read in worklets (§9.3). Colors that aren't strings (`PlatformColor`) aren't
+- **Babel plugin** (`@solid-native/animated/babel`, before `react-native-worklets/plugin`).
+  It makes function literals passed to `createUIMemo` worklets. It fails the build when a
+  worklet reads a JS signal (§9.3): a binding made by `createSignal`, `createMemo`,
+  `createStore`, `createProjection`, `createOptimistic(Store)` or `createDeferred` from
+  `solid-js`, in a scope around the worklet. On the UI thread that read would be a call back
+  to JS, which throws. Passing one to `scheduleOnRN` is allowed. It works on bindings, so a
+  signal that reaches a worklet through props or a helper isn't caught.
+
+Not yet: gestures and scroll handlers on the UI thread. Colors that aren't strings (`PlatformColor`) aren't
 supported in UI values.
 
 ## Setup
 
-The app needs `react-native-worklets` 0.14 (and its Babel plugin) and two React Native feature
+The app needs `react-native-worklets` 0.14 (its Babel plugin, after this package's) and two React Native feature
 flags, set before React Native starts (`apps/example/.../MainApplication.kt`):
 `useSharedAnimatedBackend`, which creates RN's C++ `AnimationBackend`, and, on Android,
 `cxxNativeAnimatedEnabled`, without which direct view writes are dropped. Without the

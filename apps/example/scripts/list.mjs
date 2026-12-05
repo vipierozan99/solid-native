@@ -8,7 +8,7 @@
 //
 // Both apps must be installed as release builds (see scripts/boxes.mjs).
 //
-// mount: the screen's first line of JS to the first row's onLayout, as both screens log it.
+// mount: from the list's mount (1 s after the screen, past startup) to the first row's onLayout, as both screens log it.
 // While flinging (`input swipe`, one every --every ms), per frame (scripts/frames.mjs): frame,
 // ui; janky: gfxinfo's own count of frames that missed their deadline. CPU as a share of one core.
 import { mkdirSync, writeFileSync } from "node:fs";

@@ -210,12 +210,23 @@ const ListRow = memo(function ListRow({ item, first }) {
 const renderListRow = ({ item, index }) => h(ListRow, { item, first: index === 0 });
 const listKey = (item) => String(item.id);
 
-/** The list benchmark (src/ListBench.tsx) with FlatList, at its defaults: rows of unknown height, measured. */
+/** The list benchmark (src/ListBench.tsx) with FlatList, at its defaults: rows of unknown height, measured. Mounted 1 s after the screen, as there. */
 function ListScreen({ n }) {
-  if (listT0 === 0) listT0 = performance.now();
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    console.log(`[SolidBench] list n=${n}`);
+    const timer = setTimeout(() => {
+      listT0 = performance.now();
+      setShown(true);
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, []);
+  return h(View, { style: { flex: 1, backgroundColor: "white" } }, shown ? h(BenchList, { n }) : null);
+}
+
+function BenchList({ n }) {
   const [items] = useState(() => listItems(n));
-  useEffect(() => console.log(`[SolidBench] list n=${n}`), []);
-  return h(FlatList, { style: { flex: 1, backgroundColor: "white" }, data: items, renderItem: renderListRow, keyExtractor: listKey });
+  return h(FlatList, { style: { flex: 1 }, data: items, renderItem: renderListRow, keyExtractor: listKey });
 }
 
 /** Same launch props as src/Root.tsx. Without `screen: "bench"`, `"boxes"` or `"listbench"`, a placeholder: startup isn't compared (the Solid app starts on its demo screen). */

@@ -391,3 +391,46 @@ The flag-off variant is the fastest, but it was rejected. With the flag off, a l
 that touches the view mounts the stale committed value over the UI thread's, for one frame. The
 commit path has no such gap. The same-frame check (`--es screen frame`) still shows 0
 mismatches in its three modes. docs/animated.md has the details.
+
+## Lists against FlatList
+
+`pnpm bench:list` (`apps/example/scripts/list.mjs`) launches the `listbench` screen in both
+release apps:
+- the Solid app: `src/ListBench.tsx`, with `List` (docs/list.md);
+- the React app: `react-bench/index.js`, with FlatList at its defaults.
+
+Both render 10,000 rows of 1 to 3 lines each, the same items and the same row views, with
+heights unknown and measured. The list mounts 1 s after the screen, once startup is over. The
+script then flings it down with `input swipe` every 700 ms for 10 s. The frame and CPU
+readings are the ones the boxes benchmark uses (`scripts/frames.mjs`).
+
+- **mount**: from the list's mount to the first row's `onLayout`, as each screen logs it.
+- **janky**: gfxinfo's own count of frames that missed their deadline.
+- **ui**: the main thread's part of each frame, median / p90 / p99, in ms.
+
+Emulator (`benchmarks/list-emulator.json`, median of 3 rounds):
+
+| | mount | frames | janky | ui (ms) | UI thread CPU | JS thread CPU | process CPU |
+|---|---|---|---|---|---|---|---|
+| Solid `List` | 39 ms | 650 | 0.3% | 0.9 / 7.5 / 12.8 | 10.2% | 6.4% | 26.9% |
+| FlatList | 43 ms | 651 | 0.2% | 1.7 / 5.8 / 7.7 | 14.2% | 25.4% | 49.6% |
+
+- **Both scroll smoothly.** Each holds 60 fps through the flings, with almost no janky frames.
+- **List uses about half the CPU.** Its JS thread does a quarter of FlatList's work: a
+  recycled row only updates the props that read its item, while FlatList renders new row
+  elements and React diffs them. FlatList also keeps 10 screens rendered on each side
+  (`windowSize` 21), against one for `List`.
+- **List's frames have a longer tail on the main thread**: p99 of 12.8 ms against 7.7. When
+  the window moves, the commit mounts several rebound rows at once. Neither list missed
+  frames for it on the emulator.
+- **Mount** is the same, within the spread between rounds.
+- **The `frame` figure** (not in the table) was 19–20 ms for Solid and 17 ms for FlatList in
+  most rounds. On the emulator that figure moves between those two values from run to run
+  (see the boxes runs above), so it isn't compared here.
+- **Blank areas aren't measured.** FlatList's large window makes them rare. Over-fast flings
+  past `List`'s smaller window could show blank space for a frame. None appeared in
+  screenshots taken mid-fling.
+
+A first version of the benchmark timed the mount from app launch. That figure was mostly the
+activity's first frame, since Fabric delivers layout events on the UI thread's frame tick, so
+it compared the apps' startup rather than the lists.

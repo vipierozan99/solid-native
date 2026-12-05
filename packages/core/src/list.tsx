@@ -95,8 +95,9 @@ export function List<T>(props: ListProps<T>): JSX.Element {
   const range = createMemo<string>((prev) => {
     const n = props.each.length;
     const o = offsets();
+    // Before the first layout: one guessed screen, no overscan, so the first commit is small.
     const view = viewport() || 800;
-    const over = props.overscan ?? view;
+    const over = viewport() ? (props.overscan ?? view) : 0;
     const y = scrollY();
     // A new viewport (the first layout replaces the 800 dp guess) gets a new window.
     if (prev && view === rangeView) {

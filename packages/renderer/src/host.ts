@@ -24,6 +24,8 @@ export class HostNode {
   dirty: boolean;
   /** Last ShadowNode built for this node; `null` until its first commit. */
   shadow: ShadowNode | null = null;
+  /** The surface (root tag) its ShadowNode was created in, which Fabric fixes for its lifetime. */
+  surface = -1;
   style: Record<string, unknown> = {};
   /**
    * Style keys owned by the UI thread (see {@link setUIPropsHandler}): once a key has held a
@@ -464,10 +466,20 @@ function commitRoot(root: HostNode, fabric: FabricUIManager): void {
 }
 
 function build(node: HostNode, rootTag: number, fabric: FabricUIManager): ShadowNode {
+  if (node.shadow !== null && node.surface !== rootTag) {
+    // A move within a surface keeps the node's native view (cpp/Reparenting.cpp); one to another
+    // surface would need a new ShadowNode and tag for the whole subtree, and UI-thread bindings
+    // moved to them. Nothing does that yet.
+    throw new Error(
+      `Solid Native: ${node.viewName}#${node.tag} was moved from surface ${node.surface} to surface ${rootTag}. ` +
+        "Moving nodes between surfaces isn't supported: create new ones.",
+    );
+  }
   if (!node.dirty) return node.shadow!;
   let shadow: ShadowNode;
   if (node.shadow === null) {
     shadow = fabric.createNode(node.tag, node.viewName, rootTag, { ...node.nativeProps }, node);
+    node.surface = rootTag;
     created++;
     for (const child of node.children) {
       if (!child.virtual) fabric.appendChild(shadow, build(child, rootTag, fabric));

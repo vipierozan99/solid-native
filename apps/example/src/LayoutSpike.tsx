@@ -1,6 +1,6 @@
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import { scheduleOnRN } from "react-native-worklets";
-import { Text, View } from "@solid-native/core";
+import { ScrollView, Text, View } from "@solid-native/core";
 import { createUIMemo, createUIValue, withRepeat, withTiming } from "@solid-native/animated";
 import type { ExitContext, HostNode } from "@solid-native/renderer";
 
@@ -20,6 +20,12 @@ import type { ExitContext, HostNode } from "@solid-native/renderer";
  *   is retargeted mid-flight. Its frames are traced.
  * - `nested`: a watched box inside a watched box; both change layout in the same commit.
  * - `reparent`: a watched box moving between two native parents.
+ * - `moves`: native reparenting (packages/renderer/cpp/Reparenting.cpp). A card holding a scrolled
+ *   ScrollView and three bars moves between columns A and B both ways, into a column C created
+ *   for it and out of it as C is removed; once with its bars reordered in the same commit. The
+ *   ScrollView's offset is native state: it survives only if the views are moved, not recreated.
+ *   Each column keeps a child of its own, so it isn't left empty: Fabric diffs a parent left
+ *   empty first, and only a non-empty one makes the B → A move arrive Insert first.
  * - `presence`: a list whose rows enter (UI values), exit (the renderer's experimental `exiting`
  *   ghost) and slide (the spike's layout transitions) as rows are removed and added.
  */
@@ -43,6 +49,7 @@ export function LayoutSpike(props: { scenario?: string }) {
   if (kind === "nested") return <Nested />;
   if (kind === "reparent") return <Reparent />;
   if (kind === "presence") return <Presence />;
+  if (kind === "moves") return <Moves />;
   return <Mixed watch={kind === "anim" || kind === "animlog"} log={kind !== "anim"} />;
 }
 
@@ -239,6 +246,82 @@ function Reparent() {
           <Show when={!left()}>{box}</Show>
         </View>
       </View>
+    </View>
+  );
+}
+
+function Moves() {
+  // a→b, b→a (bars reordered), a→c (new parent), c→b (parent removed), b→c, c→a
+  const steps = ["a", "b", "a", "c", "b", "c", "a"];
+  const [pos, setPos] = createSignal("a");
+  const [bars, setBars] = createSignal([0, 1, 2]);
+  let scroller!: HostNode;
+  const card = (
+    <View collapsable={false} style={{ width: 120, padding: 6, backgroundColor: "#2d3748" }}>
+      <ScrollView ref={scroller} horizontal style={{ height: 40 }}>
+        {Array.from({ length: 12 }, (_, i) => (
+          <View style={{ width: 40, height: 40, backgroundColor: COLORS[i % COLORS.length], alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ color: "white" }}>{i}</Text>
+          </View>
+        ))}
+      </ScrollView>
+      <For each={bars()}>{(n) => <View collapsable={false} style={{ height: 14, width: 30 + 30 * n, marginTop: 4, backgroundColor: COLORS[n] }} />}</For>
+    </View>
+  );
+  // A wrapper Fabric flattens (no native view) on odd steps, and gives a view on even ones
+  // (a background), moving with the card: its children are moved between native parents that
+  // aren't their JS parents, and the wrapper itself is created or deleted as it moves.
+  const [step, setStep] = createSignal(0);
+  const wrapper = (
+    <View style={{ marginTop: 6, padding: 4, flexDirection: "row", backgroundColor: step() % 2 ? undefined : "#feebc8" }}>
+      <View collapsable={false} style={{ width: 20, height: 20, backgroundColor: "#e53e3e" }} />
+      <View collapsable={false} style={{ width: 20, height: 20, marginLeft: 4, backgroundColor: "#3182ce" }} />
+    </View>
+  );
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  timers.push(
+    setTimeout(() => {
+      scroller.dispatchCommand("scrollTo", [200, 0, false]);
+      log("scrolled to 200");
+    }, 800),
+  );
+  steps.slice(1).forEach((step, i) =>
+    timers.push(
+      setTimeout(() => {
+        setPos(step);
+        setStep(i + 1);
+        if (i === 1) setBars([2, 0, 1]);
+        log(`step ${i + 1} pos=${step} bars=${bars().join("")}`);
+      }, 2000 + 2000 * i),
+    ),
+  );
+  onCleanup(() => timers.forEach(clearTimeout));
+  const column = { width: 140, height: 260, backgroundColor: "#e2e8f0" } as const;
+  return (
+    <View style={screen}>
+      <Text>Moves: {pos()}</Text>
+      <View style={{ flexDirection: "row", marginTop: 16, justifyContent: "space-between" }}>
+        <View collapsable={false} style={column}>
+          <View collapsable={false} style={{ height: 10, backgroundColor: "#a0aec0" }} />
+          <Show when={pos() === "a"}>
+            {card}
+            {wrapper}
+          </Show>
+        </View>
+        <View collapsable={false} style={{ ...column, marginTop: 80, justifyContent: "flex-end" }}>
+          <Show when={pos() === "b"}>
+            {card}
+            {wrapper}
+          </Show>
+          <View collapsable={false} style={{ height: 10, backgroundColor: "#a0aec0" }} />
+        </View>
+      </View>
+      <Show when={pos() === "c"}>
+        <View collapsable={false} style={{ ...column, width: 300, height: 120, marginTop: 16, backgroundColor: "#c6f6d5" }}>
+          {card}
+          {wrapper}
+        </View>
+      </Show>
     </View>
   );
 }

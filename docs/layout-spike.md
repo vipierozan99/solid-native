@@ -126,25 +126,58 @@ layout in one commit:
 - That's the cost of animating frames rather than layout (research doc §1, pattern 1). Animate
   such children too (`layout` on them), or use the opt-in reflow mode.
 
-**Moves across native parents. A renderer bug, not a spike bug:**
+**Moves across native parents. Found as a renderer bug, now fixed by moving the native views:**
 - Moving a committed node to another parent (the same element shown in one column, then the
-  other) produces `Remove` + `Delete` + `Create` + `Insert` of the same tag in one transaction.
+  other) produces `Remove` + `Delete` + `Create` + `Insert` of the same tag in one transaction,
+  for the node and every node under it. Fabric's diff only matches children within one parent;
+  its only reparenting is for view flattening. React never reuses a tag across parents, so it
+  never hits this.
 - Android reorders mount items and runs every `Delete` last (`FabricMountingManager`, unless the
   flag `disableMountItemReorderingAndroid` is on), so it deleted the view it had just created.
   The box stayed in the old column, logcat showed "Unable to find viewState for tag 4", and on
-  the next move it disappeared.
-- React never reuses a tag across parents, so it never hits this.
-- With `disableMountItemReorderingAndroid` turned on, the move worked and the spike animated it
-  smoothly between the columns. It converted the old frame through the two parents' positions
-  in the committed tree. There was one blank frame at the start of each move, though: the
-  native view is destroyed and recreated, so it also loses its native state.
-- The flag is not kept in the example; that is a decision to make. The options:
-  - Require the flag. Every app gets in-order mounting.
-  - Give a node moved to another parent fresh tags for its subtree, as React effectively does.
-    Its native views are recreated, and `@solid-native/animated` must rebind it.
-  - For layout transitions, either way the start frame has to be converted between parents. The
-    spike uses committed positions, which is wrong while a parent is itself animating; the real
-    thing needs the positions on screen.
+  the next move it disappeared. With the flag on, the move worked, but the native view was
+  destroyed and recreated: one blank frame, and its native state lost. iOS would recycle the
+  deleted view.
+- **The fix: `packages/renderer/cpp/Reparenting.cpp`, a `MountingOverrideDelegate` the
+  renderer registers first on every surface.** For each tag with both a `Delete` and a `Create`
+  in a transaction, it:
+  - drops both, and mounts an `Update` from the old view to the new one in place of the
+    `Create`;
+  - keeps the `Remove` from the old parent and the `Insert` into the new one;
+  - drops the `Remove`s and `Insert`s under a moved view whose children didn't change.
+
+  Where the `Insert` comes first, it moves the old parent's `Remove`s ahead of it (more below).
+  The native views are moved, not recreated, with no flag.
+- **Order.** The diff emits each parent's `Remove`s (old indices, descending) before its
+  `Insert`s. But a parent that the diff visits earlier gets its `Insert` before a later
+  parent's `Remove`. Removes run in descending order of old index, so they can all run early,
+  together, before anything is inserted into that parent. The pass checks for that and counts a
+  warning otherwise. A parent left with no children is diffed before the rest, so the simple
+  two-column move never needs the reorder; a column with a child of its own does.
+- **Checked on device** (`moves` scenario):
+  - A card holding a horizontal ScrollView scrolled to 200 and three bars moved six times:
+    - between two columns, in both directions (one with the Removes reordered);
+    - into a column created for it, and out of it as that column was removed;
+    - with its bars reordered in the same commit;
+    - next to a wrapper that loses its native view to flattening on odd steps and gets one back
+      on even ones.
+  - The scroll offset survived every move, so the views were moved, not recreated.
+  - The bars and the wrapper's children landed in order.
+  - No soft exceptions or MissingViewState in logcat.
+  - A move of the card (32 views) went from 121–133 mutations down to 4–24.
+- **The `reparent` scenario now animates** all four moves across parents without the flag, and
+  without the blank frame. The box does disappear for two frames at the start of each move
+  into the left column. That's z-order: it's now a child of the left column, starting where the
+  right column is, and the right column is drawn over the left one's children. Moves into the
+  right column stay visible. A moving view that must stay on top needs to be drawn in an
+  overlay (research doc, pattern 3).
+- **Fresh tags aren't needed** within a surface. They would still be needed to move a node to
+  another surface: its ShadowNode's surface is fixed. Nothing does that today (Modal is in the
+  same surface), so `build()` in `packages/renderer/src/host.ts` throws a clear error instead.
+  Tests: `packages/renderer/test/reparent.test.ts`.
+- **The spike's start frame for a move across parents** comes from the two parents' committed
+  positions. That's wrong while a parent is itself animating: the real thing needs the
+  positions on screen.
 
 **Entering and exiting** (design A and B in the research doc). An experimental `exiting` prop in
 the renderer (`packages/renderer/src/host.ts`, `startExit`; tests in
@@ -172,7 +205,8 @@ the renderer (`packages/renderer/src/host.ts`, `startExit`; tests in
 
 ## Not covered
 
-- **iOS.**
+- **iOS**, the layout transitions and the reparenting pass alike. Nothing is deleted, so nothing
+  is recycled, but iOS checks mutation order in debug builds.
 - **A row re-added while its ghost exits.** Solid makes a new node, so the ghost just finishes.
   Reversing the exit, as SwiftUI and Svelte do, would need the owner kept paused rather than
   disposed.

@@ -1,4 +1,5 @@
 #include "SolidNativeModule.h"
+#include "Reparenting.h"
 
 #include <glog/logging.h>
 #include <react/renderer/runtimescheduler/RuntimeScheduler.h>
@@ -94,6 +95,7 @@ SolidNativeModule::SolidNativeModule(std::shared_ptr<CallInvoker> jsInvoker)
 
 void SolidNativeModule::setRenderingCallback(jsi::Runtime &rt, jsi::Function callback) {
   *renderingCallback_ = std::move(callback);
+  ReparentingDelegate::registerWith(rt);
   constraintsHook().registerWith(rt);
 }
 

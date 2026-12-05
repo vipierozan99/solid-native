@@ -102,10 +102,78 @@ stepping animations per view on the UI runtime. The design consequence:
 - Or step them from one worklet call per frame for all views, not one per view.
 - Keep `pullTransaction` free of per-view JS calls.
 
+## Round 2: retargeting, nesting, moves across parents, entering and exiting
+
+Scenarios `retarget`, `nested`, `reparent` and `presence` of the `layout` screen. The spike can
+trace a view's frames (`trace(shadowNode)`, logcat `trace #tag t=… frame=…`).
+
+**Retargeting.** A box with 1 s transitions whose layout toggles every 400 ms:
+- All 9 toggles retargeted the running transition from the frame on screen, with no jumps: at
+  most 6.1 dp per frame, and a frame at most every 17.2 ms.
+- It settled exactly on the last target.
+- The spike restarts an eased curve from rest at each retarget, so the box visibly stops and goes
+  again. The real thing has to carry the velocity into the new animation (springs, as
+  `withSpring` already does when it replaces an animation).
+
+**Nested views.** A watched box inside a watched box (both `collapsable={false}`), both changing
+layout in one commit:
+- They compose. The inner box's frame is relative to the outer one, so it rode along with the
+  outer box's move and resize while animating its own offset, and stayed inside the outer box
+  in every screenshot.
+- An unwatched child of the outer box (a centered red bar) jumped straight to its final position
+  relative to the outer box. It was off-center while the outer box grew, and jumped 288 px up
+  when the inner box's margin went away.
+- That's the cost of animating frames rather than layout (research doc §1, pattern 1). Animate
+  such children too (`layout` on them), or use the opt-in reflow mode.
+
+**Moves across native parents. A renderer bug, not a spike bug:**
+- Moving a committed node to another parent (the same element shown in one column, then the
+  other) produces `Remove` + `Delete` + `Create` + `Insert` of the same tag in one transaction.
+- Android reorders mount items and runs every `Delete` last (`FabricMountingManager`, unless the
+  flag `disableMountItemReorderingAndroid` is on), so it deleted the view it had just created.
+  The box stayed in the old column, logcat showed "Unable to find viewState for tag 4", and on
+  the next move it disappeared.
+- React never reuses a tag across parents, so it never hits this.
+- With `disableMountItemReorderingAndroid` turned on, the move worked and the spike animated it
+  smoothly between the columns. It converted the old frame through the two parents' positions
+  in the committed tree. There was one blank frame at the start of each move, though: the
+  native view is destroyed and recreated, so it also loses its native state.
+- The flag is not kept in the example; that is a decision to make. The options:
+  - Require the flag. Every app gets in-order mounting.
+  - Give a node moved to another parent fresh tags for its subtree, as React effectively does.
+    Its native views are recreated, and `@solid-native/animated` must rebind it.
+  - For layout transitions, either way the start frame has to be converted between parents. The
+    spike uses committed positions, which is wrong while a parent is itself animating; the real
+    thing needs the positions on screen.
+
+**Entering and exiting** (design A and B in the research doc). An experimental `exiting` prop in
+the renderer (`packages/renderer/src/host.ts`, `startExit`; tests in
+`packages/renderer/test/exit.test.ts`):
+- **When Solid removes a node with `exiting`:**
+  - The renderer measures its last committed frame (Fabric's `measure` answers synchronously).
+  - It keeps the node as a ghost, restyled `position: absolute` at that frame with margins
+    removed, so its siblings reflow at once.
+  - It calls the handler with `{ node, frame, setStyle, done }`. `done` unmounts the ghost.
+- **Ghosts are invisible to Solid.** `getFirstChild` and `getNextSibling` skip them. Solid's
+  reconciler walks children to clear a list, and would otherwise remove the ghost or loop on it.
+- **The handler runs in a microtask under an owner of its own**, disposed at `done`. That's
+  after the flush's disposals, whose cleanup unbinds the node's UI-thread keys, and still before
+  the task's commit.
+- **Solid 2's dev build forbids making that owner inside the render effect** that removed the
+  node. Release builds don't check, so this only showed up in the unit tests.
+- **On the device** (`presence`, rows removed and added every 1.2 s):
+  - A removed row stayed in place and shrank and faded out: `opacity` and `scale` UI values, with
+    `withTiming`'s callback calling `done` through `scheduleOnRN`.
+  - Meanwhile the rows below slid up into its space through the spike's layout transitions,
+    drawn over the ghost.
+  - Added rows faded and slid in from the left: UI values started at mount, with no renderer
+    support needed.
+  - All 15 layout transitions finished, and the list ended with the expected rows.
+
 ## Not covered
 
-- **Retargeting** a running transition: the toggles came after each transition finished, so the
-  counter stayed at 0.
-- **Exits and entering**, which the research doc proposes doing in the renderer.
-- **Nested watched views**, and moves across native parents.
 - **iOS.**
+- **A row re-added while its ghost exits.** Solid makes a new node, so the ghost just finishes.
+  Reversing the exit, as SwiftUI and Svelte do, would need the owner kept paused rather than
+  disposed.
+- **Exits whose parent is removed too.** The ghost goes with its parent.

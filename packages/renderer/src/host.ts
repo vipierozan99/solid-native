@@ -1,4 +1,4 @@
-import { flush, getOwner, type Owner } from "solid-js";
+import { createRoot as createOwnerRoot, flush, getOwner, type Owner } from "solid-js";
 import { getFabric, getSolidNative, type FabricUIManager, type MeasureCallback, type RawProps, type ShadowNode, type SolidNativeModule } from "./binding";
 import { flattenStyle, toNativeValue } from "./props";
 
@@ -34,6 +34,10 @@ export class HostNode {
   uiEvents: Set<string> | null = null;
   /** The reactive owner the node was created under: its lifetime, for UI-thread bindings. */
   owner: Owner | null = null;
+  /** Experimental (docs/layout-spike.md): runs when Solid removes the node, which stays until it calls `done`. */
+  exiting: ExitHandler | null = null;
+  /** Removed by Solid, still mounted while its exit runs. Solid never sees it again. */
+  ghost = false;
 
   constructor(
     /** Fixed once built; before that `insertNode` may switch a text between RCTText and RCTVirtualText. */
@@ -202,7 +206,7 @@ export const hostOps = {
     if (!node.shadow && TEXT_CONTAINERS.has(node.viewName)) {
       node.viewName = TEXT_CONTAINERS.has(parent.viewName) ? "RCTVirtualText" : "RCTText";
     }
-    if (node.parent) hostOps.removeNode(node.parent, node);
+    if (node.parent) detach(node.parent, node);
     const index = anchor ? parent.children.indexOf(anchor) : -1;
     if (index < 0) parent.children.push(node);
     else parent.children.splice(index, 0, node);
@@ -213,21 +217,19 @@ export const hostOps = {
     }
   },
   removeNode(parent: HostNode, node: HostNode): void {
-    const index = parent.children.indexOf(node);
-    if (index < 0) return;
-    parent.children.splice(index, 1);
-    node.parent = null;
-    if (!node.virtual) {
-      childrenChanged(parent);
-      devtoolsHook?.removed(parent, node);
-    }
+    if (node.ghost || node.parent !== parent) return;
+    if (node.exiting && node.shadow && !node.virtual && startExit(parent, node)) return;
+    detach(parent, node);
   },
   getParentNode: (node: HostNode) => node.parent ?? undefined,
-  getFirstChild: (node: HostNode) => node.children[0],
+  // Ghosts (nodes whose exit is running) are invisible to Solid.
+  getFirstChild: (node: HostNode) => node.children.find((child) => !child.ghost),
   // O(siblings); fine for M1, M2's C++ handles keep sibling links natively.
   getNextSibling(node: HostNode): HostNode | undefined {
     const siblings = node.parent?.children;
-    return siblings?.[siblings.indexOf(node) + 1];
+    if (!siblings) return undefined;
+    for (let i = siblings.indexOf(node) + 1; i < siblings.length; i++) if (!siblings[i]!.ghost) return siblings[i];
+    return undefined;
   },
 };
 
@@ -236,6 +238,10 @@ function setProperty(node: HostNode, name: string, value: unknown): void {
   // is the global object, which native would try to convert until it runs out of memory.
   if (name === "children" || name === "ref" || name === "__self" || name === "__source") return;
   if (name === "style") return setStyle(node, value);
+  if (name === "exiting") {
+    node.exiting = typeof value === "function" ? (value as ExitHandler) : null;
+    return;
+  }
   if (uiHandler?.event && uiEventType(name)) {
     (node.uiEvents ??= new Set()).add(name);
     return uiHandler.event(node, name, value ?? null);
@@ -246,6 +252,84 @@ function setProperty(node: HostNode, name: string, value: unknown): void {
   if (node.uiEvents?.has(`${name}UI`)) uiHandler?.jsHandlerChanged?.(node, `${name}UI`);
   updateNativeProp(node, name, toNativeValue(name, value, node.viewName));
   devtoolsHook?.propChanged(node);
+}
+
+function detach(parent: HostNode, node: HostNode): void {
+  const index = parent.children.indexOf(node);
+  if (index < 0) return;
+  parent.children.splice(index, 1);
+  node.parent = null;
+  if (!node.virtual) {
+    childrenChanged(parent);
+    devtoolsHook?.removed(parent, node);
+  }
+}
+
+/** What an exit handler gets (experimental; docs/layout-spike.md). */
+export interface ExitContext {
+  readonly node: HostNode;
+  /** The node's last committed frame, relative to its parent. */
+  readonly frame: { x: number; y: number; width: number; height: number };
+  /** Sets style on the ghost, over its last style and the absolute position that pins it. */
+  setStyle(style: Record<string, unknown>): void;
+  /** Unmounts the ghost. */
+  done(): void;
+}
+export type ExitHandler = (exit: ExitContext) => void;
+
+/**
+ * Experimental exit (docs/layout-animations-research.md, design A): keeps a node Solid removed
+ * mounted as a ghost, pinned `position: absolute` at its last frame so its siblings reflow at
+ * once, until its exit handler calls `done`. Its owner is already disposed: its content is
+ * frozen. False, removing it now, if it has no committed layout.
+ */
+function startExit(parent: HostNode, node: HostNode): boolean {
+  let frame: ExitContext["frame"] | undefined;
+  getFabric().measure(node.shadow!, (x, y, width, height) => {
+    frame = { x, y, width, height };
+  });
+  if (!frame || (frame.width === 0 && frame.height === 0)) return false;
+  node.ghost = true;
+  const base: Record<string, unknown> = {};
+  for (const key in node.style) if (!key.startsWith("margin")) base[key] = node.style[key];
+  const pin = { position: "absolute", left: frame.x, top: frame.y, width: frame.width, height: frame.height, margin: 0 };
+  setStyle(node, { ...base, ...pin });
+  // The node's owner is disposed (or about to be, in this flush): UI-thread bindings the exit
+  // makes on the ghost live under an owner of their own, made with the handler's run below
+  // (Solid doesn't allow making one here, in its render effect), until `done`.
+  let disposeOwner: (() => void) | undefined;
+  let finished = false;
+  const exit: ExitContext = {
+    node,
+    frame,
+    setStyle: (style) => {
+      if (!finished) setStyle(node, { ...base, ...pin, ...style });
+    },
+    done: () => {
+      if (finished) return;
+      finished = true;
+      node.ghost = false;
+      if (node.parent) detach(node.parent, node);
+      disposeOwner?.();
+    },
+  };
+  // After this flush's disposals: the old owner's cleanup unbinds the node's UI-thread keys,
+  // and must not undo what the exit binds. A microtask still lands in this task's commit.
+  queueMicrotask(() => {
+    if (finished) return;
+    try {
+      // Under the ghost's owner: what the handler creates (UI values) lives until `done`.
+      createOwnerRoot((dispose) => {
+        disposeOwner = dispose;
+        node.owner = getOwner();
+        node.exiting!(exit);
+      });
+    } catch (error) {
+      exit.done();
+      throw error;
+    }
+  });
+  return true;
 }
 
 function setStyle(node: HostNode, style: unknown): void {

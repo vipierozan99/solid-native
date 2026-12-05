@@ -15,6 +15,7 @@
 // JS: nativeModuleProxy.SolidLayoutSpike
 //   install()                 registers the delegate on every running surface and starts the tick
 //   watch(shadowNode, ms)     animates that view's frame changes over `ms`
+//   trace(shadowNode)        logs every frame emitted for that view (logcat: "trace #tag t=... frame=...")
 //   unwatchAll()
 //   setLog(on)                logs every non-empty pull's mutations to logcat (tag SolidLayoutSpike)
 //   stats() -> {...}, reset()
@@ -22,6 +23,7 @@
 #include <unistd.h>
 
 #include <chrono>
+#include <functional>
 #include <cmath>
 #include <mutex>
 #include <unordered_map>
@@ -29,6 +31,7 @@
 
 #include <ReactCommon/TurboModule.h>
 #include <react/renderer/animationbackend/AnimationBackend.h>
+#include <react/renderer/core/LayoutableShadowNode.h>
 #include <react/renderer/mounting/MountingOverrideDelegate.h>
 #include <react/renderer/mounting/ShadowTree.h>
 #include <react/renderer/uimanager/UIManager.h>
@@ -126,25 +129,79 @@ class Spike : public MountingOverrideDelegate {
     auto now = nowMs();
 
     if (!empty && !watched_.empty()) {
-      // Moves: a Remove and an Insert of the same tag in one transaction.
-      std::unordered_map<Tag, Rect> removed;
+      // Moves: a Remove and an Insert of the same tag in one transaction: in the same native
+      // parent, or in another one (then with a Delete and a Create of the tag too).
+      struct Removed {
+        Tag parentTag;
+        Rect frame; // in the old parent's coordinates: what's on screen if it was animating
+      };
+      std::unordered_map<Tag, Removed> removed;
+      std::unordered_set<Tag> deleted;
+      std::unordered_set<Tag> created;
+      // The diff's Remove of a moved view already carries its new frame; its Update, if it has
+      // one, carries the old.
+      std::unordered_map<Tag, Rect> updatedFrom;
       for (const auto &m : mutations) {
-        if (m.type == ShadowViewMutation::Remove && watched_.contains(m.oldChildShadowView.tag)) {
-          auto it = animations_.find(m.oldChildShadowView.tag);
-          removed[m.oldChildShadowView.tag] =
-              it != animations_.end() ? it->second.current.layoutMetrics.frame : m.oldChildShadowView.layoutMetrics.frame;
+        if (m.type == ShadowViewMutation::Update) {
+          updatedFrom.try_emplace(m.oldChildShadowView.tag, m.oldChildShadowView.layoutMetrics.frame);
         }
       }
-      std::unordered_set<Tag> deleted;
-      for (auto &m : mutations) {
-        if (m.type == ShadowViewMutation::Delete) {
+      for (const auto &m : mutations) {
+        if (m.type == ShadowViewMutation::Remove && watched_.contains(m.oldChildShadowView.tag)) {
+          auto tag = m.oldChildShadowView.tag;
+          auto it = animations_.find(tag);
+          auto u = updatedFrom.find(tag);
+          removed[tag] = Removed{
+              m.parentTag,
+              it != animations_.end()   ? it->second.current.layoutMetrics.frame
+                  : u != updatedFrom.end() ? u->second
+                                           : m.oldChildShadowView.layoutMetrics.frame};
+        } else if (m.type == ShadowViewMutation::Delete) {
           deleted.insert(m.oldChildShadowView.tag);
+        } else if (m.type == ShadowViewMutation::Create) {
+          created.insert(m.newChildShadowView.tag);
         }
+      }
+      // A move across native parents starts from where it was on screen, in the new parent's
+      // coordinates. The parents' positions come from the committed tree: a parent that is itself
+      // animating is somewhere else on screen (not handled by the spike).
+      std::unordered_map<Tag, Rect> movedFrom;
+      for (const auto &m : mutations) {
+        if (m.type != ShadowViewMutation::Insert) {
+          continue;
+        }
+        auto r = removed.find(m.newChildShadowView.tag);
+        if (r == removed.end()) {
+          continue;
+        }
+        auto from = r->second.frame;
+        if (r->second.parentTag != m.parentTag) {
+          stats_.reparents++;
+          auto oldOrigin = absoluteOrigin(surfaceId, r->second.parentTag);
+          auto newOrigin = absoluteOrigin(surfaceId, m.parentTag);
+          from.origin.x += oldOrigin.x - newOrigin.x;
+          from.origin.y += oldOrigin.y - newOrigin.y;
+          if (log_) {
+            __android_log_print(
+                ANDROID_LOG_INFO, kTag, "reparent #%d %d -> %d from (%.0f,%.0f)", m.newChildShadowView.tag, r->second.parentTag,
+                m.parentTag, from.origin.x, from.origin.y);
+          }
+        }
+        movedFrom[m.newChildShadowView.tag] = from;
       }
       for (auto &m : mutations) {
         if (m.type == ShadowViewMutation::Update) {
           auto tag = m.newChildShadowView.tag;
           if (!watched_.contains(tag)) {
+            continue;
+          }
+          if (auto f = movedFrom.find(tag); f != movedFrom.end()) {
+            // A moved view's Update (props, and the new frame): keep it where it is on screen;
+            // its Insert below starts the animation.
+            if (auto it = animations_.find(tag); it != animations_.end()) {
+              m.oldChildShadowView = it->second.current;
+            }
+            m.newChildShadowView = withFrame(m.newChildShadowView, f->second);
             continue;
           }
           auto it = animations_.find(tag);
@@ -176,31 +233,38 @@ class Spike : public MountingOverrideDelegate {
             m.newChildShadowView = a.current;
             animations_.emplace(tag, std::move(a));
           }
+        } else if (m.type == ShadowViewMutation::Create) {
+          // A view recreated in its new parent: created at the start frame too.
+          auto f = movedFrom.find(m.newChildShadowView.tag);
+          if (f != movedFrom.end()) {
+            m.newChildShadowView = withFrame(m.newChildShadowView, f->second);
+          }
         } else if (m.type == ShadowViewMutation::Insert) {
           auto tag = m.newChildShadowView.tag;
-          auto r = removed.find(tag);
-          if (r == removed.end()) {
+          auto f = movedFrom.find(tag);
+          if (f == movedFrom.end()) {
             continue;
           }
           stats_.moves++;
+          auto from = f->second;
           auto it = animations_.find(tag);
           if (it != animations_.end()) {
             auto &a = it->second;
             a.final = m.newChildShadowView;
             a.parentTag = m.parentTag;
-            a.from = a.current.layoutMetrics.frame;
+            a.from = from;
             a.to = m.newChildShadowView.layoutMetrics.frame;
             a.start = now;
-            m.newChildShadowView = withFrame(m.newChildShadowView, a.from);
+            m.newChildShadowView = withFrame(m.newChildShadowView, from);
             a.current = m.newChildShadowView;
-          } else if (r->second != m.newChildShadowView.layoutMetrics.frame) {
+          } else if (from != m.newChildShadowView.layoutMetrics.frame) {
             stats_.started++;
             Animation a{
                 .surfaceId = surfaceId,
                 .parentTag = m.parentTag,
-                .current = withFrame(m.newChildShadowView, r->second),
+                .current = withFrame(m.newChildShadowView, from),
                 .final = m.newChildShadowView,
-                .from = r->second,
+                .from = from,
                 .to = m.newChildShadowView.layoutMetrics.frame,
                 .start = now,
                 .duration = watched_.at(tag)};
@@ -210,7 +274,9 @@ class Spike : public MountingOverrideDelegate {
         }
       }
       for (auto tag : deleted) {
-        animations_.erase(tag);
+        if (!created.contains(tag)) {
+          animations_.erase(tag);
+        }
       }
     }
 
@@ -226,6 +292,11 @@ class Spike : public MountingOverrideDelegate {
       if (frame != a.current.layoutMetrics.frame) {
         auto next = withFrame(a.final, frame);
         mutations.push_back(ShadowViewMutation::UpdateMutation(a.current, next, a.parentTag));
+        if (traced_.contains(it->first)) {
+          __android_log_print(
+              ANDROID_LOG_INFO, kTag, "trace #%d t=%.1f frame=(%.1f,%.1f %.1fx%.1f)", it->first, now, frame.origin.x, frame.origin.y,
+              frame.size.width, frame.size.height);
+        }
         a.current = next;
         stats_.frameUpdates++;
       }
@@ -276,6 +347,43 @@ class Spike : public MountingOverrideDelegate {
     }
   }
 
+  /** A node's origin in its surface's root coordinates, from the committed tree. */
+  Point absoluteOrigin(SurfaceId surfaceId, Tag tag) const {
+    Point origin{};
+    if (uiManager == nullptr) {
+      return origin;
+    }
+    uiManager->getShadowTreeRegistry().visit(surfaceId, [&](const ShadowTree &tree) {
+      auto root = tree.getCurrentRevision().rootShadowNode;
+      if (root->getTag() == tag) {
+        return;
+      }
+      std::function<std::shared_ptr<const ShadowNode>(const std::shared_ptr<const ShadowNode> &)> find =
+          [&](const std::shared_ptr<const ShadowNode> &node) -> std::shared_ptr<const ShadowNode> {
+        if (node->getTag() == tag) {
+          return node;
+        }
+        for (const auto &child : node->getChildren()) {
+          if (auto found = find(child)) {
+            return found;
+          }
+        }
+        return nullptr;
+      };
+      if (auto node = find(root)) {
+        origin = LayoutableShadowNode::computeLayoutMetricsFromRoot(node->getFamily(), *root, {}).frame.origin;
+      }
+    });
+    return origin;
+  }
+
+  void trace(Tag tag) {
+    std::lock_guard lock(mutex_);
+    traced_.insert(tag);
+  }
+
+  UIManager *uiManager = nullptr;
+
   // Called on the main thread by the AnimationBackend every frame.
   void tick(UIManager &uiManager) {
     std::unordered_set<SurfaceId> surfaces;
@@ -306,6 +414,7 @@ class Spike : public MountingOverrideDelegate {
   void unwatchAll() {
     std::lock_guard lock(mutex_);
     watched_.clear();
+    traced_.clear();
     animations_.clear();
     updateActive();
   }
@@ -332,6 +441,7 @@ class Spike : public MountingOverrideDelegate {
     o.setProperty(rt, "started", static_cast<double>(stats_.started));
     o.setProperty(rt, "retargeted", static_cast<double>(stats_.retargeted));
     o.setProperty(rt, "moves", static_cast<double>(stats_.moves));
+    o.setProperty(rt, "reparents", static_cast<double>(stats_.reparents));
     o.setProperty(rt, "finished", static_cast<double>(stats_.finished));
     o.setProperty(rt, "frameUpdates", static_cast<double>(stats_.frameUpdates));
     o.setProperty(rt, "animating", static_cast<double>(animations_.size()));
@@ -354,13 +464,14 @@ class Spike : public MountingOverrideDelegate {
 
   struct Stats {
     Stat commitPulls, framePulls, ticks;
-    uint64_t started = 0, retargeted = 0, moves = 0, finished = 0, frameUpdates = 0;
+    uint64_t started = 0, retargeted = 0, moves = 0, reparents = 0, finished = 0, frameUpdates = 0;
   };
 
   mutable std::mutex mutex_;
   mutable std::unordered_map<Tag, Animation> animations_;
   mutable Stats stats_;
   std::unordered_map<Tag, double> watched_;
+  std::unordered_set<Tag> traced_;
   bool log_ = false;
   std::atomic<bool> active_{false};
 };
@@ -373,6 +484,7 @@ std::shared_ptr<Spike> &spike() {
 jsi::Value install(jsi::Runtime &rt, TurboModule &, const jsi::Value *, size_t) {
   auto &uiManager = UIManagerBinding::getBinding(rt)->getUIManager();
   auto s = spike();
+  s->uiManager = &uiManager;
   auto count = 0;
   uiManager.getShadowTreeRegistry().enumerate([&](const ShadowTree &tree, bool &) {
     if (s->registered.insert(tree.getSurfaceId()).second) {
@@ -403,6 +515,12 @@ jsi::Value watch(jsi::Runtime &rt, TurboModule &, const jsi::Value *args, size_t
   return node->getTag();
 }
 
+jsi::Value trace(jsi::Runtime &rt, TurboModule &, const jsi::Value *args, size_t) {
+  auto node = Bridging<std::shared_ptr<const ShadowNode>>::fromJs(rt, args[0]);
+  spike()->trace(node->getTag());
+  return node->getTag();
+}
+
 jsi::Value unwatchAll(jsi::Runtime &, TurboModule &, const jsi::Value *, size_t) {
   spike()->unwatchAll();
   return jsi::Value::undefined();
@@ -427,6 +545,7 @@ jsi::Value reset(jsi::Runtime &, TurboModule &, const jsi::Value *, size_t) {
 SolidLayoutSpike::SolidLayoutSpike(std::shared_ptr<CallInvoker> jsInvoker) : TurboModule(kModuleName, std::move(jsInvoker)) {
   methodMap_["install"] = MethodMetadata{0, install};
   methodMap_["watch"] = MethodMetadata{2, watch};
+  methodMap_["trace"] = MethodMetadata{1, trace};
   methodMap_["unwatchAll"] = MethodMetadata{0, unwatchAll};
   methodMap_["setLog"] = MethodMetadata{1, setLog};
   methodMap_["stats"] = MethodMetadata{0, stats};

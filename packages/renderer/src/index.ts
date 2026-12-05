@@ -14,6 +14,8 @@ export {
   setUIPropsHandler,
   uiEventType,
   type CommitStats,
+  type ExitContext,
+  type ExitHandler,
   type HostNode,
   type UIPropsHandler,
 } from "./host";

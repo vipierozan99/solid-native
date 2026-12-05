@@ -1,7 +1,8 @@
-import { createSignal, For, onCleanup } from "solid-js";
+import { createSignal, For, onCleanup, Show } from "solid-js";
+import { scheduleOnRN } from "react-native-worklets";
 import { Text, View } from "@solid-native/core";
-import { createUIValue, withRepeat, withTiming } from "@solid-native/animated";
-import type { HostNode } from "@solid-native/renderer";
+import { createUIMemo, createUIValue, withRepeat, withTiming } from "@solid-native/animated";
+import type { ExitContext, HostNode } from "@solid-native/renderer";
 
 /**
  * Layout-transition spike (docs/layout-animations-research.md, open question 1), driving
@@ -15,10 +16,17 @@ import type { HostNode } from "@solid-native/renderer";
  *   during the transitions.
  * - `boxes:<n>[:off]`: n boxes in a wrapping row whose size toggles every second, so every box
  *   moves; all watched (800 ms), or none with `off`. For scripts/layout-spike.mjs.
+ * - `retarget`: a box with 1 s transitions whose layout toggles every 400 ms, so each transition
+ *   is retargeted mid-flight. Its frames are traced.
+ * - `nested`: a watched box inside a watched box; both change layout in the same commit.
+ * - `reparent`: a watched box moving between two native parents.
+ * - `presence`: a list whose rows enter (UI values), exit (the renderer's experimental `exiting`
+ *   ghost) and slide (the spike's layout transitions) as rows are removed and added.
  */
 interface Spike {
   install(): number;
   watch(shadow: unknown, ms: number): number;
+  trace(shadow: unknown): number;
   unwatchAll(): void;
   setLog(on: boolean): void;
   stats(): Record<string, unknown>;
@@ -31,6 +39,10 @@ const log = (message: string) => console.log(`[LayoutSpike] ${message}`);
 export function LayoutSpike(props: { scenario?: string }) {
   const [kind, n, off] = (props.scenario ?? "anim").split(":");
   if (kind === "boxes") return <Boxes n={Number(n ?? 200)} off={off === "off"} />;
+  if (kind === "retarget") return <Retarget />;
+  if (kind === "nested") return <Nested />;
+  if (kind === "reparent") return <Reparent />;
+  if (kind === "presence") return <Presence />;
   return <Mixed watch={kind === "anim" || kind === "animlog"} log={kind !== "anim"} />;
 }
 
@@ -138,6 +150,168 @@ function Boxes(props: { n: number; off: boolean }) {
           />
         )}
       </For>
+    </View>
+  );
+}
+
+/** Installs the spike after the first commit, watches `nodes()` (and traces `traced()`), and toggles every `period` ms. */
+function useSpike(options: { nodes: () => HostNode[]; traced?: () => HostNode[]; ms: number; period: number; until: number; toggle: () => void; log?: boolean }) {
+  const timers = [
+    setTimeout(() => {
+      spike.install();
+      for (const node of options.nodes()) spike.watch(node.shadow, options.ms);
+      for (const node of options.traced?.() ?? []) spike.trace(node.shadow);
+      if (options.log) spike.setLog(true);
+      log(`installed tags=${options.nodes().map((node) => node.tag).join(",")}`);
+    }, 500),
+  ];
+  let count = 0;
+  const interval = setInterval(() => {
+    options.toggle();
+    log(`toggle ${++count}`);
+  }, options.period);
+  timers.push(
+    setTimeout(() => {
+      clearInterval(interval);
+      spike.setLog(false);
+      log(`done stats=${JSON.stringify(spike.stats())}`);
+    }, options.until),
+  );
+  onCleanup(() => {
+    timers.forEach(clearTimeout);
+    clearInterval(interval);
+    spike.unwatchAll();
+  });
+}
+
+const screen = { flex: 1, paddingTop: 64, paddingHorizontal: 16, backgroundColor: "white" } as const;
+
+function Retarget() {
+  const [right, setRight] = createSignal(false);
+  let box!: HostNode;
+  useSpike({ nodes: () => [box], traced: () => [box], ms: 1000, period: 400, until: 4800, toggle: () => setRight(!right()) });
+  return (
+    <View style={screen}>
+      <Text>Retarget</Text>
+      <View ref={box} style={{ marginTop: 16, height: 80, width: right() ? 200 : 80, marginLeft: right() ? 180 : 0, backgroundColor: "#c53030" }} />
+    </View>
+  );
+}
+
+function Nested() {
+  const [b, setB] = createSignal(false);
+  let outer!: HostNode;
+  let inner!: HostNode;
+  useSpike({ nodes: () => [outer, inner], traced: () => [outer, inner], ms: 1000, period: 1500, until: 7000, toggle: () => setB(!b()) });
+  return (
+    <View style={screen}>
+      <Text>Nested</Text>
+      <View
+        ref={outer}
+        collapsable={false}
+        style={{ marginTop: 16, height: 200, width: b() ? 300 : 160, marginLeft: b() ? 60 : 0, backgroundColor: "#2b6cb0", padding: 10 }}
+      >
+        <View
+          ref={inner}
+          collapsable={false}
+          style={{ width: 60, height: 60, alignSelf: b() ? "flex-end" : "flex-start", marginTop: b() ? 110 : 0, backgroundColor: "#ecc94b" }}
+        />
+        <View style={{ width: 40, height: 20, alignSelf: "center", backgroundColor: "#e53e3e" }} />
+      </View>
+    </View>
+  );
+}
+
+function Reparent() {
+  const [left, setLeft] = createSignal(true);
+  let item!: HostNode;
+  const box = <View ref={item} collapsable={false} style={{ width: 60, height: 60, margin: 10, backgroundColor: "#d69e2e" }} />;
+  useSpike({ nodes: () => [item], traced: () => [item], ms: 1000, period: 1500, until: 7000, toggle: () => setLeft(!left()), log: true });
+  const column = { width: 140, height: 300, backgroundColor: "#e2e8f0" } as const;
+  return (
+    <View style={screen}>
+      <Text>Reparent</Text>
+      <View style={{ flexDirection: "row", marginTop: 16, justifyContent: "space-between" }}>
+        <View collapsable={false} style={column}>
+          <Show when={left()}>{box}</Show>
+        </View>
+        <View collapsable={false} style={{ ...column, marginTop: 120, justifyContent: "flex-end" }}>
+          <Show when={!left()}>{box}</Show>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const COLORS = ["#d69e2e", "#805ad5", "#319795", "#dd6b20", "#3182ce", "#38a169"];
+
+function Presence() {
+  let next = 4;
+  const [items, setItems] = createSignal([0, 1, 2, 3]);
+  const nodes = new Map<number, HostNode>();
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  let installed = false;
+  timers.push(
+    setTimeout(() => {
+      spike.install();
+      installed = true;
+      for (const node of nodes.values()) spike.watch(node.shadow, 400);
+      spike.trace(nodes.get(3)!.shadow);
+      log("installed");
+    }, 500),
+  );
+  let step = 0;
+  const interval = setInterval(() => {
+    step++;
+    // Odd steps remove the second row; even steps add one at the top.
+    if (step % 2) setItems(items().filter((_, i) => i !== 1));
+    else setItems([next++, ...items()]);
+    log(`step ${step} items=${items().join(",")}`);
+  }, 1200);
+  timers.push(setTimeout(() => clearInterval(interval), 8000), setTimeout(() => log(`done stats=${JSON.stringify(spike.stats())}`), 9000));
+  onCleanup(() => {
+    timers.forEach(clearTimeout);
+    clearInterval(interval);
+    spike.unwatchAll();
+  });
+
+  const exit = ({ setStyle, done }: ExitContext) => {
+    const v = createUIValue(1);
+    setStyle({ opacity: v, transform: [{ scale: createUIMemo(() => 0.6 + 0.4 * v()) }] });
+    v.set(
+      withTiming(0, { duration: 400 }, (finished) => {
+        "worklet";
+        if (finished) scheduleOnRN(done);
+      }),
+    );
+  };
+
+  return (
+    <View style={screen}>
+      <Text>Presence</Text>
+      <View style={{ marginTop: 16 }}>
+        <For each={items()}>
+          {(item) => {
+            const enter = createUIValue(0);
+            enter.set(withTiming(1, { duration: 400 }));
+            const translateX = createUIMemo(() => (1 - enter()) * -60);
+            return (
+              <View
+                ref={(node: HostNode) => {
+                  nodes.set(item, node);
+                  // Rows added after install: watch them after their first commit.
+                  if (installed) setTimeout(() => spike.watch(node.shadow, 400), 50);
+                }}
+                collapsable={false}
+                exiting={exit}
+                style={{ height: 56, marginVertical: 4, backgroundColor: COLORS[item % COLORS.length], opacity: enter, transform: [{ translateX }] }}
+              >
+                <Text style={{ color: "white", padding: 16 }}>Row {item}</Text>
+              </View>
+            );
+          }}
+        </For>
+      </View>
     </View>
   );
 }

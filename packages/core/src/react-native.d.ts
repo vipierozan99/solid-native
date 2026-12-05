@@ -9,3 +9,11 @@ declare module "react-native/Libraries/Components/Sound/SoundManager" {
   const SoundManager: { playTouchSound(): void };
   export default SoundManager;
 }
+
+declare module "react-native/Libraries/EventEmitter/RCTDeviceEventEmitter" {
+  const RCTDeviceEventEmitter: {
+    addListener(event: string, listener: (...args: any[]) => void): { remove(): void };
+    emit(event: string, ...args: unknown[]): void;
+  };
+  export default RCTDeviceEventEmitter;
+}

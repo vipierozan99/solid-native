@@ -1,5 +1,6 @@
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import { devErrors, subscribeDevErrors, type DevError, type StackFrame } from "@solid-native/renderer";
+import { ElementInspector } from "./element-inspector";
 import { Pressable } from "./pressable";
 import { ScrollView, Text, View } from "./index";
 
@@ -27,56 +28,59 @@ export function DevOverlay() {
   const current = () => errors()[Math.min(index(), errors().length - 1)];
 
   return (
-    <Show when={shown()}>
-      <View testID="devOverlay" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#1a202c", paddingTop: 48 }}>
-        <View style={{ paddingHorizontal: 16, paddingBottom: 12, backgroundColor: KIND_COLOR[current()?.kind ?? "runtime"] }}>
-          <Text style={{ color: "white", fontSize: 13, fontWeight: "700", marginTop: 12 }}>
-            {KIND_TITLE[current()?.kind ?? "runtime"]}
-            {errors().length > 1 ? `  (${index() + 1} of ${errors().length})` : ""}
-          </Text>
-          <Text testID="devOverlayMessage" style={{ color: "white", fontSize: 16, fontWeight: "600", marginTop: 6 }}>
-            {firstLine(current()?.message ?? "")}
-          </Text>
-        </View>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }}>
-          <Text style={{ color: "#e2e8f0", fontSize: 12, fontFamily: "monospace" }}>{rest(current()?.message ?? "")}</Text>
-          <Show when={current()?.codeFrame}>
-            <Text style={{ color: "#a0aec0", fontSize: 12, fontWeight: "700", marginTop: 16, marginBottom: 4 }}>{current()?.codeFrame?.fileName}</Text>
-            {/* Sideways, unwrapped: a code frame's columns line up with its caret. */}
-            <ScrollView horizontal style={{ backgroundColor: "#2d3748", borderRadius: 6 }} contentContainerStyle={{ padding: 8 }}>
-              <Text testID="devOverlayCodeFrame" style={{ color: "#e2e8f0", fontSize: 11, fontFamily: "monospace" }}>
-                {current()?.codeFrame?.content}
-              </Text>
-            </ScrollView>
-          </Show>
-          <Show when={current()?.frames ?? current()?.stack}>
-            <Text style={{ color: "#a0aec0", fontSize: 12, fontWeight: "700", marginTop: 16, marginBottom: 4 }}>Stack</Text>
-            <Text testID="devOverlayStack" style={{ color: "#a0aec0", fontSize: 11, fontFamily: "monospace" }}>
-              {stackText(current(), allFrames())}
+    <>
+      <ElementInspector />
+      <Show when={shown()}>
+        <View testID="devOverlay" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#1a202c", paddingTop: 48 }}>
+          <View style={{ paddingHorizontal: 16, paddingBottom: 12, backgroundColor: KIND_COLOR[current()?.kind ?? "runtime"] }}>
+            <Text style={{ color: "white", fontSize: 13, fontWeight: "700", marginTop: 12 }}>
+              {KIND_TITLE[current()?.kind ?? "runtime"]}
+              {errors().length > 1 ? `  (${index() + 1} of ${errors().length})` : ""}
             </Text>
-            <Show when={collapsedCount(current()) > 0}>
-              <Pressable testID="devOverlayFrames" onPress={() => setAllFrames((all) => !all)} style={{ marginTop: 8 }}>
-                <Text style={{ color: "#63b3ed", fontSize: 12 }}>
-                  {allFrames() ? "Hide framework frames" : `Show ${collapsedCount(current())} framework frames`}
+            <Text testID="devOverlayMessage" style={{ color: "white", fontSize: 16, fontWeight: "600", marginTop: 6 }}>
+              {firstLine(current()?.message ?? "")}
+            </Text>
+          </View>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }}>
+            <Text style={{ color: "#e2e8f0", fontSize: 12, fontFamily: "monospace" }}>{rest(current()?.message ?? "")}</Text>
+            <Show when={current()?.codeFrame}>
+              <Text style={{ color: "#a0aec0", fontSize: 12, fontWeight: "700", marginTop: 16, marginBottom: 4 }}>{current()?.codeFrame?.fileName}</Text>
+              {/* Sideways, unwrapped: a code frame's columns line up with its caret. */}
+              <ScrollView horizontal style={{ backgroundColor: "#2d3748", borderRadius: 6 }} contentContainerStyle={{ padding: 8 }}>
+                <Text testID="devOverlayCodeFrame" style={{ color: "#e2e8f0", fontSize: 11, fontFamily: "monospace" }}>
+                  {current()?.codeFrame?.content}
                 </Text>
-              </Pressable>
+              </ScrollView>
             </Show>
-          </Show>
-          <Text style={{ color: "#718096", fontSize: 12, marginTop: 24 }}>
-            Fix the code and save: the overlay closes and the app renders again.
-          </Text>
-        </ScrollView>
-        <View style={{ flexDirection: "row", padding: 12, paddingBottom: 32, backgroundColor: "#2d3748" }}>
-          <Show when={errors().length > 1}>
-            <OverlayButton label="‹" onPress={() => setIndex((i) => (i + errors().length - 1) % errors().length)} />
-            <OverlayButton label="›" onPress={() => setIndex((i) => (i + 1) % errors().length)} />
-          </Show>
-          <View style={{ flex: 1 }} />
-          <OverlayButton testID="devOverlayDismiss" label="Dismiss" onPress={() => setDismissedAt(errors().length)} />
-          <OverlayButton testID="devOverlayReload" label="Reload" onPress={reload} />
+            <Show when={current()?.frames ?? current()?.stack}>
+              <Text style={{ color: "#a0aec0", fontSize: 12, fontWeight: "700", marginTop: 16, marginBottom: 4 }}>Stack</Text>
+              <Text testID="devOverlayStack" style={{ color: "#a0aec0", fontSize: 11, fontFamily: "monospace" }}>
+                {stackText(current(), allFrames())}
+              </Text>
+              <Show when={collapsedCount(current()) > 0}>
+                <Pressable testID="devOverlayFrames" onPress={() => setAllFrames((all) => !all)} style={{ marginTop: 8 }}>
+                  <Text style={{ color: "#63b3ed", fontSize: 12 }}>
+                    {allFrames() ? "Hide framework frames" : `Show ${collapsedCount(current())} framework frames`}
+                  </Text>
+                </Pressable>
+              </Show>
+            </Show>
+            <Text style={{ color: "#718096", fontSize: 12, marginTop: 24 }}>
+              Fix the code and save: the overlay closes and the app renders again.
+            </Text>
+          </ScrollView>
+          <View style={{ flexDirection: "row", padding: 12, paddingBottom: 32, backgroundColor: "#2d3748" }}>
+            <Show when={errors().length > 1}>
+              <OverlayButton label="‹" onPress={() => setIndex((i) => (i + errors().length - 1) % errors().length)} />
+              <OverlayButton label="›" onPress={() => setIndex((i) => (i + 1) % errors().length)} />
+            </Show>
+            <View style={{ flex: 1 }} />
+            <OverlayButton testID="devOverlayDismiss" label="Dismiss" onPress={() => setDismissedAt(errors().length)} />
+            <OverlayButton testID="devOverlayReload" label="Reload" onPress={reload} />
+          </View>
         </View>
-      </View>
-    </Show>
+      </Show>
+    </>
   );
 }
 

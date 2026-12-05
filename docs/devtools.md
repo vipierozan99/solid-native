@@ -116,9 +116,17 @@ app (`expo start`), Expo's own "Expo Network" tab is there too.
 - **The dev overlay** (docs/dx.md): compile errors, render errors and uncaught errors on the
   device, with stacks mapped to source and a code frame. Saving the fix closes it.
 - **Fast refresh**: saving a file re-runs it in the app (docs/dx.md).
-- **The dev menu**: Reload, Open DevTools, Change Bundle Location, Disable Fast Refresh, and the
-  Perf Monitor (UI-thread FPS, dropped frames, stutters; it needs Android's "display over other
-  apps" permission, as in any RN app).
+- **The dev menu** (Ctrl+M on the emulator): Reload, Open DevTools, Change Bundle Location,
+  Disable Fast Refresh, and:
+  - **Toggle Element Inspector**: an inspector on the device. Touch a view to outline it
+    (margin, border, padding, content) and see, in a panel, the app components it was made in
+    (`Playground › Inbox › Row`), its size and box, and its style. The panel moves out of the
+    view's way. Lifting the finger also selects the view in DevTools' Elements tab, if DevTools
+    is open, and makes it `$0` in the Console. ✕ or the menu item again closes it.
+  - **Show Perf Monitor**: UI-thread FPS, dropped frames and stutters, in a corner. It's a
+    system overlay, so the first time Android opens "Display over other apps" for the app: allow
+    it, go back, and it shows. Or grant it beforehand:
+    `adb shell appops set com.solidexample SYSTEM_ALERT_WINDOW allow` (your app's package).
 
 ## When it doesn't work
 
@@ -130,6 +138,8 @@ app (`expo start`), Expo's own "Expo Network" tab is there too.
   the app's `devtoolsFrontendUrl`.
 - **A style edit is gone**: the app wrote that view's style again. Edits are for trying things;
   copy what works into the code.
+- **Show Perf Monitor opens Android's settings**: that's the overlay permission (see above);
+  allow it and go back.
 - **Turning it off**: `withSolidNative(config, { devtools: false })` gives DevTools as RN ships
   it (no Elements tab, React DevTools' tabs back).
 
@@ -157,13 +167,14 @@ and RN's native side the Network domain. For the rest:
 
 ## What doesn't
 
-- **Element Inspector** (dev menu): does nothing; RN implements it in React. Use the Elements
-  tab's picker.
 - **`solid-devtools`** (the browser extension and `@solid-devtools/*`): Solid 1.9 only, and built
   for the DOM.
 - **Warnings in the overlay**: Solid's warnings and `console.warn`/`console.error` show in the
   Console and logcat, not on the device.
 - **The box diagram**: `auto` margins count as 0, and layout is taken as left-to-right.
+- **The Perf Monitor's JS FPS**: as in React apps on the new architecture, it shows the UI
+  thread only. RN's newer Perf Monitor (`perfMonitorV2Enabled`, off by default) records traces
+  for DevTools' Performance tab instead; not tried.
 
 ## What Solid 2 gives tools
 
@@ -175,19 +186,46 @@ Solid 2 builds devtools hooks in, instead of leaving them to an extension:
 - `DEV` (dev build): `getChildren`, `getSignals`, `getParent`, `getSources` and `getObservers`
   walk the owner and dependency graph, `setSignal` writes a signal, and `hooks` notify on
   changes.
+- `@solidjs/signals/attribution`: the "why did this run" engine. `why(scope)` is a memo's or
+  effect's re-run history, `subscriptions(scope)` its current dependencies; it records
+  interactions (a tap, its writes, the scopes that re-ran, the commit), waterfalls, held writes
+  and per-write costs (`costs`, `feedback`). The production build gets an inert copy.
+
+React's tools can say a component rendered, and that its hooks changed. With these, ours can
+say which signal a native prop reads, which write changed it, which tap made that write, and
+what each step cost. That's where the plan below puts us ahead.
 
 ## Plan
 
-1. **A component tree, with signals.** Solid's owner tree (components, their props, signals and
-   memos with their values, editable with `DEV.setSignal`), selecting a component outlines its
-   views. Two ways to show it:
+Where we're ahead of React DevTools, or can be, because each native prop is bound to the
+signals it reads:
+
+1. **Where a value comes from, in the Elements tab.** Select a view, pick an attribute or a
+   style property, and see what drives it: `style.opacity` ← `isPending(results)` in `<Search>`
+   ← `query` ← last written by `onChangeText`, with each step's source location and a jump to
+   it in Sources. Built on `subscriptions` and `why`, and on the renderer recording which
+   effect sets each prop. React has no equivalent: a prop comes from a whole re-render.
+2. **A component tree, with signals.** Solid's owner tree: components, their props, their
+   signals and memos with live values, editable with `DEV.setSignal`. An edit changes only the
+   native props that read it, at once. Selecting a component outlines its views. Two ways to
+   show it:
    - **(b) In the Components tab**, by answering React DevTools' protocol from the app (the
      tab's backend talks over the `__FUSEBOX_REACT_DEVTOOLS_DISPATCHER__` binding): signals and
      memos where React shows hooks. Reuses a UI people know; the protocol is React DevTools'
      internal one and changes with its versions, so each RN upgrade needs checking. The
      Profiler stays hidden: Solid has no re-renders to time.
    - **(c) A Solid tab of our own**, registered in the page as the Elements panel is, over the
-     same handler and global. Ours to shape (the dependency graph, which effects re-ran and
-     why), but its UI is ours to build.
-2. **Solid's warnings in the overlay**: subscribe to `OBSERVE.diagnostics` in the dev error
-   store, as warnings beside the errors.
+     same handler and global. Ours to shape (the dependency graph, items 1 and 3 in one place),
+     but its UI is ours to build.
+3. **An interaction timeline, in place of a render profiler.** For each tap or keystroke: the
+   writes it made, the scopes that re-ran and why, the requests and async holds it waited on,
+   and the native commit, with costs, from the attribution engine's interaction records. React's
+   Profiler times renders; this explains cause and effect.
+4. **Solid's warnings on the device and in the tree**: `OBSERVE.diagnostics` into the dev error
+   store, as warnings beside the errors, and the node they concern marked in the Elements tab.
+5. **Signals kept across an edit.** Fast refresh already swaps a component in place and keeps
+   its parent's state. Owner names are stable, so an edited component's signals could keep their
+   values too, where React Refresh keeps state only when the hooks match.
+
+To measure, not assume: bundle size without React and its reconciler (the release bundle is
+2.1 MB today, with no React baseline taken), and time to first frame against a React app.

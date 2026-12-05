@@ -8,3 +8,4 @@ export function nextCommit(): Promise<void> {
 /** The stub vitest resolves RN's SoundManager to; counts `playTouchSound` calls. */
 export { default as SoundManager } from "./react-native/SoundManager";
 export { default as BackHandler } from "./react-native/BackHandler";
+export { default as DeviceEventEmitter } from "./react-native/RCTDeviceEventEmitter";

@@ -425,3 +425,26 @@ function SwipeRow(props: { contact: Contact }) {
 5. **M5, lists.** Recycling list primitive. *Built (docs/list.md): `List` in core, plain Solid over `ScrollView`, recycling row slots between two spacers, measured or fixed heights, `onEndReached`, `scrollToIndex`. Checked on the Android emulator.*
 6. **M6, DX.** Metro config, fast refresh, error overlay, CLI template, Expo prebuild and modules (docs/dx.md).
 7. **M7, ecosystem.** Expo module audit and wrappers, router, dev client. Started: a native stack on react-native-screens (docs/navigation.md) and `nativeComponent` for libraries' native views, `requireNativeView` for Expo modules' (docs/dx.md).
+
+### Next: what stands between us and RN/Expo's DX
+
+Where we are (December 2026), on Android: the edit loop (Metro, fast refresh, the error
+overlay) is at parity, and DevTools is ahead in places (an Elements tab RN doesn't have). The
+gaps are breadth, most important first:
+
+1. **iOS.** Never built. Half the users, Expo's DX assumes it, and the riskiest unknown: the
+   C++ binding, the commit scheduling and the UI-thread graph were made and checked on Android.
+2. **Packages on npm, and `create-solid-native --expo`.** A two-minute first run, as
+   `create-expo-app` gives; no `vendor/` tarballs.
+3. **The basic component kit.** `Image`, safe-area insets, `Modal`, `Switch`,
+   `ActivityIndicator`, `StatusBar`, `KeyboardAvoidingView`, `RefreshControl`: mostly thin
+   wrappers over views RN ships.
+4. **Routing.** Tabs and deep links on react-native-screens, then a file-based layer, with
+   navigation as a Solid transition (the old screen stays until the new one's data is in).
+5. **Ecosystem wrappers** for what people reach for and is React-only: gestures (pinch, rotate,
+   composed), SVG, bottom sheets.
+6. **DevTools' Solid tools** (docs/devtools.md, "Plan"): where a value comes from, a component
+   tree with signals, an interaction timeline.
+7. **Testing.** A small testing library over the fake Fabric binding, and a Maestro recipe.
+
+Not tried yet: a physical device, store builds (EAS or Gradle), OTA updates, `expo-dev-client`.

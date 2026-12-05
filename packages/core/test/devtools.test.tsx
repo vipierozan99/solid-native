@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createSignal, For, Show } from "solid-js";
 import { render } from "@solid-native/renderer";
-import { FakeFabric, nextCommit, type FakeNode } from "@solid-native/renderer/testing";
+import { DeviceEventEmitter, FakeFabric, nextCommit, type FakeNode } from "@solid-native/renderer/testing";
 import { BINDING, installDevtools, type DevtoolsApi } from "@solid-native/renderer/devtools";
 import { Pressable, Text, View } from "@solid-native/core";
+import { ElementInspector } from "../src/element-inspector";
 
 const ROOT = 51;
 let fabric: FakeFabric;
@@ -195,5 +196,48 @@ describe("devtools (the Elements tab's app side)", () => {
     api.inspect(false);
     await nextCommit();
     expect(fabric.root(ROOT)).toHaveLength(1);
+  });
+  it("draws the dev menu's Element Inspector: touch a view to see it, lift to select it in DevTools", async () => {
+    function Screen() {
+      return (
+        <View testID="outer" style={{ flex: 1 }}>
+          <Card title="Hi" />
+        </View>
+      );
+    }
+    await mount(() => (
+      <>
+        <Screen />
+        <ElementInspector />
+      </>
+    ));
+    expect(fabric.findAll(ROOT, (n) => n.props.testID === "elementInspector")).toHaveLength(0);
+
+    DeviceEventEmitter.emit("toggleElementInspector");
+    await nextCommit();
+    const inspector = fabric.findByTestID(ROOT, "elementInspector");
+    // The inspector's own views stay out of DevTools' tree.
+    expect((api.document(-1) as unknown as Node).children![0]!.children!.map((c) => attrs(c).testID)).toEqual(["outer"]);
+    fabric.setLayout(fabric.findByTestID(ROOT, "outer"), { x: 0, y: 0, width: 400, height: 800, pageX: 0, pageY: 0 });
+    fabric.setLayout(fabric.findByTestID(ROOT, "card"), { x: 0, y: 0, width: 100, height: 50, pageX: 10, pageY: 20 });
+
+    const layer = inspector.children[0]!;
+    fabric.touch(layer, "Start", { pageX: 20, pageY: 30 });
+    await nextCommit();
+    expect(fabric.findByTestID(ROOT, "elementInspectorName").children.map((c) => c.props.text).join("")).toContain("View");
+    const path = fabric.findByTestID(ROOT, "elementInspectorPath").children.map((c) => c.props.text).join("");
+    expect(path).toBe("Screen › Card");
+    expect(JSON.stringify(fabric.toJSON(ROOT))).toContain("padding");
+
+    fabric.touch(layer, "End", { pageX: 20, pageY: 30 });
+    await nextCommit();
+    await settle();
+    expect(events.find((e) => e.method === "Overlay.inspectNodeRequested")?.params.backendNodeId).toBe(fabric.findByTestID(ROOT, "card").tag);
+    expect((globalThis as any).$0?.nativeProps.testID).toBe("card");
+    for (const k of ["$0", "$1", "$2", "$3", "$4"]) delete (globalThis as any)[k];
+
+    DeviceEventEmitter.emit("toggleElementInspector");
+    await nextCommit();
+    expect(fabric.findAll(ROOT, (n) => n.props.testID === "elementInspector")).toHaveLength(0);
   });
 });

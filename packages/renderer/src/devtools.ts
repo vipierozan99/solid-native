@@ -127,15 +127,20 @@ const BUILT_IN = new Set([
 
 /** The innermost app component the view was created in (`Inbox`), from Solid's owner names. */
 function componentOf(node: HostNode): string | undefined {
+  return componentPath(node).at(-1);
+}
+
+/** The app components the view was created in, outermost first (`["Playground", "Inbox"]`). */
+function componentPath(node: HostNode): string[] {
   const path = node.owner ? OBSERVE?.ownerPath(node.owner) : undefined;
-  if (!path) return undefined;
-  for (let i = path.length - 1; i >= 0; i--) {
-    const entry = path[i]!;
+  if (!path) return [];
+  const out: string[] = [];
+  for (const entry of path) {
     if (!entry.startsWith("<")) continue;
     const component = entry.slice(1, -1);
-    if (!BUILT_IN.has(component)) return component;
+    if (!BUILT_IN.has(component) && out.at(-1) !== component) out.push(component);
   }
-  return undefined;
+  return out;
 }
 
 /** The responder system's handlers, which Pressable and the like set on every view they make. */
@@ -346,6 +351,14 @@ const contains = (ancestor: HostNode, node: HostNode | null) => {
 
 const find = (id: number) => sent.get(id) ?? null;
 
+/** `$0` is now `node`; the ones before it move down to `$1`..`$4`. */
+function setInspected(node: HostNode): void {
+  const g = globalThis as Record<string, unknown>;
+  if (g.$0 === node) return;
+  for (let i = 4; i > 0; i--) g[`$${i}`] = g[`$${i - 1}`];
+  g.$0 = node;
+}
+
 const api = {
   document(depth = 2): CdpNode {
     sent.clear();
@@ -397,10 +410,7 @@ const api = {
    */
   inspected(id: number): void {
     const node = find(id);
-    const g = globalThis as Record<string, unknown>;
-    if (!node || g.$0 === node) return;
-    for (let i = 4; i > 0; i--) g[`$${i}`] = g[`$${i - 1}`];
-    g.$0 = node;
+    if (node) setInspected(node);
   },
   style(id: number): [string, string][] {
     const node = find(id);
@@ -456,6 +466,43 @@ const api = {
       }
     }
     return 0;
+  },
+  /**
+   * The on-device Element Inspector's side (the dev menu's "Toggle Element Inspector";
+   * core's `ElementInspector`): hit tests that select nothing, a view's details, and selecting
+   * one in DevTools' Elements tab when DevTools is open.
+   */
+  hit(x: number, y: number): HostNode | null {
+    for (const root of liveRoots()) {
+      const node = nodeAt(root, x, y);
+      if (node) return node;
+    }
+    return null;
+  },
+  info(node: HostNode): { name: string; components: string[]; style: [string, string][]; box: Box | null; testID?: string } {
+    return {
+      name: nameOf(node),
+      components: componentPath(node),
+      style: Object.entries(node.style)
+        .filter(([, v]) => v !== undefined)
+        .map(([k, v]) => [k, format(v)]),
+      box: boxOf(node),
+      testID: typeof node.nativeProps.testID === "string" ? node.nativeProps.testID : undefined,
+    };
+  },
+  /** Outlines the view on the device, as hovering it in the Elements tab does; null hides it. */
+  outline(node: HostNode | null): void {
+    showHighlight(node);
+  },
+  /** Selects the view in the Elements tab, if DevTools is open, and makes it `$0`. */
+  select(node: HostNode): void {
+    setInspected(node);
+    reveal(node);
+    emit({ method: "Overlay.inspectNodeRequested", params: { backendNodeId: idOf(node) } });
+  },
+  /** Leaves `node` and what's in it out of the tree and of hit tests: the devtools' own views. */
+  hide(node: HostNode): void {
+    own.add(node);
   },
   /** For `DOM.pushNodesByBackendIdsToFrontend`: the ids, each revealed. */
   push(ids: number[]): number[] {

@@ -31,6 +31,8 @@ if (__DEV__) {
   require("react-native/Libraries/Core/checkNativeVersion");
   // HMR client and dev menu wiring; React-free.
   require("react-native/Libraries/Core/setUpDeveloperTools");
+  // Fast refresh: Metro's HMR swaps edited components in place (./refresh.ts).
+  require("./refresh").installRefresh();
 }
 
 export {};

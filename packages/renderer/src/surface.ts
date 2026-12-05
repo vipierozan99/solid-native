@@ -1,6 +1,6 @@
-import { createComponent } from "solid-js";
 import type { JSX } from "./jsx-runtime";
-import { render } from "./renderer";
+// Ours, not solid-js's: the root component renders hot too (./refresh.ts).
+import { createComponent, render } from "./renderer";
 
 /**
  * Installs the globals bridgeless native uses to start and stop surfaces
@@ -29,7 +29,7 @@ const appRegistry = {
     if (!App) throw new Error(`No app registered as "${appKey}". Call registerApp("${appKey}", App).`);
     stopSurface(params.rootTag);
     const props = params.initialProps ?? {};
-    surfaces.set(params.rootTag, render(() => createComponent(App, props), params.rootTag));
+    surfaces.set(params.rootTag, render(() => createComponent(App as never, props) as JSX.Element, params.rootTag));
   },
   // TODO: re-render with new props instead of ignoring them.
   setSurfaceProps(): void {},

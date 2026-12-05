@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, onCleanup, Show } from "solid-js";
 import { observeCommits } from "@solid-native/renderer";
 import { Text, View } from "@solid-native/core";
 import { createUIValue } from "@solid-native/animated";
@@ -22,8 +22,14 @@ export function RegistryLeak(props: { mode?: string }) {
   const [shown, setShown] = createSignal(false);
   const [label, setLabel] = createSignal(0);
   let last = 0;
-  observeCommits((stats) => {
+  const stopObserving = observeCommits((stats) => {
     last = stats.end - stats.built;
+  });
+  // Opened from the playground's menu, it can be closed mid-run: stop there.
+  let closed = false;
+  onCleanup(() => {
+    closed = true;
+    stopObserving();
   });
   const boxes = Array.from({ length: BOXES }, (_, i) => i);
   const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
@@ -31,6 +37,7 @@ export function RegistryLeak(props: { mode?: string }) {
   (async () => {
     await wait();
     for (let round = 0; round <= ROUNDS; round++) {
+      if (closed) return;
       let probe = 0;
       for (let i = 0; i < PROBES; i++) {
         setLabel((n) => n + 1);

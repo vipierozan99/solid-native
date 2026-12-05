@@ -26,15 +26,16 @@ export function Root(props: RootProps) {
     console.log(`[SolidBench] bundleStart=${(globalThis as { __BUNDLE_START_TIME__?: number }).__BUNDLE_START_TIME__?.toFixed(3)}`);
     observeCommits(logCommit);
   }
+  // The measurements the scripts launch (scripts/bench.mjs, boxes.mjs, ...), bare: no menu
+  // around them. They're in the playground's menu too.
   if (props.screen === "bench") return <Bench only={props.scenario} />;
   if (props.screen === "jsi") return <JsiBench />;
   if (props.screen === "ui") return <UISpike mode={props.scenario} />;
   if (props.screen === "frame") return <SameFrame mode={props.scenario} />;
   if (props.screen === "leak") return <RegistryLeak mode={props.scenario} />;
   if (props.screen === "boxes") return <BoxesBench n={props.scenario} />;
-  // A demo by its id (Playground.tsx: basics, components, textinput, animated, gestures, swipe, mounts), else the menu.
-  const demo = findDemo(props.screen);
-  return demo ? demo.render() : <Playground />;
+  // A demo by its id (Playground.tsx), opened in the playground so Back leads to the menu; else the menu.
+  return <Playground initial={findDemo(props.screen)} />;
 }
 
 /** Same clock and format as MountLogger.kt's `schedule`/`mount` lines. */

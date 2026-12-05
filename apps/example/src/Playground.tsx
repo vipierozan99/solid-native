@@ -2,7 +2,7 @@ import { createSignal, For, onCleanup } from "solid-js";
 import BackHandler from "react-native/Libraries/Utilities/BackHandler";
 import { Pressable, ScrollView, Text, View } from "@solid-native/core";
 import type { JSX } from "@solid-native/renderer";
-import { App, styles } from "./App";
+import { App, Button, Row, styles } from "./App";
 import { ComponentsDemo } from "./ComponentsDemo";
 import { AnimatedDemo } from "./AnimatedDemo";
 import { GesturesDemo } from "./GesturesDemo";
@@ -12,6 +12,11 @@ import { SheetDemo } from "./SheetDemo";
 import { GalleryDemo } from "./GalleryDemo";
 import { TextInputDemo } from "./TextInputDemo";
 import { MountChecks } from "./MountChecks";
+import { Bench } from "./Bench";
+import { UISpike } from "./UISpike";
+import { SameFrame } from "./SameFrame";
+import { RegistryLeak } from "./RegistryLeak";
+import { BoxesBench } from "./BoxesBench";
 
 export interface Demo {
   /** Also its `--es screen` name. */
@@ -89,13 +94,43 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
     ],
   },
   {
-    group: "Checks",
+    group: "Checks and measurements",
     demos: [
       {
         id: "mounts",
         title: "Mount checks",
         detail: "One commit and one mount per task (architecture §9.2); read with commit logging on",
         render: () => <MountChecks />,
+      },
+      {
+        id: "boxes",
+        title: "Animation benchmark",
+        detail: "N boxes, each with its own UI-thread animation; pick N. The Reanimated version is in the React app (pnpm bench:boxes)",
+        render: () => <BoxesPicker />,
+      },
+      {
+        id: "bench",
+        title: "Renderer benchmark",
+        detail: "Creates, updates and clears 1,000 rows and more, 30 runs each; timings go to logcat (pnpm bench reads them)",
+        render: () => <Bench />,
+      },
+      {
+        id: "ui",
+        title: "UI-thread spike",
+        detail: "M3's first check: a box moved from the UI thread while JS is busy",
+        render: () => <UISpike />,
+      },
+      {
+        id: "frame",
+        title: "Same-frame check",
+        detail: "A JS change and the UI value derived from it land in one frame; the native sampler that checks it only runs when launched with --es screen frame",
+        render: () => <SameFrame />,
+      },
+      {
+        id: "leak",
+        title: "Registry growth",
+        detail: "Mounts and removes 1,000 boxes with UI values per round, timing a JS commit as it goes",
+        render: () => <RegistryLeak />,
       },
     ],
   },
@@ -110,20 +145,29 @@ export function findDemo(id: string | undefined): Demo | undefined {
  * The example app's home: a menu of every demo. A demo opened here gets a "Playground" button
  * to come back, and Android's Back does the same.
  */
-export function Playground() {
-  const [open, setOpen] = createSignal<Demo | null>(null);
+export function Playground(props: { initial?: Demo }) {
+  const [open, setOpen] = createSignal<Demo | null>(props.initial ?? null);
+  // Built when first shown: a demo launched directly (pnpm bench times "basics" starting up)
+  // doesn't pay for the menu.
+  const [menuBuilt, setMenuBuilt] = createSignal(!props.initial);
+  const back = () => {
+    setMenuBuilt(true);
+    setOpen(null);
+  };
   const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
     if (!open()) return false;
-    setOpen(null);
+    back();
     return true;
   });
   onCleanup(() => subscription.remove());
 
   return (
     <View style={{ flex: 1 }}>
+      {/* Kept mounted while a demo is open, so coming back finds it scrolled where it was. */}
+      <View style={{ flex: 1, display: open() ? "none" : "flex" }}>{menuBuilt() ? <Menu onOpen={setOpen} /> : null}</View>
       {(() => {
         const demo = open();
-        return demo ? <Opened demo={demo} onBack={() => setOpen(null)} /> : <Menu onOpen={setOpen} />;
+        return demo ? <Opened demo={demo} onBack={back} /> : null;
       })()}
     </View>
   );
@@ -160,7 +204,8 @@ function Menu(props: { onOpen: (demo: Demo) => void }) {
         )}
       </For>
       <Text style={[styles.muted, { fontSize: 12 }]}>
-        Launch-only measurements: --es screen bench, jsi, frame, leak, ui (see docs/benchmark.md and docs/animated.md).
+        {"Each screen also opens directly with --es screen <id>: "}{DEMOS.flatMap((g) => g.demos.map((d) => d.id)).join(", ")}.
+        {" JSI call costs only opens that way (--es screen jsi): it leaves tens of thousands of preallocated native views behind, too many for the rest of a session."}
       </Text>
     </ScrollView>
   );
@@ -186,6 +231,30 @@ function Opened(props: { demo: Demo; onBack: () => void }) {
       >
         <Text style={{ color: "white", fontSize: 13, fontWeight: "600" }}>‹ Playground</Text>
       </Pressable>
+    </View>
+  );
+}
+
+/** The animation benchmark's box count, then the boxes. */
+function BoxesPicker() {
+  const [count, setCount] = createSignal(0);
+  return (
+    <View style={{ flex: 1 }}>
+      {(() => {
+        const n = count();
+        if (n) return <BoxesBench n={String(n)} />;
+        return (
+          <View style={{ flex: 1, paddingTop: 56, paddingHorizontal: 16, backgroundColor: "#f6f7f9" }}>
+            <Text style={styles.title}>Animation benchmark</Text>
+            <Text style={[styles.muted, { marginBottom: 12 }]}>
+              How many boxes? On the emulator, 400 still holds 60 fps; 1,600 runs at about 25.
+            </Text>
+            <Row>
+              <For each={[50, 200, 400, 800, 1600]}>{(n) => <Button testID={`boxes-${n}`} label={String(n)} onPress={() => setCount(n)} />}</For>
+            </Row>
+          </View>
+        );
+      })()}
     </View>
   );
 }

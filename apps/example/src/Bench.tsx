@@ -1,4 +1,4 @@
-import { createSignal, For, untrack, type Accessor } from "solid-js";
+import { createSignal, For, onCleanup, untrack, type Accessor } from "solid-js";
 import { Text, View } from "@solid-native/core";
 import { observeCommits, type CommitStats, type JSX } from "@solid-native/renderer";
 
@@ -17,7 +17,10 @@ export function Bench(props: { only?: string }) {
   const [current, setCurrent] = createSignal<(() => JSX.Element) | null>(null);
   const [status, setStatus] = createSignal("Starting…");
 
-  void run(props.only, setCurrent, setStatus);
+  // Opened from the playground's menu, it can be closed mid-run: stop there.
+  let closed = false;
+  onCleanup(() => (closed = true));
+  void run(props.only, setCurrent, setStatus, () => closed);
 
   return (
     <View style={{ flex: 1, paddingTop: 48, paddingHorizontal: 8, backgroundColor: "white" }}>
@@ -58,6 +61,7 @@ async function run(
   only: string | undefined,
   setCurrent: (view: () => (() => JSX.Element) | null) => void,
   setStatus: (status: string) => void,
+  closed: () => boolean,
 ): Promise<void> {
   const samples: Sample[] = [];
   let active: CommitStats[] | null = null;
@@ -74,6 +78,10 @@ async function run(
     let previous: Sample | undefined;
     for (let i = 0; i < WARMUP + RUNS; i++) {
       await sleep(gap);
+      if (closed()) {
+        stopObserving();
+        return;
+      }
       const commits: CommitStats[] = (active = []);
       const t0 = performance.now();
       if (previous) previous.until = t0;

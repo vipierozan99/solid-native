@@ -1,5 +1,5 @@
 import { createSignal, For, onCleanup, Show } from "solid-js";
-import { devErrors, subscribeDevErrors, type DevError } from "@solid-native/renderer";
+import { devErrors, subscribeDevErrors, type DevError, type StackFrame } from "@solid-native/renderer";
 import { Pressable } from "./pressable";
 import { ScrollView, Text, View } from "./index";
 
@@ -14,6 +14,8 @@ export function DevOverlay() {
   // How many errors were showing when Dismiss was pressed: a new one shows the overlay again.
   const [dismissedAt, setDismissedAt] = createSignal(0);
   const [index, setIndex] = createSignal(0);
+  // Framework frames (Solid, the renderer, node_modules) shown too.
+  const [allFrames, setAllFrames] = createSignal(false);
   onCleanup(
     subscribeDevErrors((next) => {
       setErrors(next);
@@ -38,9 +40,27 @@ export function DevOverlay() {
         </View>
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }}>
           <Text style={{ color: "#e2e8f0", fontSize: 12, fontFamily: "monospace" }}>{rest(current()?.message ?? "")}</Text>
-          <Show when={current()?.stack}>
+          <Show when={current()?.codeFrame}>
+            <Text style={{ color: "#a0aec0", fontSize: 12, fontWeight: "700", marginTop: 16, marginBottom: 4 }}>{current()?.codeFrame?.fileName}</Text>
+            {/* Sideways, unwrapped: a code frame's columns line up with its caret. */}
+            <ScrollView horizontal style={{ backgroundColor: "#2d3748", borderRadius: 6 }} contentContainerStyle={{ padding: 8 }}>
+              <Text testID="devOverlayCodeFrame" style={{ color: "#e2e8f0", fontSize: 11, fontFamily: "monospace" }}>
+                {current()?.codeFrame?.content}
+              </Text>
+            </ScrollView>
+          </Show>
+          <Show when={current()?.frames ?? current()?.stack}>
             <Text style={{ color: "#a0aec0", fontSize: 12, fontWeight: "700", marginTop: 16, marginBottom: 4 }}>Stack</Text>
-            <Text style={{ color: "#a0aec0", fontSize: 11, fontFamily: "monospace" }}>{current()?.stack}</Text>
+            <Text testID="devOverlayStack" style={{ color: "#a0aec0", fontSize: 11, fontFamily: "monospace" }}>
+              {stackText(current(), allFrames())}
+            </Text>
+            <Show when={collapsedCount(current()) > 0}>
+              <Pressable testID="devOverlayFrames" onPress={() => setAllFrames((all) => !all)} style={{ marginTop: 8 }}>
+                <Text style={{ color: "#63b3ed", fontSize: 12 }}>
+                  {allFrames() ? "Hide framework frames" : `Show ${collapsedCount(current())} framework frames`}
+                </Text>
+              </Pressable>
+            </Show>
           </Show>
           <Text style={{ color: "#718096", fontSize: 12, marginTop: 24 }}>
             Fix the code and save: the overlay closes and the app renders again.
@@ -82,6 +102,25 @@ const KIND_COLOR: Record<DevError["kind"], string> = {
   runtime: "#c53030",
   render: "#c05621",
 };
+
+/**
+ * The stack: symbolicated frames once Metro has mapped them (the app's own, or every frame), else
+ * the raw stack. If every frame is a framework one, they all show.
+ */
+function stackText(error: DevError | undefined, all: boolean): string {
+  if (!error?.frames) return error?.stack ?? "";
+  const own = error.frames.filter((f) => !f.collapse);
+  return (all || own.length === 0 ? error.frames : own).map(frameText).join("\n");
+}
+
+function collapsedCount(error: DevError | undefined): number {
+  const frames = error?.frames ?? [];
+  const collapsed = frames.filter((f) => f.collapse).length;
+  return collapsed === frames.length ? 0 : collapsed;
+}
+
+// Metro's columns count from 0; editors', from 1.
+const frameText = (f: StackFrame) => `${f.methodName || "?"} (${f.file ?? "?"}:${f.lineNumber ?? "?"}:${f.column == null ? "?" : f.column + 1})`;
 
 const firstLine = (message: string) => message.split("\n")[0]!;
 const rest = (message: string) => message.split("\n").slice(1).join("\n").trim();

@@ -16,8 +16,41 @@ export interface DevError {
   id: number;
   kind: "compile" | "runtime" | "render";
   message: string;
-  /** Stack frames, one per line, or the raw stack. */
+  /** The raw stack, shortened: shown until `frames` arrive, or if they don't. */
   stack?: string;
+  /** The stack mapped to source by Metro, paths relative to the project. */
+  frames?: readonly StackFrame[];
+  /** Source around the first frame in the app's code (not collapsed), from Metro. */
+  codeFrame?: CodeFrame;
+}
+
+export interface StackFrame {
+  methodName: string;
+  file: string | null;
+  lineNumber: number | null;
+  column: number | null;
+  /** A framework frame (node_modules, @solid-native's packages): hidden until asked for. */
+  collapse?: boolean;
+}
+
+export interface CodeFrame {
+  fileName: string;
+  content: string;
+}
+
+/**
+ * Maps bundle positions to source: RN's parseErrorStack and symbolicateStackTrace, which posts
+ * to Metro's /symbolicate (setup.ts installs it in dev). Injected: tests have no Metro.
+ */
+export interface Symbolicator {
+  parse(stack: string): StackFrame[];
+  symbolicate(frames: StackFrame[]): Promise<{ stack: StackFrame[]; codeFrame?: { fileName: string; content: string } | null }>;
+}
+
+let symbolicator: Symbolicator | undefined;
+
+export function setSymbolicator(next: Symbolicator | undefined): void {
+  symbolicator = next;
 }
 
 let nextId = 1;
@@ -62,9 +95,54 @@ function shortStack(stack: string | undefined): string | undefined {
   return lines.length > MAX_FRAMES ? [...lines.slice(0, MAX_FRAMES), `… ${lines.length - MAX_FRAMES} more`].join("\n") : lines.join("\n");
 }
 
-export function reportDevError(error: Omit<DevError, "id">): void {
-  errors = [...errors, { ...error, id: nextId++, message: error.message.replace(ANSI, ""), stack: shortStack(error.stack) }];
+/**
+ * Reports an error. `frames` (bundle positions, as RN's exception handler gives them) or `stack`
+ * (a raw stack, parsed here) are symbolicated in the background; the error shows its raw stack
+ * meanwhile.
+ */
+export function reportDevError(error: { kind: DevError["kind"]; message: string; stack?: string; frames?: readonly StackFrame[] }): void {
+  const id = nextId++;
+  errors = [...errors, { id, kind: error.kind, message: error.message.replace(ANSI, ""), stack: shortStack(error.stack) }];
   notify();
+  void symbolicateError(id, error.frames, error.stack);
+}
+
+let probeFrame: StackFrame | undefined;
+
+async function symbolicateError(id: number, frames: readonly StackFrame[] | undefined, stack: string | undefined): Promise<void> {
+  if (!symbolicator) return;
+  try {
+    const raw = frames?.length ? [...frames] : stack ? symbolicator.parse(stack) : [];
+    if (raw.length === 0) return;
+    // One frame of this file along: in an app, it maps under node_modules, which gives the
+    // project root when the error's own stack has no framework frame (a timer's callback).
+    const probe = (probeFrame ??= symbolicator.parse(new Error().stack ?? "")[0]);
+    const result = await symbolicator.symbolicate(probe ? [...raw, probe] : raw);
+    const mapped = relativeFrames(result.stack);
+    if (probe) mapped.frames.pop();
+    const codeFrame = result.codeFrame
+      ? { fileName: mapped.root ? relativePath(result.codeFrame.fileName, mapped.root) : result.codeFrame.fileName, content: result.codeFrame.content.replace(ANSI, "") }
+      : undefined;
+    // Cleared or replaced meanwhile: nothing to update.
+    if (!errors.some((e) => e.id === id)) return;
+    errors = errors.map((e) => (e.id === id ? { ...e, frames: mapped.frames, codeFrame } : e));
+    notify();
+  } catch {
+    // No Metro (a bundle loaded from the APK), or it failed: keep the raw stack.
+  }
+}
+
+/**
+ * Metro gives absolute paths. The project root is what precedes node_modules in a framework
+ * frame's path; shown relative to it, the app's files read as src/App.tsx.
+ */
+function relativeFrames(frames: readonly StackFrame[]): { frames: StackFrame[]; root?: string } {
+  const root = frames.map((f) => /^(.*?[/\\])node_modules[/\\]/.exec(f.file ?? "")?.[1]).find((r) => r !== undefined);
+  return { root, frames: frames.map((f) => (root && f.file ? { ...f, file: relativePath(f.file, root) } : { ...f })) };
+}
+
+function relativePath(file: string, root: string): string {
+  return file.startsWith(root) ? file.slice(root.length) : file;
 }
 
 /** An error a boundary caught: reported, logged, and retried when the errors are cleared. */

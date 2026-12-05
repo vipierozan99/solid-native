@@ -16,6 +16,9 @@ const path = require('path');
  *   modules), to its React-free APIs (react-native-without-react.js): the package index would
  *   pull React's renderers and components into the bundle.
  *
+ * - Collapses framework frames (node_modules, the @solid-native packages) in the stacks Metro
+ *   symbolicates for the dev overlay, so it shows the app's own code first.
+ *
  * Works on Expo's Metro config too (`expo/metro-config`'s getDefaultConfig in place of RN's),
  * for `expo start` and Expo's builds.
  *
@@ -34,6 +37,14 @@ function withSolidNative(config, options = {}) {
   const resolver = config.resolver ?? {};
   const previousResolve = resolver.resolveRequest;
   const serializer = config.serializer ?? {};
+  const symbolicator = config.symbolicator ?? {};
+  const previousCustomizeFrame = symbolicator.customizeFrame;
+  // Framework code, collapsed in the dev overlay's stacks: node_modules, and our packages wherever
+  // they resolve (packages/* in this repo's workspace).
+  const framework = [
+    `${path.sep}node_modules${path.sep}`,
+    ...['renderer', 'core', 'animated'].flatMap((name) => packageDir(`@solid-native/${name}`, config.projectRoot)),
+  ];
 
   return {
     ...config,
@@ -68,7 +79,31 @@ function withSolidNative(config, options = {}) {
       ...serializer,
       getModulesRunBeforeMainModule: () => [setup],
     },
+    symbolicator: {
+      ...symbolicator,
+      async customizeFrame(frame) {
+        const previous = (await previousCustomizeFrame?.(frame)) ?? {};
+        const file = frame.file ?? '';
+        return { ...previous, collapse: Boolean(previous.collapse) || framework.some((dir) => file.includes(dir)) };
+      },
+    },
   };
+}
+
+/** The folder of an installed package (its real path, as Metro reports files), or none. */
+function packageDir(/** @type {string} */ name, /** @type {string | undefined} */ projectRoot) {
+  let dir;
+  try {
+    dir = path.dirname(require.resolve(name, { paths: [projectRoot ?? process.cwd(), __dirname] }));
+  } catch {
+    return [];
+  }
+  const fs = require('fs');
+  for (; dir !== path.dirname(dir); dir = path.dirname(dir)) {
+    const manifest = path.join(dir, 'package.json');
+    if (fs.existsSync(manifest) && JSON.parse(fs.readFileSync(manifest, 'utf8')).name === name) return [fs.realpathSync(dir) + path.sep];
+  }
+  return [];
 }
 
 module.exports = { withSolidNative };

@@ -7,8 +7,8 @@
  * Left out because they load React (checked by bundling each module alone):
  * - setUpDOM and the Intersection/Mutation/Resize observers: pull in ReactFabric.
  * - setUpReactDevTools: React DevTools backend.
- * - LogBox.install(): its UI is a React surface. Uninstalled, LogBox ignores logs and dev
- *   errors fall back to the native red box. TODO: Solid error overlay (architecture §11, layer 8).
+ * - LogBox.install(): its UI is a React surface. Dev errors go to the dev overlay instead
+ *   (./dev-errors.ts, ./logbox-stub.ts; docs/dx.md).
  * - AppRegistry: renders through React; `registerApp` replaces it.
  */
 declare const __DEV__: boolean;
@@ -33,6 +33,11 @@ if (__DEV__) {
   require("react-native/Libraries/Core/setUpDeveloperTools");
   // Fast refresh: Metro's HMR swaps edited components in place (./refresh.ts).
   require("./refresh").installRefresh();
+  // The dev overlay's stacks, mapped to source by Metro. React-free.
+  require("./dev-errors").setSymbolicator({
+    parse: (stack: string) => require("react-native/Libraries/Core/Devtools/parseErrorStack").default(stack),
+    symbolicate: (frames: unknown) => require("react-native/Libraries/Core/Devtools/symbolicateStackTrace").default(frames),
+  });
 }
 
 export {};

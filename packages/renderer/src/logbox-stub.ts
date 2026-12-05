@@ -15,6 +15,7 @@ interface ExceptionData {
   message: string;
   stack?: { methodName?: string; file?: string | null; lineNumber?: number | null; column?: number | null }[];
   isFatal?: boolean;
+  originalMessage?: string;
 }
 
 // Metro's compile errors, as the HMR client throws them (RN prefixes "Error: ").
@@ -22,9 +23,10 @@ const COMPILE = /^(?:Error: )?((?:TransformError|UnableToResolveError|NotFoundEr
 
 function addException(data: ExceptionData): void {
   // Expo's HMR client passes Metro's build errors as an HMRMetroBuildError, an Error whose
-  // originalMessage is "<type>: <message>", instead of throwing them.
+  // originalMessage is "<type>: <message>", instead of throwing them. RN's exception data, a
+  // plain object, has an originalMessage too.
   const original = (data as { originalMessage?: unknown }).originalMessage;
-  if (typeof original === "string") {
+  if (data instanceof Error && typeof original === "string") {
     reportDevError({ kind: "compile", message: original });
     return;
   }
@@ -34,10 +36,9 @@ function addException(data: ExceptionData): void {
     reportDevError({ kind: "compile", message: compile[1]! });
     return;
   }
-  const stack = data.stack
-    ?.map((f) => `${f.methodName ?? "?"} (${f.file ?? "?"}:${f.lineNumber ?? "?"}:${f.column ?? "?"})`)
-    .join("\n");
-  reportDevError({ kind: "runtime", message: data.message, stack });
+  const frames = data.stack?.map((f) => ({ methodName: f.methodName ?? "?", file: f.file ?? null, lineNumber: f.lineNumber ?? null, column: f.column ?? null }));
+  const stack = frames?.map((f) => `${f.methodName} (${f.file ?? "?"}:${f.lineNumber ?? "?"}:${f.column ?? "?"})`).join("\n");
+  reportDevError({ kind: "runtime", message: data.message, stack, frames });
 }
 
 export default {

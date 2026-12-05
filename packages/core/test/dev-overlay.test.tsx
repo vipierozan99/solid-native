@@ -4,7 +4,7 @@ import { clearDevErrors, registerApp, setDevOverlay } from "@solid-native/render
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
 import { DevOverlay, Text, View } from "@solid-native/core";
 import { hot } from "../../renderer/src/refresh";
-import { RETRY_DELAY } from "../../renderer/src/dev-errors";
+import { RETRY_DELAY, setSymbolicator } from "../../renderer/src/dev-errors";
 import LogBox from "../../renderer/src/logbox-stub";
 
 const ROOT = 61;
@@ -26,6 +26,7 @@ beforeEach(() => {
 afterEach(() => {
   native.RN$stopSurface(ROOT);
   clearDevErrors();
+  setSymbolicator(undefined);
   hot.enabled = false;
   console.error = errorLog;
 });
@@ -97,5 +98,53 @@ describe("dev overlay", () => {
     (LogBox as unknown as { clearCompileErrors(): void }).clearCompileErrors();
     await nextCommit();
     expect(has("devOverlay")).toBe(false);
+  });
+
+  it("shows the stack mapped to source, the app's frames first, with Metro's code frame", async () => {
+    const posted: unknown[] = [];
+    setSymbolicator({
+      parse: () => [{ methodName: "App", file: "http://10.0.2.2:8081/index.bundle", lineNumber: 900, column: 12 }],
+      async symbolicate(frames) {
+        posted.push(frames);
+        // As Metro: one frame per frame sent. The last is the store's probe, which maps under
+        // node_modules.
+        const source = [
+          { methodName: "App", file: "/home/me/app/src/App.tsx", lineNumber: 13, column: 19 },
+          { methodName: "createComponent", file: "/home/me/app/node_modules/@solid-native/renderer/src/renderer.ts", lineNumber: 40, column: 2, collapse: true },
+          { methodName: "runWithOwner", file: "/home/me/app/node_modules/@solidjs/signals/dist/dev.js", lineNumber: 7, column: 1, collapse: true },
+        ];
+        return {
+          stack: frames.map((_, i) =>
+            i === frames.length - 1
+              ? { methodName: "symbolicateError", file: "/home/me/app/node_modules/@solid-native/renderer/src/dev-errors.ts", lineNumber: 1, column: 0, collapse: true }
+              : source[i]!,
+          ),
+          codeFrame: { fileName: "/home/me/app/src/App.tsx", content: "\u001b[31m> 13 |   throw new Error(\"boom\");\u001b[39m" },
+        };
+      },
+    });
+    registerApp("Overlay", () => <View testID="screen" />);
+    native.RN$AppRegistry.runApplication("Overlay", { rootTag: ROOT });
+    await nextCommit();
+    // RN's exception data carries an originalMessage too: still an uncaught error.
+    const bundleFrame = (lineNumber: number) => ({ methodName: "?", file: "http://10.0.2.2:8081/index.bundle", lineNumber, column: 12 });
+    LogBox.addException({ message: "Error: boom", originalMessage: "boom", stack: [bundleFrame(900), bundleFrame(901), bundleFrame(902)] });
+    await nextCommit();
+    await nextCommit();
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toHaveLength(4); // the error's 3 frames and the probe
+    expect(text()).toContain("Uncaught error");
+    expect(text()).toContain("App (src/App.tsx:13:20)");
+    expect(text()).not.toContain("createComponent");
+    expect(text()).toContain("Show 2 framework frames"); // not the probe
+    expect(text()).toContain("src/App.tsx");
+    expect(text()).toContain('> 13 |   throw new Error(\\"boom\\");');
+    expect(text()).not.toContain("\\u001b");
+
+    fabric.dispatchEvent(fabric.findByTestID(ROOT, "devOverlayFrames"), "topTouchStart");
+    fabric.dispatchEvent(fabric.findByTestID(ROOT, "devOverlayFrames"), "topTouchEnd");
+    await nextCommit();
+    expect(text()).toContain("createComponent (node_modules/@solid-native/renderer/src/renderer.ts:40:3)");
+    expect(text()).toContain("Hide framework frames");
   });
 });

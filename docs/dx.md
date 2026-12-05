@@ -78,9 +78,26 @@ dropped silently, and a component that threw halted Solid with the screen frozen
 - The store notifies the overlay in a microtask: errors are reported from inside Solid's
   computations, where the overlay can't write its signals.
 
+**Stacks.** An error first shows its raw stack, then its stack mapped to source:
+- The store posts the frames to Metro's `/symbolicate` (RN's `symbolicateStackTrace`, which
+  `setup.ts` installs in dev), as LogBox does. Metro returns source positions and a code frame:
+  the source around the first frame that isn't collapsed.
+- `@solid-native/metro-config` collapses framework frames: anything under `node_modules`, and the
+  `@solid-native` packages wherever they resolve (`packages/*` in this repo). So the code frame
+  and the stack start at the app's code. "Show N framework frames" lists the rest.
+- Paths are shown relative to the project root: what precedes `node_modules` in a framework
+  frame's path. A stack with none (a timer's callback) gets it from one frame of the store's own
+  code, sent along and dropped from the result.
+- Without Metro (a release-like bundle loaded from the APK), the raw stack stays.
+
 **Checked on the emulator:**
 - A syntax error in `ListDemo.tsx` showed as "Compile error" with Metro's code frame. Saving
   the fix closed the overlay.
+- In an app made by `create-solid-native`: a throw on `App`'s first line showed `src/App.tsx`'s
+  code frame and `App (src/App.tsx:10:41)`, with 48 framework frames folded. A throw in a
+  `setTimeout` from a tap handler showed as "Uncaught error" with its code frame. Before the fix
+  to `surface.ts`, the first case drew nothing: the app threw before it loaded
+  `@solid-native/core`, which registers the overlay; the surface now loads it.
 - A throw in `ListDemo`'s body showed as "Render error" with its stack, and Solid didn't halt.
   Saving the fix rendered the screen again.
 
@@ -88,8 +105,6 @@ dropped silently, and a component that threw halted Solid with the screen frozen
 errors, and Dismiss.
 
 **Not done.**
-- Stacks aren't symbolicated: frames in the main bundle show bundle line numbers. RN's
-  `symbolicateStackTrace` (Metro's `/symbolicate` endpoint) could map them.
 - Console errors and warnings aren't collected (`addLog` and `addConsoleLog` do nothing).
 - Release builds have no overlay and no boundaries: uncaught errors go to RN's native handler,
   as before.

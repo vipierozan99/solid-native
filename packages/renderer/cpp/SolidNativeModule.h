@@ -22,7 +22,7 @@ namespace facebook::react {
  *     rendering updates immediately); the caller then falls back to a microtask.
  *
  * Apps don't register it themselves: React Native's autolinking does
- * (react-native.config.cjs on Android, SolidNative.podspec and codegen's modulesProvider on iOS).
+ * (react-native.config.js on Android, SolidNative.podspec and codegen's modulesProvider on iOS).
  */
 class SolidNativeModule : public NativeSolidNativeCxxSpec<SolidNativeModule> {
  public:

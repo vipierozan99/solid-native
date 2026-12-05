@@ -1,5 +1,5 @@
 # The renderer's C++ module, SolidNative, for Android. Not built on its own: React Native's
-# autolinking adds this folder to the app's native build (react-native.config.cjs), after the
+# autolinking adds this folder to the app's native build (react-native.config.js), after the
 # codegen library for specs/ (react_codegen_SolidNativeSpec), and links `solidnative` into the
 # app with RN's compile flags (folly's among them).
 cmake_minimum_required(VERSION 3.13)

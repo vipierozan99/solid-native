@@ -5,7 +5,7 @@
 
 # Copied from react-native/ReactAndroid/cmake-utils/default-app-setup (RN 0.88.1), plus folly flags and the
 # example's own C++ modules (SolidBench, SolidUISpike) at the end. The renderer's C++ module is
-# autolinked (packages/renderer/react-native.config.cjs), not listed here. With
+# autolinked (packages/renderer/react-native.config.js), not listed here. With
 # its own OnLoad.cpp here, ReactNative-application.cmake builds every .cpp in this folder.
 #
 # If you wish to customize it (because you want to manually link a C++ library or pass a custom

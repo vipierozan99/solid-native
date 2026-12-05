@@ -82,7 +82,8 @@ All four modes behaved the same:
 `react-native-worklets` has no React imports. It lists React as a peer dependency, though,
 and imports `TurboModuleRegistry` from the `react-native` package index. Metro bundles
 everything that index can load, React's renderers included. `metro.config.js` resolves that one
-import, for worklets only, to `shims/react-native-for-worklets.js`. Then `pnpm check:bundle`
+import, for worklets only, to `shims/react-native-for-worklets.js` (now every library's, to
+`@solid-native/metro-config`'s `react-native-without-react.js`). Then `pnpm check:bundle`
 passes. Worklets adds about 400 KB to the release bundle.
 
 Worklets' Babel plugin (`react-native-worklets/plugin`) works alongside Solid's: `'worklet'`

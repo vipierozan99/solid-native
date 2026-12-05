@@ -116,20 +116,93 @@ the app, its Android application id and its Kotlin package.
   solid-js as a second copy. The app gets its own node_modules in pnpm's hoisted layout, which
   the Gradle paths assume (`nodeLinker: hoisted` in `pnpm-workspace.yaml` for pnpm 11,
   `node-linker=hoisted` in `.npmrc` for older ones). To take newer packages, run the CLI again
-  in a scratch folder and copy its `vendor/`.
+  in a scratch folder, copy its `vendor/`, and reinstall without the lockfile: pnpm keeps a
+  `file:` tarball it has seen under the same version.
 
 **The config it uses.** Two packages hold what the example's configs used to:
 - `@solid-native/metro-config`: `withSolidNative(config, { root? })` runs the renderer's setup
   before the entry instead of RN's InitializeCore, resolves LogBox to the renderer's stub, and
-  gives react-native-worklets a React-free `react-native`. `root` is for a monorepo.
+  gives libraries a React-free `react-native` (see "Libraries" below). `root` is for a monorepo.
 - `@solid-native/babel-preset`: RN's preset without its React JSX transforms, Solid's JSX
   compiler (universal, targeting `@solid-native/renderer`) for the app's files and the
-  `@solid-native` packages' (they ship TypeScript source), and the worklet plugins when
-  `@solid-native/animated` is installed.
+  `@solid-native` packages' (they ship TypeScript source), `process.env.EXPO_OS` inlined, and
+  the worklet plugins when `@solid-native/animated` is installed.
 
 **Checked on the emulator** (debug, x86_64): an app created in a folder outside the repo
 installed, built and ran. A tap sprang the box, an edit to `App.tsx` applied without a reload, a
 throw in `App` showed the overlay, and saving the fix rendered the app again.
 
-**Not done.** iOS; publishing the packages to npm, which would replace `vendor/`; Expo
-prebuild.
+**Not done.** iOS; publishing the packages to npm, which would replace `vendor/`; a
+`create-solid-native --expo`.
+
+## Libraries
+
+RN libraries import the `react-native` package for its imperative APIs (`Platform`,
+`NativeModules`, `TurboModuleRegistry`, `NativeEventEmitter`, …). Its index can load all of RN,
+so Metro bundles all of it: React, its renderer, and RN's components, whose JSX our Babel setup
+doesn't compile (Hermes then rejects the bundle). `@solid-native/metro-config` resolves
+`react-native` (and `react-native/unstable-internals-do-not-use`), imported from anywhere but RN
+itself, to `react-native-without-react.js`: the index's APIs that don't need React. A React
+API (`View`, `Image` as a component, `findNodeHandle`, `requireNativeComponent`) reads as
+undefined there. It also resolves a library's load of RN's environment setup
+(`react-native/setup-env`, InitializeCore) to the renderer's, which has already run.
+
+`pnpm check:bundle` keeps it React-free. Metro bundles every API it lists, used or not: 62 KB
+more in the example's release bundle than the worklets-only shim it replaced.
+
+## Expo
+
+An app can use Expo's tooling, and Expo's modules whose JS API is imperative (no components, no
+hooks). Checked on the emulator with Expo SDK 58, which pins RN 0.88.1 and React 19.3.0 like this
+repo: an app made by `create-solid-native`, with `expo prebuild` in place of `android/`.
+
+**Setup.**
+1. `pnpm add expo@~58.1.1`, and `@solid-native/expo`: the CLI doesn't vendor it, so
+   `pnpm pack --pack-destination <app>/vendor` in `packages/expo`, then
+   `pnpm add -D file:./vendor/solid-native-expo-0.0.0.tgz`. It uses the app's `expo` without
+   declaring it as a peer (pnpm would install Expo into this workspace).
+2. `app.json`: an `expo` object with the name, slug, `android.package`, and
+   `"plugins": ["@solid-native/expo"]`.
+3. `metro.config.js`: `withSolidNative(getDefaultConfig(__dirname))` with `getDefaultConfig`
+   from `expo/metro-config`. Expo's dev host asks Metro for `.expo/.virtual-metro-entry`, which
+   only Expo's config serves.
+4. `index.js`: `import '@solid-native/expo/runtime'` after the renderer's setup, if the app
+   uses Expo's modules; and `registerApp('main', App)`: Expo's `MainActivity` runs "main".
+5. `npx expo prebuild -p android`, then `expo start` and `expo run:android` (or Gradle).
+   `EXPO_NO_TYPESCRIPT_SETUP=1` stops `expo start` from asking for `@types/react`.
+
+**`@solid-native/expo`.**
+- The config plugin (`app.plugin.js`) adds the two feature-flag overrides
+  `@solid-native/animated` needs to the generated `MainApplication.kt`, as `templates/app` has
+  them by hand. Running prebuild again doesn't add them twice. Expo's autolinking finds our
+  native modules on its own: they declare them in `react-native.config.js` (Expo reads `.js`
+  and `.ts`, not `.cjs`).
+- `runtime` loads Expo's web globals (`URL`, `TextDecoderStream`, `structuredClone`,
+  `expo/fetch`, …) from `expo/build/winter`, without the `expo` package's entry, which sets up
+  React's `AppRegistry`.
+
+**Reusable, checked:**
+- `expo prebuild` with Expo's default template, its config plugins, and its autolinking. The
+  build includes Expo's native modules core.
+- `expo start` (Metro, HMR, fast refresh) and Expo's release bundling (`export:embed`). The dev
+  overlay shows Expo's compile errors: its HMR client reports them as an `HMRMetroBuildError`,
+  which the LogBox stub takes. It clears them when a new build starts, since Expo's client
+  clears the logs only for an update that changes modules, and saving a fix that restores the
+  last good file sends none.
+- `expo-constants`, `expo-file-system` (write, then read back), `expo-keep-awake`: in a debug
+  build and in a release build (R8 on, as Expo's template sets it).
+- Bundles: dev 2.8 MB, release 2.4 MB unminified (747 KB minified without Expo's modules).
+  React's renderer stays out. React's core package comes in with `expo-modules-core`, whose
+  hooks and native-view adapter import it; nothing calls it.
+
+**Not reusable without more work:**
+- Modules whose API is a component or a hook: `expo-image`, `expo-camera`'s `CameraView`,
+  `expo-video`, `expo-blur`, `useFonts`, `usePermissions`, and the native views
+  `expo-modules-core` wraps for React (`requireNativeView`). They need Solid components over the
+  same native views: `@solid-native/core` would need a way to host an Expo module's view.
+- `expo-router`, which is React.
+- Expo Go, whose binary doesn't have our native modules. A development build (`expo run:android`,
+  or `expo-dev-client`) does; `expo-dev-client` wasn't tried.
+- `registerRootComponent` and the `expo` package's entry (React's `AppRegistry`).
+- EAS Build wasn't tried; it runs the same prebuild and Gradle.
+- iOS.

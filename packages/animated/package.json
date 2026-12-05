@@ -15,7 +15,7 @@
     "ios",
     "specs",
     "SolidUI.podspec",
-    "react-native.config.cjs",
+    "react-native.config.js",
     "babel.cjs"
   ],
   "peerDependencies": {

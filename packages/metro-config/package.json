@@ -4,7 +4,7 @@
   "private": true,
   "description": "Metro config for Solid Native apps: withSolidNative(config).",
   "main": "index.cjs",
-  "files": ["index.cjs", "react-native-for-worklets.js"],
+  "files": ["index.cjs", "react-native-without-react.js"],
   "peerDependencies": {
     "@solid-native/renderer": "workspace:*",
     "react-native": "0.88.1"

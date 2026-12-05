@@ -12,8 +12,12 @@ const path = require('path');
  *   which loads React.
  * - Resolves RN's LogBox to the renderer's stub: LogBox imports React, and RN requires it in
  *   dev. The stub feeds the dev error overlay.
- * - Gives react-native-worklets a 'react-native' with only TurboModuleRegistry, the one thing
- *   it imports from it: the package index would pull React's renderers into the bundle.
+ * - Resolves 'react-native', imported by libraries (react-native-worklets, Expo's runtime and
+ *   modules), to its React-free APIs (react-native-without-react.js): the package index would
+ *   pull React's renderers and components into the bundle.
+ *
+ * Works on Expo's Metro config too (`expo/metro-config`'s getDefaultConfig in place of RN's),
+ * for `expo start` and Expo's builds.
  *
  * In a monorepo, pass `root` (the workspace root) to watch it and resolve from its
  * node_modules.
@@ -23,9 +27,10 @@ const path = require('path');
  */
 function withSolidNative(config, options = {}) {
   const logBox = path.join('react-native', 'Libraries', 'LogBox', 'LogBox.js');
-  const worklets = `${path.sep}react-native-worklets${path.sep}`;
+  const reactNative = `${path.sep}node_modules${path.sep}react-native${path.sep}`;
   const logBoxStub = require.resolve('@solid-native/renderer/logbox-stub');
-  const workletsShim = path.join(__dirname, 'react-native-for-worklets.js');
+  const withoutReact = path.join(__dirname, 'react-native-without-react.js');
+  const setup = require.resolve('@solid-native/renderer/setup');
   const resolver = config.resolver ?? {};
   const previousResolve = resolver.resolveRequest;
   const serializer = config.serializer ?? {};
@@ -39,8 +44,16 @@ function withSolidNative(config, options = {}) {
         ? { nodeModulesPaths: [...(resolver.nodeModulesPaths ?? []), path.join(options.root, 'node_modules')] }
         : {}),
       resolveRequest(context, moduleName, platform) {
-        if (moduleName === 'react-native' && context.originModulePath.includes(worklets)) {
-          return { type: 'sourceFile', filePath: workletsShim };
+        if (!context.originModulePath.includes(reactNative)) {
+          if (moduleName === 'react-native' || moduleName === 'react-native/unstable-internals-do-not-use') {
+            return { type: 'sourceFile', filePath: withoutReact };
+          }
+          // RN's environment setup, which a library may load to be sure it ran (Expo's runtime,
+          // expo/build/winter): the renderer's setup has run instead, before the entry. Metro runs
+          // a module once, so this loads nothing.
+          if (moduleName === 'react-native/setup-env' || moduleName === 'react-native/Libraries/Core/InitializeCore') {
+            return { type: 'sourceFile', filePath: setup };
+          }
         }
         const resolution = previousResolve
           ? previousResolve(context, moduleName, platform)
@@ -53,7 +66,7 @@ function withSolidNative(config, options = {}) {
     },
     serializer: {
       ...serializer,
-      getModulesRunBeforeMainModule: () => [require.resolve('@solid-native/renderer/setup')],
+      getModulesRunBeforeMainModule: () => [setup],
     },
   };
 }

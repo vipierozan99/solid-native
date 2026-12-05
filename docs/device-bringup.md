@@ -42,13 +42,13 @@ React isn't in it.
    "cannot find gradle-plugin", codegen or hermesc error almost certainly comes from one of these paths.
 
    The renderer's C++ module, SolidNative, is autolinked as a pure C++ TurboModule
-   (`packages/renderer/react-native.config.cjs`): Gradle runs codegen for
+   (`packages/renderer/react-native.config.js`): Gradle runs codegen for
    `packages/renderer/specs/` into `app/build/generated/source/codegen/pureCxx/SolidNativeSpec`,
    builds `packages/renderer/cpp/CMakeLists.txt` into the app's `libappmodules.so`, and
    registers the module in the generated `autolinking.cpp`. The app's own `jni/` folder only
    adds the example's modules (SolidBench, SolidUISpike). Gradle caches the autolinking config
    (`android/build/generated/autolinking/autolinking.json`) and only refreshes it when a lockfile
-   changes. After changing a workspace package's `react-native.config.cjs` or `codegenConfig`,
+   changes. After changing a workspace package's `react-native.config.js` or `codegenConfig`,
    delete that file (or run `npx react-native config` in `apps/example` to check what it
    should contain).
 2. **The bundle loads.** Metro warns that `react-native/src/private/setup/setUpPerformance` isn't in

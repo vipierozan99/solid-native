@@ -92,6 +92,18 @@ export function clearDevErrors(): void {
   if (pending.length > 0) setTimeout(() => pending.forEach((retry) => retry()), RETRY_DELAY);
 }
 
+/**
+ * Drops compile errors: a new build has started, so they're stale; if it fails again, Metro
+ * sends the error again. For Expo's HMR client, which clears the logs only for an update that
+ * changes modules: saving a fix that restores the last good file sends an empty one.
+ */
+export function clearCompileErrors(): void {
+  const rest = errors.filter((e) => e.kind !== "compile");
+  if (rest.length === errors.length) return;
+  errors = rest;
+  notify();
+}
+
 let overlay: (() => JSX.Element) | undefined;
 
 /** Sets the component drawn over every surface in dev (`@solid-native/core` sets its DevOverlay). */

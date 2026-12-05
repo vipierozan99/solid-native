@@ -33,7 +33,7 @@
     "ios",
     "specs",
     "SolidNative.podspec",
-    "react-native.config.cjs"
+    "react-native.config.js"
   ],
   "codegenConfig": {
     "name": "SolidNativeSpec",

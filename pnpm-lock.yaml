@@ -129,6 +129,8 @@ importers:
 
   packages/create-solid-native: {}
 
+  packages/expo: {}
+
   packages/metro-config:
     dependencies:
       '@solid-native/renderer':

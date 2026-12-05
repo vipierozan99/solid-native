@@ -82,4 +82,20 @@ describe("dev overlay", () => {
     expect(has("devOverlay")).toBe(false);
     expect(has("screen")).toBe(true);
   });
+
+  it("shows Expo's build errors as compile errors", async () => {
+    registerApp("Overlay", () => <View testID="screen" />);
+    native.RN$AppRegistry.runApplication("Overlay", { rootTag: ROOT });
+    await nextCommit();
+    // Expo's HMR client: an HMRMetroBuildError, not RN's exception data.
+    const error = Object.assign(new Error("Unexpected token (3:4)"), { name: "SyntaxError", originalMessage: "SyntaxError: Unexpected token (3:4)" });
+    LogBox.addException(error as never);
+    await nextCommit();
+    expect(text()).toContain("Compile error");
+    expect(text()).toContain("SyntaxError: Unexpected token (3:4)");
+    // A new build started (Expo's HMR client): the compile error is stale.
+    (LogBox as unknown as { clearCompileErrors(): void }).clearCompileErrors();
+    await nextCommit();
+    expect(has("devOverlay")).toBe(false);
+  });
 });

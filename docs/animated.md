@@ -219,6 +219,12 @@ resets the prop and makes the registry forget it.
   `pointerEvents`. A slow drag from the peek settled at half (handle at 1692 px, 1691
   expected), a flick from there at open (956, 956); tapping the backdrop closed it. With JS
   blocked, a drag opened it fully while the JS label still said "closed", and said "open" after.
+- **Animation gallery** (`--es screen gallery`, `src/GalleryDemo.tsx`): eight easings (with
+  `ease` and an overshooting `bezier`) on one 1.2 s timing, six spring presets, a color
+  stepped through with `withTiming` (a box's background and a text's color) and an
+  `interpolateColor` memo driving a bar's color as its width grows, each looping with
+  `withRepeat(withSequence(...))`. With JS blocked, a 100 ms JS tick counter stayed at 53 over
+  three screenshots 0.5 s apart while the dots, springs and colors moved on in each.
 - **Same frame** (`--es screen frame --es scenario toUI[:width][:busy<ms>]`): box B's translateX
   or width is a `toUI` of the step that changes box A's opacity in the JS commit. No drawn frame
   disagreed, for 0, 8 and 100 ms of work after the change (400 steps; 271 at 100 ms), before

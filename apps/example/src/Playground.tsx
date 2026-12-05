@@ -9,6 +9,7 @@ import { GesturesDemo } from "./GesturesDemo";
 import { SwipeDemo } from "./SwipeDemo";
 import { MotionDemo } from "./MotionDemo";
 import { SheetDemo } from "./SheetDemo";
+import { GalleryDemo } from "./GalleryDemo";
 import { TextInputDemo } from "./TextInputDemo";
 import { MountChecks } from "./MountChecks";
 
@@ -78,6 +79,12 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
         title: "Bottom sheet",
         detail: "A pan with snap points and springs, a backdrop dimmed by a UI memo, and the snap index sent to JS with toJS",
         render: () => <SheetDemo />,
+      },
+      {
+        id: "gallery",
+        title: "Animation gallery",
+        detail: "Easing curves side by side, spring presets, colors through withTiming and interpolateColor; all keep going with JS blocked",
+        render: () => <GalleryDemo />,
       },
     ],
   },

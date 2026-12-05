@@ -51,6 +51,15 @@ export function AnimatedDemo() {
           }}
         />
         <Button testID="tap" label={`Taps: ${taps()}`} onPress={() => setTaps(taps() + 1)} />
+        <Button
+          testID="reset"
+          label="Stop at 0"
+          onPress={() => {
+            // A JS write to a value the UI thread has been writing (translateX is pinned).
+            running.set(false);
+            wave.set(0);
+          }}
+        />
       </Row>
       <View testID="header" style={{ height, backgroundColor: "#2b6cb0", justifyContent: "flex-end", padding: 8 }}>
         <Text style={{ color: "white", fontSize: 20 }}>{compact() ? "Compact" : "Tall"} header</Text>

@@ -121,7 +121,7 @@ export const styles = {
   sectionTitle: { fontSize: 13, fontWeight: "600", color: "#666", marginBottom: 8 },
   big: { fontSize: 22, color: "#111", marginBottom: 8 },
   muted: { color: "#888" },
-  row: { flexDirection: "row", alignItems: "center", gap: 8 },
+  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
   items: { marginTop: 8, gap: 4 },
   item: { padding: 8, borderRadius: 6, backgroundColor: "#eef1f5" },
   button: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 8, backgroundColor: "#2c4f7c" },

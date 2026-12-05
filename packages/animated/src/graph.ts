@@ -17,13 +17,14 @@ export type UIUpdate = [target: object, props: Record<string, unknown>, layout: 
 
 export interface UIApplier {
   /**
-   * Applies updates now, on the UI thread: layout props are committed to the shadow tree, the
-   * rest are written straight to the views. With `commit` set (JS's changes, which follow a JS
-   * commit), the JS commit is mounted first, in the same call, so everything lands in one frame.
+   * Applies updates now: layout props are committed to the shadow tree, the rest written
+   * straight to the views. With `commit` set (JS's changes, which follow a JS commit), the JS
+   * commit is mounted first, in the same call, so everything lands in one frame.
    *
-   * Non-layout props must always take the direct path: once a view's prop has been written
-   * directly, Android pins it to that value over later commits
-   * (`overrideBySynchronousMountPropsAtMountingAndroid`).
+   * Called on the UI runtime, which may be running on the JS thread (inside `runOnUISync`).
+   * Views can only be written from the main thread, so there the native side sends non-layout
+   * props through the commit too, or, for props Android has pinned to a direct write, defers
+   * them to the next frame (cpp/SolidUIModule.cpp, Applier).
    */
   apply(updates: UIUpdate[], commit: boolean): void;
 }

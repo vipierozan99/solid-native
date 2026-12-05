@@ -60,15 +60,23 @@ would copy a plain function as a call back to JS, so each handle is mapped
 reader on the UI runtime (`src/native.ts`).
 
 **Native** (`cpp/SolidUIModule.cpp`). The graph hands `[target, props, layout]` updates, as raw
-props, to RN's `AnimationBackend`: layout props through a shadow-tree commit from the UI
-thread, the rest straight to views. The backend's registry and commit hook keep UI values over
+props, to RN's `AnimationBackend`: layout props through a shadow-tree commit, the rest
+straight to views when on the main thread (see "JS to UI" for the other case). The backend's registry and commit hook keep UI values over
 later JS commits (docs/ui-thread-spike.md).
 
 **JS to UI** (§9.1). JS's changes (`set`, `toUI`, new and changed bindings) wait for the
 renderer's commit. Then, in the same rendering update (the renderer's `afterCommit`), they're
-delivered with `runOnUISync`. On the UI thread, a commit goes first: it mounts the JS commit
-right away, so the direct writes that follow can't show before it. A task that only sets UI
-values still gets a rendering update.
+delivered with `runOnUISync`, which runs the graph on the JS thread while holding the UI
+runtime's lock (it doesn't switch threads). Only the main thread may write to views, so the
+applier picks the path per prop:
+
+- layout props, and non-layout props never written directly, go through one commit, which
+  also mounts the JS commit they follow: they land in the same frame;
+- a non-layout prop the UI thread has already written directly is pinned (below), and only a
+  direct write can change it. It's queued for the backend's next frame callback, on the main
+  thread, so it may land one frame after the JS commit.
+
+A task that only sets UI values still gets a rendering update.
 
 **Keys stay UI-owned.** Once a node's style key has held a UI value, later values of that key
 (static ones too) go through the UI thread. Otherwise the backend's registry, which re-applies
@@ -81,9 +89,14 @@ resets the prop and makes the registry forget it.
   (`synchronouslyUpdateViewOnUIThread`), Android lays the last direct value over every later
   commit's value for that prop, until a direct write sets it to `null` or the view is deleted
   (`SurfaceMountingManager`, flag `overrideBySynchronousMountPropsAtMountingAndroid`, on by
-  default). So a non-layout prop must always take the direct path, even in a batch that also
-  commits. Found on the demo: a box written directly while the header was static froze as soon
-  as the header animated again and the whole batch went through a commit.
+  default). So once a non-layout prop has been written directly, it must always take the direct
+  path, even in a batch that also commits. Found on the demo: a box written directly while the
+  header was static froze as soon as the header animated again and the whole batch went
+  through a commit. The applier tracks which props of each node are pinned (`Target::pinned`).
+- **Direct writes are main-thread only.** `FabricUIManager.synchronouslyUpdateViewOnUIThread`
+  asserts the UI thread in debug builds and doesn't check at all in release. The first version
+  of the applier wrote JS's non-layout values directly from the JS thread (inside
+  `runOnUISync`): in release it worked, touching Android views off the main thread.
 - **On Android, the commit path only carries layout props and raw props**
   (docs/ui-thread-spike.md, "Same frame"). Everything is sent as raw props.
 
@@ -93,19 +106,34 @@ resets the prop and makes the registry forget it.
   of a `toUI` value and a UI value moved every frame by a worklet, and a box whose translateX
   and opacity follow the same value. Height (a commit per frame) and translateX (a direct write)
   stayed in step on every screenshot. Toggling `compact` from JS, blocking JS for 3 s, and
-  removing and re-adding the box all behave.
+  removing and re-adding the box all behave. "Stop at 0" sets the box's value from JS after
+  the UI thread has written it every frame: the box stops at x = 0 (the pinned, deferred path)
+  and stays there over later JS commits.
 - **Same frame** (`--es screen frame --es scenario toUI[:width][:busy<ms>]`): box B's translateX
   or width is a `toUI` of the step that changes box A's opacity in the JS commit. No drawn frame
-  disagreed, for 0, 8 and 100 ms of work after the change (400 steps; 271 at 100 ms).
+  disagreed, for 0, 8 and 100 ms of work after the change (400 steps; 271 at 100 ms), before
+  and after the move of JS's non-layout values to the commit path.
 - **No regressions** in `pnpm bench`: one commit and one mount per scenario; creating 1,000 rows
   takes 167 ms, clearing them 16.7 ms.
 
 ## Costs and limits
 
-- Each task that hands values to the UI thread blocks JS once on `runOnUISync`, while the UI
-  thread applies them. If the UI thread were ever waiting on JS at that moment, they would
-  deadlock. Whether any RN path makes the UI thread wait on JS hasn't been checked; it's the
-  main risk to watch.
+- **Blocking and deadlocks.** Each task that hands values to the UI thread takes the UI
+  runtime's lock once, from JS. If the UI thread is running a worklet (a frame of a UI-side
+  animation), JS waits for it to finish: a stall of that worklet's length, not a deadlock.
+  A deadlock needs the UI thread to wait on the JS thread while holding the UI runtime's lock.
+  In RN 0.88 the UI thread waits on JS only for synchronous events
+  (`EventEmitter::experimental_flushSync` and `dispatchEventSynchronously`: on Android only
+  `VirtualViewModeChangeEvent`, on iOS `RCTVirtualViewComponentView`) and
+  `CallInvoker::invokeSync` (no callers in ReactAndroid). Worklets adds `runOnRNSync`, which
+  `invokeSync`s onto JS. So two ways in, neither reachable from this package today:
+  - a UI worklet calling `runOnRNSync` while JS is delivering. Don't call it from graph code
+    (memos, gesture or scroll handlers);
+  - a commit or mount the applier makes on the main thread, inside the lock, that emits a
+    synchronous event: a `VirtualView` changing mode. There's no virtual view component in
+    `@solid-native/core`.
+  Lock order is otherwise consistent: UI runtime lock, then RN's (registry, shadow tree,
+  backend), on both threads. RN never takes the UI runtime's lock.
 - The backend's registry keeps a node's family after the node is gone, and its commit hook
   visits them on every JS commit (it only clears per surface). Unbinding removes the props but
   not the family.

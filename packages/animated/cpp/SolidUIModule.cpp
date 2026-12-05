@@ -1,5 +1,15 @@
 #include "SolidUIModule.h"
 
+#include <mutex>
+#include <optional>
+#include <unordered_set>
+
+#if defined(__APPLE__)
+#include <pthread.h>
+#else
+#include <unistd.h>
+#endif
+
 #include <jsi/JSIDynamic.h>
 #include <react/renderer/animationbackend/AnimatedPropsBuilder.h>
 #include <react/renderer/animationbackend/AnimationBackend.h>
@@ -11,10 +21,23 @@ namespace facebook::react {
 
 namespace {
 
+/** Whether the caller is the process's main (UI) thread. */
+bool onMainThread() {
+#if defined(__APPLE__)
+  return pthread_main_np() != 0;
+#else
+  // Linux, Android: the main thread's id is the process id.
+  return gettid() == getpid();
+#endif
+}
+
 /**
  * A committed node, as the UI graph addresses it: its family (the same for every clone of the
  * node, so it outlives the ShadowNode it was made from) and tag. Crosses to the UI runtime by
  * reference, like any host object.
+ *
+ * `pinned` holds the props that have been written straight to the view (see Applier), guarded
+ * by the applier's mutex.
  */
 class Target : public jsi::HostObject {
  public:
@@ -29,84 +52,159 @@ class Target : public jsi::HostObject {
 
   const std::shared_ptr<const ShadowNodeFamily> family;
   const Tag tag;
+  std::unordered_set<std::string> pinned;
 };
 
+AnimationMutation mutation(const Target &target, folly::dynamic props, bool viaCommit) {
+  AnimatedPropsBuilder builder;
+  builder.rawProps = std::make_unique<RawProps>(std::move(props));
+  return AnimationMutation{
+      .tag = target.tag, .family = target.family, .props = builder.get(), .hasLayoutUpdates = viaCommit};
+}
+
 /**
- * `apply(updates, commit)`, called by the UI graph on the UI thread (src/graph.ts, UIApplier).
- * Each update is `[target, props, layout]`, with props as raw props, which reach the view on
- * both of the backend's paths (Android's mount ignores typed non-layout props on the commit
- * path; docs/ui-thread-spike.md, "Same frame").
+ * `apply(updates, commit)`, called by the UI graph (src/graph.ts, UIApplier). Each update is
+ * `[target, props, layout]`, with props as raw props, which reach the view on both of the
+ * backend's paths (Android's mount ignores typed non-layout props on the commit path;
+ * docs/ui-thread-spike.md, "Same frame").
  *
- * Layout updates are committed to the shadow tree, the rest written straight to the views,
- * in two pushes: the backend sends a whole batch down one path, and a non-layout prop must
- * never take the commit path once it has been written directly, or Android pins it to the
- * direct value (`overrideBySynchronousMountPropsAtMountingAndroid`). The commit goes first.
- * With `commit` set there always is one, even if empty: it mounts the JS commit these
- * changes follow, now, so the direct writes can't show before it.
+ * Layout props are committed to the shadow tree. The rest are written straight to the views,
+ * which only the main thread may do, and which pins the prop on Android: from then on the
+ * view keeps the last direct value over every commit
+ * (`overrideBySynchronousMountPropsAtMountingAndroid`). So:
+ *
+ * - On the main thread (the UI graph's own changes), non-layout props are written directly.
+ * - Elsewhere (JS's changes: the graph runs on the JS thread inside `runOnUISync`), a
+ *   non-layout prop that isn't pinned yet goes through the commit with the layout props, and
+ *   lands in the same frame as the JS commit. A pinned one can only be changed directly, so
+ *   it's queued for the backend's next frame callback, on the main thread: it may show one
+ *   frame after the JS commit.
+ *
+ * The commit goes first. With `commit` set there always is one, even if empty: it mounts the
+ * JS commit these changes follow, now, so nothing can show before it.
  */
 class Applier : public jsi::HostObject {
  public:
-  explicit Applier(std::weak_ptr<UIManagerAnimationBackend> backend) : backend_(std::move(backend)) {}
+  explicit Applier(std::weak_ptr<UIManagerAnimationBackend> backend)
+      : state_(std::make_shared<State>(std::move(backend))) {}
 
   jsi::Value get(jsi::Runtime &rt, const jsi::PropNameID &name) override {
     if (name.utf8(rt) != "apply") {
       return jsi::Value::undefined();
     }
     return jsi::Function::createFromHostFunction(
-        rt, name, 2, [backend = backend_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+        rt, name, 2, [state = state_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
           if (count < 2) {
             throw jsi::JSError(rt, "apply(updates, commit): expected two arguments");
           }
-          apply(rt, backend, args[0].asObject(rt).asArray(rt), args[1].getBool());
+          state->apply(rt, args[0].asObject(rt).asArray(rt), args[1].getBool());
           return jsi::Value::undefined();
         });
   }
 
  private:
-  static void apply(
-      jsi::Runtime &rt,
-      const std::weak_ptr<UIManagerAnimationBackend> &weakBackend,
-      const jsi::Array &updates,
-      bool commit) {
-    auto backend = weakBackend.lock();
-    if (!backend) {
-      return;
-    }
-    AnimationMutations layout;
-    AnimationMutations direct;
-    std::shared_ptr<Target> anyTarget;
-    auto size = updates.size(rt);
-    for (size_t i = 0; i < size; i++) {
-      auto update = updates.getValueAtIndex(rt, i).asObject(rt).asArray(rt);
-      auto target = update.getValueAtIndex(rt, 0).asObject(rt).getHostObject<Target>(rt);
-      auto isLayout = update.getValueAtIndex(rt, 2).getBool();
-      AnimatedPropsBuilder builder;
-      builder.rawProps = std::make_unique<RawProps>(jsi::dynamicFromValue(rt, update.getValueAtIndex(rt, 1)));
-      (isLayout ? layout : direct)
-          .batch.push_back(AnimationMutation{
-              .tag = target->tag, .family = target->family, .props = builder.get(), .hasLayoutUpdates = isLayout});
-      anyTarget = target;
-    }
-    if (commit && layout.batch.empty() && anyTarget) {
-      // An empty update: a commit that changes nothing, to mount the JS commit now.
-      AnimatedPropsBuilder builder;
-      builder.rawProps = std::make_unique<RawProps>(folly::dynamic::object());
-      layout.batch.push_back(AnimationMutation{
-          .tag = anyTarget->tag, .family = anyTarget->family, .props = builder.get(), .hasLayoutUpdates = true});
-    }
-    push(*backend, std::move(layout));
-    push(*backend, std::move(direct));
-  }
+  struct State : std::enable_shared_from_this<State> {
+    explicit State(std::weak_ptr<UIManagerAnimationBackend> backend) : backend(std::move(backend)) {}
 
-  static void push(UIManagerAnimationBackend &backend, AnimationMutations mutations) {
-    if (mutations.batch.empty()) {
-      return;
+    void apply(jsi::Runtime &rt, const jsi::Array &updates, bool commit) {
+      auto strongBackend = backend.lock();
+      if (!strongBackend) {
+        return;
+      }
+      auto onMain = onMainThread();
+      AnimationMutations viaCommit;
+      AnimationMutations direct;
+      std::shared_ptr<Target> anyTarget;
+      std::unique_lock lock(mutex);
+      auto size = updates.size(rt);
+      for (size_t i = 0; i < size; i++) {
+        auto update = updates.getValueAtIndex(rt, i).asObject(rt).asArray(rt);
+        auto target = update.getValueAtIndex(rt, 0).asObject(rt).getHostObject<Target>(rt);
+        auto isLayout = update.getValueAtIndex(rt, 2).getBool();
+        auto props = jsi::dynamicFromValue(rt, update.getValueAtIndex(rt, 1));
+        anyTarget = target;
+        if (isLayout) {
+          viaCommit.batch.push_back(mutation(*target, std::move(props), true));
+          continue;
+        }
+        if (onMain) {
+          for (auto &[key, value] : props.items()) {
+            if (value.isNull()) {
+              target->pinned.erase(key.asString());
+            } else {
+              target->pinned.insert(key.asString());
+            }
+          }
+          direct.batch.push_back(mutation(*target, std::move(props), false));
+          continue;
+        }
+        folly::dynamic committed = folly::dynamic::object();
+        folly::dynamic later = folly::dynamic::object();
+        for (auto &[key, value] : props.items()) {
+          auto name = key.asString();
+          if (target->pinned.contains(name)) {
+            if (value.isNull()) {
+              target->pinned.erase(name);
+            }
+            later[key] = value;
+          } else {
+            committed[key] = value;
+          }
+        }
+        if (!committed.empty()) {
+          viaCommit.batch.push_back(mutation(*target, std::move(committed), true));
+        }
+        if (!later.empty()) {
+          deferred.batch.push_back(mutation(*target, std::move(later), false));
+        }
+      }
+      if (commit && viaCommit.batch.empty() && anyTarget) {
+        // An empty update: a commit that changes nothing, to mount the JS commit now.
+        viaCommit.batch.push_back(mutation(*anyTarget, folly::dynamic::object(), true));
+      }
+      // Pushed without the lock: a commit can take a while, and the frame callback needs it.
+      lock.unlock();
+      push(*strongBackend, std::move(viaCommit));
+      push(*strongBackend, std::move(direct));
+      lock.lock();
+      if (!deferred.batch.empty() && !frameCallback) {
+        frameCallback = strongBackend->start([weak = weak_from_this()](AnimationTimestamp) {
+          auto self = weak.lock();
+          return self ? self->takeDeferred() : AnimationMutations{};
+        });
+      }
     }
-    auto shared = std::make_shared<AnimationMutations>(std::move(mutations));
-    backend.pushAnimationMutations([shared](AnimationTimestamp) { return std::move(*shared); });
-  }
 
-  std::weak_ptr<UIManagerAnimationBackend> backend_;
+    /** The backend's frame callback, on the main thread: hands over the queued direct writes. */
+    AnimationMutations takeDeferred() {
+      std::lock_guard lock(mutex);
+      AnimationMutations taken;
+      std::swap(taken, deferred);
+      if (frameCallback) {
+        if (auto strongBackend = backend.lock()) {
+          strongBackend->stop(*frameCallback);
+        }
+        frameCallback.reset();
+      }
+      return taken;
+    }
+
+    static void push(UIManagerAnimationBackend &backend, AnimationMutations mutations) {
+      if (mutations.batch.empty()) {
+        return;
+      }
+      auto shared = std::make_shared<AnimationMutations>(std::move(mutations));
+      backend.pushAnimationMutations([shared](AnimationTimestamp) { return std::move(*shared); });
+    }
+
+    const std::weak_ptr<UIManagerAnimationBackend> backend;
+    std::mutex mutex;
+    /** Direct writes requested off the main thread, for the next frame. */
+    AnimationMutations deferred;
+    std::optional<CallbackId> frameCallback;
+  };
+
+  std::shared_ptr<State> state_;
 };
 
 } // namespace

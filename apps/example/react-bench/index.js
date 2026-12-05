@@ -1,5 +1,6 @@
 // React version of the benchmark screen (src/Bench.tsx), for comparing renderers on the same
-// native app and instrumentation. Built only with `-PreactBench` (android/app/build.gradle),
+// native app and instrumentation, and of the animation benchmark (src/BoxesBench.tsx), with
+// Reanimated. Built only with `-PreactBench` (android/app/build.gradle),
 // which installs it as com.solidexample.react; see docs/benchmark.md.
 //
 // Plain createElement instead of JSX: the app's Babel config leaves JSX to Solid's plugin.
@@ -7,6 +8,7 @@
 // memoized and keyed by id, and an update replaces only the objects that changed.
 import { createElement as h, memo, useEffect, useState } from "react";
 import { AppRegistry, Text, View } from "react-native";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 
 const WARMUP = 5;
 const RUNS = 30;
@@ -147,9 +149,30 @@ function Bench({ only }) {
   );
 }
 
-/** Same launch props as src/Root.tsx. Without `screen: "bench"`, a placeholder: startup isn't compared (the Solid app starts on its demo screen). */
+/** One box of the animation benchmark (src/BoxesBench.tsx): its own looping animation, moving and turning it. */
+const BOX = { width: 10, height: 10, margin: 2, backgroundColor: "#3182ce" };
+function Box({ i }) {
+  const v = useSharedValue(0);
+  useEffect(() => {
+    v.value = withRepeat(withTiming(1, { duration: 800 + (i % 9) * 50, easing: Easing.linear }), -1, true);
+  }, []);
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: v.value * 20 }, { rotate: `${v.value * 180}deg` }] }));
+  return h(Animated.View, { style: [BOX, style] });
+}
+
+function Boxes({ n }) {
+  useEffect(() => console.log(`[SolidBench] boxes n=${n}`), []);
+  return h(
+    View,
+    { style: { flex: 1, paddingTop: 48, flexDirection: "row", flexWrap: "wrap", alignContent: "flex-start", backgroundColor: "white" } },
+    Array.from({ length: n }, (_, i) => h(Box, { key: i, i })),
+  );
+}
+
+/** Same launch props as src/Root.tsx. Without `screen: "bench"` or `"boxes"`, a placeholder: startup isn't compared (the Solid app starts on its demo screen). */
 function Root({ screen, scenario, logCommits }) {
   if (logCommits) console.log(`[SolidBench] bundleStart=${globalThis.__BUNDLE_START_TIME__?.toFixed(3)}`);
+  if (screen === "boxes") return h(Boxes, { n: Number(scenario ?? 100) });
   return screen === "bench" ? h(Bench, { only: scenario }) : h(Text, null, "React bench");
 }
 

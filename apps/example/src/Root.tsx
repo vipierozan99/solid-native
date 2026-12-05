@@ -4,6 +4,7 @@ import { JsiBench } from "./JsiBench";
 import { UISpike } from "./UISpike";
 import { SameFrame } from "./SameFrame";
 import { RegistryLeak } from "./RegistryLeak";
+import { BoxesBench } from "./BoxesBench";
 import { findDemo, Playground } from "./Playground";
 
 /**
@@ -11,9 +12,9 @@ import { findDemo, Playground } from "./Playground";
  * `adb shell am start -n com.solidexample/.MainActivity --es screen mounts`.
  */
 export interface RootProps {
-  /** `bench` for the benchmark, `jsi` for JSI call costs, `ui` for the M3 spike, `frame` for the same-frame check, `leak` for the registry growth check, or a playground demo's id (Playground.tsx); anything else shows the playground menu. */
+  /** `bench` for the benchmark, `jsi` for JSI call costs, `ui` for the M3 spike, `frame` for the same-frame check, `leak` for the registry growth check, `boxes` for the animation benchmark (`scenario`: the box count), or a playground demo's id (Playground.tsx); anything else shows the playground menu. */
   screen?: string;
-  /** With `screen: "bench"`, runs only the named scenario. */
+  /** With `screen: "bench"`, runs only the named scenario; with `"boxes"`, the box count. */
   scenario?: string;
   /** Set by native when `log.tag.SolidMount` is DEBUG (MountLogger.kt). */
   logCommits?: boolean;
@@ -30,6 +31,7 @@ export function Root(props: RootProps) {
   if (props.screen === "ui") return <UISpike mode={props.scenario} />;
   if (props.screen === "frame") return <SameFrame mode={props.scenario} />;
   if (props.screen === "leak") return <RegistryLeak mode={props.scenario} />;
+  if (props.screen === "boxes") return <BoxesBench n={props.scenario} />;
   // A demo by its id (Playground.tsx: basics, components, textinput, animated, gestures, swipe, mounts), else the menu.
   const demo = findDemo(props.screen);
   return demo ? demo.render() : <Playground />;

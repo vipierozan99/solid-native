@@ -304,3 +304,52 @@ native schedules the mount. That covers all JS work, Fabric's commit included. M
   `apps/example/android/app/build/intermediates/cxx/RelWithDebInfo/*/obj/x86_64`, which holds
   an unstripped `libreactnative.so`.
 - No physical device and no iOS.
+
+## Animations against Reanimated
+
+`pnpm bench:boxes` (`apps/example/scripts/boxes.mjs`) launches the `boxes` screen with N boxes
+in both release apps: `src/BoxesBench.tsx` in the Solid app, and the same screen with
+Reanimated 4.8.1 (`useSharedValue`, `useAnimatedStyle`, `withRepeat(withTiming)`) in
+`react-bench/index.js`, installed as `com.solidexample.react`. Each box has its own looping
+animation, and one worklet per box maps it to a `translateX` and a `rotate`. JS does nothing
+after setup. The numbers come from Android, not from either library: `dumpsys gfxinfo
+framestats` for each frame (polled every second over 8 s, after 3 s of warm-up) and `/proc` for
+the threads' CPU time.
+
+- **anim**: Choreographer's animation callbacks (`AnimationStart` → `PerformTraversalsStart`),
+  where both libraries step their animations and apply the props. Median / p90, ms.
+- **ui**: the main thread's part of the frame (`IntendedVsync` → `SyncQueued`), ms.
+- **frame**: the whole frame, GPU included. On the emulator, GPU work makes it about 20 ms even
+  for a still screen, so frames overlap and 60 fps holds while it is over 16.7 ms.
+- **dropped**: vsyncs in the window with no frame.
+
+Emulator (`benchmarks/boxes-emulator.json`, 60 Hz, mean of 2 rounds):
+
+| N | | fps | dropped | anim (ms) | ui (ms) | frame (ms) | UI thread CPU | process CPU |
+|---|---|---|---|---|---|---|---|---|
+| 50 | Solid | 60.0 | 0.1% | 2.4 / 3.2 | 2.8 | 20.2 | 15.4% | 25.0% |
+| 50 | Reanimated | 59.8 | 0.5% | 2.9 / 3.7 | 3.3 | 20.6 | 18.6% | 26.1% |
+| 100 | Solid | 60.1 | 0.0% | 3.9 / 4.7 | 4.2 | 21.6 | 24.2% | 36.5% |
+| 100 | Reanimated | 60.0 | 0.1% | 4.1 / 5.0 | 4.5 | 21.8 | 25.1% | 33.4% |
+| 200 | Solid | 60.0 | 0.2% | 6.6 / 7.3 | 6.8 | 24.3 | 38.2% | 57.0% |
+| 200 | Reanimated | 60.0 | 0.1% | 6.9 / 7.6 | 7.1 | 24.6 | 40.9% | 53.2% |
+| 400 | Solid | 60.0 | 0.1% | 12.1 / 13.6 | 12.3 | 30.4 | 68.5% | 102.3% |
+| 400 | Reanimated | 59.5 | 0.9% | 11.1 / 13.8 | 11.8 | 30.1 | 69.7% | 89.2% |
+| 800 | Solid | 50.0 | 16.9% | 17.6 / 23.3 | 30.2 | 41.9 | 91.7% | 141.8% |
+| 800 | Reanimated | 49.5 | 17.6% | 17.7 / 20.6 | 29.9 | 33.9 | 93.5% | 125.0% |
+| 1600 | Solid | 26.1 | 56.6% | 35.3 / 39.7 | 66.3 | 83.5 | 93.4% | 144.2% |
+| 1600 | Reanimated | 23.7 | 60.5% | 37.2 / 40.0 | 70.9 | 83.5 | 93.3% | 123.2% |
+
+- **Parity.** The same frame rate at every N: 60 fps up to 400 boxes, 13–21% of frames
+  dropped at 800, about 25 fps at 1,600, where the UI thread is saturated in both. The time the
+  animations take per frame is within the run-to-run spread: Solid's median is 0.2–0.5 ms
+  lower up to 200 boxes and 1 ms higher at 400 (one round had Reanimated at 9.7). Per box
+  that's 22–30 µs a frame on the emulator's UI thread, for both.
+- **Solid's process uses more CPU off the UI thread** from 400 boxes on (about 105% against
+  90% at 400, 143% against 124% at 800 and 1,600). Per-thread `top` at 800 boxes puts it in
+  the Java heap: `HeapTaskDaemon` (GC) at 20% against 12%, and `HybridData Destructor` (which
+  frees fbjni objects) at 12% against 4%. RN's AnimationBackend, which the applier hands props
+  to, passes each view's props to Java as a separate map on every frame. Batching them, or
+  updating through a path that doesn't allocate a map per view, is the next thing to try.
+- JS thread CPU is 0% in both, as it should be.
+

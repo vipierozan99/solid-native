@@ -3,7 +3,7 @@
 const reactBench = process.env.SOLID_NATIVE_REACT_BENCH === '1';
 
 module.exports = reactBench
-  ? { presets: ['module:@react-native/babel-preset'] }
+  ? { presets: ['module:@react-native/babel-preset'], plugins: ['react-native-worklets/plugin'] }
   : {
       // useTransformReactJSXExperimental: drop the preset's React JSX transforms. Solid's plugin owns
       // JSX, and in dev the preset's jsx-self/jsx-source would add `__self` (the global object) and

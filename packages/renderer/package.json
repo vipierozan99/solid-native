@@ -26,5 +26,26 @@
     "react-native": {
       "optional": true
     }
+  },
+  "files": [
+    "src",
+    "cpp",
+    "ios",
+    "specs",
+    "SolidNative.podspec",
+    "react-native.config.cjs"
+  ],
+  "codegenConfig": {
+    "name": "SolidNativeSpec",
+    "type": "modules",
+    "jsSrcsDir": "specs",
+    "android": {
+      "javaPackageName": "dev.solidnative"
+    },
+    "ios": {
+      "modulesProvider": {
+        "SolidNative": "SolidNativeModuleProvider"
+      }
+    }
   }
 }

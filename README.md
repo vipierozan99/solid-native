@@ -84,6 +84,7 @@ the changed path, sibling subtrees are shared by pointer, same-tick writes produ
 - **One mount per task (architecture §9.2):** holds natively, and since M2's first step JS also
   commits once per task. The renderer's C++ module (`packages/renderer/cpp`) runs the commit
   in RN's "update the rendering" step, after the task's microtasks; see device-bringup.md,
-  step 5.
+  step 5. Apps get the module through React Native's autolinking, with no native setup of
+  their own: verified on Android; the iOS podspec is written but unbuilt.
 - **Baseline for M2:** `pnpm bench` measures update and startup costs on a connected device or
   emulator; M1's emulator numbers are in [docs/benchmark.md](docs/benchmark.md).

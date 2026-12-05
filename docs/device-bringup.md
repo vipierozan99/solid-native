@@ -40,6 +40,17 @@ React isn't in it.
    `android/app/build.gradle` (`reactNativeDir`, `codegenDir`, `cliFile`, `hermesCommand`).
    These build as-is (verified with JDK 17 and Gradle 9.4.1; a clean build takes about 3 min). A
    "cannot find gradle-plugin", codegen or hermesc error almost certainly comes from one of these paths.
+
+   The renderer's C++ module, SolidNative, is autolinked as a pure C++ TurboModule
+   (`packages/renderer/react-native.config.cjs`): Gradle runs codegen for
+   `packages/renderer/specs/` into `app/build/generated/source/codegen/pureCxx/SolidNativeSpec`,
+   builds `packages/renderer/cpp/CMakeLists.txt` into the app's `libappmodules.so`, and
+   registers the module in the generated `autolinking.cpp`. The app's own `jni/` folder only
+   adds the example's modules (SolidBench, SolidUISpike). Gradle caches the autolinking config
+   (`android/build/generated/autolinking/autolinking.json`) and only refreshes it when a lockfile
+   changes. After changing a workspace package's `react-native.config.cjs` or `codegenConfig`,
+   delete that file (or run `npx react-native config` in `apps/example` to check what it
+   should contain).
 2. **The bundle loads.** Metro warns that `react-native/src/private/setup/setUpPerformance` isn't in
    RN's `exports`. That's expected and falls back to the file
    (`packages/renderer/src/setup.ts`). Logcat also shows one "Deep imports from the 'react-native'
@@ -112,7 +123,8 @@ React isn't in it.
 
    If the logs show 2–3 commits per tap, the app isn't linking the module: check that
    `nativeModuleProxy.SolidNative` exists (the renderer falls back to a microtask commit
-   without it).
+   without it) and that `SolidNativeModule` appears in the generated `autolinking.cpp`
+   (step 1).
 
    Taps can be scripted: `adb shell input tap X Y`, `adb shell input swipe X Y X Y 900` for a long
    press, and `adb shell input motionevent DOWN|MOVE|UP X Y` for press-and-slide-off.
@@ -139,7 +151,10 @@ React isn't in it.
   edits need a full reload (`r` in Metro).
 - React DevTools and LogBox are intentionally absent.
 - iOS: never built (`pod install` not run). The template's Podfile resolves RN with `require.resolve`,
-  so hoisting should be fine there.
+  so hoisting should be fine there. The renderer's module has a podspec
+  (`packages/renderer/SolidNative.podspec`) and an Objective-C++ provider
+  (`packages/renderer/ios/`) that codegen's `modulesProvider` points at, written from RN's
+  documented pure C++ module setup but never compiled.
 - Pressable: no `android_ripple`, hover or focus props.
 - Events follow RN's base view config: bubbling types run `on<Name>Capture` from the root
   down, then `on<Name>` back up; everything else is direct. Native components with their own

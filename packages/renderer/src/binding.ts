@@ -92,7 +92,7 @@ export function getFabric(): FabricUIManager {
   return cached!;
 }
 
-/** The renderer's own C++ module (packages/renderer/cpp/SolidNativeModule.h). */
+/** The renderer's own C++ module (packages/renderer/cpp/SolidNativeModule.h); its codegen spec is specs/NativeSolidNative.ts. */
 export interface SolidNativeModule {
   /** The function rendering updates call; set once per runtime. */
   setRenderingCallback(callback: () => void): void;

@@ -1,4 +1,4 @@
-import { createElement, registerColorProps, registerEventTypes, type HostNode, type JSX, type PhasedEventType } from "@solid-native/renderer";
+import { createElement, registerEventTypes, registerViewProps, type HostNode, type JSX, type PhasedEventType } from "@solid-native/renderer";
 import { applyProps, type ViewProps } from "./index";
 
 /** What JS needs to know about a native component beyond its name: its RN view config, in short. */
@@ -10,6 +10,13 @@ export interface NativeComponentConfig {
    * `onChangeCapture`. Every other event is direct: native's `topFoo` calls the `onFoo` prop.
    */
   bubblingEvents?: Record<string, string>;
+  /**
+   * Events whose handler isn't `on` + the type without `top`, by native type: the
+   * `directEventTypes` of a view config whose `registrationName` differs.
+   */
+  directEvents?: Record<string, string>;
+  /** Converts a prop's value before it goes to native (`process` in a view config). */
+  process?: (key: string, value: unknown) => unknown;
 }
 
 /**
@@ -28,7 +35,8 @@ export function nativeComponent<P extends object = {}>(
   viewName: string,
   config: NativeComponentConfig = {},
 ): (props: P & ViewProps & { ref?: (node: HostNode) => void }) => JSX.Element {
-  if (config.colors?.length) registerColorProps(viewName, config.colors);
+  if (config.colors?.length || config.process) registerViewProps(viewName, { colors: config.colors, process: config.process });
+  if (config.directEvents) registerEventTypes({ direct: config.directEvents });
   if (config.bubblingEvents) {
     const bubbling: Record<string, PhasedEventType> = {};
     for (const [type, name] of Object.entries(config.bubblingEvents)) bubbling[type] = { bubbled: `on${name}`, captured: `on${name}Capture` };

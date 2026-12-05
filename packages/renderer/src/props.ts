@@ -15,26 +15,36 @@ export function flattenStyle(style: unknown, out: Record<string, unknown> = {}):
   return out;
 }
 
-/** `viewName`: a prop (not a style key) of that component; its own color props convert too. */
+/** `viewName`: a prop (not a style key) of that component; its {@link registerViewProps} apply. */
 export function toNativeValue(key: string, value: unknown, viewName?: string): unknown {
+  const config = viewName === undefined ? undefined : viewProps.get(viewName);
+  if (config?.process && value != null) value = config.process(key, value);
   if (value == null) return null;
   if (typeof value === "function") return true;
-  if (COLOR_KEYS.has(key) || (viewName !== undefined && componentColorKeys.get(viewName)?.has(key))) return processColor(value);
+  if (COLOR_KEYS.has(key) || config?.colors.has(key)) return processColor(value);
   return value;
 }
 
-/**
- * Declares props of a native component that take colors (`processed: processColor` in its RN
- * view config), beyond the style keys every component has: react-native-screens' header
- * `titleColor`, a third-party view's `tintColor` prop, and so on.
- */
-export function registerColorProps(viewName: string, keys: readonly string[]): void {
-  let set = componentColorKeys.get(viewName);
-  if (!set) componentColorKeys.set(viewName, (set = new Set()));
-  for (const key of keys) set.add(key);
+export interface ViewPropsConfig {
+  /**
+   * Props that take a color (`processed: processColor` in the component's RN view config),
+   * beyond the style keys every component has: react-native-screens' header `titleColor`, a
+   * third-party view's `tintColor` prop, and so on.
+   */
+  colors?: readonly string[];
+  /** Converts a prop's value (not a style's) before it goes to native, like a view config's `process`. */
+  process?: (key: string, value: unknown) => unknown;
 }
 
-const componentColorKeys = new Map<string, Set<string>>();
+/** Declares how a native component's own props convert. Adds to what was declared before. */
+export function registerViewProps(viewName: string, config: ViewPropsConfig): void {
+  let entry = viewProps.get(viewName);
+  if (!entry) viewProps.set(viewName, (entry = { colors: new Set() }));
+  for (const key of config.colors ?? []) entry.colors.add(key);
+  if (config.process) entry.process = config.process;
+}
+
+const viewProps = new Map<string, { colors: Set<string>; process?: (key: string, value: unknown) => unknown }>();
 
 /**
  * Same as RN's `processColor` but always signed: Fabric's C++ reads the int as int64 and

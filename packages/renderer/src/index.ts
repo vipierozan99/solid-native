@@ -17,7 +17,7 @@ export {
   type HostNode,
   type UIPropsHandler,
 } from "./host";
-export { processColor, registerColorProps } from "./props";
+export { processColor, registerViewProps, type ViewPropsConfig } from "./props";
 export type { JSX } from "./jsx-runtime";
 export { registerApp } from "./surface";
 export { devErrors, subscribeDevErrors, clearDevErrors, setDevOverlay, setSymbolicator, type DevError, type StackFrame, type CodeFrame, type Symbolicator } from "./dev-errors";

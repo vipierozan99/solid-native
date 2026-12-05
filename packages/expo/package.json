@@ -2,13 +2,27 @@
   "name": "@solid-native/expo",
   "version": "0.0.0",
   "private": true,
-  "description": "Expo for Solid Native: a config plugin for `expo prebuild`, and Expo's runtime without React. Needs the app's expo (SDK 58+), not declared as a peer: pnpm would install Expo into this workspace.",
+  "description": "Expo for Solid Native: a config plugin for `expo prebuild`, Expo's runtime without React, and Expo modules' native views as Solid components. Needs the app's expo (SDK 58+), not declared as a peer: pnpm would install Expo into this workspace.",
   "main": "app.plugin.js",
   "exports": {
     ".": "./app.plugin.js",
     "./app.plugin.js": "./app.plugin.js",
     "./runtime": "./runtime.js",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./views": "./src/views.ts"
   },
-  "files": ["app.plugin.js", "runtime.js"]
+  "files": [
+    "app.plugin.js",
+    "runtime.js",
+    "src"
+  ],
+  "peerDependencies": {
+    "@solid-native/core": "workspace:*",
+    "@solid-native/renderer": "workspace:*"
+  },
+  "devDependencies": {
+    "@solid-native/core": "workspace:*",
+    "@solid-native/renderer": "workspace:*",
+    "solid-js": "2.0.4"
+  }
 }

@@ -135,7 +135,17 @@ importers:
 
   packages/create-solid-native: {}
 
-  packages/expo: {}
+  packages/expo:
+    devDependencies:
+      '@solid-native/core':
+        specifier: workspace:*
+        version: link:../core
+      '@solid-native/renderer':
+        specifier: workspace:*
+        version: link:../renderer
+      solid-js:
+        specifier: 2.0.4
+        version: 2.0.4
 
   packages/metro-config:
     dependencies:

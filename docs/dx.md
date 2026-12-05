@@ -190,7 +190,8 @@ and `bubblingEvents` for events the spec types `BubblingEventHandler` (others ar
 native's `topFoo` calls `onFoo`). A `ref` gets the host node: `node.dispatchCommand(name, args)`
 for the spec's commands, `node.measure` for layout. Whatever else the wrapper does in JS
 (defaults, a composition of several views, state) is the app's to redo, as
-`@solid-native/navigation` does for react-native-screens (docs/navigation.md).
+`@solid-native/navigation` does for react-native-screens (docs/navigation.md). An Expo
+module's view has its own helper, `requireNativeView` ("Expo" below).
 
 ## Expo
 
@@ -237,11 +238,31 @@ repo: an app made by `create-solid-native`, with `expo prebuild` in place of `an
   React's renderer stays out. React's core package comes in with `expo-modules-core`, whose
   hooks and native-view adapter import it; nothing calls it.
 
+**Native views** (`@solid-native/expo/views`): `requireNativeView(moduleName, viewName?)` is
+a Solid component over an Expo module's native view, as `requireNativeView` from
+`expo-modules-core` is for React. It names the Fabric component as Expo registers it
+(`ViewManagerAdapter_<module>[_<view>][_<app id>]`), takes the view's events from Expo's view
+config, sends a `SharedObject` prop by its id, and gives `ref` a handle with the view's functions
+(`AsyncFunction`s in its definition), which Expo resolves from the handle's `nativeTag`. The
+module's React wrapper may convert props in JS first; an app using the view does that itself
+(read the wrapper). Checked on the emulator:
+- `expo-linear-gradient`'s view: colors (ints), start and end points.
+- `expo-image`'s view: a network source with `onLoad` and its payload, a `SharedRef` image from
+  the module's `loadAsync` as `source`, and the view functions `stopAnimating` and
+  `startAnimating`.
+
+```tsx
+import { requireNativeView } from "@solid-native/expo/views";
+const Image = requireNativeView<{ source: unknown; contentFit?: string; onLoad?: (e) => void }, { startAnimating(): Promise<void> }>("ExpoImage");
+<Image source={[{ uri, width: 300, height: 200 }]} contentFit="cover" onLoad={…} ref={(image) => image.startAnimating()} />
+```
+
 **Not reusable without more work:**
-- Modules whose API is a component or a hook: `expo-image`, `expo-camera`'s `CameraView`,
-  `expo-video`, `expo-blur`, `useFonts`, `usePermissions`, and the native views
-  `expo-modules-core` wraps for React (`requireNativeView`). They need Solid components over the
-  same native views: `@solid-native/core` would need a way to host an Expo module's view.
+- Modules whose JS API is a React component or a hook (`expo-image`'s `Image` and `useImage`,
+  `expo-camera`'s `CameraView`, `expo-video`, `expo-blur`, `useFonts`, `usePermissions`): their
+  native views work through `requireNativeView` and their functions through the module, but the
+  convenience their React code adds (source resolution, defaults, hooks) is the app's to redo,
+  or a Solid wrapper package's.
 - `expo-router`, which is React.
 - Expo Go, whose binary doesn't have our native modules. A development build (`expo run:android`,
   or `expo-dev-client`) does; `expo-dev-client` wasn't tried.

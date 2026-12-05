@@ -13,6 +13,8 @@ import { GalleryDemo } from "./GalleryDemo";
 import { TextInputDemo } from "./TextInputDemo";
 import { ListDemo } from "./ListDemo";
 import { StackDemo } from "./StackDemo";
+import { ConsoleDemo } from "./ConsoleDemo";
+import { FetchDemo } from "./FetchDemo";
 import { MountChecks } from "./MountChecks";
 import { Bench } from "./Bench";
 import { UISpike } from "./UISpike";
@@ -68,6 +70,23 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
         title: "Native stack",
         detail: "react-native-screens' native stack: push, pop, a modal, the native header and its colors, setOptions; Android's Back pops",
         render: () => <StackDemo />,
+      },
+    ],
+  },
+  {
+    group: "Data and debugging",
+    demos: [
+      {
+        id: "fetch",
+        title: "Fetch",
+        detail: "Network requests with Solid 2's async: search as you type (isPending, latest), errors (Errored, reset, refresh), an optimistic like (action, createOptimistic); all in DevTools' Network tab",
+        render: () => <FetchDemo />,
+      },
+      {
+        id: "console",
+        title: "Console",
+        detail: "Logs for DevTools' Console: objects, warn/error, table, group, time, count; a debugger pause, a thrown error, a Solid dev warning",
+        render: () => <ConsoleDemo />,
       },
     ],
   },

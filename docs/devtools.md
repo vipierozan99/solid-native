@@ -24,6 +24,13 @@ Then open DevTools, either way:
 
 One window per app; reopening it reconnects. It stays connected across reloads.
 
+The playground has a screen for each tab: **Console** (logs of every kind, a `debugger` pause,
+a thrown error, a Solid dev warning) and **Fetch** (real requests to dummyjson.com, a public
+test API, with Solid 2's async: search as you type with `isPending` and `latest`, errors with
+`Errored` and `refresh`, an optimistic like with `action` and `createOptimistic` that reverts
+when the server fails). Both are under "Data and debugging" in its menu, or open one directly:
+`adb shell am start -n com.solidexample/.MainActivity --es screen fetch`.
+
 After changing `metro.config.js` or updating `@solid-native/metro-config`, restart the dev
 server: it loads the DevTools changes when it starts.
 

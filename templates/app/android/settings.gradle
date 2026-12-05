@@ -1,0 +1,8 @@
+// node_modules: the solid-native repo root's (pnpm, node-linker=hoisted). create-solid-native
+// rewrites these paths for an app outside the repo.
+pluginManagement { includeBuild("../../../node_modules/@react-native/gradle-plugin") }
+plugins { id("com.facebook.react.settings") }
+extensions.configure(com.facebook.react.ReactSettingsExtension){ ex -> ex.autolinkLibrariesFromCommand() }
+rootProject.name = 'HelloSolid'
+include ':app'
+includeBuild('../../../node_modules/@react-native/gradle-plugin')

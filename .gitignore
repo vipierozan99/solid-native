@@ -2,3 +2,11 @@ node_modules/
 dist/
 *.log
 .DS_Store
+
+# The template's own ignore file is templates/app/gitignore (create-solid-native renames it).
+templates/*/android/.gradle/
+templates/*/android/.kotlin/
+templates/*/android/build/
+templates/*/android/app/build/
+templates/*/android/app/.cxx/
+templates/*/android/local.properties

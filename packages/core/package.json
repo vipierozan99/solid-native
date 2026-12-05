@@ -7,13 +7,13 @@
   "exports": {
     ".": "./src/index.ts"
   },
-  "dependencies": {
-    "@solid-native/renderer": "workspace:*"
-  },
+  "files": ["src"],
   "peerDependencies": {
+    "@solid-native/renderer": "workspace:*",
     "solid-js": "^2.0.4"
   },
   "devDependencies": {
+    "@solid-native/renderer": "workspace:*",
     "solid-js": "2.0.4"
   }
 }

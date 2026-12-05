@@ -1,0 +1,140 @@
+#!/usr/bin/env node
+// Creates a Solid Native app from templates/app (docs/dx.md, "New app"):
+//
+//   node packages/create-solid-native/index.mjs <dir> [--name MyApp] [--package com.example.myapp]
+//
+// --name: the app's name (app.json, the registered component, the Android project). Default:
+//   <dir>'s last part, in PascalCase.
+// --package: the Android application id and Kotlin package. Default: com.<name, lowercase>.
+//
+// Inside this repo's pnpm workspace (apps/<dir>), the app uses the workspace packages, as the
+// example does: run `pnpm install` at the root. Anywhere else, the @solid-native packages aren't
+// published yet, so they're packed from this checkout into the app's vendor/ and installed from
+// there (`file:` tarballs: Metro doesn't follow `link:`s out of the app, and they'd bring this
+// repo's solid-js too). The app gets its own node_modules: run `pnpm install` in it. The
+// template's paths assume a hoisted layout; pnpm-workspace.yaml and .npmrc set it.
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const template = join(repo, "templates", "app");
+
+const { values: args, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { name: { type: "string" }, package: { type: "string" } },
+});
+if (positionals.length !== 1) {
+  console.error("Usage: create-solid-native <dir> [--name MyApp] [--package com.example.myapp]");
+  process.exit(1);
+}
+const target = resolve(positionals[0]);
+const name = args.name ?? pascal(basename(target));
+const pkg = args.package ?? `com.${name.toLowerCase().replace(/[^a-z0-9]/g, "")}`;
+if (!/^[A-Z][A-Za-z0-9]*$/.test(name)) fail(`--name must be PascalCase letters and digits: ${name}`);
+if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(pkg)) fail(`--package must look like com.example.app: ${pkg}`);
+if (existsSync(target) && readdirSync(target).length > 0) fail(`${target} exists and isn't empty`);
+
+// In the workspace: apps/<dir> or templates/<dir>, two levels down, like the template.
+const inWorkspace = [join(repo, "apps"), join(repo, "templates")].includes(dirname(target));
+
+const SKIP = new Set(["node_modules", "build", ".gradle", ".cxx", ".kotlin"]);
+cpSync(template, target, { recursive: true, filter: (src) => !SKIP.has(basename(src)) });
+renameSync(join(target, "gitignore"), join(target, ".gitignore"));
+
+// The Kotlin package's folder.
+const javaRoot = join(target, "android/app/src/main/java");
+const from = join(javaRoot, "com/hellosolid");
+const to = join(javaRoot, ...pkg.split("."));
+mkdirSync(to, { recursive: true });
+for (const file of readdirSync(from)) renameSync(join(from, file), join(to, file));
+rmSync(join(javaRoot, "com/hellosolid"), { recursive: true });
+removeEmptyDirs(join(javaRoot, "com"));
+
+const kebab = name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+for (const file of walk(target)) {
+  if (!/\.(json|js|mjs|ts|tsx|kt|gradle|xml|properties|md)$|gitignore$/.test(file)) continue;
+  let text = readFileSync(file, "utf8");
+  const before = text;
+  text = text.replaceAll("com.hellosolid", pkg).replaceAll("HelloSolid", name).replaceAll("hello-solid", kebab);
+  if (!inWorkspace) text = outsideRepo(file, text);
+  if (text !== before) writeFileSync(file, text);
+}
+if (!inWorkspace) {
+  // pnpm 11 reads nodeLinker from pnpm-workspace.yaml, older ones from .npmrc.
+  writeFileSync(join(target, "pnpm-workspace.yaml"), "nodeLinker: hoisted\n");
+  writeFileSync(join(target, ".npmrc"), "node-linker=hoisted\n");
+  packVendored();
+}
+
+console.log(`Created ${name} (${pkg}) in ${target}`);
+console.log(
+  inWorkspace
+    ? "Next: pnpm install (at the repo root), then in the app: pnpm start, and pnpm android."
+    : "Next, in the app: pnpm install, pnpm start, and pnpm android.",
+);
+
+/** Rewrites the template's monorepo paths for an app with its own node_modules. */
+function outsideRepo(file, text) {
+  const rel = relative(target, file).split(sep).join("/");
+  // The template's note about the repo's node_modules.
+  text = text.replace(/[ \t]*\/\/ node_modules: the solid-native repo[^\n]*\n[ \t]*\/\/ rewrites these paths[^\n]*\n/, "");
+  if (rel === "android/settings.gradle") return text.replaceAll("../../../node_modules", "../node_modules");
+  if (rel === "android/app/build.gradle") {
+    return text.replaceAll("$rootDir/../../../node_modules", "$rootDir/../node_modules").replaceAll("../../../../node_modules", "../../node_modules");
+  }
+  if (rel === "metro.config.js") {
+    return text
+      .replace(/\/\/ root: [^\n]*\n\/\/ [^\n]*\n/, "")
+      .replace("const path = require('path');\n", "")
+      .replace(", { root: path.resolve(__dirname, '../..') }", "");
+  }
+  if (rel === "package.json") {
+    // Unpublished: the tarballs packVendored writes.
+    return text.replace(/"@solid-native\/([a-z-]+)": "workspace:\*"/g, (_, dir) => `"@solid-native/${dir}": "file:./vendor/${tarball(dir)}"`);
+  }
+  return text;
+}
+
+/** The tarball `pnpm pack` makes of packages/<dir>. */
+function tarball(dir) {
+  const { name, version } = JSON.parse(readFileSync(join(repo, "packages", dir, "package.json"), "utf8"));
+  return `${name.replace("@", "").replace("/", "-")}-${version}.tgz`;
+}
+
+/** Packs the @solid-native packages the app depends on into its vendor/. */
+function packVendored() {
+  const deps = JSON.parse(readFileSync(join(target, "package.json"), "utf8"));
+  const vendor = join(target, "vendor");
+  mkdirSync(vendor);
+  for (const spec of Object.values({ ...deps.dependencies, ...deps.devDependencies })) {
+    const match = /^file:\.\/vendor\/solid-native-([a-z-]+)-/.exec(spec);
+    if (!match) continue;
+    // pnpm pack rewrites workspace:* to the packages' versions.
+    execFileSync("pnpm", ["pack", "--pack-destination", vendor], { cwd: join(repo, "packages", match[1]), stdio: "ignore" });
+  }
+}
+
+function walk(dir) {
+  return readdirSync(dir).flatMap((entry) => {
+    const path = join(dir, entry);
+    return statSync(path).isDirectory() ? walk(path) : [path];
+  });
+}
+
+function removeEmptyDirs(dir) {
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) return;
+  for (const entry of readdirSync(dir)) removeEmptyDirs(join(dir, entry));
+  if (readdirSync(dir).length === 0) rmSync(dir, { recursive: true });
+}
+
+function pascal(text) {
+  return text.replace(/(^|[-_\s]+)([a-z0-9])/gi, (_, __, c) => c.toUpperCase()).replace(/[^A-Za-z0-9]/g, "");
+}
+
+function fail(message) {
+  console.error(message);
+  process.exit(1);
+}

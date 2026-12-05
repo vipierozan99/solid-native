@@ -1,0 +1,9 @@
+{
+  "name": "create-solid-native",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Creates a Solid Native app from templates/app.",
+  "type": "module",
+  "bin": { "create-solid-native": "./index.mjs" },
+  "files": ["index.mjs"]
+}

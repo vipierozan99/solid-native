@@ -93,3 +93,43 @@ errors, and Dismiss.
 - Console errors and warnings aren't collected (`addLog` and `addConsoleLog` do nothing).
 - Release builds have no overlay and no boundaries: uncaught errors go to RN's native handler,
   as before.
+
+## New app
+
+`templates/app` is a starter app: a counter and a box sprung on the UI thread, with an Android
+project (no iOS yet). `create-solid-native` copies it:
+
+```sh
+node packages/create-solid-native/index.mjs ~/code/my-app --name MyApp --package com.example.myapp
+cd ~/code/my-app && pnpm install && pnpm start   # and, in another terminal: pnpm android
+```
+
+`--name` defaults to the folder's name in PascalCase, `--package` to `com.<name>`. It renames
+the app, its Android application id and its Kotlin package.
+
+**Where the app goes.**
+- **In this repo** (`apps/<dir>`): the app uses the workspace packages, like the example. Run
+  `pnpm install` at the root.
+- **Anywhere else:** the `@solid-native` packages aren't published, so the CLI packs them from
+  the checkout into the app's `vendor/` and depends on the tarballs (`file:./vendor/…tgz`).
+  `link:`s don't work: Metro doesn't follow them out of the app, and they bring the repo's
+  solid-js as a second copy. The app gets its own node_modules in pnpm's hoisted layout, which
+  the Gradle paths assume (`nodeLinker: hoisted` in `pnpm-workspace.yaml` for pnpm 11,
+  `node-linker=hoisted` in `.npmrc` for older ones). To take newer packages, run the CLI again
+  in a scratch folder and copy its `vendor/`.
+
+**The config it uses.** Two packages hold what the example's configs used to:
+- `@solid-native/metro-config`: `withSolidNative(config, { root? })` runs the renderer's setup
+  before the entry instead of RN's InitializeCore, resolves LogBox to the renderer's stub, and
+  gives react-native-worklets a React-free `react-native`. `root` is for a monorepo.
+- `@solid-native/babel-preset`: RN's preset without its React JSX transforms, Solid's JSX
+  compiler (universal, targeting `@solid-native/renderer`) for the app's files and the
+  `@solid-native` packages' (they ship TypeScript source), and the worklet plugins when
+  `@solid-native/animated` is installed.
+
+**Checked on the emulator** (debug, x86_64): an app created in a folder outside the repo
+installed, built and ran. A tap sprang the box, an edit to `App.tsx` applied without a reload, a
+throw in `App` showed the overlay, and saving the fix rendered the app again.
+
+**Not done.** iOS; publishing the packages to npm, which would replace `vendor/`; Expo
+prebuild.

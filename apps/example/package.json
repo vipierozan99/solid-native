@@ -26,6 +26,8 @@
     "@react-native-community/cli-platform-ios": "20.2.0",
     "@react-native/babel-preset": "0.88.1",
     "@react-native/metro-config": "0.88.1",
+    "@solid-native/babel-preset": "workspace:*",
+    "@solid-native/metro-config": "workspace:*",
     "@solidjs/babel-plugin": "2.0.3"
   },
   "engines": {

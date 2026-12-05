@@ -1,6 +1,7 @@
 import { createSignal, onCleanup } from "solid-js";
 import { observeCommits, type HostNode } from "@solid-native/renderer";
 import { Text, View } from "@solid-native/core";
+import { toUI } from "@solid-native/animated";
 
 /**
  * Same-frame check (architecture §9.1, docs/ui-thread-spike.md "Same frame"). Each step, one
@@ -15,6 +16,8 @@ import { Text, View } from "@solid-native/core";
  *   the task, before the renderer's commit at the end of it.
  * - `after-commit`: the same push, but from the renderer's rendering update, right after its
  *   commit (here through `observeCommits`).
+ * - `toUI`: B's translateX, or its width with kind `width`, is a `toUI` value of the step,
+ *   through @solid-native/animated: what apps use.
  * Kinds, for the pushes: `typed` (default) and `raw` translateX, or `width` (see
  * SolidUISpike.cpp). A third part, `busy` or `busy<ms>`, keeps the task running 8 (or <ms>) ms after
  * its changes, so anything mounted during the task gets a head start on the commit.
@@ -69,6 +72,17 @@ export function SameFrame(props: { mode?: string }) {
     stopObserving();
   });
 
+  const widthUI = mode === "toUI" && kind === "width" ? toUI(() => 80 + step() * 10) : undefined;
+  const xUI = mode === "toUI" && kind !== "width" ? toUI(() => step() * 10) : undefined;
+  const styleB = () =>
+    mode === "commit"
+      ? { transform: [{ translateX: step() * 10 }] }
+      : widthUI
+        ? { width: widthUI }
+        : xUI
+          ? { transform: [{ translateX: xUI }] }
+          : {};
+
   return (
     <View style={{ flex: 1, paddingTop: 200, backgroundColor: "white" }}>
       <Text style={{ fontSize: 14, color: "#666", paddingLeft: 8 }}>
@@ -78,11 +92,7 @@ export function SameFrame(props: { mode?: string }) {
       <View
         testID="frameB"
         ref={(node: HostNode) => (boxB = node)}
-        style={
-          mode === "commit"
-            ? { width: 80, height: 80, margin: 8, backgroundColor: "#0000ff", transform: [{ translateX: step() * 10 }] }
-            : { width: 80, height: 80, margin: 8, backgroundColor: "#0000ff" }
-        }
+        style={{ width: 80, height: 80, margin: 8, backgroundColor: "#0000ff", ...styleB() }}
       />
     </View>
   );

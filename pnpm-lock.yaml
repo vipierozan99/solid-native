@@ -32,6 +32,9 @@ importers:
 
   apps/example:
     dependencies:
+      '@solid-native/animated':
+        specifier: workspace:*
+        version: link:../../packages/animated
       '@solid-native/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -78,6 +81,18 @@ importers:
       '@solidjs/babel-plugin':
         specifier: 2.0.3
         version: 2.0.3(@babel/core@7.29.17)
+
+  packages/animated:
+    devDependencies:
+      '@solid-native/core':
+        specifier: workspace:*
+        version: link:../core
+      '@solid-native/renderer':
+        specifier: workspace:*
+        version: link:../renderer
+      solid-js:
+        specifier: 2.0.4
+        version: 2.0.4
 
   packages/core:
     dependencies:

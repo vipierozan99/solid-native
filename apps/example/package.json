@@ -8,6 +8,7 @@
     "start": "react-native start"
   },
   "dependencies": {
+    "@solid-native/animated": "workspace:*",
     "@solid-native/core": "workspace:*",
     "@solid-native/renderer": "workspace:*",
     "react": "19.3.0",

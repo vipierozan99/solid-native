@@ -1,0 +1,85 @@
+import { registerCustomSerializable, runOnUISync, setSerializableMapping } from "react-native-worklets";
+import type { HostNode } from "@solid-native/renderer";
+import { setUIBridge, type UIBridge } from "./core";
+import { installUIGraph, type UIApplier, type UIOp, type UIRefData } from "./graph";
+
+/**
+ * The app's UI bridge: the graph runs on the worklets UI runtime, and the SolidUI C++ module
+ * (cpp/SolidUIModule.cpp) hands its updates to RN's AnimationBackend.
+ */
+interface SolidUIModule {
+  /** A native handle for a committed node; it crosses to the UI runtime by reference. */
+  createTarget(shadowNode: object): object;
+  /** The object the graph applies updates through, on the UI thread. */
+  createApplier(): UIApplier;
+}
+
+/**
+ * A UI value's JS handle is a function, which worklets would copy as a call back to JS. Each
+ * handle is mapped to one of these instead, which the custom serializable below turns into
+ * the graph's reader on the UI runtime.
+ */
+class UIRef {
+  readonly __solidUIRef = true;
+  constructor(readonly data: UIRefData) {}
+}
+
+let ready = false;
+
+function setUp(): void {
+  if (ready) return;
+  const proxy = (globalThis as { nativeModuleProxy?: Record<string, unknown> }).nativeModuleProxy;
+  const module = proxy?.SolidUI as SolidUIModule | undefined;
+  if (!module) throw new Error("@solid-native/animated: the SolidUI native module isn't linked.");
+  const applier = module.createApplier();
+  runOnUISync(() => {
+    "worklet";
+    installUIGraph(applier);
+  });
+  registerCustomSerializable({
+    name: "SolidUIRef",
+    determine: (value: object): value is UIRef => {
+      "worklet";
+      return (value as { __solidUIRef?: boolean }).__solidUIRef === true;
+    },
+    pack: (value: UIRef) => {
+      "worklet";
+      return value.data;
+    },
+    unpack: (data: UIRefData) => {
+      "worklet";
+      return (globalThis as unknown as { __solidUI: { reader(data: UIRefData): unknown } }).__solidUI.reader(data) as never;
+    },
+  });
+  targetModule = module;
+  ready = true;
+}
+
+let targetModule: SolidUIModule;
+const targets = new WeakMap<HostNode, object>();
+
+const nativeBridge: UIBridge = {
+  register(handle, data) {
+    setUp();
+    setSerializableMapping(handle, new UIRef(data));
+  },
+  deliver(ops: UIOp[]) {
+    setUp();
+    runOnUISync((received: UIOp[]) => {
+      "worklet";
+      (globalThis as unknown as { __solidUI: { receive(ops: UIOp[]): void } }).__solidUI.receive(received);
+    }, ops);
+  },
+  target(node) {
+    setUp();
+    let target = targets.get(node);
+    if (!target) targets.set(node, (target = targetModule.createTarget(node.shadow!)));
+    return target;
+  },
+  // Worklets run on the UI runtime with handles already swapped for readers, so JS-side
+  // handles only ever run on the JS thread.
+  uiGraph: () => undefined,
+  onUIThread: () => false,
+};
+
+setUIBridge(nativeBridge);

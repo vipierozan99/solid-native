@@ -1,4 +1,4 @@
-import { flush } from "solid-js";
+import { flush, getOwner, type Owner } from "solid-js";
 import { getFabric, getSolidNative, type FabricUIManager, type MeasureCallback, type RawProps, type ShadowNode, type SolidNativeModule } from "./binding";
 import { flattenStyle, toNativeValue } from "./props";
 
@@ -25,6 +25,13 @@ export class HostNode {
   /** Last ShadowNode built for this node; `null` until its first commit. */
   shadow: ShadowNode | null = null;
   style: Record<string, unknown> = {};
+  /**
+   * Style keys owned by the UI thread (see {@link setUIPropsHandler}): once a key has held a
+   * UI value, its later values go to the handler too, never to the JS commit.
+   */
+  uiKeys: Set<string> | null = null;
+  /** The reactive owner the node was created under: its lifetime, for UI-thread bindings. */
+  owner: Owner | null = null;
 
   constructor(
     /** Fixed once built; before that `insertNode` may switch a text between RCTText and RCTVirtualText. */
@@ -73,17 +80,69 @@ export function releaseRoot(root: HostNode): void {
   roots.delete(root);
 }
 
-/** Commits every surface with pending changes: at most one `completeRoot` per surface. */
+/**
+ * Commits every surface with pending changes (at most one `completeRoot` per surface), then
+ * runs the {@link afterCommit} callbacks.
+ */
 export function commit(): void {
   scheduled = false;
-  if (roots.size === 0) return;
-  const fabric = getFabric();
-  for (const root of roots) commitRoot(root, fabric);
+  if (roots.size > 0) {
+    const fabric = getFabric();
+    for (const root of roots) commitRoot(root, fabric);
+  }
+  if (afterCommitCallbacks.length === 0) return;
+  const callbacks = afterCommitCallbacks.splice(0);
+  let failed = false;
+  let error: unknown;
+  for (const callback of callbacks) {
+    try {
+      callback();
+    } catch (e) {
+      if (!failed) error = e;
+      failed = true;
+    }
+  }
+  if (failed) throw error;
+}
+
+/**
+ * Runs `callback` right after the next commit, in the same rendering update, and makes sure
+ * there is one even if nothing in the tree changes. Values handed to the UI thread must be
+ * delivered there to mount with the commit they belong to (architecture §9.1,
+ * docs/ui-thread-spike.md, "Same frame").
+ */
+export function afterCommit(callback: () => void): void {
+  afterCommitCallbacks.push(callback);
+  if (!scheduled) {
+    scheduled = true;
+    scheduleCommit();
+  }
+}
+
+/**
+ * Lets a package that drives props from the UI thread (`@solid-native/animated`) take over
+ * style keys whose values live there. Values the handler recognizes never reach the JS
+ * commit; neither do later values of the same key on the same node, because the UI thread's
+ * record of the key would override them in every commit.
+ */
+export interface UIPropsHandler {
+  /** Whether a style value holds UI values (at any depth, e.g. inside `transform`). */
+  isUIValue(value: unknown): boolean;
+  /**
+   * The node's UI-owned style keys that changed: their new values, processed like native
+   * props unless they hold UI values, and `null` for a key that was removed.
+   */
+  update(node: HostNode, changes: Record<string, unknown>): void;
+}
+
+export function setUIPropsHandler(handler: UIPropsHandler | null): void {
+  uiHandler = handler;
 }
 
 export const hostOps = {
   createElement(viewName: string, staticProps?: Record<string, unknown>): HostNode {
     const node = new HostNode(viewName);
+    node.owner = getOwner();
     if (staticProps) for (const key in staticProps) setProperty(node, key, staticProps[key]);
     return node;
   },
@@ -145,9 +204,24 @@ function setProperty(node: HostNode, name: string, value: unknown): void {
 
 function setStyle(node: HostNode, style: unknown): void {
   const next = flattenStyle(style);
-  for (const key in node.style) if (!(key in next)) updateNativeProp(node, key, null);
-  for (const key in next) updateNativeProp(node, key, toNativeValue(key, next[key]));
+  let ui: Record<string, unknown> | undefined;
+  for (const key in node.style) {
+    if (key in next) continue;
+    if (node.uiKeys?.has(key)) (ui ??= {})[key] = null;
+    else updateNativeProp(node, key, null);
+  }
+  for (const key in next) {
+    const value = next[key];
+    const isUI = uiHandler !== null && uiHandler.isUIValue(value);
+    if (isUI || node.uiKeys?.has(key)) {
+      (node.uiKeys ??= new Set()).add(key);
+      if (value !== node.style[key]) (ui ??= {})[key] = isUI ? value : toNativeValue(key, value);
+    } else {
+      updateNativeProp(node, key, toNativeValue(key, value));
+    }
+  }
   node.style = next;
+  if (ui) uiHandler?.update(node, ui);
 }
 
 function updateNativeProp(node: HostNode, key: string, value: unknown): void {
@@ -299,6 +373,8 @@ let created = 0;
 let cloned = 0;
 let scheduled = false;
 let callbackSetOn: SolidNativeModule | undefined;
+let uiHandler: UIPropsHandler | null = null;
+const afterCommitCallbacks: (() => void)[] = [];
 const roots = new Set<HostNode>();
 
 const ROOT = "__SolidNativeRoot";

@@ -1,0 +1,41 @@
+{
+  "name": "@solid-native/animated",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "UI-thread values for Solid Native: createUIValue, createUIMemo, toUI, and UI values in style props. Needs react-native 0.88 and react-native-worklets 0.14 in the app.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "files": [
+    "src",
+    "cpp",
+    "ios",
+    "specs",
+    "SolidUI.podspec",
+    "react-native.config.cjs"
+  ],
+  "peerDependencies": {
+    "@solid-native/renderer": "workspace:*",
+    "solid-js": "^2.0.4"
+  },
+  "devDependencies": {
+    "@solid-native/core": "workspace:*",
+    "@solid-native/renderer": "workspace:*",
+    "solid-js": "2.0.4"
+  },
+  "codegenConfig": {
+    "name": "SolidUISpec",
+    "type": "modules",
+    "jsSrcsDir": "specs",
+    "android": {
+      "javaPackageName": "dev.solidnative.animated"
+    },
+    "ios": {
+      "modulesProvider": {
+        "SolidUI": "SolidUIModuleProvider"
+      }
+    }
+  }
+}

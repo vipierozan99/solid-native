@@ -1,0 +1,71 @@
+import type { HostNode } from "@solid-native/renderer";
+import { setUIBridge, type UIBridge } from "./core";
+import { installUIGraph, type UIGraph, type UIOp, type UIRefData, type UIUpdate } from "./graph";
+
+/** One `apply` call the graph made: what native would have been asked to do. */
+export interface AppliedBatch {
+  /** Per node (by tag): the props applied and whether any affects layout. */
+  updates: { tag: number; props: Record<string, unknown>; layout: boolean }[];
+  /** True when JS's changes asked for a commit after the JS commit (§9.1). */
+  commit: boolean;
+}
+
+export interface TestUIThread {
+  /** Every batch the graph applied, oldest first. */
+  readonly applied: AppliedBatch[];
+  readonly graph: UIGraph;
+  /** Runs `work` as if on the UI runtime, e.g. a gesture or frame callback setting UI values. */
+  run(work: () => void): void;
+}
+
+/**
+ * Runs the UI graph in the test's own runtime, with an applier that records what native would
+ * do. Worklets aren't serialized: a handle called inside a memo reads the graph directly, and
+ * JS's changes reach the graph when the renderer commits, as in the app.
+ */
+export function installTestUIThread(): TestUIThread {
+  const applied: AppliedBatch[] = [];
+  installUIGraph({
+    apply(updates: UIUpdate[], commit: boolean) {
+      applied.push({
+        commit,
+        updates: updates.map(([target, props, layout]) => ({ tag: (target as { tag: number }).tag, props, layout })),
+      });
+    },
+  });
+  const graph = (globalThis as { __solidUI?: UIGraph }).__solidUI!;
+  const refs = new WeakMap<object, UIRefData>();
+  let onUI = false;
+
+  // What worklets' serialization does to handles on the way to the UI runtime.
+  const toUI = (value: unknown): unknown => {
+    if (typeof value === "function" && refs.has(value)) return graph.reader(refs.get(value)!);
+    if (Array.isArray(value)) return value.map(toUI);
+    if (value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
+      const out: Record<string, unknown> = {};
+      for (const key in value) out[key] = toUI((value as Record<string, unknown>)[key]);
+      return out;
+    }
+    return value;
+  };
+
+  const run = (work: () => void) => {
+    const was = onUI;
+    onUI = true;
+    try {
+      work();
+    } finally {
+      onUI = was;
+    }
+  };
+
+  const bridge: UIBridge = {
+    register: (handle, data) => void refs.set(handle, data),
+    deliver: (ops: UIOp[]) => run(() => graph.receive(toUI(ops) as UIOp[])),
+    target: (node: HostNode) => ({ tag: node.tag }),
+    uiGraph: () => graph,
+    onUIThread: () => onUI,
+  };
+  setUIBridge(bridge);
+  return { applied, graph, run };
+}

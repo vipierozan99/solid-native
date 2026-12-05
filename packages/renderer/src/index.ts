@@ -8,6 +8,6 @@ export * from "./renderer";
 export { For, Show, Switch, Match, Loading, Reveal, Repeat, Errored } from "solid-js";
 
 export { flushSync, registerEventTypes, type GestureResponderEvent, type NativeSyntheticEvent, type PhasedEventType, type TouchEventPayload, type TouchPoint } from "./events";
-export { observeCommits, type CommitStats, type HostNode } from "./host";
+export { afterCommit, observeCommits, setUIPropsHandler, type CommitStats, type HostNode, type UIPropsHandler } from "./host";
 export type { JSX } from "./jsx-runtime";
 export { registerApp } from "./surface";

@@ -1,0 +1,16 @@
+/**
+ * Codegen spec for @solid-native/animated's C++ module, SolidUI (cpp/SolidUIModule.h). Read
+ * only by React Native's codegen; src/native.ts reaches the module through
+ * `nativeModuleProxy`, so the bundle stays free of React Native's JS.
+ */
+import type { TurboModule } from "react-native";
+import { TurboModuleRegistry } from "react-native";
+
+export interface Spec extends TurboModule {
+  /** A handle for a committed node (its ShadowNode), which the UI runtime updates it through. */
+  createTarget(shadowNode: Object): Object;
+  /** The object the UI graph applies updates through: `apply(updates, commit)`, on the UI thread. */
+  createApplier(): Object;
+}
+
+export default TurboModuleRegistry.getEnforcing<Spec>("SolidUI");

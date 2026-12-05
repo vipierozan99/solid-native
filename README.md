@@ -3,10 +3,10 @@
 A native layer for Solid 2.0 on React Native's bridgeless architecture (Fabric, JSI). See
 [docs/architecture.md](docs/architecture.md) for the design, decisions and milestones.
 
-**Status: M1 (Strategy A) in progress.** The renderer, scheduler, responder system and
-`Pressable` work against a fake Fabric binding in Node, and the example app bundles without
-React. Nothing has run on a device yet: [docs/device-bringup.md](docs/device-bringup.md) is
-the first-run checklist.
+**Status: M3 core.** M1 and M2 are done on the Android emulator: Solid renders through Fabric,
+commits once per task, and creates and clears 1,000-row lists within 15% of React.
+`@solid-native/animated` drives props from the UI thread ([docs/animated.md](docs/animated.md)).
+iOS has never been built. [docs/device-bringup.md](docs/device-bringup.md) has the device checks.
 
 ## Layout
 
@@ -14,6 +14,7 @@ the first-run checklist.
 |---|---|
 | `packages/renderer` (`@solid-native/renderer`) | Solid universal renderer over `nativeFabricUIManager`: JS host-node mirror, one batched commit per flush, event routing, surface start/stop, JSX types. `./testing` exports `FakeFabric`. |
 | `packages/core` (`@solid-native/core`) | `View`, `Text` (nested text becomes `RCTVirtualText`), `Pressable` (on a port of RN's `Pressability`). |
+| `packages/animated` (`@solid-native/animated`) | UI-thread values: `createUIValue`, `createUIMemo`, `toUI`, UI values in style props. Graph on the worklets UI runtime, C++ module over RN's AnimationBackend. `./testing` runs the graph in Node. |
 | `apps/example` | Bare RN 0.88.1 app (Android/iOS) on a React-free startup: counter, keyed list, async refresh. `pnpm check:bundle` bundles it and fails if React gets in. |
 
 JSX is compiled by `@solidjs/babel-plugin` with `generate: "universal"` and

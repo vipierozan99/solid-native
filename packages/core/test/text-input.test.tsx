@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createSignal } from "solid-js";
 import { render } from "@solid-native/renderer";
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
 import { TextInput, type TextInputHandle } from "@solid-native/core";
@@ -72,5 +73,48 @@ describe("TextInput", () => {
     change("a-bx-c", 2, 4);
     expect(seen).toEqual(["ABXC"]);
     expect(fabric.commands).toEqual([[tag, "setTextAndSelection", [2, "ABXC", 3, 3]]]);
+  });
+
+  it("sends the selection prop at creation and when it changes, not when it's only a new object", async () => {
+    const [selection, setSelection] = createSignal<{ start: number; end?: number }>({ start: 0, end: 2 });
+    let handle!: TextInputHandle;
+    await mount(() => <TextInput testID="input" defaultValue="hello" selection={selection()} ref={(h) => (handle = h)} />);
+    const input = fabric.findByTestID(ROOT, "input");
+    // Selection events are on: the prop needs to know where the cursor is.
+    expect(input.props.onSelectionChange).toBe(true);
+    expect(fabric.commands).toEqual([[input.tag, "setTextAndSelection", [0, null, 0, 2]]]);
+
+    setSelection({ start: 0, end: 2 });
+    await nextCommit();
+    setSelection({ start: 5 });
+    await nextCommit();
+    expect(fabric.commands).toEqual([
+      [input.tag, "setTextAndSelection", [0, null, 0, 2]],
+      [input.tag, "setTextAndSelection", [0, null, 5, 5]],
+    ]);
+    expect(handle.selection).toEqual({ start: 5, end: 5 });
+
+    fabric.dispatchEvent(input, "topSelectionChange", { selection: { start: 1, end: 3 } });
+    expect(handle.selection).toEqual({ start: 1, end: 3 });
+    change("hello!", 2);
+    expect(handle.selection).toEqual({ start: 6, end: 6 });
+  });
+
+  it("asks native for key presses and content sizes only when handled, and passes them on", async () => {
+    const seen: string[] = [];
+    await mount(() => (
+      <TextInput
+        testID="input"
+        multiline
+        onKeyPress={(e) => seen.push(`key ${(e.nativeEvent as { key: string }).key}`)}
+        onContentSizeChange={(e) => seen.push(`size ${(e.nativeEvent as { contentSize: { height: number } }).contentSize.height}`)}
+      />
+    ));
+    const input = fabric.findByTestID(ROOT, "input");
+    expect(input.props).toMatchObject({ multiline: true, onKeyPress: true, onContentSizeChange: true });
+    expect("onSelectionChange" in input.props).toBe(false);
+    fabric.dispatchEvent(input, "topKeyPress", { key: "Enter" });
+    fabric.dispatchEvent(input, "topContentSizeChange", { contentSize: { width: 200, height: 44 } });
+    expect(seen).toEqual(["key Enter", "size 44"]);
   });
 });

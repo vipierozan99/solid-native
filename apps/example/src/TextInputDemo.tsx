@@ -2,8 +2,7 @@ import { createSignal } from "solid-js";
 import { ScrollView, Text, TextInput, type TextInputHandle } from "@solid-native/core";
 import { Button, Row, Section, styles } from "./App";
 
-const input = {
-  height: 48,
+const box = {
   borderWidth: 1,
   borderColor: "#cbd5e0",
   borderRadius: 8,
@@ -12,6 +11,7 @@ const input = {
   color: "#111",
   backgroundColor: "white",
 };
+const input = { ...box, height: 48 };
 
 /**
  * M4's `TextInput` (docs/textinput.md): native owns the text, `format` reshapes it on the UI
@@ -26,6 +26,11 @@ export function TextInputDemo() {
   // The last two, newest last.
   const log = (event: string) => setEvents([...events().slice(-1), event]);
   let nameInput!: TextInputHandle;
+  const [key, setKey] = createSignal("—");
+  const [height, setHeight] = createSignal(0);
+  const [selected, setSelected] = createSignal("—");
+  const [selection, setSelection] = createSignal<{ start: number; end?: number } | undefined>(undefined);
+  let notes!: TextInputHandle;
   return (
     <ScrollView style={{ flex: 1, backgroundColor: "#f6f7f9" }} contentContainerStyle={{ paddingTop: 56, paddingHorizontal: 16, paddingBottom: 80 }}>
       <Text style={styles.title}>Text input</Text>
@@ -86,6 +91,29 @@ export function TextInputDemo() {
           <Button testID="clear" label="Clear" onPress={() => nameInput.clear()} />
           <Button testID="focus" label="Focus" onPress={() => nameInput.focus()} />
           <Button testID="blur" label="Blur" onPress={() => nameInput.blur()} />
+        </Row>
+      </Section>
+      <Section title="Notes: multiline, grows from 1 to 5 lines; key presses; selection prop">
+        <TextInput
+          testID="notes"
+          style={{ ...box, minHeight: 48, maxHeight: 160, paddingVertical: 10, textAlignVertical: "top" }}
+          multiline
+          placeholder="Type a few lines"
+          ref={(handle) => (notes = handle)}
+          selection={selection()}
+          onKeyPress={(e) => setKey((e.nativeEvent as { key: string }).key)}
+          onContentSizeChange={(e) => setHeight(Math.round((e.nativeEvent as { contentSize: { height: number } }).contentSize.height))}
+          onSelectionChange={(e) => {
+            const s = (e.nativeEvent as { selection: { start: number; end: number } }).selection;
+            setSelected(s.start === s.end ? `cursor at ${s.start}` : `${s.start}–${s.end}`);
+          }}
+        />
+        <Text testID="notesInfo" style={[styles.muted, { marginVertical: 6 }]}>
+          Key: {key()} · content height: {height()} dp · {selected()}
+        </Text>
+        <Row>
+          <Button testID="selectAll" label="Select all" onPress={() => setSelection({ start: 0, end: notes.text.length })} />
+          <Button testID="cursorStart" label="Cursor to start" onPress={() => setSelection({ start: 0 })} />
         </Row>
       </Section>
       <Row>

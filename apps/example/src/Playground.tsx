@@ -39,7 +39,7 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
       {
         id: "textinput",
         title: "Text input",
-        detail: "Native-owned text; format on the UI thread (uppercase code, phone mask); setText, selection, focus from JS",
+        detail: "Native-owned text; format on the UI thread (uppercase code, phone mask); commands; a growing multiline with key presses and a selection prop",
         render: () => <TextInputDemo />,
       },
     ],

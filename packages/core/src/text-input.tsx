@@ -1,5 +1,5 @@
 import Platform from "react-native/Libraries/Utilities/Platform";
-import { createElement, type HostNode, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
+import { afterCommit, createElement, effect, type HostNode, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
 import { applyProps, type Style, type ViewProps } from "./index";
 
 declare const __DEV__: boolean | undefined;
@@ -8,12 +8,22 @@ declare const __DEV__: boolean | undefined;
 export interface TextInputHandle {
   /** The text as of the last change JS has seen (formatted), or the last `setText`. */
   readonly text: string;
+  /**
+   * The selection as of the last change or selection event JS has seen, or the last write.
+   * Selection events only come with an `onSelectionChange` or `selection` prop.
+   */
+  readonly selection: Selection;
   /** Replaces the text (through `format`, if any); the cursor goes to the end unless given. */
   setText(text: string, selection?: { start: number; end?: number }): void;
   setSelection(start: number, end?: number): void;
   clear(): void;
   focus(): void;
   blur(): void;
+}
+
+export interface Selection {
+  start: number;
+  end: number;
 }
 
 /** A change event's `nativeEvent`. */
@@ -54,11 +64,29 @@ export interface TextInputProps extends Omit<ViewProps, "ref"> {
   onBlur?: (event: NativeSyntheticEvent) => void;
   onSubmitEditing?: (event: NativeSyntheticEvent) => void;
   onEndEditing?: (event: NativeSyntheticEvent) => void;
+  /** `nativeEvent.selection` is `{ start, end }`. */
   onSelectionChange?: (event: NativeSyntheticEvent) => void;
+  /**
+   * The selection to set: sent to native when it changes (and when the input is created), as
+   * `setSelection` would. Not held: the user moves the cursor freely afterwards. `end`
+   * defaults to `start`.
+   */
+  selection?: { start: number; end?: number };
+  /**
+   * A key typed on the soft keyboard (`nativeEvent.key`: the character, `Backspace` or
+   * `Enter`), before the text changes. Android sends it only for soft keyboards.
+   */
+  onKeyPress?: (event: NativeSyntheticEvent) => void;
+  /**
+   * The content's size (`nativeEvent.contentSize`: `{ width, height }`, dp), when it changes.
+   * A `multiline` input without a fixed `height` grows with its text by itself (natively,
+   * between `minHeight` and `maxHeight`); this is for following it from JS.
+   */
+  onContentSizeChange?: (event: NativeSyntheticEvent) => void;
   ref?: (handle: TextInputHandle) => void;
 }
 
-const OWN = new Set(["children", "ref", "defaultValue", "format", "onChangeText", "onChange", "onChangeUI"]);
+const OWN = new Set(["children", "ref", "defaultValue", "format", "onChangeText", "onChange", "onChangeUI", "selection", "onSelectionChange"]);
 
 /**
  * A text field whose text belongs to native (architecture §7): typing changes it natively, and
@@ -73,12 +101,18 @@ export function TextInput(props: TextInputProps): JSX.Element {
   const format = props.format;
   let text = format ? format(props.defaultValue ?? "") : (props.defaultValue ?? "");
   let eventCount = 0;
+  let selection: Selection = { start: text.length, end: text.length };
 
-  const command = (value: string | null, start: number, end: number) =>
+  const command = (value: string | null, start: number, end: number) => {
+    selection = { start, end };
     node.dispatchCommand("setTextAndSelection", [eventCount, value, start, end]);
+  };
   const handle: TextInputHandle = {
     get text() {
       return text;
+    },
+    get selection() {
+      return selection;
     },
     setText(next, selection) {
       text = format ? format(next) : next;
@@ -102,6 +136,11 @@ export function TextInput(props: TextInputProps): JSX.Element {
     eventCount = native.eventCount;
     const raw = native.text;
     text = format ? format(raw) : raw;
+    if (native.selection) {
+      // Where format puts the cursor (formatOnUI), so it matches what's drawn.
+      const at = (i: number) => (format ? Math.min(format(raw.slice(0, i)).length, text.length) : i);
+      selection = { start: at(native.selection.start), end: at(native.selection.end) };
+    }
     // No UI thread to format on: correct it from here, after the raw text has been drawn.
     if (format && text !== raw && !onUI(node)) {
       const cursor = Math.min(format(raw.slice(0, native.selection?.end ?? raw.length)).length, text.length);
@@ -111,7 +150,30 @@ export function TextInput(props: TextInputProps): JSX.Element {
     props.onChangeText?.(text);
   };
   if (format) host.onChangeUI = formatOnUI(format);
+  // Selection events cost a JS event per cursor move: only when they're asked for.
+  if ("onSelectionChange" in props || "selection" in props) {
+    host.onSelectionChange = (event: NativeSyntheticEvent) => {
+      const next = (event.nativeEvent as unknown as { selection?: Selection }).selection;
+      if (next) selection = { start: next.start, end: next.end };
+      props.onSelectionChange?.(event);
+    };
+  }
   applyProps(node, host as ViewProps);
+  // The selection prop: sent when its value changes (not on a new object with the same
+  // value), once the input exists natively.
+  let sentSelection: string | undefined;
+  effect(
+    () => {
+      const wanted = props.selection;
+      return wanted ? `${wanted.start},${wanted.end ?? wanted.start}` : undefined;
+    },
+    (key: string | undefined) => {
+      if (key === undefined || key === sentSelection) return;
+      sentSelection = key;
+      const [start, end] = key.split(",").map(Number) as [number, number];
+      afterCommit(() => command(null, start, end));
+    },
+  );
   if (format && !onUI(node) && typeof __DEV__ !== "undefined" && __DEV__) {
     console.warn(
       "TextInput: format runs on JS, after the raw text is drawn. Import @solid-native/animated in the app's entry to run it on the UI thread.",

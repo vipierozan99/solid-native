@@ -17,7 +17,7 @@ let input!: TextInputHandle;
   onChangeText={setCode}
   ref={(handle) => (input = handle)}
 />;
-input.setText("ABC"); // also setSelection(start, end?), clear(), focus(), blur(), input.text
+input.setText("ABC"); // also setSelection(start, end?), clear(), focus(), blur(), input.text, input.selection
 ```
 
 - **Native owns the text.** There's no `value` prop: typing changes the text natively, JS reads
@@ -38,6 +38,22 @@ input.setText("ABC"); // also setSelection(start, end?), clear(), focus(), blur(
   `keyboardType`, `returnKeyType`, `onFocus`, `onBlur`, `onSubmitEditing`, `onEndEditing`,
   `onSelectionChange`, `style`. A JS write (`setText`) doesn't call `onChangeText`, as in RN.
 - `format` is read once, when the input is created.
+- **`selection={{ start, end? }}`** sets the selection when its value changes (and once the
+  input exists, if given at creation), through the same command as `setSelection`. It isn't
+  held: the user moves the cursor freely afterwards, and the prop only acts again when it
+  changes. A new object with the same value does nothing. `handle.selection` is the last
+  selection JS has seen, from change events (the cursor where `format` put it), selection
+  events and writes. Selection events, a JS event per cursor move, are only turned on with
+  `onSelectionChange` or `selection`.
+- **`onKeyPress`** gets `nativeEvent.key`: the character, `Backspace` or `Enter`, before the
+  text changes. Android reports keys from the soft keyboard only (RN's `InputConnection`
+  wrapper), not hardware keys.
+- **Growing multiline.** A `multiline` input without a fixed `height` grows with its text,
+  between `minHeight` and `maxHeight`, then scrolls. Fabric measures it from the native text
+  (the state `ReactEditText` updates on each change), so no prop is needed;
+  `onContentSizeChange` (`nativeEvent.contentSize`) follows it from JS. The growth waits for the
+  JS thread, as in RN: Fabric applies native state updates through the JS thread's event
+  beat, so while JS is busy the field scrolls inside its old height, then grows.
 
 ## How it works
 
@@ -83,12 +99,18 @@ menu). With that screen, `TextSampler` (`apps/example/android/.../TextSampler.kt
 - **Phone mask:** `5551234567` shows `(555) 123-4567`; JS sees the same text.
 - **Commands:** Set text, Select first word (the selection shows), Clear (the placeholder shows),
   Focus and Blur work; Enter submits (`onSubmitEditing`), then blurs.
+- **Notes (multiline):** three typed lines grew the field from 46 to 90 dp of content, with
+  `onKeyPress` and the cursor position reported to JS. Four more lines typed while JS was
+  blocked scrolled inside the three-line field; after the block it grew to its 160 dp
+  `maxHeight` (176 dp of content) and scrolled inside that. The `selection` prop's "Select
+  all" selected 0–33 and "Cursor to start" put the cursor at 0, both shown on screen.
 
 ## Not built yet
 
 - iOS: `RCTSinglelineTextInputView` / `RCTMultilineTextInputView` are chosen there, but the
   command path (`schedulerDidDispatchCommand` from the main thread) and the event's thread are
   unchecked.
-- `onKeyPress`, `onContentSizeChange` (auto-growing multiline), `selection` as a prop, and
-  `inputAccessoryView`.
+- Growing a multiline input while JS is busy: the UI thread could commit the input's state
+  update itself, as the applier commits layout props, instead of waiting for the event beat.
+- `inputAccessoryView` (iOS only in RN).
 - `format` returning a selection, for masks that need the cursor elsewhere.

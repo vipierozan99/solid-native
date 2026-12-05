@@ -6,7 +6,7 @@
 // --react    measures the React version of the bench (react-bench/index.js), installed as
 //            com.solidexample.react; startup isn't timed.
 // --label    results go to benchmarks/<label>.json (default: m1-<device model>).
-// --startup  cold launches of the demo app to time (default 10; 0 skips).
+// --startup  cold launches of the Basics demo to time (default 10; 0 skips).
 // --scenario runs one benchmark scenario (see apps/example/src/Bench.tsx).
 //
 // Fabric's layout and diff durations come from its own telemetry, at whole-ms resolution.
@@ -51,7 +51,8 @@ adb("shell", "setprop", "log.tag.SolidMount", "DEBUG");
 
 const startup = [];
 for (let i = 0; i < Number(args.startup); i++) {
-  const lines = await launch([], (line) => /\bmount start=/.test(line), 20_000);
+  // The Basics demo: the screen M1's startup baseline launched (before the playground menu).
+  const lines = await launch(["--es", "screen", "basics"], (line) => /\bmount start=/.test(line), 20_000);
   await sleep(1500);
   const process = num(lines.find((l) => l.includes("installed process="))?.match(/process=([\d.]+)/));
   const bundle = num(lines.find((l) => l.includes("bundleStart="))?.match(/bundleStart=([\d.]+)/));

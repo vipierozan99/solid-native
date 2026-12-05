@@ -59,8 +59,9 @@ React isn't in it.
    so JS errors show up in the Metro terminal and in
    `adb logcat ReactNativeJS:V ReactNative:V *:S`, not in an in-app LogBox. A native red box
    may or may not appear.
-3. **First mount.** You should see the "Solid Native" title, Counter, List and Async sections.
-   The async section shows "Loading…" for 800 ms, then "Page 1 loaded". Most likely causes
+3. **First mount.** You should see the "Solid Native playground" menu. Open **Basics** (or
+   launch with `--es screen basics`): the "Solid Native" title, Counter, List and Async sections.
+   Back, or the "‹ Playground" button, returns to the menu. The async section shows "Loading…" for 800 ms, then "Page 1 loaded". Most likely causes
    of a blank screen:
    - The process dies about 10 s after the bundle loads, with `Out of memory: Killed process` in
      `adb logcat` and nothing from JS: a prop carries a huge or cyclic object, and native's

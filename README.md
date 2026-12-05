@@ -15,7 +15,7 @@ iOS has never been built. [docs/device-bringup.md](docs/device-bringup.md) has t
 | `packages/renderer` (`@solid-native/renderer`) | Solid universal renderer over `nativeFabricUIManager`: JS host-node mirror, one batched commit per flush, event routing, surface start/stop, JSX types. `./testing` exports `FakeFabric`. |
 | `packages/core` (`@solid-native/core`) | `View`, `Text` (nested text becomes `RCTVirtualText`), `Pressable` (on a port of RN's `Pressability`), `ScrollView` (host structure only). |
 | `packages/animated` (`@solid-native/animated`) | UI-thread values: `createUIValue`, `createUIMemo`, `toUI`, `toJS`, UI values in style props (colors too), `withTiming`/`withSpring`, `on<Event>UI` handlers and `pan`. Graph on the worklets UI runtime, C++ module over RN's AnimationBackend. `./babel` rejects JS signals in worklets; `./testing` runs the graph in Node. |
-| `apps/example` | Bare RN 0.88.1 app (Android/iOS) on a React-free startup: counter, keyed list, async refresh. `pnpm check:bundle` bundles it and fails if React gets in. |
+| `apps/example` | Bare RN 0.88.1 app (Android/iOS) on a React-free startup. Opens on a playground menu with a demo of each feature (`src/Playground.tsx`: basics, components, UI values, scroll and pan, swipe rows, mount checks); `--es screen <id>` opens one directly. `pnpm check:bundle` bundles it and fails if React gets in. |
 
 JSX is compiled by `@solidjs/babel-plugin` with `generate: "universal"` and
 `moduleName: "@solid-native/renderer"` (see `vitest.config.ts`; Metro will use the same config).

@@ -15,6 +15,12 @@ class MainActivity : ReactActivity() {
    */
   override fun getMainComponentName(): String = "SolidExample"
 
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    // Same-frame check (src/SameFrame.tsx): watch what each drawn frame shows.
+    if (intent.getStringExtra("screen") == "frame") FrameSampler(this).install()
+  }
+
   /**
    * Returns the instance of the [ReactActivityDelegate]. We use [DefaultReactActivityDelegate]
    * which allows you to enable New Architecture with a single boolean flags [fabricEnabled]

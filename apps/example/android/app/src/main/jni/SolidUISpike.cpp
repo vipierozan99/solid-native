@@ -8,6 +8,9 @@
 //       for a worklet to drive the view from the UI runtime
 // mode "transform": translateX, a non-layout prop (applied on the UI thread, no commit).
 // mode "width":     width, a layout prop (committed to the shadow tree from the UI thread).
+//     nativeModuleProxy.SolidUISpike.pushFromJS(shadowNode, value, kind)
+//       applies one value from the JS thread through the backend's commit path, for the
+//       same-frame check (docs/ui-thread-spike.md, "Same frame"; screen `frame`).
 #include <android/log.h>
 #include <unistd.h>
 
@@ -139,12 +142,52 @@ jsi::Value stop(jsi::Runtime &rt, TurboModule &, const jsi::Value *args, size_t)
   return jsi::Value::undefined();
 }
 
+/**
+ * Applies one value to the node now, on the calling (JS) thread, through the backend's commit
+ * path (`hasLayoutUpdates`): the registry takes the value and the backend commits it to the
+ * shadow tree. The direct path (synchronouslyUpdateViewOnUIThread) is UI-thread only on
+ * Android (FabricUIManager asserts it), so a value coming from JS must take this one.
+ *
+ * kind "typed": translateX as a typed prop (AnimatedPropsBuilder::setTransform).
+ * kind "raw":   translateX as raw props, which is what Android's mount reads.
+ * kind "width": width = 80 + value dp, a layout prop.
+ */
+jsi::Value pushFromJS(jsi::Runtime &rt, TurboModule &, const jsi::Value *args, size_t) {
+  auto node = Bridging<std::shared_ptr<const ShadowNode>>::fromJs(rt, args[0]);
+  auto value = static_cast<float>(args[1].asNumber());
+  auto kind = args[2].getString(rt).utf8(rt);
+  auto backend = UIManagerBinding::getBinding(rt)->getUIManager().unstable_getAnimationBackend().lock();
+  if (!backend) {
+    return false;
+  }
+  auto family = node->getFamilyShared();
+  auto tag = node->getTag();
+  backend->pushAnimationMutations([family, tag, value, kind](AnimationTimestamp) {
+    AnimatedPropsBuilder builder;
+    if (kind == "width") {
+      builder.setWidth(yoga::StyleSizeLength::points(80 + value));
+    } else if (kind == "raw") {
+      folly::dynamic translate = folly::dynamic::object("translateX", value);
+      folly::dynamic props = folly::dynamic::object("transform", folly::dynamic::array(translate));
+      builder.rawProps = std::make_unique<RawProps>(std::move(props));
+    } else {
+      builder.setTransform(Transform::Translate(value, 0, 0));
+    }
+    AnimationMutations mutations;
+    mutations.batch.push_back(
+        AnimationMutation{.tag = tag, .family = family, .props = builder.get(), .hasLayoutUpdates = true});
+    return mutations;
+  });
+  return true;
+}
+
 } // namespace
 
 SolidUISpike::SolidUISpike(std::shared_ptr<CallInvoker> jsInvoker) : TurboModule(kModuleName, std::move(jsInvoker)) {
   methodMap_["start"] = MethodMetadata{2, start};
   methodMap_["stop"] = MethodMetadata{1, stop};
   methodMap_["createUpdater"] = MethodMetadata{2, createUpdater};
+  methodMap_["pushFromJS"] = MethodMetadata{3, pushFromJS};
 }
 
 } // namespace facebook::react

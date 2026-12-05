@@ -4,13 +4,14 @@ import { Bench } from "./Bench";
 import { JsiBench } from "./JsiBench";
 import { UISpike } from "./UISpike";
 import { MountChecks } from "./MountChecks";
+import { SameFrame } from "./SameFrame";
 
 /**
  * The registered component. Its props are the launch intent's string extras (MainActivity), e.g.
  * `adb shell am start -n com.solidexample/.MainActivity --es screen mounts`.
  */
 export interface RootProps {
-  /** `mounts` for the §9.2 checks, `bench` for the benchmark, `jsi` for JSI call costs, `ui` for the M3 spike; anything else shows the demo app. */
+  /** `mounts` for the §9.2 checks, `bench` for the benchmark, `jsi` for JSI call costs, `ui` for the M3 spike, `frame` for the same-frame check; anything else shows the demo app. */
   screen?: string;
   /** With `screen: "bench"`, runs only the named scenario. */
   scenario?: string;
@@ -27,6 +28,7 @@ export function Root(props: RootProps) {
   if (props.screen === "bench") return <Bench only={props.scenario} />;
   if (props.screen === "jsi") return <JsiBench />;
   if (props.screen === "ui") return <UISpike mode={props.scenario} />;
+  if (props.screen === "frame") return <SameFrame mode={props.scenario} />;
   return props.screen === "mounts" ? <MountChecks /> : <App />;
 }
 

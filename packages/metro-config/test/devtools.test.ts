@@ -45,13 +45,71 @@ describe("the Elements tab's dev-server handler", () => {
     expect(toFrontend.filter((m) => m.id >= 1_000_000_000)).toEqual([]);
   });
 
-  it("builds box models from the app's layout and leaves other domains to the app", async () => {
-    const { handler, toFrontend, flush } = setup(() => [10, 20, 100, 50]);
+  it("builds box models from the app's layout and edges, and leaves other domains to the app", async () => {
+    const { handler, toFrontend, flush } = setup(() => ({ rect: [10, 20, 100, 50], margin: [4, 0, 4, 0], border: [1, 1, 1, 1], padding: [8, 8, 8, 8] }));
     handler.handleDebuggerMessage({ id: 1, method: "DOM.getBoxModel", params: { nodeId: 4 } });
     expect(handler.handleDebuggerMessage({ id: 2, method: "Runtime.evaluate", params: { expression: "1" } })).toBeUndefined();
     expect(handler.handleDebuggerMessage({ id: 3, method: "Network.enable" })).toBeUndefined();
     await flush();
-    expect(toFrontend).toEqual([{ id: 1, result: { model: expect.objectContaining({ content: [10, 20, 110, 20, 110, 70, 10, 70], width: 100, height: 50 }) } }]);
+    expect(toFrontend).toEqual([
+      {
+        id: 1,
+        result: {
+          model: {
+            margin: [10, 16, 110, 16, 110, 74, 10, 74],
+            border: [10, 20, 110, 20, 110, 70, 10, 70],
+            padding: [11, 21, 109, 21, 109, 69, 11, 69],
+            content: [19, 29, 101, 29, 101, 61, 19, 61],
+            width: 100,
+            height: 50,
+          },
+        },
+      },
+    ]);
+  });
+
+  it("gives the Styles pane an editable inline style in CSS names, and applies its edits", async () => {
+    let style: [string, string][] = [["backgroundColor", "red"], ["paddingTop", "8"]];
+    const { handler, toFrontend, toDevice, flush } = setup((expression) => {
+      const set = /\.setStyle\(4, (.*)\) :/.exec(expression);
+      if (set) style = JSON.parse(set[1]!);
+      return style;
+    });
+    handler.handleDebuggerMessage({ id: 1, method: "CSS.getMatchedStylesForNode", params: { nodeId: 4 } });
+    await flush();
+    const inline = toFrontend[0].result.inlineStyle;
+    expect(inline.styleSheetId).toBe("solid-native-style:4");
+    expect(inline.cssText).toBe("padding-top: 8; background-color: red;");
+    expect(inline.cssProperties[1]).toMatchObject({ name: "background-color", value: "red", text: "background-color: red;", range: { startColumn: 16, endColumn: 38 } });
+    expect(inline.range).toEqual({ startLine: 0, startColumn: 0, endLine: 0, endColumn: 38 });
+
+    // Unticking background-color, and adding a margin.
+    const text = "/* background-color: red; */ padding-top: 8px; margin-left: 4; transform: [{\"rotate\": \"1deg\"}]";
+    handler.handleDebuggerMessage({ id: 2, method: "CSS.setStyleTexts", params: { edits: [{ styleSheetId: "solid-native-style:4", range: inline.range, text }] } });
+    await flush();
+    expect(toDevice.some((m) => m.params?.expression?.includes(`.setStyle(4, ${JSON.stringify([["paddingTop", "8px"], ["marginLeft", "4"], ["transform", '[{"rotate": "1deg"}]']])})`))).toBe(true);
+    const [edited] = toFrontend[1].result.styles;
+    expect(edited.cssProperties.map((p: any) => [p.name, p.disabled])).toEqual([
+      ["padding-top", false],
+      ["margin-left", false],
+      ["transform", false],
+      ["background-color", true],
+    ]);
+    expect(edited.cssText).toContain("/* background-color: red; */");
+  });
+
+  it("lists shorthands before the keys they cover, so the pane strikes out what RN overrides", async () => {
+    const { handler, toFrontend, flush } = setup(() => [["borderBottomWidth", "1"], ["flex", "1"], ["borderWidth", "3"], ["paddingVertical", "4"], ["padding", "2"]]);
+    handler.handleDebuggerMessage({ id: 1, method: "CSS.getInlineStylesForNode", params: { nodeId: 4 } });
+    await flush();
+    expect(toFrontend[0].result.inlineStyle.cssProperties.map((p: any) => p.name)).toEqual(["border-width", "padding", "padding-vertical", "border-bottom-width", "flex"]);
+  });
+
+  it("makes the selected view $0", async () => {
+    const { handler, toDevice, flush } = setup(() => undefined);
+    handler.handleDebuggerMessage({ id: 1, method: "DOM.setInspectedNode", params: { nodeId: 12 } });
+    await flush();
+    expect(toDevice[0].params.expression).toContain("__SOLID_NATIVE_DEVTOOLS__.inspected(12)");
   });
 
   it("turns the app's binding calls into the events they carry", () => {

@@ -259,32 +259,83 @@ function reveal(node: HostNode): void {
   flush();
 }
 
-/** Outlines `node`'s view on the device, over everything in its surface; null removes it. */
+type Edges = [top: number, right: number, bottom: number, left: number];
+
+/** A view's layout rect and its margin, border and padding widths, resolved from its style as Yoga does (LTR). */
+interface Box {
+  rect: [number, number, number, number];
+  margin: Edges;
+  border: Edges;
+  padding: Edges;
+}
+
+function boxOf(node: HostNode): Box | null {
+  const rect = layout(node);
+  if (!rect) return null;
+  const s = node.style;
+  // Percentages are of the containing view's width, for every edge.
+  const base = node.parent ? (layout(node.parent)?.[2] ?? 0) : 0;
+  const px = (v: unknown) => (typeof v === "number" ? v : typeof v === "string" && v.endsWith("%") ? (parseFloat(v) / 100) * base : 0);
+  const first = (...keys: string[]) => {
+    for (const k of keys) if (s[k] != null) return px(s[k]);
+    return 0;
+  };
+  // `marginStart` over `marginLeft` over `marginHorizontal` over `margin`, and so on.
+  const edges = (p: string, w = ""): Edges => {
+    const v = w ? [] : [`${p}Vertical`];
+    const h = w ? [] : [`${p}Horizontal`];
+    return [
+      first(`${p}Top${w}`, ...v, `${p}${w}`),
+      first(`${p}End${w}`, `${p}Right${w}`, ...h, `${p}${w}`),
+      first(`${p}Bottom${w}`, ...v, `${p}${w}`),
+      first(`${p}Start${w}`, `${p}Left${w}`, ...h, `${p}${w}`),
+    ];
+  };
+  return { rect, margin: edges("margin"), border: edges("border", "Width"), padding: edges("padding") };
+}
+
+/** Chrome's highlight colors. */
+const COLORS = { content: "rgba(111, 168, 220, 0.66)", padding: "rgba(147, 196, 125, 0.55)", border: "rgba(255, 229, 153, 0.66)", margin: "rgba(246, 178, 107, 0.66)" };
+
+/**
+ * Outlines `node`'s view on the device, over everything in its surface, as Chrome does: its
+ * margin, border, padding and content, each in its color. Null removes it.
+ */
 function showHighlight(node: HostNode | null): void {
-  const rect = node ? layout(node) : null;
+  const box = node ? boxOf(node) : null;
   if (highlightNode) {
     const parent = highlightNode.parent;
     if (parent) hostOps.removeNode(parent, highlightNode);
     highlightNode = null;
     highlightTarget = null;
   }
-  if (!node || !rect) return;
-  const root = rootOf(node);
-  const box = hostOps.createElement("RCTView");
-  own.add(box);
-  hostOps.setProperty(box, "pointerEvents", "none");
-  hostOps.setProperty(box, "style", {
-    position: "absolute",
-    left: rect[0],
-    top: rect[1],
-    width: rect[2],
-    height: rect[3],
-    backgroundColor: "rgba(111, 168, 220, 0.66)",
-    borderColor: "rgba(255, 229, 153, 0.9)",
-    borderWidth: 1,
-  });
-  hostOps.insertNode(root, box);
-  highlightNode = box;
+  if (!node || !box) return;
+  const [x, y, w, h] = box.rect;
+  const [mt, mr, mb, ml] = box.margin.map((m) => Math.max(0, m)) as Edges;
+  // Nested views, each band drawn as the view's border: margin, then border, padding, content.
+  const band = (edges: Edges, color: string, style: Record<string, unknown>) => {
+    const view = hostOps.createElement("RCTView");
+    own.add(view);
+    hostOps.setProperty(view, "pointerEvents", "none");
+    hostOps.setProperty(view, "style", {
+      ...style,
+      borderTopWidth: edges[0],
+      borderRightWidth: edges[1],
+      borderBottomWidth: edges[2],
+      borderLeftWidth: edges[3],
+      borderColor: color,
+    });
+    return view;
+  };
+  const outer = band([mt, mr, mb, ml], COLORS.margin, { position: "absolute", left: x - ml, top: y - mt, width: w + ml + mr, height: h + mt + mb });
+  const border = band(box.border, COLORS.border, { flex: 1 });
+  const padding = band(box.padding, COLORS.padding, { flex: 1 });
+  const content = band([0, 0, 0, 0], COLORS.content, { flex: 1, backgroundColor: COLORS.content });
+  hostOps.insertNode(padding, content);
+  hostOps.insertNode(border, padding);
+  hostOps.insertNode(outer, border);
+  hostOps.insertNode(rootOf(node), outer);
+  highlightNode = outer;
   highlightTarget = node;
 }
 
@@ -326,13 +377,30 @@ const api = {
     const node = find(id);
     return node ? describe(node, depth) : null;
   },
-  /** For `DOM.resolveNode`: the node itself, as a remote object (`$0` in the console). */
+  /** For `DOM.resolveNode`: the node itself, as a remote object ("Store as global variable"). */
   node(id: number): HostNode | null {
     return find(id);
   },
   layout(id: number): [number, number, number, number] | null {
     const node = find(id);
     return node ? layout(node) : null;
+  },
+  /** The layout rect, and margin, border and padding widths (top, right, bottom, left). */
+  box(id: number): Box | null {
+    const node = find(id);
+    return node ? boxOf(node) : null;
+  },
+  /**
+   * The view selected in the tab (`DOM.setInspectedNode`) becomes `$0` in the console, and
+   * the ones before it `$1` to `$4`, as in Chrome. Hermes has no console command-line API,
+   * so these are plain globals.
+   */
+  inspected(id: number): void {
+    const node = find(id);
+    const g = globalThis as Record<string, unknown>;
+    if (!node || g.$0 === node) return;
+    for (let i = 4; i > 0; i--) g[`$${i}`] = g[`$${i - 1}`];
+    g.$0 = node;
   },
   style(id: number): [string, string][] {
     const node = find(id);
@@ -398,6 +466,21 @@ const api = {
       return id;
     });
   },
+  /**
+   * Replaces the view's style from the Styles pane, given as `[key, text]`. A value shown
+   * unchanged keeps what the app set (objects, UI values). The app's next write of its style
+   * wins.
+   */
+  setStyle(id: number, entries: [string, string][]): void {
+    const node = find(id);
+    if (!node) return;
+    const style: Record<string, unknown> = {};
+    for (const [key, text] of entries) {
+      const current = node.style[key];
+      style[key] = current !== undefined && format(current) === text ? current : parseValue(text);
+    }
+    hostOps.setProperty(node, "style", style);
+  },
   /** Sets a prop from the tab (`DOM.setAttributeValue`); the app's next write of it wins. */
   setAttribute(id: number, name: string, value: string): void {
     const node = find(id);
@@ -420,15 +503,20 @@ function parseStyle(text: string): Record<string, unknown> {
     const colon = part.indexOf(":");
     if (colon < 0) continue;
     const key = part.slice(0, colon).trim();
-    const raw = part.slice(colon + 1).trim();
-    if (!key) continue;
-    try {
-      style[key] = JSON.parse(raw);
-    } catch {
-      style[key] = raw;
-    }
+    if (key) style[key] = parseValue(part.slice(colon + 1));
   }
   return style;
+}
+
+/** A style value typed as text: `16` and `16px` are 16, JSON is parsed, anything else stays a string. */
+function parseValue(text: string): unknown {
+  const raw = text.trim();
+  if (/^-?(\d+\.?\d*|\.\d+)px$/.test(raw)) return parseFloat(raw);
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return raw;
+  }
 }
 
 export function installDevtools(): void {

@@ -60,6 +60,42 @@ function createElementsHandler({ device, debugger: frontend }) {
 
   const nodeIdOf = (/** @type {any} */ p) => p.nodeId ?? p.backendNodeId;
 
+  /** Properties unticked in the Styles pane, by node: shown, but not in the app's style. */
+  /** @type {Map<number, [string, string][]>} */
+  const disabled = new Map();
+
+  /**
+   * The view's style as the inline style of an element: kebab-case names, so the pane's
+   * completion, swatches and box diagram know them, and a style sheet id and source ranges,
+   * which make it editable (`CSS.setStyleTexts`).
+   */
+  async function inlineStyleOf(/** @type {number} */ id) {
+    /** @type {[string, string][]} */
+    const style = await call('style', [id]);
+    // Shorthands first: in RN `borderBottomWidth` beats `borderWidth` wherever each is, but the
+    // pane strikes out whichever comes first, as CSS's cascade would.
+    const on = style.map(([name, value]) => [kebab(name), value]).sort(([a], [b]) => breadth(b) - breadth(a));
+    const off = (disabled.get(id) ?? []).filter(([name]) => !on.some(([n]) => n === name));
+    let cssText = '';
+    const cssProperties = [];
+    for (const [entries, isOff] of /** @type {const} */ ([[on, false], [off, true]])) {
+      for (const [name, value] of entries) {
+        const decl = `${name}: ${value};`;
+        const text = isOff ? `/* ${decl} */` : decl;
+        const start = cssText.length + (cssText ? 1 : 0);
+        cssText += (cssText ? ' ' : '') + text;
+        cssProperties.push({ name, value, text, disabled: isOff, implicit: false, parsedOk: true, range: { startLine: 0, startColumn: start, endLine: 0, endColumn: start + text.length } });
+      }
+    }
+    return {
+      styleSheetId: `${SHEET}${id}`,
+      cssProperties,
+      shorthandEntries: [],
+      cssText,
+      range: { startLine: 0, startColumn: 0, endLine: 0, endColumn: cssText.length },
+    };
+  }
+
   /** @returns {Promise<object>} */
   async function handle(/** @type {string} */ method, /** @type {any} */ p) {
     switch (method) {
@@ -96,12 +132,18 @@ function createElementsHandler({ device, debugger: frontend }) {
         return {};
       }
       case 'DOM.getBoxModel': {
-        const rect = await call('layout', [nodeIdOf(p)]);
-        if (!rect) throw new Error('No layout for this node');
-        const [x, y, w, h] = rect;
-        const quad = [x, y, x + w, y, x + w, y + h, x, y + h];
-        return { model: { content: quad, padding: quad, border: quad, margin: quad, width: w, height: h } };
+        const box = await call('box', [nodeIdOf(p)]);
+        if (!box) throw new Error('No layout for this node');
+        const [x, y, w, h] = box.rect;
+        const border = [x, y, w, h];
+        const padding = inset(border, box.border);
+        return {
+          model: { margin: quad(inset(border, box.margin.map((/** @type {number} */ m) => -m))), border: quad(border), padding: quad(padding), content: quad(inset(padding, box.padding)), width: w, height: h },
+        };
       }
+      case 'DOM.setInspectedNode':
+        await call('inspected', [p.nodeId]);
+        return {};
       case 'DOM.getContentQuads': {
         const rect = await call('layout', [nodeIdOf(p)]);
         if (!rect) return { quads: [] };
@@ -119,15 +161,50 @@ function createElementsHandler({ device, debugger: frontend }) {
         return {};
       case 'CSS.getMatchedStylesForNode':
       case 'CSS.getInlineStylesForNode': {
-        const style = await call('style', [p.nodeId]);
-        const inlineStyle = { cssProperties: style.map(([name, value]) => ({ name, value })), shorthandEntries: [] };
+        const inlineStyle = await inlineStyleOf(p.nodeId);
         return method === 'CSS.getInlineStylesForNode' ? { inlineStyle } : { inlineStyle, matchedCSSRules: [], inherited: [], pseudoElements: [], cssKeyframesRules: [] };
       }
+      case 'CSS.setStyleTexts': {
+        // The Styles pane sends the inline style's whole new text; a property unticked there
+        // comes as a comment, which the app doesn't get and the pane keeps showing.
+        const styles = [];
+        for (const edit of p.edits ?? []) {
+          const id = nodeOfSheet(edit.styleSheetId);
+          if (id === null) throw new Error(`Not an editable style: ${edit.styleSheetId}`);
+          /** @type {[string, string][]} */
+          const off = [];
+          const text = String(edit.text).replace(/\/\*([\s\S]*?)\*\//g, (_, inner) => {
+            off.push(...declarations(inner));
+            return '';
+          });
+          const on = declarations(text);
+          disabled.set(id, off.filter(([name]) => !on.some(([n]) => n === name)));
+          await call('setStyle', [id, on.map(([name, value]) => [camel(name), value])]);
+          styles.push(await inlineStyleOf(id));
+        }
+        return { styles };
+      }
       case 'CSS.getComputedStyleForNode': {
-        const [style, rect] = await Promise.all([call('style', [p.nodeId]), call('layout', [p.nodeId])]);
-        const computed = style.map(([name, value]) => ({ name, value }));
-        if (rect) for (const [i, name] of ['x', 'y', 'width', 'height'].entries()) computed.push({ name: `layout.${name}`, value: `${rect[i]}` });
-        return { computedStyle: computed };
+        const [style, box] = await Promise.all([call('style', [p.nodeId]), call('box', [p.nodeId])]);
+        /** @type {Map<string, string>} */
+        const computed = new Map(style.map(([name, value]) => [kebab(name), value]));
+        computed.set('display', computed.get('display') ?? 'flex');
+        computed.set('position', computed.get('position') ?? 'relative');
+        if (box) {
+          // What the Computed pane's box diagram reads. Yoga's sizes are border-box.
+          const [x, y, w, h] = box.rect;
+          computed.set('box-sizing', 'border-box');
+          computed.set('width', `${w}px`);
+          computed.set('height', `${h}px`);
+          for (const [i, side] of ['top', 'right', 'bottom', 'left'].entries()) {
+            computed.set(`margin-${side}`, `${box.margin[i]}px`);
+            computed.set(`padding-${side}`, `${box.padding[i]}px`);
+            computed.set(`border-${side}-width`, `${box.border[i]}px`);
+          }
+          computed.set('layout.x', `${x}`);
+          computed.set('layout.y', `${y}`);
+        }
+        return { computedStyle: [...computed].map(([name, value]) => ({ name, value })) };
       }
       case 'CSS.getPlatformFontsForNode':
         return { fonts: [] };
@@ -166,6 +243,60 @@ function createElementsHandler({ device, debugger: frontend }) {
     },
   };
 }
+
+/** Style sheet ids of views' styles: this and the node id. */
+const SHEET = 'solid-native-style:';
+const nodeOfSheet = (/** @type {unknown} */ sheet) => {
+  const id = typeof sheet === 'string' && sheet.startsWith(SHEET) ? Number(sheet.slice(SHEET.length)) : NaN;
+  return Number.isInteger(id) ? id : null;
+};
+
+/** How many edges or corners a style key sets: `margin` 4, `margin-vertical` 2, `margin-top` 1, `flex` 0. */
+function breadth(/** @type {string} */ name) {
+  if (/^(margin|padding|inset|border(-width|-color|-radius|-style)?)$/.test(name)) return 4;
+  if (/-(vertical|horizontal|block|inline)$/.test(name)) return 2;
+  if (/^(margin|padding|border)-/.test(name) || /^(top|right|bottom|left|start|end)$/.test(name)) return 1;
+  return 0;
+}
+
+const kebab = (/** @type {string} */ name) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+const camel = (/** @type {string} */ name) => name.trim().replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+
+/**
+ * `a: 1; b: x` → `[["a", "1"], ["b", "x"]]`. Splits on `;` outside brackets and quotes, so
+ * a JSON value (a transform) keeps its own.
+ * @returns {[string, string][]}
+ */
+function declarations(/** @type {string} */ text) {
+  /** @type {[string, string][]} */
+  const out = [];
+  let depth = 0;
+  let quote = '';
+  let start = 0;
+  const take = (/** @type {number} */ end) => {
+    const part = text.slice(start, end);
+    const colon = part.indexOf(':');
+    const name = colon < 0 ? '' : part.slice(0, colon).trim();
+    if (name) out.push([name, part.slice(colon + 1).trim()]);
+    start = end + 1;
+  };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === '\\') i++;
+      else if (c === quote) quote = '';
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '[' || c === '{' || c === '(') depth++;
+    else if (c === ']' || c === '}' || c === ')') depth--;
+    else if (c === ';' && depth === 0) take(i);
+  }
+  take(text.length);
+  return out;
+}
+
+/** [x, y, w, h] grown inward by [top, right, bottom, left]. */
+const inset = (/** @type {number[]} */ [x, y, w, h], /** @type {number[]} */ [t, r, b, l]) => [x + l, y + t, Math.max(0, w - l - r), Math.max(0, h - t - b)];
+const quad = (/** @type {number[]} */ [x, y, w, h]) => [x, y, x + w, y, x + w, y + h, x, y + h];
 
 /** RN's DevTools page, with the Elements panel registered before the app starts. */
 function elementsFrontendHtml(/** @type {string} */ frontendDir) {

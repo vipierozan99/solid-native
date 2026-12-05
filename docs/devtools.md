@@ -13,8 +13,21 @@ Elements tab for a Solid Native app, as for a web page:
   its style as one `style` attribute, and `component`: the app component it was created in
   (Solid's owner names, past Solid Native's primitives and Solid's control flow). It follows
   the app: views added, removed and changed show up as they happen.
-- **Hover** a node to outline its view on the device; the **Styles** pane shows its style,
-  **Computed** its style and layout, and the box model its frame.
+- **Hover** a node to outline its view on the device, as Chrome does a page's: content,
+  padding, border and margin, each in its color.
+- **Styles** shows the view's style as an element's inline style, in CSS names
+  (`background-color`), and edits it: change, add or untick a property and the view changes
+  on the device, until the app writes its style again. `16` and `16px` are both 16; JSON values
+  (`transform: [{"rotate": "10deg"}]`) work too. A value shown as `(UI value)` lives on the UI
+  thread and stays as it is. Shorthands come first, so the pane strikes out what RN overrides
+  (`border-width` before `border-bottom-width`, which wins in RN wherever it is).
+- **Computed** has the style, the view's page position (`layout.x`, `layout.y`), and the box
+  diagram: size, padding, border and margin, resolved from the style as Yoga does
+  (`paddingStart` over `paddingLeft` over `paddingHorizontal` over `padding`; percentages of the
+  parent's width). The diagram's numbers can be edited too.
+- **`$0`** in the Console is the view selected in the tree (its host node: `$0.nativeProps`,
+  `$0.style`, `$0.measure(...)`), and `$1` to `$4` the ones selected before it. Hermes has no
+  console command-line API, so these are globals the selection sets.
 - **Select an element** (the arrow, or Ctrl+Shift+C): touch the device to outline the view
   under your finger, lift to select it in the tree.
 - **Edit an attribute** (double-click it): the prop changes on the device, until the app writes
@@ -34,8 +47,9 @@ a handler, but both create the dev middleware after loading `metro.config.js`: t
 `createDevMiddleware` there. `withSolidNative(config, { devtools: false })` leaves DevTools as
 RN ships it.
 
-Not yet: editing in the Styles pane (edit the `style` attribute instead), the console's `$0`
-(Hermes doesn't have the command line API's DOM helpers), padding and margin in the box model.
+Not done: the Components and Profiler tabs, which stay React's (see below); `auto` margins and
+right-to-left layout in the box diagram; `$`, `$$`, `inspect()` and the console's other DOM
+helpers.
 
 ## What works
 

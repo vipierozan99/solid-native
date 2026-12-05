@@ -130,6 +130,48 @@ describe("devtools (the Elements tab's app side)", () => {
     expect(fabric.findByTestID(ROOT, "card").props).toMatchObject({ padding: 4, backgroundColor: 0xffff0000 | 0 });
   });
 
+  it("resolves margin, border and padding as Yoga does, and draws each in the highlight", async () => {
+    await mount(() => (
+      <View testID="parent" style={{ width: 200 }}>
+        <View testID="box" style={{ margin: 2, marginVertical: 4, marginTop: "10%", paddingHorizontal: 6, paddingLeft: 3, paddingStart: 1, borderWidth: 1, borderBottomWidth: 2 }} />
+      </View>
+    ));
+    const doc = api.document(-1) as unknown as Node;
+    const box = doc.children![0]!.children![0]!.children![0]!;
+    fabric.setLayout(fabric.findByTestID(ROOT, "parent"), { x: 0, y: 0, width: 200, height: 100, pageX: 0, pageY: 0 });
+    fabric.setLayout(fabric.findByTestID(ROOT, "box"), { x: 0, y: 0, width: 50, height: 40, pageX: 30, pageY: 40 });
+    expect(api.box(box.nodeId)).toEqual({ rect: [30, 40, 50, 40], margin: [20, 2, 4, 2], border: [1, 1, 2, 1], padding: [0, 6, 0, 1] });
+
+    api.highlight(box.nodeId);
+    await nextCommit();
+    const outer = fabric.root(ROOT)!.at(-1)!;
+    expect(outer.props).toMatchObject({ left: 28, top: 20, width: 54, height: 64, borderTopWidth: 20, borderRightWidth: 2 });
+    const border = outer.children[0]!;
+    expect(border.props).toMatchObject({ borderBottomWidth: 2 });
+    expect(border.children[0]!.props).toMatchObject({ borderLeftWidth: 1, borderRightWidth: 6 });
+    api.highlight(null);
+  });
+
+  it("sets the style from the Styles pane, keeping values shown unchanged, and makes the selected view $0", async () => {
+    const g = globalThis as any;
+    await mount(() => <Card title="Hi" />);
+    const card = (api.document(-1) as unknown as Node).children![0]!.children![0]!;
+    const transform = [{ rotate: "1deg" }];
+    api.setAttribute(card.nodeId, "style", `padding: 8; transform: ${JSON.stringify(transform)}`);
+    const before = api.style(card.nodeId);
+    api.setStyle(card.nodeId, [...before, ["marginLeft", "4px"], ["opacity", "0.5"]]);
+    await nextCommit();
+    expect(fabric.findByTestID(ROOT, "card").props).toMatchObject({ padding: 8, marginLeft: 4, opacity: 0.5 });
+    expect(api.style(card.nodeId).map(([k]) => k)).toEqual(["padding", "transform", "marginLeft", "opacity"]);
+
+    const text = (api.document(-1) as unknown as Node).children![0]!.children![0]!.children![0]!;
+    api.inspected(card.nodeId);
+    api.inspected(text.nodeId);
+    expect(g.$0?.viewName).toBe("RCTText");
+    expect(g.$1?.testID ?? g.$1?.nativeProps.testID).toBe("card");
+    for (const k of ["$0", "$1", "$2", "$3", "$4"]) delete g[k];
+  });
+
   it("selects the view under a touch while inspecting, revealing the path to it", async () => {
     await mount(() => (
       <View testID="outer" style={{ flex: 1 }}>

@@ -13,7 +13,9 @@ namespace facebook::react {
  * codegen spec in specs/NativeSolidNative.ts; codegen generates the base class.
  *
  *   setRenderingCallback(callback)
- *     The function rendering updates call: the renderer's commit. Set once per runtime.
+ *     The function rendering updates call: the renderer's commit. Set once per runtime. Also
+ *     registers a commit hook that re-lays out a surface on the first JS commit after its size
+ *     changed (SolidNativeModule.cpp, ConstraintsHook).
  *   scheduleRenderingUpdate(surfaceId)
  *     Calls the rendering callback in the current task's "update the rendering" step: after
  *     the task and its microtasks, before Fabric mounts what the task committed. So each

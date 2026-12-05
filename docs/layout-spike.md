@@ -51,11 +51,19 @@ the AnimationBackend, and what does that cost? Spike code only, in the example a
 - **Android only emits a layout instruction when `old.layoutMetrics != new.layoutMetrics`**
   (`FabricMountingManager`). So every patched mutation must use what's on screen as its old view,
   not the shadow tree's view.
-- **Unrelated, to look into separately:** on this screen, when a JS commit happens within the
-  first 250 ms (the `anim` scenario's recolor), the screen's root `View` is laid out
-  shrink-wrapped (112 dp wide). It stays that way until a commit changes layout. Without the early
-  commits (the `log` scenario) it's full width from the start. It happens before the delegate is
-  installed.
+- **Fixed along the way: a JS commit could bring back the layout from before the surface was
+  measured.** On this screen, a JS commit in the first 250 ms (the `anim` scenario's recolor) left
+  the screen's root `View` shrink-wrapped (112 dp wide) until a commit changed layout. The cause:
+  - When the surface is measured, React Native commits the new size from Android's main thread
+    (`SurfaceHandler::constraintLayout`). Fabric only updates the ShadowNodes JS holds for
+    commits on the JS thread, so the renderer's nodes keep the old layout.
+  - A JS commit that changes no layout passes those clean nodes back as the root's children.
+    Yoga keeps the root clean (`updateYogaChildren`), skips layout, and the old layout shows.
+
+  The renderer's C++ module now registers a commit hook (`ConstraintsHook` in
+  `packages/renderer/cpp/SolidNativeModule.cpp`). It dirties the root of the first JS commit
+  after the surface's layout constraints changed. Before the fix, three launches of the `anim`
+  scenario all showed the screen shrink-wrapped at 1.2 s; after it, all three were full width.
 
 ## Cost
 

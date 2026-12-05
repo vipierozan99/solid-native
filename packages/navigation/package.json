@@ -1,0 +1,21 @@
+{
+  "name": "@solid-native/navigation",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A native stack navigator for Solid Native, on react-native-screens' native views (UINavigationController on iOS, fragments on Android). Needs react-native-screens 4.31 in the app.",
+  "exports": {
+    ".": "./src/index.tsx"
+  },
+  "files": ["src"],
+  "peerDependencies": {
+    "@solid-native/core": "workspace:*",
+    "@solid-native/renderer": "workspace:*",
+    "solid-js": "^2.0.4"
+  },
+  "devDependencies": {
+    "@solid-native/core": "workspace:*",
+    "@solid-native/renderer": "workspace:*",
+    "solid-js": "2.0.4"
+  }
+}

@@ -37,6 +37,7 @@ export default defineConfig({
     alias: {
       "react-native/Libraries/Utilities/Platform": rnStub("Platform"),
       "react-native/Libraries/Components/Sound/SoundManager": rnStub("SoundManager"),
+      "react-native/Libraries/Utilities/BackHandler": rnStub("BackHandler"),
     },
   },
   ssr: { resolve: { conditions, externalConditions: conditions } },

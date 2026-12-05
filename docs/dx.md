@@ -170,6 +170,28 @@ undefined there. It also resolves a library's load of RN's environment setup
 `pnpm check:bundle` keeps it React-free. Metro bundles every API it lists, used or not: 62 KB
 more in the example's release bundle than the worklets-only shim it replaced.
 
+### Native views from libraries
+
+A library's native view is a Fabric component: the app links its native code (autolinking),
+and JS creates it by name. Its React wrapper can't be used (it's React), but the view can,
+with `nativeComponent` from `@solid-native/core`:
+
+```tsx
+const Blur = nativeComponent<{ blurAmount?: number; overlayColor?: string; onBlurEnd?: () => void }>(
+  "BlurView", // the name its spec gives codegenNativeComponent
+  { colors: ["overlayColor"] },
+);
+<Blur blurAmount={10} overlayColor="#0003" style={{ flex: 1 }} onBlurEnd={() => {}} />
+```
+
+What the wrapper did, the app does: read the library's spec (`*NativeComponent.ts`) for the
+name and props, list the props typed `ColorValue` in `colors` (style colors convert anyway),
+and `bubblingEvents` for events the spec types `BubblingEventHandler` (others are direct:
+native's `topFoo` calls `onFoo`). A `ref` gets the host node: `node.dispatchCommand(name, args)`
+for the spec's commands, `node.measure` for layout. Whatever else the wrapper does in JS
+(defaults, a composition of several views, state) is the app's to redo, as
+`@solid-native/navigation` does for react-native-screens (docs/navigation.md).
+
 ## Expo
 
 An app can use Expo's tooling, and Expo's modules whose JS API is imperative (no components, no

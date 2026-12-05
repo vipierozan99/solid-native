@@ -12,6 +12,7 @@ import { SheetDemo } from "./SheetDemo";
 import { GalleryDemo } from "./GalleryDemo";
 import { TextInputDemo } from "./TextInputDemo";
 import { ListDemo } from "./ListDemo";
+import { StackDemo } from "./StackDemo";
 import { MountChecks } from "./MountChecks";
 import { Bench } from "./Bench";
 import { UISpike } from "./UISpike";
@@ -56,6 +57,17 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
         title: "Recycling list",
         detail: "List: 10,000 rows of measured heights, views reused as they scroll; onEndReached loads more, scrollToIndex",
         render: () => <ListDemo />,
+      },
+    ],
+  },
+  {
+    group: "Navigation (@solid-native/navigation)",
+    demos: [
+      {
+        id: "stack",
+        title: "Native stack",
+        detail: "react-native-screens' native stack: push, pop, a modal, the native header and its colors, setOptions; Android's Back pops",
+        render: () => <StackDemo />,
       },
     ],
   },

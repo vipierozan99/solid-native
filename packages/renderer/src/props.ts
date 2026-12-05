@@ -15,12 +15,26 @@ export function flattenStyle(style: unknown, out: Record<string, unknown> = {}):
   return out;
 }
 
-export function toNativeValue(key: string, value: unknown): unknown {
+/** `viewName`: a prop (not a style key) of that component; its own color props convert too. */
+export function toNativeValue(key: string, value: unknown, viewName?: string): unknown {
   if (value == null) return null;
   if (typeof value === "function") return true;
-  if (COLOR_KEYS.has(key)) return processColor(value);
+  if (COLOR_KEYS.has(key) || (viewName !== undefined && componentColorKeys.get(viewName)?.has(key))) return processColor(value);
   return value;
 }
+
+/**
+ * Declares props of a native component that take colors (`processed: processColor` in its RN
+ * view config), beyond the style keys every component has: react-native-screens' header
+ * `titleColor`, a third-party view's `tintColor` prop, and so on.
+ */
+export function registerColorProps(viewName: string, keys: readonly string[]): void {
+  let set = componentColorKeys.get(viewName);
+  if (!set) componentColorKeys.set(viewName, (set = new Set()));
+  for (const key of keys) set.add(key);
+}
+
+const componentColorKeys = new Map<string, Set<string>>();
 
 /**
  * Same as RN's `processColor` but always signed: Fabric's C++ reads the int as int64 and

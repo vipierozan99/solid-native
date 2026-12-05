@@ -1,0 +1,223 @@
+import { createContext, createSignal, For, onCleanup, useContext, type Accessor } from "solid-js";
+import BackHandler from "react-native/Libraries/Utilities/BackHandler";
+import { nativeComponent, type Style } from "@solid-native/core";
+import type { JSX, NativeSyntheticEvent } from "@solid-native/renderer";
+
+/**
+ * A native stack: each screen is a native screen in react-native-screens' stack (a fragment
+ * with a Material toolbar on Android, a UINavigationController entry on iOS), so pushes, pops,
+ * the header and the back gesture are the platform's own. The composition is the one
+ * react-native-screens' own ScreenStackItem renders, without its React components:
+ *
+ *   RNSScreenStack
+ *     RNSScreen (one per entry)
+ *       RNSScreenContentWrapper   the screen's component
+ *       RNSScreenStackHeaderConfig  the header (never a screen's first child)
+ *
+ * JS owns the stack: a push or pop changes `entries`, and native animates the difference.
+ * Native-initiated pops (iOS's back button and swipe, a modal swiped down) come back as
+ * `onDismissed`; Android's toolbar arrow as `onHeaderBackButtonClicked`, and its system Back
+ * through BackHandler.
+ */
+
+const ScreenStack = nativeComponent("RNSScreenStack");
+const Screen = nativeComponent("RNSScreen");
+const ScreenContentWrapper = nativeComponent("RNSScreenContentWrapper");
+const HeaderConfig = nativeComponent("RNSScreenStackHeaderConfig", {
+  colors: ["color", "titleColor", "largeTitleColor", "largeTitleBackgroundColor"],
+});
+
+/** Each route's params, by name: `{ home: undefined; profile: { id: string } }`. */
+export type Routes = Record<string, object | undefined>;
+
+export type Presentation = "push" | "modal" | "transparentModal" | "containedModal" | "containedTransparentModal" | "fullScreenModal" | "formSheet" | "pageSheet";
+export type StackAnimation = "default" | "flip" | "simple_push" | "none" | "fade" | "fade_from_bottom" | "slide_from_right" | "slide_from_left" | "slide_from_bottom" | "ios_from_right" | "ios_from_left";
+
+/** A screen's look and behavior. Names follow React Navigation's native stack where they overlap. */
+export interface ScreenOptions {
+  title?: string;
+  /** `false` hides the header. */
+  headerShown?: boolean;
+  headerStyle?: { backgroundColor?: string };
+  /** The back button's and the header buttons' color, and the title's unless `headerTitleStyle.color` is set. */
+  headerTintColor?: string;
+  headerTitleStyle?: { color?: string; fontSize?: number; fontWeight?: string; fontFamily?: string };
+  headerShadowVisible?: boolean;
+  headerBackVisible?: boolean;
+  /** iOS: the back button's text. */
+  headerBackTitle?: string;
+  /** The header over the content instead of above it. */
+  headerTransparent?: boolean;
+  presentation?: Presentation;
+  animation?: StackAnimation;
+  /** iOS: the swipe back; for modals, the swipe down. */
+  gestureEnabled?: boolean;
+  /** The screen's content view. Defaults to a white, flex: 1 view. */
+  contentStyle?: Style;
+  /** Any other RNSScreenStackHeaderConfig prop, as it is (its spec in react-native-screens). */
+  headerConfig?: Record<string, unknown>;
+}
+
+export interface ScreenProps<P> {
+  params: P;
+}
+
+export interface ScreenDefinition<P> {
+  component: (props: ScreenProps<P>) => JSX.Element;
+  options?: ScreenOptions | ((params: P) => ScreenOptions);
+}
+
+type RouteArgs<R extends Routes, K extends keyof R> = undefined extends R[K] ? [name: K, params?: R[K]] : [name: K, params: R[K]];
+
+export interface Navigation<R extends Routes = Routes> {
+  push<K extends keyof R & string>(...args: RouteArgs<R, K>): void;
+  /** Pops `count` screens (default 1), never the first. */
+  pop(count?: number): void;
+  popToTop(): void;
+  /** Replaces this stack's top screen. */
+  replace<K extends keyof R & string>(...args: RouteArgs<R, K>): void;
+  /** Merges into the options of the screen it was read in (the top one outside a screen). */
+  setOptions(options: ScreenOptions): void;
+  canGoBack(): boolean;
+  /** Whether the screen it was read in is the top one. */
+  isFocused(): boolean;
+  /** The stack's routes, bottom first. */
+  routes(): { key: string; name: keyof R & string; params: unknown }[];
+}
+
+interface Entry {
+  key: string;
+  name: string;
+  params: unknown;
+  options: Accessor<ScreenOptions>;
+  setOptions: (options: ScreenOptions) => void;
+}
+
+const NavigationContext = createContext<{ nav: Navigation; entry?: Entry } | null>(null);
+
+/** The enclosing stack's navigation, from inside a screen (or anything a screen renders). */
+export function useNavigation<R extends Routes = Routes>(): Navigation<R> {
+  const context = useContext(NavigationContext);
+  if (!context) throw new Error("useNavigation must be called inside a <Stack> screen.");
+  return context.nav as unknown as Navigation<R>;
+}
+
+export interface StackProps<R extends Routes> {
+  screens: { [K in keyof R]: ScreenDefinition<R[K]> };
+  /** The first screen: its name, or its name and params. */
+  initial: (keyof R & string) | { name: keyof R & string; params?: unknown };
+  /** Every screen's defaults; a screen's own options override them. */
+  screenOptions?: ScreenOptions;
+  style?: Style;
+  /** Android's system Back pops this stack while it can (default true). */
+  handleBack?: boolean;
+}
+
+let nextKey = 0;
+
+export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
+  const screens = props.screens as Record<string, ScreenDefinition<unknown>>;
+  const entry = (name: string, params: unknown): Entry => {
+    const definition = screens[name];
+    if (!definition) throw new Error(`<Stack>: no screen named "${name}".`);
+    const [own, setOwn] = createSignal<ScreenOptions>({});
+    const fixed = typeof definition.options === "function" ? definition.options(params) : definition.options;
+    return {
+      key: `${name}-${++nextKey}`,
+      name,
+      params,
+      options: () => ({ ...props.screenOptions, ...fixed, ...own() }),
+      setOptions: (options) => setOwn((prev) => ({ ...prev, ...options })),
+    };
+  };
+  const initial = typeof props.initial === "string" ? { name: props.initial, params: undefined } : props.initial;
+  const [entries, setEntries] = createSignal<Entry[]>([entry(initial.name, initial.params)]);
+
+  const pop = (count = 1) => setEntries((list) => (list.length > 1 ? list.slice(0, Math.max(1, list.length - count)) : list));
+  /** Native removed `key` (and what was above it). */
+  const dismissed = (key: string) =>
+    setEntries((list) => {
+      const index = list.findIndex((e) => e.key === key);
+      return index > 0 ? list.slice(0, index) : list;
+    });
+  const navFor = (self?: Entry): Navigation => ({
+    push: (name: string, params?: unknown) => setEntries((list) => [...list, entry(name, params)]),
+    pop,
+    popToTop: () => setEntries((list) => list.slice(0, 1)),
+    replace: (name: string, params?: unknown) => setEntries((list) => [...list.slice(0, -1), entry(name, params)]),
+    setOptions: (options) => (self ?? entries().at(-1)!).setOptions(options),
+    canGoBack: () => entries().length > 1,
+    isFocused: () => !self || entries().at(-1) === self,
+    routes: () => entries().map(({ key, name, params }) => ({ key, name, params })),
+  });
+
+  if (props.handleBack !== false) {
+    // The latest listener runs first: a stack inside a screen of this one gets Back before it.
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (entries().length < 2) return false;
+      pop();
+      return true;
+    });
+    onCleanup(() => subscription.remove());
+  }
+
+  return (
+    <ScreenStack style={[{ flex: 1 }, props.style]}>
+      <For each={entries()}>
+        {(e) => {
+          const options = e.options;
+          const Component = screens[e.name]!.component;
+          return (
+            <Screen
+              style={ABSOLUTE_FILL}
+              screenId={e.key}
+              // 2: active. A native stack's screens stay active below the top; native shows the top.
+              activityState={2}
+              stackPresentation={options().presentation ?? "push"}
+              stackAnimation={options().animation ?? "default"}
+              gestureEnabled={options().gestureEnabled ?? true}
+              gestureResponseDistance={NO_GESTURE_DISTANCE}
+              onDismissed={() => dismissed(e.key)}
+              onHeaderBackButtonClicked={() => dismissed(e.key)}
+              // react-native-screens always passes these to a native stack's screens.
+              onTransitionProgress={noop}
+              onGestureCancel={noop}
+            >
+              <ScreenContentWrapper style={[CONTENT, options().contentStyle]}>
+                <NavigationContext value={{ nav: navFor(e), entry: e }}><Component params={e.params} /></NavigationContext>
+              </ScreenContentWrapper>
+              <HeaderConfig {...headerConfig(options())} />
+            </Screen>
+          );
+        }}
+      </For>
+    </ScreenStack>
+  );
+}
+
+function headerConfig(o: ScreenOptions): Record<string, unknown> {
+  const title = o.headerTitleStyle;
+  return {
+    title: o.title ?? "",
+    hidden: o.headerShown === false,
+    backgroundColor: o.headerStyle?.backgroundColor,
+    color: o.headerTintColor,
+    titleColor: title?.color ?? o.headerTintColor,
+    titleFontSize: title?.fontSize === undefined ? undefined : Math.round(title.fontSize),
+    titleFontWeight: title?.fontWeight,
+    titleFontFamily: title?.fontFamily,
+    hideShadow: o.headerShadowVisible === false,
+    hideBackButton: o.headerBackVisible === false,
+    backTitle: o.headerBackTitle,
+    translucent: o.headerTransparent ?? false,
+    // Android: the toolbar pads itself below the status bar (apps draw edge to edge).
+    consumeTopInset: true,
+    ...o.headerConfig,
+  };
+}
+
+const noop = (_: NativeSyntheticEvent) => {};
+const ABSOLUTE_FILL = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 };
+const CONTENT = { flex: 1, backgroundColor: "white" };
+// The spec's default for each edge: the platform's distance.
+const NO_GESTURE_DISTANCE = { start: -1, end: -1, top: -1, bottom: -1 };

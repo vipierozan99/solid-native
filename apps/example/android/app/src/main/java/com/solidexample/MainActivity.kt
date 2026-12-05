@@ -6,6 +6,7 @@ import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
+import com.swmansion.rnscreens.fragment.restoration.RNScreensFragmentFactory
 
 class MainActivity : ReactActivity() {
 
@@ -16,6 +17,9 @@ class MainActivity : ReactActivity() {
   override fun getMainComponentName(): String = "SolidExample"
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    // react-native-screens (the native stack demo): its fragments can't be restored from saved
+    // state, since JS rebuilds the stack; its factory recreates them empty instead of crashing.
+    supportFragmentManager.fragmentFactory = RNScreensFragmentFactory()
     super.onCreate(savedInstanceState)
     // Same-frame check (src/SameFrame.tsx): watch what each drawn frame shows.
     if (intent.getStringExtra("screen") == "frame") FrameSampler(this).install()

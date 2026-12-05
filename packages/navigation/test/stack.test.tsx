@@ -1,0 +1,155 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { render } from "@solid-native/renderer";
+import { BackHandler, FakeFabric, type FakeNode } from "@solid-native/renderer/testing";
+import { nativeComponent, Pressable, Text, View } from "@solid-native/core";
+import { Stack, useNavigation, type Navigation } from "@solid-native/navigation";
+
+const ROOT = 31;
+let fabric: FakeFabric;
+let dispose: (() => void) | undefined;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  fabric = new FakeFabric().install();
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = undefined;
+  vi.useRealTimers();
+});
+
+async function mount(app: () => unknown): Promise<void> {
+  dispose = render(app as never, ROOT);
+  await settle();
+}
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
+type AppRoutes = { home: undefined; detail: { id: number } };
+let nav: Navigation<AppRoutes>;
+
+function Home() {
+  nav = useNavigation<AppRoutes>();
+  return <Text testID="home">Home</Text>;
+}
+function Detail(props: { params: { id: number } }) {
+  nav = useNavigation<AppRoutes>();
+  return (
+    <View testID={`detail-${props.params.id}`}>
+      <Pressable testID={`rename-${props.params.id}`} onPress={() => nav.setOptions({ title: "Renamed" })}>
+        <Text>Rename</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const app = () => (
+  <Stack<AppRoutes>
+    initial="home"
+    screenOptions={{ headerTintColor: "red" }}
+    screens={{
+      home: { component: Home, options: { title: "Home" } },
+      detail: { component: Detail, options: (p) => ({ title: `Item ${p.id}`, headerStyle: { backgroundColor: "#00ff00" } }) },
+    }}
+  />
+);
+
+const screens = () => fabric.findAll(ROOT, (n) => n.viewName === "RNSScreen");
+const header = (screen: FakeNode) => screen.children.find((n) => n.viewName === "RNSScreenStackHeaderConfig")!;
+
+describe("Stack", () => {
+  it("renders react-native-screens' composition: stack, screen, content wrapper, then the header config", async () => {
+    await mount(app);
+    const [stack] = fabric.root(ROOT)!;
+    expect(stack!.viewName).toBe("RNSScreenStack");
+    const [screen] = screens();
+    expect(screen!.props).toMatchObject({ activityState: 2, stackPresentation: "push", screenId: expect.stringMatching(/^home-/), onDismissed: true, onHeaderBackButtonClicked: true });
+    expect(screen!.children.map((n) => n.viewName)).toEqual(["RNSScreenContentWrapper", "RNSScreenStackHeaderConfig"]);
+    // Colors of the header's own props go to native as ints, like style colors.
+    expect(header(screen!).props).toMatchObject({ title: "Home", hidden: false, color: 0xffff0000 | 0, titleColor: 0xffff0000 | 0 });
+    expect(fabric.findByTestID(ROOT, "home")).toBeTruthy();
+  });
+
+  it("pushes and pops, keeping the screens below mounted", async () => {
+    await mount(app);
+    const home = fabric.findByTestID(ROOT, "home");
+    nav.push("detail", { id: 1 });
+    await settle();
+    expect(screens()).toHaveLength(2);
+    expect(header(screens()[1]!).props).toMatchObject({ title: "Item 1", backgroundColor: 0xff00ff00 | 0 });
+    expect(fabric.findByTestID(ROOT, "home").tag).toBe(home.tag);
+    expect(nav.canGoBack()).toBe(true);
+
+    nav.push("detail", { id: 2 });
+    await settle();
+    expect(nav.routes().map((r) => r.name)).toEqual(["home", "detail", "detail"]);
+    nav.pop();
+    await settle();
+    expect(screens()).toHaveLength(2);
+    expect(() => fabric.findByTestID(ROOT, "detail-2")).toThrow();
+
+    nav.pop(5);
+    await settle();
+    expect(screens()).toHaveLength(1);
+  });
+
+  it("updates a screen's options with setOptions", async () => {
+    await mount(app);
+    nav.push("detail", { id: 1 });
+    await settle();
+    fabric.touch(fabric.findByTestID(ROOT, "rename-1"), "Start");
+    fabric.touch(fabric.findByTestID(ROOT, "rename-1"), "End");
+    await settle();
+    expect(header(screens()[1]!).props.title).toBe("Renamed");
+    expect(header(screens()[0]!).props.title).toBe("Home");
+  });
+
+  it("follows native: a dismissed screen and the header's back button pop it", async () => {
+    await mount(app);
+    nav.push("detail", { id: 1 });
+    nav.push("detail", { id: 2 });
+    await settle();
+    fabric.dispatchEvent(screens()[2]!, "topHeaderBackButtonClicked");
+    await settle();
+    expect(screens()).toHaveLength(2);
+    // iOS's swipe back reports the screen it removed.
+    fabric.dispatchEvent(screens()[1]!, "topDismissed", { dismissCount: 1 });
+    await settle();
+    expect(screens()).toHaveLength(1);
+  });
+
+  it("pops on Android's Back while it can, then lets it through", async () => {
+    await mount(app);
+    nav.push("detail", { id: 1 });
+    await settle();
+    expect(BackHandler.press()).toBe(true);
+    await settle();
+    expect(screens()).toHaveLength(1);
+    expect(BackHandler.press()).toBe(false);
+  });
+
+  it("replaces and pops to the top", async () => {
+    await mount(app);
+    nav.push("detail", { id: 1 });
+    nav.replace("detail", { id: 2 });
+    await settle();
+    expect(nav.routes().map((r) => r.params)).toEqual([undefined, { id: 2 }]);
+    nav.push("detail", { id: 3 });
+    nav.popToTop();
+    await settle();
+    expect(screens()).toHaveLength(1);
+  });
+});
+
+describe("nativeComponent", () => {
+  it("creates the named component, converts its declared color props and calls direct events", async () => {
+    const Blur = nativeComponent<{ blurAmount?: number; overlayColor?: string; onBlurEnd?: () => void }>("BlurView", { colors: ["overlayColor"] });
+    const onBlurEnd = vi.fn();
+    await mount(() => <Blur testID="blur" blurAmount={3} overlayColor="blue" style={{ flex: 1 }} onBlurEnd={onBlurEnd} />);
+    const node = fabric.findByTestID(ROOT, "blur");
+    expect(node.viewName).toBe("BlurView");
+    expect(node.props).toMatchObject({ blurAmount: 3, overlayColor: 0xff0000ff | 0, flex: 1, onBlurEnd: true });
+    fabric.dispatchEvent(node, "topBlurEnd");
+    expect(onBlurEnd).toHaveBeenCalledOnce();
+  });
+});

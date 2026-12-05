@@ -424,4 +424,4 @@ function SwipeRow(props: { contact: Contact }) {
 4. **M4, TextInput.** UI-thread `format`, native-owned text. *Built on Android (docs/textinput.md): `TextInput` in core with commands, `format` run on the UI thread in the change event and written back before the next frame; the raw keystroke was never drawn on the emulator. iOS unbuilt.*
 5. **M5, lists.** Recycling list primitive. *Built (docs/list.md): `List` in core, plain Solid over `ScrollView`, recycling row slots between two spacers, measured or fixed heights, `onEndReached`, `scrollToIndex`. Checked on the Android emulator.*
 6. **M6, DX.** Metro config, fast refresh, error overlay, CLI template, Expo prebuild and modules (docs/dx.md).
-7. **M7, ecosystem.** Expo module audit and wrappers, router, dev client.
+7. **M7, ecosystem.** Expo module audit and wrappers, router, dev client. Started: a native stack on react-native-screens (docs/navigation.md) and `nativeComponent` for libraries' native views (docs/dx.md).

@@ -232,7 +232,7 @@ function setProperty(node: HostNode, name: string, value: unknown): void {
   else delete node.handlers[name];
   // A JS handler for an event a UI handler also takes: the UI side decides whether JS sees it.
   if (node.uiEvents?.has(`${name}UI`)) uiHandler?.jsHandlerChanged?.(node, `${name}UI`);
-  updateNativeProp(node, name, toNativeValue(name, value));
+  updateNativeProp(node, name, toNativeValue(name, value, node.viewName));
 }
 
 function setStyle(node: HostNode, style: unknown): void {

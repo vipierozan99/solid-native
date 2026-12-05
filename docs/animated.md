@@ -212,6 +212,13 @@ resets the prop and makes the registry forget it.
   12 and 8 px per 200 ms, and stopped inside its box, with `toJS` showing where; a fast one
   stopped at both clamp bounds. With JS blocked, the spinner kept turning (112°, 171°, −125°,
   −65° in successive screenshots) and a fling went to the corner.
+- **Bottom sheet** (`--es screen sheet`, `src/SheetDemo.tsx`): a `pan({ axis: "y" })` drags it
+  (a third of the finger's travel past the top); on release it springs, with the release
+  velocity, to the snap point nearest 150 ms ahead. The backdrop's opacity is a UI memo of its
+  position; JS gets only the snap index (`toJS`), which switches the backdrop's
+  `pointerEvents`. A slow drag from the peek settled at half (handle at 1692 px, 1691
+  expected), a flick from there at open (956, 956); tapping the backdrop closed it. With JS
+  blocked, a drag opened it fully while the JS label still said "closed", and said "open" after.
 - **Same frame** (`--es screen frame --es scenario toUI[:width][:busy<ms>]`): box B's translateX
   or width is a `toUI` of the step that changes box A's opacity in the JS commit. No drawn frame
   disagreed, for 0, 8 and 100 ms of work after the change (400 steps; 271 at 100 ms), before

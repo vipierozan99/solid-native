@@ -8,6 +8,7 @@ import { AnimatedDemo } from "./AnimatedDemo";
 import { GesturesDemo } from "./GesturesDemo";
 import { SwipeDemo } from "./SwipeDemo";
 import { MotionDemo } from "./MotionDemo";
+import { SheetDemo } from "./SheetDemo";
 import { TextInputDemo } from "./TextInputDemo";
 import { MountChecks } from "./MountChecks";
 
@@ -71,6 +72,12 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
         title: "Motion",
         detail: "Loaders from withRepeat, withSequence and withDelay; a card flung with withDecay, clamped to its box",
         render: () => <MotionDemo />,
+      },
+      {
+        id: "sheet",
+        title: "Bottom sheet",
+        detail: "A pan with snap points and springs, a backdrop dimmed by a UI memo, and the snap index sent to JS with toJS",
+        render: () => <SheetDemo />,
       },
     ],
   },

@@ -50,43 +50,17 @@ input.setText("ABC"); // also setSelection(start, end?), clear(), focus(), blur(
   wrapper), not hardware keys.
 - **Growing multiline.** A `multiline` input without a fixed `height` grows with its text,
   between `minHeight` and `maxHeight`, then scrolls. Fabric measures it from the native text
-  (the state `ReactEditText` updates on each change), so no prop is needed;
-  `onContentSizeChange` (`nativeEvent.contentSize`) follows it from JS. The growth waits for the
-  JS thread, as in RN: Fabric applies native state updates through the JS thread's event
-  beat, so while JS is busy the field scrolls inside its old height, then grows.
-
-## How it works
-
-On Android, `ReactEditText`'s `TextWatcher` dispatches `topChange` (text, event count,
-selection) from `onTextChanged`, on the main thread, while the edit is being applied. The text
-can't be changed from there (Android forbids it in `onTextChanged`), and it doesn't need to be:
-it's drawn at the next frame.
-
-1. `TextInput` passes `format` as an `onChangeUI` handler. The UIManager listener of
-   `@solid-native/animated` (`cpp/SolidUIModule.cpp`, as for `onScrollUI`) runs it on the UI
-   runtime, synchronously, in the event's dispatch.
-2. If the formatted text differs, the handler calls `__solidUI.setText`, and the applier sends
-   the input's `setTextAndSelection` command (event count, text, cursor). `UIManager::dispatchCommand`
-   can't be used: it goes through the JS thread's runtime scheduler, which runs it at the end
-   of a JS task, so a busy JS thread would hold it. The applier calls what the scheduler
-   would, the scheduler delegate's `schedulerDidDispatchCommand`. On Android that's
-   `FabricUIManager.dispatchCommand`, which may be called from any thread and queues the
-   command. It runs in the next frame's mount step (a Choreographer frame callback, before the
-   frame's traversal draws). So the frame after the keystroke is drawn with the formatted text.
-3. Setting text from a command turns off the watcher (`disableTextDiffing`), so the write
-   makes no second change event. JS gets the raw event, as before, and applies `format` itself.
-
-Without `@solid-native/animated` loaded, `onChangeUI` has no UI thread to go to. `TextInput`
-then formats on JS and sends the command from there, after the raw text has been drawn (it
-warns in dev). Metro's inline requires load the package only when something from it is first
-used, so the app imports it in its entry (`apps/example/index.js`; docs/animated.md, Setup).
-
-## Checked on the emulator
-
-Demo: `--es screen textinput` (`apps/example/src/TextInputDemo.tsx`, also in the playground
-menu). With that screen, `TextSampler` (`apps/example/android/.../TextSampler.kt`) logs the
-"Code" field's text right before each draw whenever it changes.
-
+  (Android's cached spannable, once the input's state points at it), so no prop is needed;
+  `onContentSizeChange` (`nativeEvent.contentSize`) follows it from JS. RN relays it out
+  through a state update that waits for the JS thread's event beat, a frame or more after the
+  keystroke: the new line is first drawn at the old height, scrolling the text up a line, and
+  the next frame grows the field and scrolls it back, a visible flicker. So a multiline
+  `TextInput` also has a UI-thread change handler that asks the applier to lay it out again
+  (`relayout`): an empty layout update returned from the backend's next frame callback, which
+  commits before that frame is drawn. Cloning a measured node dirties its measurement, so the
+  input measures its text again. It can't be done in the change event itself: the cached
+  spannable is updated after the change listeners run. Needs `@solid-native/animated`, like
+  `format`; without it, the growth is RN's.
 - **The raw text is never drawn.** Typing `a-b-c1x2y3z` (adb's key events, several per frame)
   drew `A`, `ABC1X`, `ABC1X2Y3Z`; in release, `x-y-z9-q.w` then `e-r-t` drew `X`, `XY`,
   `XYZ`, `XYZ9`, `XYZ9Q`, `XYZ9QW`, `XYZ9QWERT`. Before the entry imported
@@ -100,9 +74,14 @@ menu). With that screen, `TextSampler` (`apps/example/android/.../TextSampler.kt
 - **Commands:** Set text, Select first word (the selection shows), Clear (the placeholder shows),
   Focus and Blur work; Enter submits (`onSubmitEditing`), then blurs.
 - **Notes (multiline):** three typed lines grew the field from 46 to 90 dp of content, with
-  `onKeyPress` and the cursor position reported to JS. Four more lines typed while JS was
-  blocked scrolled inside the three-line field; after the block it grew to its 160 dp
-  `maxHeight` (176 dp of content) and scrolled inside that. The `selection` prop's "Select
+  `onKeyPress` and the cursor position reported to JS. With RN's relayout only, the sampler
+  (which also logs the field's height, lines and scroll at draw time) showed each new line
+  drawn first at the old height with the text scrolled up a line (`h=181 lines=3
+  scrollY=54`), then grown (`h=238 lines=3 scrollY=0`) a frame later. With `relayout`, every
+  new line is drawn at its new height in the same frame (`h=181 lines=2`, `h=238 lines=3`, ...,
+  never scrolled) up to the 160 dp `maxHeight`, where it scrolls as it should; deleting lines
+  shrinks it the same way. With JS blocked, three new lines grew it at once while the JS
+  readout still showed the old content height. The `selection` prop's "Select
   all" selected 0–33 and "Cursor to start" put the cursor at 0, both shown on screen.
 
 ## Not built yet
@@ -110,7 +89,10 @@ menu). With that screen, `TextSampler` (`apps/example/android/.../TextSampler.kt
 - iOS: `RCTSinglelineTextInputView` / `RCTMultilineTextInputView` are chosen there, but the
   command path (`schedulerDidDispatchCommand` from the main thread) and the event's thread are
   unchecked.
-- Growing a multiline input while JS is busy: the UI thread could commit the input's state
-  update itself, as the applier commits layout props, instead of waiting for the event beat.
+- The first growth of an input whose state doesn't point at the cached spannable yet (only
+  the first change, before RN's state update has been applied) is RN's.
+- `relayout` adds the input to the backend's registry with no props; like other bound nodes,
+  it stays there until the registry is emptied, and the registry's commit hook clones it on
+  each JS commit.
 - `inputAccessoryView` (iOS only in RN).
 - `format` returning a selection, for masks that need the cursor elsewhere.

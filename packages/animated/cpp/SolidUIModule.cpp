@@ -71,7 +71,7 @@ AnimationMutation mutation(const Target &target, folly::dynamic props, bool viaC
 
 /**
  * `apply(updates, commit)` and `collect(surfaces, updates)`, called by the UI graph (and
- * `listen`, `unlisten`, `takeEvent`, `setResponder`, `setText` for UI-thread events, below) (src/graph.ts, UIApplier). Each update is
+ * `listen`, `unlisten`, `takeEvent`, `setResponder`, `setText`, `relayout` for UI-thread events, below) (src/graph.ts, UIApplier). Each update is
  * `[target, props, layout]`, with props as raw props, which reach the view on both of the
  * backend's paths (Android's mount ignores typed non-layout props on the commit path;
  * docs/ui-thread-spike.md, "Same frame").
@@ -137,6 +137,16 @@ class Applier : public jsi::HostObject {
                 args[2].asString(rt).utf8(rt),
                 static_cast<int>(args[3].asNumber()),
                 static_cast<int>(args[4].asNumber()));
+            return jsi::Value::undefined();
+          });
+    }
+    if (property == "relayout") {
+      return jsi::Function::createFromHostFunction(
+          rt, name, 1, [state = state_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+            if (count < 1) {
+              throw jsi::JSError(rt, "relayout(target): expected one argument");
+            }
+            state->relayout(args[0].asObject(rt).getHostObject<Target>(rt));
             return jsi::Value::undefined();
           });
     }
@@ -264,6 +274,29 @@ class Applier : public jsi::HostObject {
       }
       delegate->schedulerDidDispatchCommand(
           ShadowView(*node), "setTextAndSelection", folly::dynamic::array(eventCount, text, start, end));
+    }
+
+    /**
+     * Lays the node out again at the next frame: an empty layout update, committed from the
+     * backend's frame callback, before that frame is drawn. Cloning a measured node dirties its
+     * measurement, so it measures its content again. For a growing text input: its change event
+     * comes while the edit is still being applied, before the text Fabric measures (Android's
+     * cached spannable) is updated, so the frame callback is the first point that sees it. RN's
+     * own relayout, a state update, waits for the JS thread's event beat.
+     */
+    void relayout(const std::shared_ptr<Target> &target) {
+      auto strongBackend = backend.lock();
+      if (!strongBackend) {
+        return;
+      }
+      std::lock_guard lock(mutex);
+      deferred.batch.push_back(mutation(*target, folly::dynamic::object(), true));
+      if (!frameCallback) {
+        frameCallback = strongBackend->start([weak = weak_from_this()](AnimationTimestamp) {
+          auto self = weak.lock();
+          return self ? self->takeDeferred() : AnimationMutations{};
+        });
+      }
     }
 
     /** The node's ShadowNode in its surface's current tree, or null if it isn't in it. */
@@ -460,7 +493,7 @@ class Applier : public jsi::HostObject {
 
     const std::weak_ptr<UIManagerAnimationBackend> backend;
     std::mutex mutex;
-    /** Direct writes requested off the main thread, for the next frame. */
+    /** Direct writes requested off the main thread, and relayouts, for the next frame. */
     AnimationMutations deferred;
     std::optional<CallbackId> frameCallback;
 

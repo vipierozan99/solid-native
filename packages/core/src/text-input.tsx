@@ -137,7 +137,7 @@ export function TextInput(props: TextInputProps): JSX.Element {
     const raw = native.text;
     text = format ? format(raw) : raw;
     if (native.selection) {
-      // Where format puts the cursor (formatOnUI), so it matches what's drawn.
+      // Where format puts the cursor (changeOnUI), so it matches what's drawn.
       const at = (i: number) => (format ? Math.min(format(raw.slice(0, i)).length, text.length) : i);
       selection = { start: at(native.selection.start), end: at(native.selection.end) };
     }
@@ -149,7 +149,9 @@ export function TextInput(props: TextInputProps): JSX.Element {
     props.onChange?.(event);
     props.onChangeText?.(text);
   };
-  if (format) host.onChangeUI = formatOnUI(format);
+  // Read once, like format: whether the input grows with its text.
+  const grow = !!props.multiline;
+  if (format || grow) host.onChangeUI = changeOnUI(format, grow);
   // Selection events cost a JS event per cursor move: only when they're asked for.
   if ("onSelectionChange" in props || "selection" in props) {
     host.onSelectionChange = (event: NativeSyntheticEvent) => {
@@ -188,20 +190,26 @@ function onUI(node: HostNode): boolean {
   return node.uiEvents?.has("onChangeUI") ?? false;
 }
 
-/** The change handler that runs `format` on the UI thread and writes the result back natively. */
-function formatOnUI(format: (text: string) => string) {
+interface UIThread {
+  setText(tag: number, count: number, text: string, start: number, end: number): void;
+  relayout(tag: number): void;
+}
+
+/**
+ * The change handler on the UI thread: runs `format` and writes the result back natively, and
+ * for a growing (multiline) input, lays it out again before the next frame is drawn, so the
+ * new line doesn't show at the old height first.
+ */
+function changeOnUI(format: ((text: string) => string) | undefined, grow: boolean) {
   return (event: TextInputChangeEvent, info: { tag: number }) => {
     "worklet";
+    const ui = (globalThis as unknown as { __solidUI: UIThread }).__solidUI;
+    if (grow) ui.relayout(info.tag);
+    if (!format) return;
     const out = format(event.text);
     if (out === event.text) return;
     const end = event.selection ? event.selection.end : event.text.length;
     const cursor = Math.min(format(event.text.slice(0, end)).length, out.length);
-    (globalThis as unknown as { __solidUI: { setText(tag: number, count: number, text: string, start: number, end: number): void } }).__solidUI.setText(
-      info.tag,
-      event.eventCount,
-      out,
-      cursor,
-      cursor,
-    );
+    ui.setText(info.tag, event.eventCount, out, cursor, cursor);
   };
 }

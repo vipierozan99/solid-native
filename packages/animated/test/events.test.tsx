@@ -187,6 +187,23 @@ describe("UI-thread events", () => {
     expect(fabric.commands).toEqual([]);
   });
 
+  it("lays a growing (multiline) TextInput out again on each change, from the UI thread", async () => {
+    await mount(() => (
+      <View>
+        <TextInput testID="notes" multiline />
+        <TextInput testID="plain" />
+      </View>
+    ));
+    const notes = fabric.findByTestID(ROOT, "notes").tag;
+    const plain = fabric.findByTestID(ROOT, "plain").tag;
+    // Only the multiline one listens on the UI thread.
+    expect(ui.listening.filter(([, , type]) => type === "topChange").map(([, tag]) => tag)).toEqual([notes]);
+    ui.emit(notes, "topChange", { text: "one\ntwo", eventCount: 2, selection: { start: 7, end: 7 } });
+    expect(ui.relayouts).toEqual([notes]);
+    expect(ui.texts).toEqual([]);
+    expect(plain).not.toBe(notes);
+  });
+
   it("keeps events from JS when only a UI handler takes them, and tracks the JS handler", async () => {
     const [jsHandler, setJsHandler] = createSignal<(() => void) | undefined>(undefined);
     let y!: UIValue<number>;

@@ -50,6 +50,11 @@ export interface UIApplier {
    * native drops the write if the user typed again since.
    */
   setText(target: object, eventCount: number, text: string, start: number, end: number): void;
+  /**
+   * Lays the node out again at the next frame, before it's drawn: for a node whose size comes
+   * from native content (a growing text input) that changed outside a commit.
+   */
+  relayout(target: object): void;
 }
 
 /** A UI-thread event handler: the native payload, and which node's handler it is. */
@@ -116,6 +121,8 @@ export interface UIGraph {
   setResponder(tag: number, on: boolean): void;
   /** Sets the text of node `tag` (a text input with UI event handlers); see `UIApplier.setText`. */
   setText(tag: number, eventCount: number, text: string, start: number, end: number): void;
+  /** Lays out node `tag` (one with UI event handlers) again at the next frame; see `UIApplier.relayout`. */
+  relayout(tag: number): void;
   /** Bindings and memos currently alive, for tests and leak checks. */
   readonly size: { values: number; bindings: number; watchers: number; animating: number; listening: number };
 }
@@ -500,6 +507,11 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     if (entry) applier.setText(entry.target, eventCount, text, start, end);
   }
 
+  function relayout(tag: number): void {
+    const entry = handlers.get(tag);
+    if (entry) applier.relayout(entry.target);
+  }
+
   function unbind(tag: number): void {
     const listening = handlers.get(tag);
     if (listening) {
@@ -603,6 +615,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     dispatchNative,
     setResponder,
     setText,
+    relayout,
     get size() {
       return {
         values: nodes.size,

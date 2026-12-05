@@ -150,6 +150,11 @@ throw in `App` showed the overlay, and saving the fix rendered the app again.
 **Not done.** iOS; publishing the packages to npm, which would replace `vendor/`; a
 `create-solid-native --expo`.
 
+## Devtools
+
+See docs/devtools.md: RN DevTools' JS debugger (console, sources, breakpoints) works; Solid's dev
+build reports reactivity mistakes; React-based tools (element inspector, React DevTools) don't.
+
 ## Libraries
 
 RN libraries import the `react-native` package for its imperative APIs (`Platform`,

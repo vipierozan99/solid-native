@@ -16,6 +16,7 @@ const path = require('path');
  *   modules), to its React-free APIs (react-native-without-react.js): the package index would
  *   pull React's renderers and components into the bundle.
  *
+ * - Resolves Solid to its development build in dev bundles.
  * - Collapses framework frames (node_modules, the @solid-native packages) in the stacks Metro
  *   symbolicates for the dev overlay, so it shows the app's own code first.
  *
@@ -65,6 +66,11 @@ function withSolidNative(config, options = {}) {
           if (moduleName === 'react-native/setup-env' || moduleName === 'react-native/Libraries/Core/InitializeCore') {
             return { type: 'sourceFile', filePath: setup };
           }
+        }
+        // Solid's dev build in dev bundles: its warnings (reactivity diagnostics, with links to
+        // the docs) and its devtools API (DEV). Metro sets no 'development' condition itself.
+        if (context.dev && (moduleName === 'solid-js' || moduleName.startsWith('solid-js/') || moduleName.startsWith('@solidjs/'))) {
+          context = { ...context, unstable_conditionNames: [...context.unstable_conditionNames, 'development'] };
         }
         const resolution = previousResolve
           ? previousResolve(context, moduleName, platform)

@@ -1,6 +1,6 @@
-import { registerCustomSerializable, runOnUISync, setSerializableMapping } from "react-native-worklets";
+import { registerCustomSerializable, runOnUISync, scheduleOnRN, setSerializableMapping } from "react-native-worklets";
 import type { HostNode } from "@solid-native/renderer";
-import { setUIBridge, type UIBridge } from "./core";
+import { receiveFromUI, setUIBridge, type UIBridge } from "./core";
 import { installUIGraph, type UIApplier, type UIOp, type UIRefData } from "./graph";
 
 /**
@@ -34,7 +34,16 @@ function setUp(): void {
   const applier = module.createApplier();
   runOnUISync(() => {
     "worklet";
-    installUIGraph(applier);
+    installUIGraph(applier, {
+      notify(values) {
+        "worklet";
+        scheduleOnRN(receiveFromUI, values);
+      },
+      requestFrame(callback) {
+        "worklet";
+        requestAnimationFrame(callback);
+      },
+    });
   });
   registerCustomSerializable({
     name: "SolidUIRef",

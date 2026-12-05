@@ -8,6 +8,8 @@
  * outside world through the applier, which hands prop updates to RN's AnimationBackend
  * (cpp/SolidUIModule.cpp).
  */
+import type { SpringConfig, TimingConfig, UIAnimation } from "./animations";
+import { COLOR_PROPS, interpolateColor, parseColor, processColorUI } from "./colors";
 
 /**
  * What the UI graph hands native: a node and props to apply, either all layout props (`layout`)
@@ -39,6 +41,14 @@ interface TargetInfo {
   surfaceId: number;
 }
 
+/** What the graph needs from its runtime besides native. */
+export interface UIHost {
+  /** Sends `toJS` values back to JS: `[id, value]` pairs, at most one per watcher. */
+  notify(values: [id: number, value: unknown][]): void;
+  /** Calls `callback(timestamp)` before the next frame, on the UI thread. */
+  requestFrame(callback: (timestamp: number) => void): void;
+}
+
 /** How a UI value or memo crosses to the UI runtime (see index.ts). */
 export interface UIRefData {
   id: number;
@@ -59,7 +69,9 @@ export type UIOp =
   | [op: "set", reader: UIReader, value: unknown]
   | [op: "bind", tag: number, target: object, changes: Record<string, unknown>, layoutKeys: string[]]
   | [op: "unbind", tag: number]
-  | [op: "dispose", id: number];
+  | [op: "dispose", id: number]
+  | [op: "watch", id: number, reader: UIReader]
+  | [op: "unwatch", id: number];
 
 export interface UIGraph {
   readonly inUI: true;
@@ -69,10 +81,10 @@ export interface UIGraph {
   /** Runs dirty bindings and applies their updates. */
   flush(commit: boolean): void;
   /** Bindings and memos currently alive, for tests and leak checks. */
-  readonly size: { values: number; bindings: number };
+  readonly size: { values: number; bindings: number; watchers: number; animating: number };
 }
 
-export function installUIGraph(applier: UIApplier): void {
+export function installUIGraph(applier: UIApplier, host: UIHost): void {
   "worklet";
   interface Source {
     value: unknown;
@@ -88,6 +100,25 @@ export function installUIGraph(applier: UIApplier): void {
   }
   interface Cell extends Source {
     kind: "value";
+    animation?: Running;
+  }
+  interface Watcher extends Computation {
+    kind: "watch";
+    id: number;
+    reader: UIReader;
+    sent: boolean;
+    last: unknown;
+  }
+  /** An animation running on a cell. */
+  interface Running {
+    animation: UIAnimation<unknown>;
+    from: unknown;
+    /** Frame timestamp of the first step; set by it. */
+    start?: number;
+    /** Value units per second, as of the last step: a spring that replaces it starts with it. */
+    velocity: number;
+    /** Numbers interpolate; anything else is a color. */
+    numeric: boolean;
   }
   interface Binding extends Computation {
     kind: "binding";
@@ -103,7 +134,10 @@ export function installUIGraph(applier: UIApplier): void {
   const nodes = new Map<number, Cell | Memo>();
   const readers = new Map<number, UIReader>();
   const bindings = new Map<number, Binding>();
-  const dirty = new Set<Binding>();
+  const dirty = new Set<Binding | Watcher>();
+  const watchers = new Map<number, Watcher>();
+  const animating = new Set<Cell>();
+  let frameRequested = false;
   let current: Computation | null = null;
   let flushScheduled = false;
   // Unbound since the last collection, and their surfaces.
@@ -146,7 +180,7 @@ export function installUIGraph(applier: UIApplier): void {
 
   function markObservers(source: Source): void {
     for (const observer of source.observers) {
-      const o = observer as Memo | Binding;
+      const o = observer as Memo | Binding | Watcher;
       if (o.kind === "memo") {
         if (!o.stale) {
           o.stale = true;
@@ -158,10 +192,139 @@ export function installUIGraph(applier: UIApplier): void {
     }
   }
 
+  /** Sets a cell: a value replaces it (and stops its animation), an animation starts. */
   function write(cell: Cell, value: unknown): void {
+    if (isAnimation(value)) {
+      start(cell, value);
+      return;
+    }
+    if (cell.animation) stop(cell, false);
+    assign(cell, value);
+  }
+
+  function assign(cell: Cell, value: unknown): void {
     if (Object.is(cell.value, value)) return;
     cell.value = value;
     markObservers(cell);
+  }
+
+  function isAnimation(value: unknown): value is UIAnimation<unknown> {
+    return value !== null && typeof value === "object" && "__solidAnimation" in (value as object);
+  }
+
+  // Animations: each running one steps every frame, on the UI thread, then the graph flushes.
+
+  function start(cell: Cell, animation: UIAnimation<unknown>): void {
+    const previous = cell.animation;
+    const velocity = previous ? previous.velocity : 0;
+    if (previous) stop(cell, false);
+    cell.animation = { animation, from: cell.value, velocity, numeric: typeof animation.to === "number" };
+    animating.add(cell);
+    requestFrame();
+  }
+
+  function stop(cell: Cell, finished: boolean): void {
+    const running = cell.animation;
+    cell.animation = undefined;
+    animating.delete(cell);
+    running?.animation.callback?.(finished);
+  }
+
+  function requestFrame(): void {
+    if (frameRequested || animating.size === 0) return;
+    frameRequested = true;
+    host.requestFrame(onFrame);
+  }
+
+  function onFrame(timestamp: number): void {
+    frameRequested = false;
+    const done: Cell[] = [];
+    for (const cell of animating) {
+      const running = cell.animation!;
+      running.start ??= timestamp;
+      const [value, finished] = step(running, running.animation, timestamp - running.start);
+      assign(cell, value);
+      if (finished) done.push(cell);
+    }
+    flush(false);
+    for (const cell of done) {
+      // A callback may have started another animation on it already.
+      if (animating.has(cell)) stop(cell, true);
+    }
+    requestFrame();
+  }
+
+  /** The value `elapsed` ms in, and whether the animation has ended. */
+  function step(running: Running, animation: UIAnimation<unknown>, elapsed: number): [unknown, boolean] {
+    if (animation.__solidAnimation === "delay") {
+      const { delay, animation: inner } = animation.config as { delay: number; animation: UIAnimation<unknown> };
+      if (elapsed < delay) return [running.from, false];
+      return step(running, inner, elapsed - delay);
+    }
+    const to = animation.to;
+    let progress: number;
+    let finished: boolean;
+    if (animation.__solidAnimation === "timing") {
+      const config = animation.config as TimingConfig;
+      const duration = config.duration ?? 300;
+      const linear = duration <= 0 ? 1 : Math.min(1, elapsed / duration);
+      const easing = config.easing ?? ((t: number) => (t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t)));
+      progress = linear === 1 ? 1 : easing(linear);
+      finished = linear === 1;
+      running.velocity = 0;
+    } else {
+      [progress, finished] = spring(running, animation.config as SpringConfig, elapsed / 1000);
+    }
+    if (running.numeric) {
+      const from = typeof running.from === "number" ? running.from : (to as number);
+      return [finished ? to : from + ((to as number) - from) * progress, finished];
+    }
+    if (finished) return [to, true];
+    const from = parseColor(running.from) === null ? to : running.from;
+    return [interpolateColor(progress, [0, 1], [from as string, to as string]), false];
+  }
+
+  /**
+   * A damped spring, solved in closed form for the time `t` (s) since its start: progress from
+   * 0 to 1 (it overshoots), and whether it has come to rest. Progress units are the distance
+   * travelled (`span`), so the velocity and thresholds, in value units, are divided by it.
+   */
+  function spring(running: Running, config: SpringConfig, t: number): [number, boolean] {
+    const mass = config.mass ?? 1;
+    const stiffness = config.stiffness ?? 100;
+    const damping = config.damping ?? 10;
+    const from = running.from;
+    const to = running.animation.to;
+    const span = running.numeric && typeof from === "number" ? (to as number) - from : 1;
+    if (span === 0) {
+      running.velocity = 0;
+      return [1, true];
+    }
+    const v0 = (config.velocity ?? running.velocity) / span;
+    const omega = Math.sqrt(stiffness / mass);
+    const zeta = damping / (2 * Math.sqrt(stiffness * mass));
+    // Displacement from the target, in progress units: d(0) = -1, d'(0) = v0.
+    const displacement = (time: number): number => {
+      if (zeta < 1) {
+        const omega1 = omega * Math.sqrt(1 - zeta * zeta);
+        return Math.exp(-zeta * omega * time) * (-Math.cos(omega1 * time) + ((v0 - zeta * omega) / omega1) * Math.sin(omega1 * time));
+      }
+      if (zeta === 1) return Math.exp(-omega * time) * (-1 + (v0 - omega) * time);
+      const root = Math.sqrt(zeta * zeta - 1);
+      const r1 = -omega * (zeta - root);
+      const r2 = -omega * (zeta + root);
+      const c2 = (v0 + r1) / (r2 - r1);
+      return (-1 - c2) * Math.exp(r1 * time) + c2 * Math.exp(r2 * time);
+    };
+    const d = displacement(t);
+    const velocity = (displacement(t + 0.001) - d) / 0.001;
+    running.velocity = velocity * span;
+    const scale = Math.abs(span);
+    const atRest =
+      Math.abs(d) * scale < (config.restDisplacementThreshold ?? 0.01) &&
+      Math.abs(velocity) * scale < (config.restSpeedThreshold ?? 2);
+    const overshot = config.overshootClamping === true && d >= 0;
+    return [1 + d, atRest || overshot];
   }
 
   function evaluate(value: unknown): unknown {
@@ -177,6 +340,10 @@ export function installUIGraph(applier: UIApplier): void {
 
   function runBinding(binding: Binding, updates: UIUpdate[]): void {
     const props = run(binding, () => evaluate(binding.template) as Record<string, unknown>);
+    // Colors from UI values arrive as CSS strings; static ones were converted on JS.
+    for (const key in props) {
+      if (COLOR_PROPS[key] === true && typeof props[key] === "string") props[key] = processColorUI(props[key]);
+    }
     for (const key of binding.removed) props[key] = null;
     binding.removed = [];
     for (const key in props) {
@@ -193,13 +360,26 @@ export function installUIGraph(applier: UIApplier): void {
     if (otherProps) updates.push([binding.target, otherProps, false]);
   }
 
+  function runWatcher(watcher: Watcher, out: [number, unknown][]): void {
+    const value = run(watcher, () => watcher.reader());
+    if (watcher.sent && Object.is(value, watcher.last)) return;
+    watcher.sent = true;
+    watcher.last = value;
+    out.push([watcher.id, value]);
+  }
+
   function flush(commit: boolean): void {
     flushScheduled = false;
     if (dirty.size === 0) return;
     const updates: UIUpdate[] = [];
-    for (const binding of dirty) runBinding(binding, updates);
+    const values: [number, unknown][] = [];
+    for (const item of dirty) {
+      if (item.kind === "binding") runBinding(item, updates);
+      else runWatcher(item, values);
+    }
     dirty.clear();
     if (updates.length > 0) applier.apply(updates, commit);
+    if (values.length > 0) host.notify(values);
   }
 
   function scheduleFlush(): void {
@@ -292,10 +472,25 @@ export function installUIGraph(applier: UIApplier): void {
     unboundSurfaces.clear();
   }
 
+  function watch(id: number, reader: UIReader): void {
+    const watcher: Watcher = { kind: "watch", id, reader, sent: false, last: undefined, sources: new Set() };
+    watchers.set(id, watcher);
+    dirty.add(watcher);
+  }
+
+  function unwatch(id: number): void {
+    const watcher = watchers.get(id);
+    if (!watcher) return;
+    untrackAll(watcher);
+    dirty.delete(watcher);
+    watchers.delete(id);
+  }
+
   function dispose(id: number): void {
     const node = nodes.get(id);
     if (!node) return;
     if (node.kind === "memo") untrackAll(node);
+    else if (node.animation) stop(node, false);
     nodes.delete(id);
     readers.delete(id);
   }
@@ -309,6 +504,10 @@ export function installUIGraph(applier: UIApplier): void {
         bind(op[1], op[2], op[3], op[4]);
       } else if (op[0] === "unbind") {
         unbind(op[1]);
+      } else if (op[0] === "watch") {
+        watch(op[1], op[2]);
+      } else if (op[0] === "unwatch") {
+        unwatch(op[1]);
       } else {
         dispose(op[1]);
       }
@@ -323,7 +522,7 @@ export function installUIGraph(applier: UIApplier): void {
     receive,
     flush,
     get size() {
-      return { values: nodes.size, bindings: bindings.size };
+      return { values: nodes.size, bindings: bindings.size, watchers: watchers.size, animating: animating.size };
     },
   };
   (globalThis as { __solidUI?: UIGraph }).__solidUI = graph;

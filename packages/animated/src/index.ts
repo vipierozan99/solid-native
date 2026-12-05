@@ -4,4 +4,16 @@
  */
 import "./native";
 
-export { createUIMemo, createUIValue, toUI, type UIMemo, type UIValue } from "./core";
+export { createUIMemo, createUIValue, toJS, toUI, type UIMemo, type UIValue } from "./core";
+export {
+  Easing,
+  withDelay,
+  withSpring,
+  withTiming,
+  type AnimationCallback,
+  type EasingFunction,
+  type SpringConfig,
+  type TimingConfig,
+  type UIAnimation,
+} from "./animations";
+export { interpolate, interpolateColor } from "./colors";

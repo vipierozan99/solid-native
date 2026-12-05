@@ -1,5 +1,6 @@
 import { afterCommit, setUIPropsHandler, type HostNode } from "@solid-native/renderer";
-import { createRenderEffect, getOwner, onCleanup, runWithOwner, untrack } from "solid-js";
+import { createRenderEffect, createSignal, getOwner, onCleanup, runWithOwner, untrack, type Accessor } from "solid-js";
+import type { UIAnimation } from "./animations";
 import type { UIGraph, UIOp, UIRefData } from "./graph";
 import { LAYOUT_PROPS } from "./layout-props";
 
@@ -11,9 +12,11 @@ export interface UIValue<T> {
   (): T;
   /**
    * On the UI runtime: sets it now, and what depends on it updates this frame. From JS: sets
-   * it with the next commit, so the change mounts together with that commit's.
+   * it with the next commit, so the change mounts together with that commit's. An animation
+   * (`withTiming`, `withSpring`, `withDelay`) starts from the current value; any `set`
+   * cancels a running one.
    */
-  set(value: T): void;
+  set(value: T | UIAnimation<T>): void;
 }
 
 /** A derivation on the UI thread; read it by calling it, inside worklets. */
@@ -47,7 +50,7 @@ export function setUIBridge(next: UIBridge): void {
 export function createUIValue<T>(initial: T): UIValue<T> {
   const data: UIRefData = { id: ++nextId, init: initial };
   const handle = makeHandle<T>(data);
-  handle.set = (value: T) => {
+  handle.set = (value: T | UIAnimation<T>) => {
     const graph = getBridge().onUIThread() ? getBridge().uiGraph() : undefined;
     if (graph) graph.reader(data).set!(value);
     else queue(["set", handle as never, value]);
@@ -76,6 +79,33 @@ export function toUI<T>(fn: () => T): UIMemo<T> {
   const value = createUIValue<T>(untrack(fn));
   createRenderEffect(fn, (next) => value.set(next));
   return value;
+}
+
+/**
+ * A UI value or memo mirrored to JS, as a signal. Values come back asynchronously, through a
+ * JS task: in the app, the first arrives after the commit that binds the watcher, and later
+ * ones at most one per UI flush (so a frame, while animating). Until the first, it's
+ * `initial`.
+ */
+export function toJS<T>(source: UIMemo<T>, initial?: T): Accessor<T | undefined> {
+  // Boxed: T may be a function, which signals would take as a computation or an updater.
+  const [box, setBox] = createSignal<{ value: T | undefined }>({ value: initial });
+  const id = ++nextId;
+  sinks.set(id, (next) => setBox({ value: next as T }));
+  queue(["watch", id, source as never]);
+  if (getOwner()) {
+    onCleanup(() => {
+      sinks.delete(id);
+      queue(["unwatch", id]);
+    });
+  }
+  return () => box().value;
+}
+
+/** Where the UI graph's `toJS` values land on JS (`UIHost.notify`, through the bridge). */
+export function receiveFromUI(values: [id: number, value: unknown][]): void {
+  // A watcher disposed meanwhile has no sink any more.
+  for (const [id, value] of values) sinks.get(id)?.(value);
 }
 
 function makeHandle<T>(data: UIRefData): UIValue<T> {
@@ -160,3 +190,4 @@ let bridge: UIBridge | undefined;
 let nextId = 0;
 const handles = new WeakSet<UIValue<unknown>>();
 const boundNodes = new WeakSet<HostNode>();
+const sinks = new Map<number, (value: unknown) => void>();

@@ -30,12 +30,29 @@ const height = createUIMemo(() => {
   `transform: [{ translateX: x }, { scale: 2 }]`) is driven from the UI thread and never sent in
   the JS commit. Layout props (`layout-props.ts`) are committed to the shadow tree; the rest are
   written straight to the view.
-- **Lifetimes.** Values, memos and a node's bindings are disposed with the reactive owner that
-  created them.
+- `toJS(source, initial?)`: a UI value or memo as a JS signal (`initial` until the first value
+  arrives). Values come back through a JS task (worklets' `scheduleOnRN`), at most one per UI
+  flush, and only when they change: derive something coarse on the UI thread first (a
+  rounded number, a boolean) rather than mirroring a value that moves every frame.
+- **Animations.** `x.set(withTiming(to, { duration, easing }, callback?))`,
+  `withSpring(to, { mass, stiffness, damping, velocity, overshootClamping, ... }, callback?)`
+  and `withDelay(ms, animation)`, from JS or from worklets. The graph steps them on the UI
+  thread every frame (the UI runtime's `requestAnimationFrame`). Any `set` cancels the
+  running animation (its callback gets `false`); a spring that replaces an animation keeps its
+  velocity. Numbers animate, and colors (strings) channel by channel. `Easing` has `linear`,
+  `quad`, `cubic`, `sin`, `circle`, `exp`, `ease`, `bezier(x1, y1, x2, y2)`, and `in`, `out`,
+  `inOut` to shape them. The springs are solved in closed form, not integrated.
+- **Colors.** A color key (`backgroundColor`, `color`, `borderColor`, ...) can hold a UI value
+  that produces CSS color strings: hex, `rgb()`/`rgba()`, `hsl()`/`hsla()`, named colors. The
+  graph converts them on the UI thread (`colors.ts`, a worklet port of RN's `normalizeColor`).
+  `interpolateColor(v, inputRange, colors)` and `interpolate(v, inputRange, outputRange,
+  "clamp"?)` are worklets for memos.
+- **Lifetimes.** Values, memos, `toJS` watchers and a node's bindings are disposed with the
+  reactive owner that created them; disposing a value stops its animation.
 
-Not yet: `toJS`, springs and timing (`withSpring`, `withTiming`), gestures, scroll handlers on
-the UI thread, colors from UI values (static colors in UI-owned keys work), and the
-compile-time error for JS signals read in worklets (§9.3).
+Not yet: gestures, scroll handlers on the UI thread, and the compile-time error for JS
+signals read in worklets (§9.3). Colors that aren't strings (`PlatformColor`) aren't
+supported in UI values.
 
 ## Setup
 
@@ -108,7 +125,10 @@ resets the prop and makes the registry forget it.
   stayed in step on every screenshot. Toggling `compact` from JS, blocking JS for 3 s, and
   removing and re-adding the box all behave. "Stop at 0" sets the box's value from JS after
   the UI thread has written it every frame: the box stops at x = 0 (the pinned, deferred path)
-  and stays there over later JS commits.
+  and stays there over later JS commits. The red box's color is an `interpolateColor` of the
+  wave (red at the low end, blue at the high end), and a `toJS` readout of the wave, rounded,
+  follows it. "Spring" moves a box 250 dp with `withSpring` from JS: it overshoots (to 830 px
+  for a 677 px target) and settles on the target; "Timing" eases it with `withTiming`.
 - **Same frame** (`--es screen frame --es scenario toUI[:width][:busy<ms>]`): box B's translateX
   or width is a `toUI` of the step that changes box A's opacity in the JS commit. No drawn frame
   disagreed, for 0, 8 and 100 ms of work after the change (400 steps; 271 at 100 ms), before

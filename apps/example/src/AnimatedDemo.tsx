@@ -1,7 +1,16 @@
 import { createSignal, onCleanup, Show } from "solid-js";
 import { scheduleOnUI } from "react-native-worklets";
 import { Text, View } from "@solid-native/core";
-import { createUIMemo, createUIValue, toUI } from "@solid-native/animated";
+import {
+  createUIMemo,
+  createUIValue,
+  Easing,
+  interpolateColor,
+  toJS,
+  toUI,
+  withSpring,
+  withTiming,
+} from "@solid-native/animated";
 import { Button, Row } from "./App";
 
 declare function requestAnimationFrame(callback: (timestamp: number) => void): number;
@@ -18,6 +27,16 @@ export function AnimatedDemo() {
   const compactUI = toUI(compact);
   const wave = createUIValue(0);
   const running = createUIValue(true);
+  const slide = createUIValue(0);
+  const [far, setFar] = createSignal(false);
+  // A UI memo read back on JS: changes a few times per wave, not every frame.
+  const level = toJS(
+    createUIMemo(() => {
+      "worklet";
+      return Math.round(wave() / 50);
+    }),
+    0,
+  );
   const height = createUIMemo(() => {
     "worklet";
     return compactUI() ? 56 : 56 + wave();
@@ -60,6 +79,27 @@ export function AnimatedDemo() {
             wave.set(0);
           }}
         />
+        <Button
+          testID="spring"
+          label="Spring"
+          onPress={() => {
+            // Solid 2 reads keep the old value until the flush, so use the new one directly.
+            const next = !far();
+            setFar(next);
+            slide.set(withSpring(next ? 250 : 0, { damping: 8 }));
+          }}
+        />
+        <Button
+          testID="timing"
+          label="Timing"
+          onPress={() => {
+            // Solid 2 reads keep the old value until the flush, so use the new one directly.
+            const next = !far();
+            setFar(next);
+            slide.set(withTiming(next ? 250 : 0, { duration: 600, easing: Easing.out(Easing.cubic) }));
+          }}
+        />
+        <Text testID="level">Level: {level()}</Text>
       </Row>
       <View testID="header" style={{ height, backgroundColor: "#2b6cb0", justifyContent: "flex-end", padding: 8 }}>
         <Text style={{ color: "white", fontSize: 20 }}>{compact() ? "Compact" : "Tall"} header</Text>
@@ -67,6 +107,7 @@ export function AnimatedDemo() {
       <Show when={boxShown()}>
         <MovingBox wave={wave} />
       </Show>
+      <View testID="slideBox" style={{ width: 60, height: 60, margin: 8, backgroundColor: "#38a169", transform: [{ translateX: slide }] }} />
     </View>
   );
 }
@@ -77,10 +118,14 @@ function MovingBox(props: { wave: () => number }) {
     "worklet";
     return 0.3 + wave() / 285;
   });
+  const color = createUIMemo(() => {
+    "worklet";
+    return interpolateColor(wave(), [0, 200], ["#e53e3e", "#3182ce"]);
+  });
   return (
     <View
       testID="movingBox"
-      style={{ width: 80, height: 80, margin: 8, backgroundColor: "#e53e3e", opacity, transform: [{ translateX: wave }] }}
+      style={{ width: 80, height: 80, margin: 8, backgroundColor: color, opacity, transform: [{ translateX: wave }] }}
     />
   );
 }

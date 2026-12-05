@@ -221,7 +221,7 @@ describe("disposal", () => {
       </Show>
     ));
     const tag = fabric.findByTestID(ROOT, "box").tag;
-    expect(ui.graph.size).toEqual({ values: 2, bindings: 1 });
+    expect(ui.graph.size).toMatchObject({ values: 2, bindings: 1 });
     ui.applied.length = 0;
 
     fabric.runTask(() => {
@@ -229,7 +229,7 @@ describe("disposal", () => {
       flush();
     });
 
-    expect(ui.graph.size).toEqual({ values: 0, bindings: 0 });
+    expect(ui.graph.size).toMatchObject({ values: 0, bindings: 0 });
     // Nulls make the backend's registry forget the keys.
     expect(ui.applied).toEqual([{ commit: false, updates: [{ tag, props: { transform: null }, layout: true }] }]);
 

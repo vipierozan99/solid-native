@@ -1,5 +1,5 @@
 import type { HostNode } from "@solid-native/renderer";
-import { setUIBridge, type UIBridge } from "./core";
+import { receiveFromUI, setUIBridge, type UIBridge } from "./core";
 import { installUIGraph, type UIGraph, type UIOp, type UIRefData, type UIUpdate } from "./graph";
 
 /** One `apply` call the graph made: what native would have been asked to do. */
@@ -24,6 +24,10 @@ export interface TestUIThread {
   readonly graph: UIGraph;
   /** Runs `work` as if on the UI runtime, e.g. a gesture or frame callback setting UI values. */
   run(work: () => void): void;
+  /** Runs the requested frame callbacks with a timestamp `ms` after the last frame (default 16). */
+  frame(ms?: number): void;
+  /** Runs frames 16 ms apart until nothing requests one (at most `limit`); returns how many ran. */
+  frames(limit?: number): number;
 }
 
 /**
@@ -34,6 +38,8 @@ export interface TestUIThread {
 export function installTestUIThread(): TestUIThread {
   const applied: AppliedBatch[] = [];
   const collected: CollectedBatch[] = [];
+  let frameCallbacks: ((timestamp: number) => void)[] = [];
+  let now = 0;
   installUIGraph({
     apply(updates: UIUpdate[], commit: boolean) {
       applied.push({
@@ -47,6 +53,10 @@ export function installTestUIThread(): TestUIThread {
         updates: updates.map(([target, props]) => ({ tag: (target as { tag: number }).tag, props })),
       });
     },
+  }, {
+    // Like scheduleOnRN: a later JS task.
+    notify: (values) => void setTimeout(() => receiveFromUI(values), 0),
+    requestFrame: (callback) => void frameCallbacks.push(callback),
   });
   const graph = (globalThis as { __solidUI?: UIGraph }).__solidUI!;
   const refs = new WeakMap<object, UIRefData>();
@@ -82,5 +92,22 @@ export function installTestUIThread(): TestUIThread {
     onUIThread: () => onUI,
   };
   setUIBridge(bridge);
-  return { applied, collected, graph, run };
+  const frame = (ms = 16) => {
+    now += ms;
+    const callbacks = frameCallbacks;
+    frameCallbacks = [];
+    run(() => {
+      for (const callback of callbacks) callback(now);
+    });
+  };
+  const frames = (limit = 1000) => {
+    let count = 0;
+    while (frameCallbacks.length > 0 && count < limit) {
+      frame();
+      count++;
+    }
+    return count;
+  };
+
+  return { applied, collected, graph, run, frame, frames };
 }

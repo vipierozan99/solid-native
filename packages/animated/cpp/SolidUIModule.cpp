@@ -44,8 +44,12 @@ class Target : public jsi::HostObject {
   Target(std::shared_ptr<const ShadowNodeFamily> family, Tag tag) : family(std::move(family)), tag(tag) {}
 
   jsi::Value get(jsi::Runtime &rt, const jsi::PropNameID &name) override {
-    if (name.utf8(rt) == "tag") {
+    auto property = name.utf8(rt);
+    if (property == "tag") {
       return tag;
+    }
+    if (property == "surfaceId") {
+      return family->getSurfaceId();
     }
     return jsi::Value::undefined();
   }
@@ -63,7 +67,7 @@ AnimationMutation mutation(const Target &target, folly::dynamic props, bool viaC
 }
 
 /**
- * `apply(updates, commit)`, called by the UI graph (src/graph.ts, UIApplier). Each update is
+ * `apply(updates, commit)` and `collect(surfaces, updates)`, called by the UI graph (src/graph.ts, UIApplier). Each update is
  * `[target, props, layout]`, with props as raw props, which reach the view on both of the
  * backend's paths (Android's mount ignores typed non-layout props on the commit path;
  * docs/ui-thread-spike.md, "Same frame").
@@ -89,7 +93,18 @@ class Applier : public jsi::HostObject {
       : state_(std::make_shared<State>(std::move(backend))) {}
 
   jsi::Value get(jsi::Runtime &rt, const jsi::PropNameID &name) override {
-    if (name.utf8(rt) != "apply") {
+    auto property = name.utf8(rt);
+    if (property == "collect") {
+      return jsi::Function::createFromHostFunction(
+          rt, name, 2, [state = state_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+            if (count < 2) {
+              throw jsi::JSError(rt, "collect(surfaces, updates): expected two arguments");
+            }
+            state->collect(rt, args[0].asObject(rt).asArray(rt), args[1].asObject(rt).asArray(rt));
+            return jsi::Value::undefined();
+          });
+    }
+    if (property != "apply") {
       return jsi::Value::undefined();
     }
     return jsi::Function::createFromHostFunction(
@@ -173,6 +188,28 @@ class Applier : public jsi::HostObject {
           return self ? self->takeDeferred() : AnimationMutations{};
         });
       }
+    }
+
+    /**
+     * Empties the registry of `surfaces`, then commits `updates` (live bindings' current props)
+     * to put them back. The graph calls it from the JS thread, inside `runOnUISync`, so no JS
+     * commit runs in between: the backend's commit hook never sees the emptied registry.
+     */
+    void collect(jsi::Runtime &rt, const jsi::Array &surfaces, const jsi::Array &updates) {
+      auto strongBackend = backend.lock();
+      if (!strongBackend) {
+        return;
+      }
+      AnimationMutations restore;
+      for (size_t i = 0, size = updates.size(rt); i < size; i++) {
+        auto update = updates.getValueAtIndex(rt, i).asObject(rt).asArray(rt);
+        auto target = update.getValueAtIndex(rt, 0).asObject(rt).getHostObject<Target>(rt);
+        restore.batch.push_back(mutation(*target, jsi::dynamicFromValue(rt, update.getValueAtIndex(rt, 1)), true));
+      }
+      for (size_t i = 0, size = surfaces.size(rt); i < size; i++) {
+        strongBackend->clearRegistry(static_cast<SurfaceId>(surfaces.getValueAtIndex(rt, i).asNumber()));
+      }
+      push(*strongBackend, std::move(restore));
     }
 
     /** The backend's frame callback, on the main thread: hands over the queued direct writes. */

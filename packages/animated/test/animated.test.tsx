@@ -1,4 +1,4 @@
-import { createSignal, flush, Show } from "solid-js";
+import { createSignal, flush, For, Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { render } from "@solid-native/renderer";
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
@@ -238,5 +238,38 @@ describe("disposal", () => {
     ui.run(() => x.set(10));
     await frame();
     expect(ui.applied).toEqual([]);
+  });
+
+  it("empties the backend's registry once more nodes were unbound than are bound, keeping live props", async () => {
+    const [count, setCount] = createSignal(40);
+    let x!: UIValue<number>;
+    await mount(() => {
+      x = createUIValue(1);
+      const rows = () => Array.from({ length: count() }, (_, i) => i);
+      return (
+        <View>
+          <View testID="keeper" style={{ height: x, opacity: 0.5 }} />
+          <For each={rows()}>{() => <View style={{ opacity: x }} />}</For>
+        </View>
+      );
+    });
+    const keeper = fabric.findByTestID(ROOT, "keeper").tag;
+    ui.run(() => x.set(2));
+    await frame();
+    expect(ui.collected).toEqual([]);
+
+    // 30 unbound: not more than 32, nothing collected.
+    fabric.runTask(() => {
+      setCount(10);
+      flush();
+    });
+    expect(ui.collected).toEqual([]);
+
+    fabric.runTask(() => {
+      setCount(0);
+      flush();
+    });
+    expect(ui.graph.size.bindings).toBe(1);
+    expect(ui.collected).toEqual([{ surfaces: [1], updates: [{ tag: keeper, props: { height: 2 } }] }]);
   });
 });

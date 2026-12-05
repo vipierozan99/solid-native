@@ -134,9 +134,16 @@ resets the prop and makes the registry forget it.
     `@solid-native/core`.
   Lock order is otherwise consistent: UI runtime lock, then RN's (registry, shadow tree,
   backend), on both threads. RN never takes the UI runtime's lock.
-- The backend's registry keeps a node's family after the node is gone, and its commit hook
-  visits them on every JS commit (it only clears per surface). Unbinding removes the props but
-  not the family.
+- **The backend's registry never forgets a node** on its own: unbinding nulls the props, but
+  the node's family and props snapshot stay until the surface stops, and the commit hook
+  visits every family on each JS commit. The graph empties it: once more nodes have been
+  unbound than are bound (and over 32), `receive` clears the registry of their surfaces
+  (`clearRegistry`) and commits the live bindings' current props back, on the JS thread inside
+  `runOnUISync`, so no JS commit sees the empty registry. Measured with `--es screen leak`
+  (`src/RegistryLeak.tsx`: 1,000 boxes with a UI opacity mounted and removed per round):
+  without it, a one-label JS commit took 0.5 ms at the start and 1.0 ms after 40,000 removed
+  nodes (0.63 ms with static opacity); with it, 0.56 ms. Native heap readings were too noisy
+  to show the memory side.
 - Bindings of nodes not yet committed wait for their first commit.
 - iOS: the podspec and provider are written but have never compiled, and whether iOS needs the
   same split of paths is unknown.

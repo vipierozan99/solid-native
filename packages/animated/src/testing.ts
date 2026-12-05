@@ -10,9 +10,17 @@ export interface AppliedBatch {
   commit: boolean;
 }
 
+/** One `collect` call: the registry emptied for `surfaces`, then `updates` committed. */
+export interface CollectedBatch {
+  surfaces: number[];
+  updates: { tag: number; props: Record<string, unknown> }[];
+}
+
 export interface TestUIThread {
   /** Every batch the graph applied, oldest first. */
   readonly applied: AppliedBatch[];
+  /** Every registry collection, oldest first. */
+  readonly collected: CollectedBatch[];
   readonly graph: UIGraph;
   /** Runs `work` as if on the UI runtime, e.g. a gesture or frame callback setting UI values. */
   run(work: () => void): void;
@@ -25,11 +33,18 @@ export interface TestUIThread {
  */
 export function installTestUIThread(): TestUIThread {
   const applied: AppliedBatch[] = [];
+  const collected: CollectedBatch[] = [];
   installUIGraph({
     apply(updates: UIUpdate[], commit: boolean) {
       applied.push({
         commit,
         updates: updates.map(([target, props, layout]) => ({ tag: (target as { tag: number }).tag, props, layout })),
+      });
+    },
+    collect(surfaces: number[], updates: UIUpdate[]) {
+      collected.push({
+        surfaces,
+        updates: updates.map(([target, props]) => ({ tag: (target as { tag: number }).tag, props })),
       });
     },
   });
@@ -62,10 +77,10 @@ export function installTestUIThread(): TestUIThread {
   const bridge: UIBridge = {
     register: (handle, data) => void refs.set(handle, data),
     deliver: (ops: UIOp[]) => run(() => graph.receive(toUI(ops) as UIOp[])),
-    target: (node: HostNode) => ({ tag: node.tag }),
+    target: (node: HostNode) => ({ tag: node.tag, surfaceId: 1 }),
     uiGraph: () => graph,
     onUIThread: () => onUI,
   };
   setUIBridge(bridge);
-  return { applied, graph, run };
+  return { applied, collected, graph, run };
 }

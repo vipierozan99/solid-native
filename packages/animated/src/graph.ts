@@ -27,6 +27,16 @@ export interface UIApplier {
    * them to the next frame (cpp/SolidUIModule.cpp, Applier).
    */
   apply(updates: UIUpdate[], commit: boolean): void;
+  /**
+   * Empties the backend's registry for these surfaces (it keeps every node it has seen, alive or
+   * not), then commits `updates`, the live bindings' current props, to put theirs back.
+   */
+  collect(surfaces: number[], updates: UIUpdate[]): void;
+}
+
+/** What the graph reads from a target (cpp/SolidUIModule.cpp, Target). */
+interface TargetInfo {
+  surfaceId: number;
 }
 
 /** How a UI value or memo crosses to the UI runtime (see index.ts). */
@@ -86,6 +96,8 @@ export function installUIGraph(applier: UIApplier): void {
     template: Record<string, unknown>;
     removed: string[];
     layoutKeys: Set<string>;
+    /** The props last applied, nulls dropped: what the backend's registry holds for the node. */
+    current: Record<string, unknown>;
   }
 
   const nodes = new Map<number, Cell | Memo>();
@@ -94,6 +106,9 @@ export function installUIGraph(applier: UIApplier): void {
   const dirty = new Set<Binding>();
   let current: Computation | null = null;
   let flushScheduled = false;
+  // Unbound since the last collection, and their surfaces.
+  let unbound = 0;
+  const unboundSurfaces = new Set<number>();
   const later: (task: () => void) => void =
     typeof queueMicrotask === "function" ? queueMicrotask : (task) => task();
 
@@ -164,6 +179,10 @@ export function installUIGraph(applier: UIApplier): void {
     const props = run(binding, () => evaluate(binding.template) as Record<string, unknown>);
     for (const key of binding.removed) props[key] = null;
     binding.removed = [];
+    for (const key in props) {
+      if (props[key] === null) delete binding.current[key];
+      else binding.current[key] = props[key];
+    }
     let layoutProps: Record<string, unknown> | undefined;
     let otherProps: Record<string, unknown> | undefined;
     for (const key in props) {
@@ -215,7 +234,7 @@ export function installUIGraph(applier: UIApplier): void {
   function bind(tag: number, target: object, changes: Record<string, unknown>, layoutKeys: string[]): void {
     let binding = bindings.get(tag);
     if (!binding) {
-      binding = { kind: "binding", tag, target, template: {}, removed: [], layoutKeys: new Set(), sources: new Set() };
+      binding = { kind: "binding", tag, target, template: {}, removed: [], layoutKeys: new Set(), current: {}, sources: new Set() };
       bindings.set(tag, binding);
     }
     binding.target = target;
@@ -245,6 +264,32 @@ export function installUIGraph(applier: UIApplier): void {
     for (const key in binding.template) props[key] = null;
     for (const key of binding.removed) props[key] = null;
     applier.apply([[binding.target, props, true]], false);
+    unbound++;
+    unboundSurfaces.add((binding.target as TargetInfo).surfaceId);
+  }
+
+  /**
+   * The backend's registry never forgets a node: unbinding nulls its props, but the node's
+   * family and snapshot stay until the surface stops. Once more nodes have been unbound than
+   * are bound, empty the registry of their surfaces and put the live bindings' props back.
+   * Runs from `receive`, on the JS thread inside `runOnUISync`: no JS commit can run between
+   * the two, and the UI runtime is ours.
+   */
+  function collectIfNeeded(): void {
+    if (unbound <= Math.max(32, bindings.size)) return;
+    const updates: UIUpdate[] = [];
+    for (const binding of bindings.values()) {
+      if (!unboundSurfaces.has((binding.target as TargetInfo).surfaceId)) continue;
+      let any = false;
+      for (const _ in binding.current) {
+        any = true;
+        break;
+      }
+      if (any) updates.push([binding.target, { ...binding.current }, true]);
+    }
+    applier.collect([...unboundSurfaces], updates);
+    unbound = 0;
+    unboundSurfaces.clear();
   }
 
   function dispose(id: number): void {
@@ -269,6 +314,7 @@ export function installUIGraph(applier: UIApplier): void {
       }
     }
     flush(true);
+    collectIfNeeded();
   }
 
   const graph: UIGraph = {

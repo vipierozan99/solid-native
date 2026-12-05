@@ -6,7 +6,8 @@ import { Button, Row } from "./App";
 /**
  * UI-thread events on device (docs/animated.md): a list whose scroll offset, read by an
  * `onScrollUI` worklet, shrinks the header above it, and a card dragged by a `pan` that springs
- * back on release. Neither involves JS after setup: "Block JS 3 s" doesn't stop them. Launch
+ * back on release, and a card inside the list, whose pan keeps the list from scrolling while it's
+ * dragged. None of it involves JS after setup: "Block JS 3 s" doesn't stop them. Launch
  * with `--es screen gestures`.
  */
 export function GesturesDemo() {
@@ -15,6 +16,21 @@ export function GesturesDemo() {
   const dragY = createUIValue(0);
   const headerHeight = createUIMemo(() => interpolate(scrollY(), [0, 300], [160, 56], "clamp"));
   const rows = Array.from({ length: 60 }, (_, i) => i);
+  // Inside the list: the pan claims the touch, so dragging it doesn't scroll the list.
+  const innerX = createUIValue(0);
+  const innerY = createUIValue(0);
+  const innerDrag = pan({
+    onUpdate: (event) => {
+      "worklet";
+      innerX.set(event.translationX);
+      innerY.set(event.translationY);
+    },
+    onEnd: () => {
+      "worklet";
+      innerX.set(withSpring(0));
+      innerY.set(withSpring(0));
+    },
+  });
   const drag = pan({
     onUpdate: (event) => {
       "worklet";
@@ -46,6 +62,17 @@ export function GesturesDemo() {
         <Text style={{ color: "white", fontSize: 20 }}>Scroll me</Text>
       </View>
       <ScrollView testID="list" style={{ flex: 1 }} onScrollUI={(event: { contentOffset: { y: number } }) => scrollY.set(event.contentOffset.y)}>
+        <View
+          testID="innerCard"
+          style={{
+            margin: 16,
+            height: 80,
+            borderRadius: 12,
+            backgroundColor: "#805ad5",
+            transform: [{ translateX: innerX }, { translateY: innerY }],
+          }}
+          {...innerDrag}
+        />
         <For each={rows}>
           {(i) => (
             <View style={{ height: 48, justifyContent: "center", paddingHorizontal: 16, borderBottomWidth: 1, borderColor: "#e2e8f0" }}>

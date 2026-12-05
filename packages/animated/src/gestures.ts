@@ -17,6 +17,11 @@ export interface PanEvent {
 export interface PanConfig {
   /** Distance the finger must move before the pan starts. Default 0: it starts on touch down. */
   minDistance?: number;
+  /**
+   * Once started, keep the touch: parent scroll views can't take it over, and views inside
+   * (a Pressable) get a cancel. Default true.
+   */
+  claim?: boolean;
   /** Worklets, run on the UI thread. */
   onStart?: (event: PanEvent) => void;
   onUpdate?: (event: PanEvent) => void;
@@ -25,17 +30,22 @@ export interface PanConfig {
 }
 
 /** The UI-thread touch handlers a pan is made of: spread them on a view. */
+type TouchHandler = (event: TouchEventPayload, info: { tag: number }) => void;
+
 export interface PanHandlers {
-  onTouchStartUI: (event: TouchEventPayload) => void;
-  onTouchMoveUI: (event: TouchEventPayload) => void;
-  onTouchEndUI: (event: TouchEventPayload) => void;
-  onTouchCancelUI: (event: TouchEventPayload) => void;
+  onTouchStartUI: TouchHandler;
+  onTouchMoveUI: TouchHandler;
+  onTouchEndUI: TouchHandler;
+  onTouchCancelUI: TouchHandler;
 }
 
 interface PanState {
   /** The finger being followed, or -1. */
   id: number;
   active: boolean;
+  /** The view whose handlers these are, and whether the pan made it the responder. */
+  tag: number;
+  claimed: boolean;
   x0: number;
   y0: number;
   x: number;
@@ -45,17 +55,18 @@ interface PanState {
   vy: number;
 }
 
-const IDLE: PanState = { id: -1, active: false, x0: 0, y0: 0, x: 0, y: 0, t: 0, vx: 0, vy: 0 };
+const IDLE: PanState = { id: -1, active: false, tag: -1, claimed: false, x0: 0, y0: 0, x: 0, y: 0, t: 0, vx: 0, vy: 0 };
 
 /**
  * A one-finger pan, recognized on the UI thread from the view's touch events (`<View
- * {...pan({ onUpdate })} />`). Touches on the view's descendants count. It doesn't take part in
- * JS's responder system: it doesn't claim the touch, and a parent scroll view can still take it
- * (the pan then ends, cancelled).
+ * {...pan({ onUpdate })} />`). Touches on the view's descendants count. Once started, it claims
+ * the touch (see `claim`) the way RN's responder system does for a grant, through the same
+ * native call; until then a parent scroll view can still take it (the pan then never starts).
  */
 export function pan(config: PanConfig): PanHandlers {
   const state = createUIValue<PanState>(IDLE);
   const minDistance = config.minDistance ?? 0;
+  const claim = config.claim ?? true;
   const { onStart, onUpdate, onEnd } = config;
 
   const point = (event: TouchEventPayload, id: number): TouchPoint | undefined => {
@@ -68,24 +79,46 @@ export function pan(config: PanConfig): PanHandlers {
     "worklet";
     return { translationX: s.x - s.x0, translationY: s.y - s.y0, absoluteX: s.x, absoluteY: s.y, velocityX: s.vx, velocityY: s.vy };
   };
+  const responder = (tag: number, on: boolean) => {
+    "worklet";
+    (globalThis as unknown as { __solidUI: { setResponder(tag: number, on: boolean): void } }).__solidUI.setResponder(tag, on);
+  };
+  const begin = (s: PanState) => {
+    "worklet";
+    if (claim) {
+      s.claimed = true;
+      responder(s.tag, true);
+    }
+    onStart?.(describe(s));
+  };
   const finish = (event: TouchEventPayload, cancelled: boolean) => {
     "worklet";
     const s = state();
     if (s.id < 0 || !point(event, s.id)) return;
     state.set(IDLE);
+    if (s.claimed) responder(s.tag, false);
     if (s.active) onEnd?.(describe(s), cancelled);
   };
 
   return {
-    onTouchStartUI(event) {
+    onTouchStartUI(event, info) {
       "worklet";
       if (state().id >= 0) return;
       const touch = point(event, -1);
       if (!touch) return;
-      const s: PanState = { ...IDLE, id: touch.identifier, x0: touch.pageX, y0: touch.pageY, x: touch.pageX, y: touch.pageY, t: touch.timestamp };
+      const s: PanState = {
+        ...IDLE,
+        id: touch.identifier,
+        tag: info.tag,
+        x0: touch.pageX,
+        y0: touch.pageY,
+        x: touch.pageX,
+        y: touch.pageY,
+        t: touch.timestamp,
+      };
       s.active = minDistance <= 0;
+      if (s.active) begin(s);
       state.set(s);
-      if (s.active) onStart?.(describe(s));
     },
     onTouchMoveUI(event) {
       "worklet";
@@ -103,9 +136,11 @@ export function pan(config: PanConfig): PanHandlers {
         vy: dt > 0 ? ((touch.pageY - previous.y) / dt) * 1000 : previous.vy,
       };
       const starting = !s.active && Math.hypot(s.x - s.x0, s.y - s.y0) >= minDistance;
-      if (starting) s.active = true;
+      if (starting) {
+        s.active = true;
+        begin(s);
+      }
       state.set(s);
-      if (starting) onStart?.(describe(s));
       if (s.active) onUpdate?.(describe(s));
     },
     onTouchEndUI(event) {

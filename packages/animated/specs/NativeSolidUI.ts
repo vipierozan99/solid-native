@@ -11,9 +11,10 @@ export interface Spec extends TurboModule {
   createTarget(shadowNode: Object): Object;
   /**
    * The object the UI graph applies updates through (`apply(updates, commit)`) and listens to
-   * events through, given worklets' UI runtime holder (`getUIRuntimeHolder()`).
+   * events through, given worklets' UI runtime holder (`getUIRuntimeHolder()`) and the worklet
+   * native runs there when events arrive, serialized (`createSerializable`).
    */
-  createApplier(uiRuntimeHolder: Object): Object;
+  createApplier(uiRuntimeHolder: Object, dispatcher: Object): Object;
 }
 
 export default TurboModuleRegistry.getEnforcing<Spec>("SolidUI");

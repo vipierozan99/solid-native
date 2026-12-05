@@ -34,16 +34,20 @@ export interface UIApplier {
    * not), then commits `updates`, the live bindings' current props, to put theirs back.
    */
   collect(surfaces: number[], updates: UIUpdate[]): void;
-  /** Starts or stops delivering a node's events of one type (`topScroll`, ...) to the dispatcher. */
-  listen(target: object, type: string): void;
-  unlisten(target: object, type: string): void;
   /**
-   * Sets the function native runs on the UI runtime when listened-to events arrive; it takes
-   * them with `takeEvent` until that returns undefined.
+   * Starts (or updates) delivering a node's events of one type (`topScroll`, ...) to the
+   * graph's `dispatchNative`; with `consume`, they don't go on to JS.
    */
-  setDispatcher(dispatcher: () => void): void;
+  listen(target: object, type: string, consume: boolean): void;
+  unlisten(target: object, type: string): void;
+  /** The next event native queued for `dispatchNative`, or undefined. */
   takeEvent(): UIEventRecord | undefined;
+  /** Makes the node JS's responder, blocking native ones (parent scroll views), or clears it. */
+  setResponder(target: object, on: boolean): void;
 }
+
+/** A UI-thread event handler: the native payload, and which node's handler it is. */
+export type UIEventHandler = (payload: unknown, info: { tag: number; target: number }) => void;
 
 /** An event for a listened-to node: `target` is the view it hit (for touches, maybe a descendant). */
 export interface UIEventRecord {
@@ -87,7 +91,7 @@ export type UIOp =
   | [op: "bind", tag: number, target: object, changes: Record<string, unknown>, layoutKeys: string[]]
   | [op: "unbind", tag: number]
   | [op: "dispose", id: number]
-  | [op: "listen", tag: number, target: object, type: string, handler: ((event: unknown) => void) | null]
+  | [op: "listen", tag: number, target: object, type: string, handler: UIEventHandler | null, consume: boolean]
   | [op: "watch", id: number, reader: UIReader]
   | [op: "unwatch", id: number];
 
@@ -98,8 +102,12 @@ export interface UIGraph {
   receive(ops: UIOp[]): void;
   /** Runs dirty bindings and applies their updates. */
   flush(commit: boolean): void;
-  /** Runs a node's handler for an event (native calls it through the dispatcher). */
+  /** Runs a node's handler for an event. */
   dispatch(event: UIEventRecord): void;
+  /** Runs the handlers of the events native queued; native calls it when events arrive. */
+  dispatchNative(): void;
+  /** Makes node `tag` (one with UI event handlers) JS's responder, or clears it. */
+  setResponder(tag: number, on: boolean): void;
   /** Bindings and memos currently alive, for tests and leak checks. */
   readonly size: { values: number; bindings: number; watchers: number; animating: number; listening: number };
 }
@@ -157,7 +165,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
   const dirty = new Set<Binding | Watcher>();
   const watchers = new Map<number, Watcher>();
   // UI-thread event handlers, per node and event type, and the node's target.
-  const handlers = new Map<number, { target: object; byType: Map<string, (event: unknown) => void> }>();
+  const handlers = new Map<number, { target: object; byType: Map<string, { handler: UIEventHandler; consume: boolean }> }>();
   const animating = new Set<Cell>();
   let frameRequested = false;
   let current: Computation | null = null;
@@ -453,12 +461,12 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     dirty.add(binding);
   }
 
-  function listen(tag: number, target: object, type: string, handler: ((event: unknown) => void) | null): void {
+  function listen(tag: number, target: object, type: string, handler: UIEventHandler | null, consume: boolean): void {
     let entry = handlers.get(tag);
     if (handler) {
       if (!entry) handlers.set(tag, (entry = { target, byType: new Map() }));
-      if (!entry.byType.has(type)) applier.listen(target, type);
-      entry.byType.set(type, handler);
+      if (entry.byType.get(type)?.consume !== consume) applier.listen(target, type, consume);
+      entry.byType.set(type, { handler, consume });
       return;
     }
     if (!entry || !entry.byType.delete(type)) return;
@@ -467,7 +475,16 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
   }
 
   function dispatch(event: UIEventRecord): void {
-    handlers.get(event.tag)?.byType.get(event.type)?.(event.payload);
+    handlers.get(event.tag)?.byType.get(event.type)?.handler(event.payload, { tag: event.tag, target: event.target });
+  }
+
+  function dispatchNative(): void {
+    for (let event = applier.takeEvent(); event !== undefined; event = applier.takeEvent()) dispatch(event);
+  }
+
+  function setResponder(tag: number, on: boolean): void {
+    const entry = handlers.get(tag);
+    if (entry) applier.setResponder(entry.target, on);
   }
 
   function unbind(tag: number): void {
@@ -549,7 +566,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
       } else if (op[0] === "unbind") {
         unbind(op[1]);
       } else if (op[0] === "listen") {
-        listen(op[1], op[2], op[3], op[4]);
+        listen(op[1], op[2], op[3], op[4], op[5]);
       } else if (op[0] === "watch") {
         watch(op[1], op[2]);
       } else if (op[0] === "unwatch") {
@@ -562,18 +579,16 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     collectIfNeeded();
   }
 
-  // Native runs this on the UI runtime when events arrive; a handler's sets flush when the
-  // runtime drains its microtasks, right after.
-  applier.setDispatcher(() => {
-    for (let event = applier.takeEvent(); event !== undefined; event = applier.takeEvent()) dispatch(event);
-  });
-
   const graph: UIGraph = {
     inUI: true,
     reader,
     receive,
     flush,
     dispatch,
+    // Native runs it on the UI runtime when events arrive; a handler's sets flush when the
+    // runtime drains its microtasks, right after.
+    dispatchNative,
+    setResponder,
     get size() {
       return {
         values: nodes.size,

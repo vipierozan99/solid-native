@@ -22,7 +22,9 @@ export interface TestUIThread {
   /** Every registry collection, oldest first. */
   readonly collected: CollectedBatch[];
   /** Every listen/unlisten the graph asked native for, oldest first. */
-  readonly listening: [op: "listen" | "unlisten", tag: number, type: string][];
+  readonly listening: [op: "listen" | "unlisten", tag: number, type: string, consume?: boolean][];
+  /** Every responder change the graph asked native for: `[tag, on]`. */
+  readonly responder: [tag: number, on: boolean][];
   /** Delivers a native event (`topScroll`, ...) for node `tag`, as the UI thread would. */
   emit(tag: number, type: string, payload: unknown, target?: number): void;
   readonly graph: UIGraph;
@@ -42,7 +44,8 @@ export interface TestUIThread {
 export function installTestUIThread(): TestUIThread {
   const applied: AppliedBatch[] = [];
   const collected: CollectedBatch[] = [];
-  const listening: [op: "listen" | "unlisten", tag: number, type: string][] = [];
+  const listening: [op: "listen" | "unlisten", tag: number, type: string, consume?: boolean][] = [];
+  const responder: [tag: number, on: boolean][] = [];
   let frameCallbacks: ((timestamp: number) => void)[] = [];
   let now = 0;
   installUIGraph({
@@ -52,10 +55,11 @@ export function installTestUIThread(): TestUIThread {
         updates: updates.map(([target, props, layout]) => ({ tag: (target as { tag: number }).tag, props, layout })),
       });
     },
-    listen: (target: object, type: string) => void listening.push(["listen", (target as { tag: number }).tag, type]),
+    listen: (target: object, type: string, consume: boolean) =>
+      void listening.push(["listen", (target as { tag: number }).tag, type, consume]),
     unlisten: (target: object, type: string) => void listening.push(["unlisten", (target as { tag: number }).tag, type]),
-    setDispatcher: () => {},
     takeEvent: () => undefined,
+    setResponder: (target: object, on: boolean) => void responder.push([(target as { tag: number }).tag, on]),
     collect(surfaces: number[], updates: UIUpdate[]) {
       collected.push({
         surfaces,
@@ -121,5 +125,5 @@ export function installTestUIThread(): TestUIThread {
   const emit = (tag: number, type: string, payload: unknown, target = tag) =>
     run(() => graph.dispatch({ tag, target, type, payload }));
 
-  return { applied, collected, listening, graph, run, frame, frames, emit };
+  return { applied, collected, listening, responder, graph, run, frame, frames, emit };
 }

@@ -62,12 +62,18 @@ const height = createUIMemo(() => {
 - **UI-thread events.** A prop `on<Event>UI` (`onScrollUI`, `onTouchMoveUI`, ...) takes a
   worklet that runs on the UI thread for that native event (`topScroll`, `topTouchMove`),
   with the event's payload (RN's `nativeEvent`: `contentOffset` for scrolls, `pageX`,
-  `changedTouches`, ... for touches). A touch on a descendant counts. The event still goes on
-  to JS, where an ordinary handler (`onScroll`) can take it too.
+  `changedTouches`, ... for touches). A touch on a descendant counts. A non-touch event
+  (`topScroll`, ...) with no JS handler of the same name on the node stops there: JS doesn't
+  wake for it. With one (`onScroll` next to `onScrollUI`), it goes on to JS too; adding or
+  removing the JS handler later switches this. Touches always go on to JS, whose responder
+  system (`Pressable`) needs the whole sequence.
 - **`pan(config)`**: a one-finger pan recognized from those touch events, on the UI thread:
   `<View {...pan({ minDistance, onStart, onUpdate, onEnd })} />`, with translation, absolute
-  position and velocity in dp. It doesn't take part in JS's responder system, so it doesn't
-  claim the touch (a parent scroll view can take it, and the pan ends, cancelled).
+  position and velocity in dp. Once started it claims the touch (`claim`, default true), with
+  the native call RN's responder system makes on a grant (`setIsJSResponder`): a parent scroll
+  view can't take it over. Before it starts (under `minDistance`) the parent still can, and
+  then the pan never starts. With `claim: false` the parent can take it at any time, and the
+  pan ends, cancelled.
 - **`ScrollView`** (in `@solid-native/core`): RN's host structure (scroll view and content
   view, with RN's base styles), so far without its JS features (sticky headers, `scrollTo`).
 
@@ -123,7 +129,11 @@ on the thread that dispatches it: the main thread, for scrolls and touches on An
 all of them). The applier's listener (`cpp/SolidUIModule.cpp`) matches the target against the
 nodes that have UI handlers (for touches, its ancestors too), queues the match, and runs the
 graph's dispatcher on the UI runtime with worklets' stable C++ API (`runSyncOnRuntime`, which
-takes the runtime's lock). The dispatcher takes the queued events from native, so the payload
+takes the runtime's lock). The dispatcher is a worklet serialized by worklets
+(`createSerializable`), not a `jsi::Function`, so the applier holds no JS-runtime value and a
+JS reload releases it with the applier. The listener's return value keeps the event from JS
+(the consume rule above): the graph tells the applier per node and type, and the renderer
+reports changes to the node's JS handlers (`jsHandlerChanged`). The dispatcher takes the queued events from native, so the payload
 only becomes a JS value inside the lock, and calls the handlers. Their `set`s flush when the
 runtime drains its microtasks, right after: one batch of view writes per event, on the main
 thread. The package links against worklets' prefab for this.
@@ -166,13 +176,19 @@ resets the prop and makes the registry forget it.
   the header above it from 160 to 56 dp over the first 300 dp of scroll (420 → 327 → 147 px on
   screen), also while JS is blocked for 3 s. A card follows a `pan` (dragged by 390 × 450 px,
   it moved by the same) and springs back on release with the pan's velocity, overshooting
-  first.
+  first. During a swipe with only `onScrollUI` on the list, no `topScroll` reached JS (34 did
+  with an `onScroll` added). A purple card inside the list has its own `pan`: dragged down
+  440 px, it moved 440 px and the list didn't scroll; with `claim: false` it moved 4 px and the
+  list took the touch. Scroll and pan still work after a JS reload (debug build, Metro), with
+  no assertion in logcat.
 - **Same frame** (`--es screen frame --es scenario toUI[:width][:busy<ms>]`): box B's translateX
   or width is a `toUI` of the step that changes box A's opacity in the JS commit. No drawn frame
   disagreed, for 0, 8 and 100 ms of work after the change (400 steps; 271 at 100 ms), before
   and after the move of JS's non-layout values to the commit path.
-- **No regressions** in `pnpm bench`: one commit and one mount per scenario; creating 1,000 rows
-  takes 167 ms, clearing them 16.7 ms.
+- **No regressions** in `pnpm bench`: one commit and one mount per scenario; startup about
+  85 ms, clearing 1,000 rows about 13 ms. Creating them measured about 195 ms against M1's
+  167 ms, but the M3 core commit (`e9402e6`) measures the same today, before any of the later
+  changes: the emulator drifted, the code didn't.
 
 ## Costs and limits
 
@@ -205,8 +221,4 @@ resets the prop and makes the registry forget it.
 - Bindings of nodes not yet committed wait for their first commit.
 - iOS: the podspec and provider are written but have never compiled, and whether iOS needs the
   same split of paths is unknown.
-- Events with a UI handler still reach JS, which wakes for each (and drops it when nothing
-  there handles it). Letting a UI handler consume them is easy natively (the listener's return
-  value) but would need a way to say so.
-- Reloading JS leaks the graph's dispatcher (a `jsi::Function` can't be released off its
-  runtime's thread), one per reload.
+- Touches with a UI handler still reach JS, which wakes for each (see UI-thread events).

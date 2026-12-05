@@ -66,7 +66,8 @@ describe("UI-thread events", () => {
     const list = fabric.findByTestID(ROOT, "list");
     expect(list.viewName).toBe("RCTScrollView");
     expect(list.props).not.toHaveProperty("onScrollUI");
-    expect(ui.listening).toEqual([["listen", list.tag, "topScroll"]]);
+    // A JS onScroll too: JS still gets the events.
+    expect(ui.listening).toEqual([["listen", list.tag, "topScroll", false]]);
 
     ui.emit(list.tag, "topScroll", { contentOffset: { x: 0, y: 42 } });
     await tick();
@@ -116,6 +117,12 @@ describe("UI-thread events", () => {
     expect(lastApplied("transform")).toEqual([{ translateX: 40 }]);
     ui.emit(card, "topTouchEnd", touch(1, 140, 100, 64));
     expect(seen).toEqual(["start", "end 40 1250 false"]);
+    // Claimed when it started (past minDistance), released at the end; touches always reach JS.
+    expect(ui.responder).toEqual([
+      [card, true],
+      [card, false],
+    ]);
+    expect(ui.listening.every(([, , , consume]) => consume === false)).toBe(true);
 
     // Another finger's events don't move it; a new touch starts over.
     ui.emit(card, "topTouchStart", touch(2, 0, 0, 100));
@@ -123,5 +130,28 @@ describe("UI-thread events", () => {
     ui.emit(card, "topTouchMove", touch(2, 30, 0, 132));
     ui.emit(card, "topTouchCancel", touch(2, 30, 0, 148));
     expect(seen.at(-1)).toBe("end 30 937.5 true");
+  });
+
+  it("keeps events from JS when only a UI handler takes them, and tracks the JS handler", async () => {
+    const [jsHandler, setJsHandler] = createSignal<(() => void) | undefined>(undefined);
+    let y!: UIValue<number>;
+    await mount(() => {
+      y = createUIValue(0);
+      return <View testID="list" onScroll={jsHandler()} onScrollUI={(e: { y: number }) => y.set(e.y)} />;
+    });
+    const list = fabric.findByTestID(ROOT, "list").tag;
+    expect(ui.listening).toEqual([["listen", list, "topScroll", true]]);
+
+    fabric.runTask(() => {
+      setJsHandler(() => () => {});
+      flush();
+    });
+    expect(ui.listening.at(-1)).toEqual(["listen", list, "topScroll", false]);
+
+    fabric.runTask(() => {
+      setJsHandler(undefined);
+      flush();
+    });
+    expect(ui.listening.at(-1)).toEqual(["listen", list, "topScroll", true]);
   });
 });

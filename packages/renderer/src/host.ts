@@ -30,6 +30,8 @@ export class HostNode {
    * UI value, its later values go to the handler too, never to the JS commit.
    */
   uiKeys: Set<string> | null = null;
+  /** The UI-thread event handler props (`onScrollUI`, ...) it has had. */
+  uiEvents: Set<string> | null = null;
   /** The reactive owner the node was created under: its lifetime, for UI-thread bindings. */
   owner: Owner | null = null;
 
@@ -138,11 +140,16 @@ export interface UIPropsHandler {
    * when removed. These never reach native props or JS event dispatch.
    */
   event?(node: HostNode, name: string, handler: unknown): void;
+  /** The node's JS handler for an event it has a UI handler for (`onScroll` for `onScrollUI`) changed. */
+  jsHandlerChanged?(node: HostNode, name: string): void;
 }
 
 /** `onScrollUI` → `topScroll`: the event a UI-thread handler prop listens to, or null. */
 export function uiEventType(prop: string): string | null {
-  return /^on[A-Z]\w*UI$/.test(prop) ? `top${prop.slice(2, -2)}` : null;
+  // Called for every prop set: string checks first, no regex.
+  if (prop.length < 5 || !prop.endsWith("UI") || !prop.startsWith("on")) return null;
+  const first = prop.charCodeAt(2);
+  return first >= 65 && first <= 90 ? `top${prop.slice(2, -2)}` : null;
 }
 
 export function setUIPropsHandler(handler: UIPropsHandler | null): void {
@@ -207,9 +214,14 @@ function setProperty(node: HostNode, name: string, value: unknown): void {
   // is the global object, which native would try to convert until it runs out of memory.
   if (name === "children" || name === "ref" || name === "__self" || name === "__source") return;
   if (name === "style") return setStyle(node, value);
-  if (uiHandler?.event && uiEventType(name)) return uiHandler.event(node, name, value ?? null);
+  if (uiHandler?.event && uiEventType(name)) {
+    (node.uiEvents ??= new Set()).add(name);
+    return uiHandler.event(node, name, value ?? null);
+  }
   if (typeof value === "function") node.handlers[name] = value as EventHandler;
   else delete node.handlers[name];
+  // A JS handler for an event a UI handler also takes: the UI side decides whether JS sees it.
+  if (node.uiEvents?.has(`${name}UI`)) uiHandler?.jsHandlerChanged?.(node, `${name}UI`);
   updateNativeProp(node, name, toNativeValue(name, value));
 }
 

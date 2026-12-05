@@ -137,7 +137,7 @@ interface PendingBind {
   changes: Record<string, unknown>;
   layoutKeys: string[];
   /** Instead of style changes: a UI-thread event handler (`on<Event>UI`), or null to remove it. */
-  event?: { type: string; handler: unknown };
+  event?: { type: string; handler: unknown; consume: boolean };
 }
 
 function queue(op: UIOp | PendingBind): void {
@@ -156,7 +156,7 @@ function deliver(): void {
     if (Array.isArray(op)) ops.push(op);
     // A node that hasn't been committed yet has no native side to bind; it will next commit.
     else if (op.node.shadow && op.event) {
-      ops.push(["listen", op.node.tag, getBridge().target(op.node), op.event.type, op.event.handler as never]);
+      ops.push(["listen", op.node.tag, getBridge().target(op.node), op.event.type, op.event.handler as never, op.event.consume]);
     } else if (op.node.shadow) ops.push(["bind", op.node.tag, getBridge().target(op.node), op.changes, op.layoutKeys]);
     else waiting.push(op);
   }
@@ -175,10 +175,32 @@ const handler = {
     if (handler !== null && typeof handler !== "function") {
       throw new Error(`${name} takes a worklet, got ${typeof handler}.`);
     }
-    queue({ node, changes: {}, layoutKeys: [], event: { type: uiEventType(name)!, handler } });
+    uiEventHandlers(node).set(name, handler);
+    queueListen(node, name);
     unbindWithOwner(node);
   },
+  jsHandlerChanged(node: HostNode, name: string): void {
+    if (uiEventHandlers(node).get(name)) queueListen(node, name);
+  },
 };
+
+/**
+ * Listens for a node's UI handler `name` (`onScrollUI`), or stops. Without a JS handler for the
+ * same event (`onScroll`), native keeps the event from JS, so JS doesn't wake for every
+ * scroll; touches always go on, for JS's responder system.
+ */
+function queueListen(node: HostNode, name: string): void {
+  const handler = uiEventHandlers(node).get(name) ?? null;
+  const type = uiEventType(name)!;
+  const consume = !type.startsWith("topTouch") && typeof node.handlers[name.slice(0, -2)] !== "function";
+  queue({ node, changes: {}, layoutKeys: [], event: { type, handler, consume } });
+}
+
+function uiEventHandlers(node: HostNode): Map<string, unknown> {
+  let map = eventHandlers.get(node);
+  if (!map) eventHandlers.set(node, (map = new Map()));
+  return map;
+}
 
 function unbindWithOwner(node: HostNode): void {
   if (boundNodes.has(node)) return;
@@ -205,3 +227,4 @@ let nextId = 0;
 const handles = new WeakSet<UIValue<unknown>>();
 const boundNodes = new WeakSet<HostNode>();
 const sinks = new Map<number, (value: unknown) => void>();
+const eventHandlers = new WeakMap<HostNode, Map<string, unknown>>();

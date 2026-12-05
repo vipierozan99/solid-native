@@ -1,4 +1,5 @@
 import {
+  createSerializable,
   getUIRuntimeHolder,
   registerCustomSerializable,
   runOnUISync,
@@ -17,7 +18,7 @@ interface SolidUIModule {
   /** A native handle for a committed node; it crosses to the UI runtime by reference. */
   createTarget(shadowNode: object): object;
   /** The object the graph applies updates and listens to events through. */
-  createApplier(uiRuntimeHolder: object): UIApplier;
+  createApplier(uiRuntimeHolder: object, dispatcher: object): UIApplier;
 }
 
 /**
@@ -37,7 +38,13 @@ function setUp(): void {
   const proxy = (globalThis as { nativeModuleProxy?: Record<string, unknown> }).nativeModuleProxy;
   const module = proxy?.SolidUI as SolidUIModule | undefined;
   if (!module) throw new Error("@solid-native/animated: the SolidUI native module isn't linked.");
-  const applier = module.createApplier(getUIRuntimeHolder());
+  // What native runs on the UI runtime when events arrive. Serialized, it's bound to no runtime:
+  // native can hold it across reloads.
+  const dispatcher = createSerializable(() => {
+    "worklet";
+    (globalThis as unknown as { __solidUI: { dispatchNative(): void } }).__solidUI.dispatchNative();
+  });
+  const applier = module.createApplier(getUIRuntimeHolder(), dispatcher);
   runOnUISync(() => {
     "worklet";
     installUIGraph(applier, {

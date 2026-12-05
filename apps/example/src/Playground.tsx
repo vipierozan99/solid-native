@@ -7,6 +7,7 @@ import { ComponentsDemo } from "./ComponentsDemo";
 import { AnimatedDemo } from "./AnimatedDemo";
 import { GesturesDemo } from "./GesturesDemo";
 import { SwipeDemo } from "./SwipeDemo";
+import { TextInputDemo } from "./TextInputDemo";
 import { MountChecks } from "./MountChecks";
 
 export interface Demo {
@@ -34,6 +35,12 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
         title: "Components",
         detail: "Nested text spans, Pressable's pressed state and events, horizontal ScrollView",
         render: () => <ComponentsDemo />,
+      },
+      {
+        id: "textinput",
+        title: "Text input",
+        detail: "Native-owned text; format on the UI thread (uppercase code, phone mask); setText, selection, focus from JS",
+        render: () => <TextInputDemo />,
       },
     ],
   },

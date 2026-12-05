@@ -25,6 +25,8 @@ export interface TestUIThread {
   readonly listening: [op: "listen" | "unlisten", tag: number, type: string, consume?: boolean][];
   /** Every responder change the graph asked native for: `[tag, on]`. */
   readonly responder: [tag: number, on: boolean][];
+  /** Every text write the graph asked native for: `[tag, eventCount, text, start, end]`. */
+  readonly texts: [tag: number, eventCount: number, text: string, start: number, end: number][];
   /** Delivers a native event (`topScroll`, ...) for node `tag`, as the UI thread would. */
   emit(tag: number, type: string, payload: unknown, target?: number): void;
   readonly graph: UIGraph;
@@ -46,6 +48,7 @@ export function installTestUIThread(): TestUIThread {
   const collected: CollectedBatch[] = [];
   const listening: [op: "listen" | "unlisten", tag: number, type: string, consume?: boolean][] = [];
   const responder: [tag: number, on: boolean][] = [];
+  const texts: [tag: number, eventCount: number, text: string, start: number, end: number][] = [];
   let frameCallbacks: ((timestamp: number) => void)[] = [];
   let now = 0;
   installUIGraph({
@@ -60,6 +63,8 @@ export function installTestUIThread(): TestUIThread {
     unlisten: (target: object, type: string) => void listening.push(["unlisten", (target as { tag: number }).tag, type]),
     takeEvent: () => undefined,
     setResponder: (target: object, on: boolean) => void responder.push([(target as { tag: number }).tag, on]),
+    setText: (target: object, eventCount: number, text: string, start: number, end: number) =>
+      void texts.push([(target as { tag: number }).tag, eventCount, text, start, end]),
     collect(surfaces: number[], updates: UIUpdate[]) {
       collected.push({
         surfaces,
@@ -125,5 +130,5 @@ export function installTestUIThread(): TestUIThread {
   const emit = (tag: number, type: string, payload: unknown, target = tag) =>
     run(() => graph.dispatch({ tag, target, type, payload }));
 
-  return { applied, collected, listening, responder, graph, run, frame, frames, emit };
+  return { applied, collected, listening, responder, texts, graph, run, frame, frames, emit };
 }

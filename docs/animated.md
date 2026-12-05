@@ -93,6 +93,12 @@ backend, the first UI value throws. The package's C++ module, SolidUI, is autoli
 the renderer's. Worklets' import of `react-native`'s index needs the Metro redirect in
 `apps/example/metro.config.js`, or React gets bundled.
 
+Import the package once in the app's entry, after the renderer's setup (`import
+'@solid-native/animated'`, as `apps/example/index.js` does). Importing it installs the UI
+thread, and Metro's inline requires load a module only when one of its exports is first
+used: a screen whose only UI-thread code is an `on<Event>UI` prop or a `TextInput` `format`
+would otherwise render with no UI thread, and its handlers would be plain props.
+
 ## How it works
 
 **The graph** (`src/graph.ts`) runs on the worklets UI runtime as one installed worklet:

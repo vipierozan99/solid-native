@@ -4,7 +4,8 @@
 //   plugins: ['@solid-native/animated/babel', 'react-native-worklets/plugin']
 //
 // - Makes function literals worklets (adds the 'worklet' directive) where they can only be
-//   worklets: passed to `createUIMemo`, or the value of an `on<Event>UI` JSX prop.
+//   worklets: passed to `createUIMemo`, the value of an `on<Event>UI` JSX prop, or the `format`
+//   prop of @solid-native/core's `TextInput`.
 // - Fails the build when a worklet reads a JS signal: a binding made by one of Solid's reactive
 //   primitives (`createSignal`, `createMemo`, `createStore`, ...) in an enclosing scope. On the
 //   UI runtime it would be a call back to JS, which can't run there. Passing one to
@@ -79,6 +80,13 @@ module.exports = function solidNativeAnimated({ types: t }) {
     if (!isWorklet(fn)) fn.node.body.directives.unshift(t.directive(t.directiveLiteral("worklet")));
   }
 
+  /** Whether the attribute is on `<TextInput>` imported from @solid-native/core. */
+  function isCoreTextInput(attribute) {
+    const element = attribute.parentPath.node.name;
+    if (!t.isJSXIdentifier(element)) return false;
+    return importedName(attribute, t.identifier(element.name), ["@solid-native/core"]) === "TextInput";
+  }
+
   function isInside(path, ancestor) {
     return path.findParent((p) => p === ancestor) !== null;
   }
@@ -102,7 +110,9 @@ module.exports = function solidNativeAnimated({ types: t }) {
             },
             JSXAttribute(attribute) {
               const name = attribute.node.name;
-              if (!t.isJSXIdentifier(name) || !/^on[A-Z]\w*UI$/.test(name.name)) return;
+              if (!t.isJSXIdentifier(name)) return;
+              const uiEvent = /^on[A-Z]\w*UI$/.test(name.name);
+              if (!uiEvent && !(name.name === "format" && isCoreTextInput(attribute))) return;
               const value = attribute.get("value");
               if (value.isJSXExpressionContainer()) makeWorklet(value.get("expression"));
             },

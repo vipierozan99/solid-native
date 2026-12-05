@@ -105,7 +105,7 @@ const CONTENT_HORIZONTAL = { flexDirection: "row" };
  * was most of the cost of creating a list row (docs/benchmark.md). Merged or proxied props
  * (`<View {...rest} />`) can gain keys later, so they still go through `spread`.
  */
-function applyProps(node: HostNode, props: ViewProps): void {
+export function applyProps(node: HostNode, props: ViewProps): void {
   if ($PROXY in props) {
     spread(node, props);
     return;
@@ -131,4 +131,5 @@ function applyProps(node: HostNode, props: ViewProps): void {
 }
 
 export { Pressable, type PressableProps, type PressableState } from "./pressable";
+export { TextInput, type TextInputChangeEvent, type TextInputHandle, type TextInputProps } from "./text-input";
 export { Pressability, type PressabilityConfig, type Rect, type RectOrSize } from "./pressability";

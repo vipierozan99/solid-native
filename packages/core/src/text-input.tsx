@@ -1,0 +1,145 @@
+import Platform from "react-native/Libraries/Utilities/Platform";
+import { createElement, type HostNode, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
+import { applyProps, type Style, type ViewProps } from "./index";
+
+declare const __DEV__: boolean | undefined;
+
+/** What a `TextInput`'s `ref` receives: commands, since native owns the text. */
+export interface TextInputHandle {
+  /** The text as of the last change JS has seen (formatted), or the last `setText`. */
+  readonly text: string;
+  /** Replaces the text (through `format`, if any); the cursor goes to the end unless given. */
+  setText(text: string, selection?: { start: number; end?: number }): void;
+  setSelection(start: number, end?: number): void;
+  clear(): void;
+  focus(): void;
+  blur(): void;
+}
+
+/** A change event's `nativeEvent`. */
+export interface TextInputChangeEvent {
+  text: string;
+  eventCount: number;
+  selection?: { start: number; end: number };
+}
+
+export interface TextInputProps extends Omit<ViewProps, "ref"> {
+  /** The initial text. There's no `value`: native owns the text (see `setText`). */
+  defaultValue?: string;
+  placeholder?: string;
+  placeholderTextColor?: string;
+  editable?: boolean;
+  multiline?: boolean;
+  maxLength?: number;
+  secureTextEntry?: boolean;
+  autoCapitalize?: "none" | "sentences" | "words" | "characters";
+  autoCorrect?: boolean;
+  autoFocus?: boolean;
+  keyboardType?: "default" | "number-pad" | "decimal-pad" | "numeric" | "email-address" | "phone-pad" | "url";
+  returnKeyType?: "done" | "go" | "next" | "search" | "send";
+  style?: Style;
+  /**
+   * A worklet from the typed text to the text to show, run on the UI thread in the change
+   * callback: the formatted text is what gets drawn, the raw keystroke never is. It must be
+   * pure (it runs again on JS for `onChangeText`) and give the same result when run on its own
+   * output. The cursor goes after `format(text before the cursor)`. Needs
+   * @solid-native/animated in the app (it owns the UI thread); without it, JS corrects the text,
+   * a frame or more late. Read once, when the input is created.
+   */
+  format?: (text: string) => string;
+  /** The text after each change, formatted. */
+  onChangeText?: (text: string) => void;
+  onChange?: (event: NativeSyntheticEvent) => void;
+  onFocus?: (event: NativeSyntheticEvent) => void;
+  onBlur?: (event: NativeSyntheticEvent) => void;
+  onSubmitEditing?: (event: NativeSyntheticEvent) => void;
+  onEndEditing?: (event: NativeSyntheticEvent) => void;
+  onSelectionChange?: (event: NativeSyntheticEvent) => void;
+  ref?: (handle: TextInputHandle) => void;
+}
+
+const OWN = new Set(["children", "ref", "defaultValue", "format", "onChangeText", "onChange", "onChangeUI"]);
+
+/**
+ * A text field whose text belongs to native (architecture §7): typing changes it natively, and
+ * JS reads it from `onChangeText` and writes it with commands (`ref` → `setText`), not a
+ * controlled `value`. `format` reshapes it on the UI thread before it's drawn. Android only
+ * for now (`AndroidTextInput`).
+ */
+export function TextInput(props: TextInputProps): JSX.Element {
+  const node = createElement(
+    Platform.OS === "android" ? "AndroidTextInput" : props.multiline ? "RCTMultilineTextInputView" : "RCTSinglelineTextInputView",
+  );
+  const format = props.format;
+  let text = format ? format(props.defaultValue ?? "") : (props.defaultValue ?? "");
+  let eventCount = 0;
+
+  const command = (value: string | null, start: number, end: number) =>
+    node.dispatchCommand("setTextAndSelection", [eventCount, value, start, end]);
+  const handle: TextInputHandle = {
+    get text() {
+      return text;
+    },
+    setText(next, selection) {
+      text = format ? format(next) : next;
+      const start = selection?.start ?? text.length;
+      command(text, start, selection?.end ?? start);
+    },
+    setSelection: (start, end = start) => command(null, start, end),
+    clear: () => handle.setText(""),
+    focus: () => node.dispatchCommand("focus", []),
+    blur: () => node.dispatchCommand("blur", []),
+  };
+
+  const host: Record<string, unknown> = {};
+  for (const key of Object.keys(props)) {
+    if (!OWN.has(key)) Object.defineProperty(host, key, Object.getOwnPropertyDescriptor(props, key)!);
+  }
+  host.text = text;
+  host.mostRecentEventCount = 0;
+  host.onChange = (event: NativeSyntheticEvent) => {
+    const native = event.nativeEvent as unknown as TextInputChangeEvent;
+    eventCount = native.eventCount;
+    const raw = native.text;
+    text = format ? format(raw) : raw;
+    // No UI thread to format on: correct it from here, after the raw text has been drawn.
+    if (format && text !== raw && !onUI(node)) {
+      const cursor = Math.min(format(raw.slice(0, native.selection?.end ?? raw.length)).length, text.length);
+      command(text, cursor, cursor);
+    }
+    props.onChange?.(event);
+    props.onChangeText?.(text);
+  };
+  if (format) host.onChangeUI = formatOnUI(format);
+  applyProps(node, host as ViewProps);
+  if (format && !onUI(node) && typeof __DEV__ !== "undefined" && __DEV__) {
+    console.warn(
+      "TextInput: format runs on JS, after the raw text is drawn. Import @solid-native/animated in the app's entry to run it on the UI thread.",
+    );
+  }
+  props.ref?.(handle);
+  return node;
+}
+
+/** Whether the node's `onChangeUI` went to a UI thread (@solid-native/animated is loaded). */
+function onUI(node: HostNode): boolean {
+  return node.uiEvents?.has("onChangeUI") ?? false;
+}
+
+/** The change handler that runs `format` on the UI thread and writes the result back natively. */
+function formatOnUI(format: (text: string) => string) {
+  return (event: TextInputChangeEvent, info: { tag: number }) => {
+    "worklet";
+    const out = format(event.text);
+    if (out === event.text) return;
+    const end = event.selection ? event.selection.end : event.text.length;
+    const cursor = Math.min(format(event.text.slice(0, end)).length, out.length);
+    (globalThis as unknown as { __solidUI: { setText(tag: number, count: number, text: string, start: number, end: number): void } }).__solidUI.setText(
+      info.tag,
+      event.eventCount,
+      out,
+      cursor,
+      cursor,
+    );
+  };
+}

@@ -10,6 +10,8 @@ export class FakeFabric implements FabricUIManager {
   readonly calls: Record<CallName, number> = emptyCalls();
   /** Every `setIsJSResponder` call, as `[tag, isJSResponder, blockNativeResponder]`. */
   readonly jsResponderCalls: [number, boolean, boolean][] = [];
+  /** Every `dispatchCommand` call, as `[tag, commandName, args]`. */
+  readonly commands: [number, string, unknown[]][] = [];
   private readonly layouts = new Map<number, Layout>();
   private readonly surfaces = new Map<number, FakeNode[]>();
   private eventHandler: FabricEventHandler | null = null;
@@ -172,6 +174,10 @@ export class FakeFabric implements FabricUIManager {
   setIsJSResponder(node: ShadowNode, isJSResponder: boolean, blockNativeResponder: boolean): void {
     this.jsResponderCalls.push([unwrap(node).tag, isJSResponder, blockNativeResponder]);
   }
+
+  dispatchCommand(node: ShadowNode, commandName: string, args: unknown[]): void {
+    this.commands.push([unwrap(node).tag, commandName, args]);
+  }
 }
 
 export class FakeNode {
@@ -222,7 +228,7 @@ function mergeProps(base: Readonly<RawProps>, update: RawProps): RawProps {
 const wrap = (node: FakeNode) => node as unknown as ShadowNode;
 const unwrap = (node: ShadowNode) => node as unknown as FakeNode;
 
-type CallName = Exclude<keyof FabricUIManager, "registerEventHandler" | "measure" | "setIsJSResponder">;
+type CallName = Exclude<keyof FabricUIManager, "registerEventHandler" | "measure" | "setIsJSResponder" | "dispatchCommand">;
 
 function emptyCalls(): Record<CallName, number> {
   return {

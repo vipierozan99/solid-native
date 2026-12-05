@@ -19,6 +19,7 @@ class MainActivity : ReactActivity() {
     super.onCreate(savedInstanceState)
     // Same-frame check (src/SameFrame.tsx): watch what each drawn frame shows.
     if (intent.getStringExtra("screen") == "frame") FrameSampler(this).install()
+    if (intent.getStringExtra("screen") == "textinput") TextSampler(this).install()
   }
 
   /**

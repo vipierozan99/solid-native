@@ -63,6 +63,16 @@ export class HostNode {
     if (this.shadow && this.isAttached) getFabric().measure(this.shadow, callback);
   }
 
+  /**
+   * Sends a view command (RN's `dispatchCommand`). Commits pending changes first, so a node
+   * created in this task exists natively; a node not in a surface gets nothing.
+   */
+  dispatchCommand(name: string, args: unknown[]): void {
+    flush();
+    if (scheduled) commit();
+    if (this.shadow && this.isAttached) getFabric().dispatchCommand(this.shadow, name, args);
+  }
+
   /** Whether the node is in a surface's tree (it may not be committed yet). */
   get isAttached(): boolean {
     let node: HostNode = this;

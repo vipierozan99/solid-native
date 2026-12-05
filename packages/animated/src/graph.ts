@@ -44,6 +44,12 @@ export interface UIApplier {
   takeEvent(): UIEventRecord | undefined;
   /** Makes the node JS's responder, blocking native ones (parent scroll views), or clears it. */
   setResponder(target: object, on: boolean): void;
+  /**
+   * Sets a text input's text and selection from the UI thread (its `setTextAndSelection`
+   * command, queued for the next frame, before it's drawn). `eventCount` is the change event's:
+   * native drops the write if the user typed again since.
+   */
+  setText(target: object, eventCount: number, text: string, start: number, end: number): void;
 }
 
 /** A UI-thread event handler: the native payload, and which node's handler it is. */
@@ -108,6 +114,8 @@ export interface UIGraph {
   dispatchNative(): void;
   /** Makes node `tag` (one with UI event handlers) JS's responder, or clears it. */
   setResponder(tag: number, on: boolean): void;
+  /** Sets the text of node `tag` (a text input with UI event handlers); see `UIApplier.setText`. */
+  setText(tag: number, eventCount: number, text: string, start: number, end: number): void;
   /** Bindings and memos currently alive, for tests and leak checks. */
   readonly size: { values: number; bindings: number; watchers: number; animating: number; listening: number };
 }
@@ -487,6 +495,11 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     if (entry) applier.setResponder(entry.target, on);
   }
 
+  function setText(tag: number, eventCount: number, text: string, start: number, end: number): void {
+    const entry = handlers.get(tag);
+    if (entry) applier.setText(entry.target, eventCount, text, start, end);
+  }
+
   function unbind(tag: number): void {
     const listening = handlers.get(tag);
     if (listening) {
@@ -589,6 +602,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     // runtime drains its microtasks, right after.
     dispatchNative,
     setResponder,
+    setText,
     get size() {
       return {
         values: nodes.size,

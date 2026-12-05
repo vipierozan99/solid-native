@@ -30,7 +30,7 @@ export function Root(props: RootProps) {
   if (props.screen === "ui") return <UISpike mode={props.scenario} />;
   if (props.screen === "frame") return <SameFrame mode={props.scenario} />;
   if (props.screen === "leak") return <RegistryLeak mode={props.scenario} />;
-  // A demo by its id (Playground.tsx: basics, components, animated, gestures, swipe, mounts), else the menu.
+  // A demo by its id (Playground.tsx: basics, components, textinput, animated, gestures, swipe, mounts), else the menu.
   const demo = findDemo(props.screen);
   return demo ? demo.render() : <Playground />;
 }

@@ -14,6 +14,7 @@
 #include <jsi/JSIDynamic.h>
 #include <react/renderer/animationbackend/AnimatedPropsBuilder.h>
 #include <react/renderer/animationbackend/AnimationBackend.h>
+#include <react/renderer/scheduler/Scheduler.h>
 #include <react/renderer/uimanager/UIManager.h>
 #include <react/renderer/uimanager/UIManagerBinding.h>
 #include <react/renderer/uimanager/primitives.h>
@@ -70,7 +71,7 @@ AnimationMutation mutation(const Target &target, folly::dynamic props, bool viaC
 
 /**
  * `apply(updates, commit)` and `collect(surfaces, updates)`, called by the UI graph (and
- * `listen`, `unlisten`, `takeEvent`, `setResponder` for UI-thread events, below) (src/graph.ts, UIApplier). Each update is
+ * `listen`, `unlisten`, `takeEvent`, `setResponder`, `setText` for UI-thread events, below) (src/graph.ts, UIApplier). Each update is
  * `[target, props, layout]`, with props as raw props, which reach the view on both of the
  * backend's paths (Android's mount ignores typed non-layout props on the commit path;
  * docs/ui-thread-spike.md, "Same frame").
@@ -121,6 +122,21 @@ class Applier : public jsi::HostObject {
               throw jsi::JSError(rt, "setResponder(target, on): expected two arguments");
             }
             state->setResponder(*args[0].asObject(rt).getHostObject<Target>(rt), args[1].getBool());
+            return jsi::Value::undefined();
+          });
+    }
+    if (property == "setText") {
+      return jsi::Function::createFromHostFunction(
+          rt, name, 5, [state = state_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+            if (count < 5) {
+              throw jsi::JSError(rt, "setText(target, eventCount, text, start, end): expected five arguments");
+            }
+            state->setText(
+                *args[0].asObject(rt).getHostObject<Target>(rt),
+                static_cast<int>(args[1].asNumber()),
+                args[2].asString(rt).utf8(rt),
+                static_cast<int>(args[3].asNumber()),
+                static_cast<int>(args[4].asNumber()));
             return jsi::Value::undefined();
           });
     }
@@ -227,6 +243,31 @@ class Applier : public jsi::HostObject {
      * UIManager call (Android: `requestDisallowInterceptTouchEvent`, applied at the next frame).
      */
     void setResponder(const Target &target, bool on) {
+      if (auto node = currentNode(target)) {
+        uiManager->setIsJSResponder(node, on, true);
+      }
+    }
+
+    /**
+     * A text input's `setTextAndSelection` command, from the UI thread. `UIManager::dispatchCommand`
+     * would go through the JS thread's runtime scheduler (it runs at the end of a JS task), so
+     * this hands it to the scheduler's delegate directly, as the scheduler would: on Android,
+     * `FabricUIManager.dispatchCommand` (any thread), which queues it for the next frame's
+     * mount, before that frame is drawn.
+     */
+    void setText(const Target &target, int eventCount, const std::string &text, int start, int end) {
+      auto node = currentNode(target);
+      auto scheduler = dynamic_cast<Scheduler *>(uiManager->getDelegate());
+      auto delegate = scheduler ? scheduler->getDelegate() : nullptr;
+      if (!node || !delegate) {
+        return;
+      }
+      delegate->schedulerDidDispatchCommand(
+          ShadowView(*node), "setTextAndSelection", folly::dynamic::array(eventCount, text, start, end));
+    }
+
+    /** The node's ShadowNode in its surface's current tree, or null if it isn't in it. */
+    std::shared_ptr<const ShadowNode> currentNode(const Target &target) {
       std::shared_ptr<const ShadowNode> node;
       uiManager->getShadowTreeRegistry().visit(target.family->getSurfaceId(), [&](const ShadowTree &tree) {
         auto root = tree.getCurrentRevision().rootShadowNode;
@@ -236,9 +277,7 @@ class Applier : public jsi::HostObject {
           node = parent.get().getChildren().at(index);
         }
       });
-      if (node) {
-        uiManager->setIsJSResponder(node, on, true);
-      }
+      return node;
     }
 
     /** The UIManager's listener: queues matches and dispatches them; true to keep the event from JS. */

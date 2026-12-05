@@ -3,9 +3,10 @@
 A native layer for Solid 2.0 on React Native's bridgeless architecture (Fabric, JSI). See
 [docs/architecture.md](docs/architecture.md) for the design, decisions and milestones.
 
-**Status: M3 on Android.** M1 and M2 are done on the Android emulator: Solid renders through Fabric,
+**Status: M4 on Android.** M1 and M2 are done on the Android emulator: Solid renders through Fabric,
 commits once per task, and creates and clears 1,000-row lists within 15% of React.
-`@solid-native/animated` drives props from the UI thread ([docs/animated.md](docs/animated.md)).
+`@solid-native/animated` drives props from the UI thread ([docs/animated.md](docs/animated.md)), and
+`TextInput` formats typed text there before it's drawn ([docs/textinput.md](docs/textinput.md)).
 iOS has never been built. [docs/device-bringup.md](docs/device-bringup.md) has the device checks.
 
 ## Layout
@@ -13,9 +14,9 @@ iOS has never been built. [docs/device-bringup.md](docs/device-bringup.md) has t
 | Package | What it is |
 |---|---|
 | `packages/renderer` (`@solid-native/renderer`) | Solid universal renderer over `nativeFabricUIManager`: JS host-node mirror, one batched commit per flush, event routing, surface start/stop, JSX types. `./testing` exports `FakeFabric`. |
-| `packages/core` (`@solid-native/core`) | `View`, `Text` (nested text becomes `RCTVirtualText`), `Pressable` (on a port of RN's `Pressability`), `ScrollView` (host structure only). |
+| `packages/core` (`@solid-native/core`) | `View`, `Text` (nested text becomes `RCTVirtualText`), `Pressable` (on a port of RN's `Pressability`), `ScrollView` (host structure only), `TextInput` (native-owned text, commands, UI-thread `format`). |
 | `packages/animated` (`@solid-native/animated`) | UI-thread values: `createUIValue`, `createUIMemo`, `toUI`, `toJS`, UI values in style props (colors too), `withTiming`/`withSpring`, `on<Event>UI` handlers and `pan`. Graph on the worklets UI runtime, C++ module over RN's AnimationBackend. `./babel` rejects JS signals in worklets; `./testing` runs the graph in Node. |
-| `apps/example` | Bare RN 0.88.1 app (Android/iOS) on a React-free startup. Opens on a playground menu with a demo of each feature (`src/Playground.tsx`: basics, components, UI values, scroll and pan, swipe rows, mount checks); `--es screen <id>` opens one directly. `pnpm check:bundle` bundles it and fails if React gets in. |
+| `apps/example` | Bare RN 0.88.1 app (Android/iOS) on a React-free startup. Opens on a playground menu with a demo of each feature (`src/Playground.tsx`: basics, components, text input, UI values, scroll and pan, swipe rows, mount checks); `--es screen <id>` opens one directly. `pnpm check:bundle` bundles it and fails if React gets in. |
 
 JSX is compiled by `@solidjs/babel-plugin` with `generate: "universal"` and
 `moduleName: "@solid-native/renderer"` (see `vitest.config.ts`; Metro will use the same config).

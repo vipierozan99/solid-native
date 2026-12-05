@@ -2,7 +2,7 @@ import { createSignal, flush, Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { render } from "@solid-native/renderer";
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
-import { ScrollView, View } from "@solid-native/core";
+import { ScrollView, TextInput, View } from "@solid-native/core";
 import { createUIValue, type UIValue } from "../src/core";
 import { pan, type PanEvent } from "../src/gestures";
 import { installTestUIThread, type TestUIThread } from "../src/testing";
@@ -165,6 +165,26 @@ describe("UI-thread events", () => {
       [row, true],
       [row, false],
     ]);
+  });
+
+  it("formats a TextInput's text on the UI thread, and JS gets the same text without a write of its own", async () => {
+    const seen: string[] = [];
+    const upper = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    await mount(() => <TextInput testID="input" format={upper} onChangeText={(t) => seen.push(t)} />);
+    const input = fabric.findByTestID(ROOT, "input");
+    // JS has its own onChange, so the event still reaches it.
+    expect(ui.listening).toContainEqual(["listen", input.tag, "topChange", false]);
+
+    const typed = { text: "a-bx-c", eventCount: 2, selection: { start: 4, end: 4 } };
+    ui.emit(input.tag, "topChange", typed);
+    expect(ui.texts).toEqual([[input.tag, 2, "ABXC", 3, 3]]);
+    // Already formatted: nothing to write.
+    ui.emit(input.tag, "topChange", { text: "ABXC", eventCount: 4, selection: { start: 4, end: 4 } });
+    expect(ui.texts).toHaveLength(1);
+
+    fabric.dispatchEvent(input, "topChange", typed);
+    expect(seen).toEqual(["ABXC"]);
+    expect(fabric.commands).toEqual([]);
   });
 
   it("keeps events from JS when only a UI handler takes them, and tracks the JS handler", async () => {

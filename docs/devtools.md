@@ -1,121 +1,186 @@
 # Devtools and debugging
 
-What a Solid Native app can use to debug today, what doesn't work, and what to build. Checked
-on the emulator (Android, debug build, RN 0.88.1, Solid 2.0.4) with an app made by
-`create-solid-native`.
+How to debug a Solid Native app: RN DevTools (a Chrome DevTools window with Elements, Console,
+Sources and Network tabs), the dev overlay, and the dev menu. Then how it works, what doesn't,
+and what's planned. Checked on the Android emulator (debug build, RN 0.88.1, Solid 2.0.4) with
+the playground (`apps/example`) and an app made by `create-solid-native`.
 
-## The Elements tab
+## Setup
 
-RN DevTools (the dev menu's "Open DevTools", or `j` in the dev server's terminal) has an
-Elements tab for a Solid Native app, as for a web page:
+Nothing to add: an app whose `metro.config.js` uses `withSolidNative` (`create-solid-native`'s
+apps and the playground do) gets it all in dev builds. You need Chrome or Edge installed:
+RN DevTools opens in it.
+
+```sh
+cd apps/example
+pnpm start            # the dev server (Metro); keep it running
+pnpm android          # in a second terminal: build, install and open the app
+```
+
+Then open DevTools, either way:
+- press `j` in the dev server's terminal, or
+- open the dev menu on the device (Ctrl+M on the emulator, or `adb shell input keyevent 82`) and
+  pick "Open DevTools".
+
+One window per app; reopening it reconnects. It stays connected across reloads.
+
+After changing `metro.config.js` or updating `@solid-native/metro-config`, restart the dev
+server: it loads the DevTools changes when it starts.
+
+## The tabs
+
+| Tab | What it does in a Solid Native app |
+| --- | --- |
+| **Elements** | The native view tree, live; styles (editable), box model, picking a view by touch. Ours: see below. |
+| **Console** | The app's `console.*` logs and Solid's dev warnings; evaluates JS in the app. `$0` is the selected view. |
+| **Sources** | The app's and the packages' sources (through source maps); breakpoints, `debugger`, stepping. |
+| **Network** | `fetch` and `XMLHttpRequest`: headers, status, timing, response bodies. RN reports these from native. |
+| **Performance**, **Memory** | RN's own (JS profiling, heap snapshots); not checked with Solid Native yet. |
+
+The Components and Profiler tabs (React DevTools) are hidden: they show React's component tree,
+and a Solid app has none. See [the plan](#plan) for a Solid one.
+
+### Elements
+
 - **The tree**: each surface's native views by name (`View`, `Text`, `ScrollView`, a library's
-  `RNSScreen`, an Expo module's `ExpoImage`) and their text, with each view's props as attributes,
-  its style as one `style` attribute, and `component`: the app component it was created in
-  (Solid's owner names, past Solid Native's primitives and Solid's control flow). It follows
-  the app: views added, removed and changed show up as they happen.
-- **Hover** a node to outline its view on the device, as Chrome does a page's: content,
-  padding, border and margin, each in its color.
+  `RNSScreen`, an Expo module's `ExpoImage`) and their text. Each view's props are attributes
+  (handlers show as `ƒ`), its style is one `style` attribute, and `component` is the app
+  component it was created in (`Inbox`, from Solid's owner names; Solid Native's primitives and
+  Solid's control flow are skipped). Views added, removed and changed show up as they happen.
+- **Hover** a node to outline its view on the device, as Chrome does a page's: content
+  (blue), padding (green), border (yellow) and margin (orange).
+- **Pick a view by touch**: the arrow at the top left (or Ctrl+Shift+C), then touch the device.
+  The view under your finger is outlined as you move; lifting selects it in the tree. While
+  picking, touches don't reach the app.
 - **Styles** shows the view's style as an element's inline style, in CSS names
-  (`background-color`), and edits it: change, add or untick a property and the view changes
-  on the device, until the app writes its style again. `16` and `16px` are both 16; JSON values
-  (`transform: [{"rotate": "10deg"}]`) work too. A value shown as `(UI value)` lives on the UI
-  thread and stays as it is. Shorthands come first, so the pane strikes out what RN overrides
-  (`border-width` before `border-bottom-width`, which wins in RN wherever it is).
-- **Computed** has the style, the view's page position (`layout.x`, `layout.y`), and the box
-  diagram: size, padding, border and margin, resolved from the style as Yoga does
-  (`paddingStart` over `paddingLeft` over `paddingHorizontal` over `padding`; percentages of the
-  parent's width). The diagram's numbers can be edited too.
-- **`$0`** in the Console is the view selected in the tree (its host node: `$0.nativeProps`,
-  `$0.style`, `$0.measure(...)`), and `$1` to `$4` the ones selected before it. Hermes has no
-  console command-line API, so these are globals the selection sets.
-- **Select an element** (the arrow, or Ctrl+Shift+C): touch the device to outline the view
-  under your finger, lift to select it in the tree.
+  (`background-color`), and edits it: click a value to change it, click after the last line to
+  add a property, untick one to switch it off. The view changes on the device at once, until
+  the app writes its style again (a signal changes, a re-render of that view's props).
+  - Values: `16` and `16px` are both 16, `50%` and colors are as in RN, JSON works for the rest
+    (`transform: [{"rotate": "10deg"}]`, `shadow-offset: {"width": 0, "height": 2}`).
+  - Any RN style key works, in CSS spelling: `padding-horizontal`, `elevation`,
+    `text-align-vertical`.
+  - `(UI value)`: an animated value that lives on the UI thread (`@solid-native/animated`). It
+    stays as it is.
+  - Shorthands are listed first, so the pane strikes out what RN overrides: in RN
+    `border-bottom-width` beats `border-width` wherever each is.
+- **Computed** has the style, the view's position on the page (`layout.x`, `layout.y`), and the
+  box diagram: size, padding, border and margin, resolved from the style as Yoga does
+  (`paddingStart` over `paddingLeft` over `paddingHorizontal` over `padding`; percentages are of
+  the parent's width). Double-click a number in the diagram to change it.
 - **Edit an attribute** (double-click it): the prop changes on the device, until the app writes
-  it again. `style="padding: 4; backgroundColor: red"` sets the style.
+  it again. `style="padding: 4; backgroundColor: red"` sets the whole style.
+- **Use a view in the Console**: the selected view is `$0` (see below), or right-click a node,
+  "Store as global variable".
 
-Checked on the emulator with `react-native start` and with `expo start` (whose own "Expo
-Network" tab keeps working beside it).
+### Console
 
-**How.** Hermes has no DOM, so RN's frontend leaves Elements out and the app rejects its
-requests. `withSolidNative` (`@solid-native/metro-config`, `devtools.cjs`) adds both halves to
-the dev server: it serves RN's DevTools page with the Elements panel registered, and gives the
-inspector proxy a custom message handler that answers the DOM, CSS and Overlay domains by
-calling the renderer's `__SOLID_NATIVE_DEVTOOLS__` (`packages/renderer/src/devtools.ts`, dev
-builds only) with `Runtime.evaluate`, and turns the app's reports of tree changes (through a
-`Runtime.addBinding` binding) into DOM events. Neither CLI lets an app's config pass the proxy
-a handler, but both create the dev middleware after loading `metro.config.js`: the config wraps
-`createDevMiddleware` there. `withSolidNative(config, { devtools: false })` leaves DevTools as
-RN ships it.
+- The app's logs, with the file and line they come from (source-mapped).
+- Solid's dev build reports reactivity mistakes here, with the component path and a docs link:
 
-Not done: the Components and Profiler tabs, which stay React's (see below); `auto` margins and
-right-to-left layout in the box diagram; `$`, `$$`, `inspect()` and the console's other DOM
-helpers.
+  ```
+  [STRICT_READ_UNTRACKED] Reactive value read directly in <App> will not update. Move it into a
+  tracking scope (JSX, a memo, or an effect's compute function).
+    in children › computed › children › <App>
+  ```
 
-## What works
+- What you type runs in the app (Hermes). `$0` is the view selected in Elements and `$1` to `$4`
+  the ones selected before it: their host nodes, with `nativeProps`, `style`, `children`,
+  `parent`, `measure(callback)` and `dispatchCommand(name, args)`. Chrome's other helpers (`$`,
+  `$$`, `inspect()`, `copy()`) aren't there: Hermes has none.
 
-**RN DevTools' JS debugger.** Metro lists the app as a Hermes target (`/json/list`, "React
-Native Bridgeless"). The dev menu's "Open DevTools" (or `j` in Metro's terminal) opens RN
-DevTools on it. Driving the same protocol (CDP, through Metro's inspector proxy) from a script:
-- `Runtime.evaluate` runs code in the app.
-- The bundle arrives with its source map URL. The map lists the app's `.tsx` files and the
-  packages' sources by their paths on Metro, so the Sources tab shows them and breakpoints map
-  to them.
-- `console` calls arrive as `Runtime.consoleAPICalled`: the Console tab shows the app's logs.
-- `debugger` pauses with call frames.
+Logs also go to logcat (`adb logcat -s ReactNativeJS`), not to the dev server's terminal (RN
+stopped that in 0.77, for React apps too).
 
-The proxy accepts several debuggers at once (`supportsMultipleDebuggers`) and only clients
-whose `Origin` is the dev server's host (`localhost` and the like).
+### Sources
 
-**Network.** RN 0.88 reports the app's requests (fetch, XMLHttpRequest) from native, without
-React: the Network tab shows each with its headers, status, timing and response body. Checked
-with a `fetch` from the example app.
+The bundle comes with its source map, so Sources lists the app's `.tsx` files and the packages'
+sources (Ctrl+P to open one). Breakpoints, `debugger;`, stepping, scope and watch work, as in
+an RN app. Exceptions can pause there too ("Pause on exceptions").
 
-**Logs.** `console.*` goes to logcat (`ReactNativeJS`) and to RN DevTools' Console. Not to
-Metro's terminal: RN stopped streaming logs there in 0.77, so this matches a React app.
+### Network
 
-**Solid's dev build** (new: `@solid-native/metro-config` adds the `development` condition for
-`solid-js` and `@solidjs/*` in dev bundles; Metro sets none, so we had Solid's production build).
-It reports reactivity mistakes with the component path and a docs link, for example:
+Every `fetch` and `XMLHttpRequest`: method, URL, status, headers, timing and the response body.
+In an Expo
+app (`expo start`), Expo's own "Expo Network" tab is there too.
 
-```
-[STRICT_READ_UNTRACKED] Reactive value read directly in <App> will not update. Move it into a
-tracking scope (JSX, a memo, or an effect's compute function).
-  in children › computed › children › <App>
-```
+## Beside DevTools
 
-It costs about 35 KB in the dev bundle; release bundles keep the production build.
+- **The dev overlay** (docs/dx.md): compile errors, render errors and uncaught errors on the
+  device, with stacks mapped to source and a code frame. Saving the fix closes it.
+- **Fast refresh**: saving a file re-runs it in the app (docs/dx.md).
+- **The dev menu**: Reload, Open DevTools, Change Bundle Location, Disable Fast Refresh, and the
+  Perf Monitor (UI-thread FPS, dropped frames, stutters; it needs Android's "display over other
+  apps" permission, as in any RN app).
 
-**The dev overlay** (docs/dx.md): compile, render and uncaught errors, with stacks mapped to
-source and a code frame.
+## When it doesn't work
 
-**Native tools in the dev menu.** Reload, Change Bundle Location, Disable Fast Refresh, and the
-Perf Monitor (UI-thread FPS, dropped frames, stutters; it needs Android's "display over other
-apps" permission, as in any RN app).
+- **No Elements tab, or React's Components tab shows**: the dev server was started before
+  `withSolidNative` took effect (or before an update). Restart it, then reopen DevTools.
+- **The tree is empty**: a release build. DevTools' app side is in dev builds only.
+- **DevTools doesn't open with `j`**: no Chrome or Edge found. Open
+  `http://localhost:8081/json/list` and, in Chrome or Edge, `http://localhost:8081` followed by
+  the app's `devtoolsFrontendUrl`.
+- **A style edit is gone**: the app wrote that view's style again. Edits are for trying things;
+  copy what works into the code.
+- **Turning it off**: `withSolidNative(config, { devtools: false })` gives DevTools as RN ships
+  it (no Elements tab, React DevTools' tabs back).
+
+## How it works
+
+Chrome DevTools talks CDP to the app through the dev server's inspector proxy
+(@react-native/dev-middleware). Hermes speaks CDP's JS domains (Runtime, Debugger, Console),
+and RN's native side the Network domain. For the rest:
+
+- **The page.** RN's frontend has the Elements panel's code but doesn't register it, and it
+  registers React DevTools' tabs. The dev server serves RN's page with the Elements panel added
+  (`panels/elements/elements-meta.js`), and a script, `devtools-page.js` in
+  `@solid-native/metro-config`, that takes React DevTools' tabs out once the window is up.
+- **The DOM.** Hermes has no DOM and rejects DOM, CSS and Overlay requests. A custom message
+  handler on the proxy (`devtools.cjs`) answers them: it calls the renderer's
+  `__SOLID_NATIVE_DEVTOOLS__` (`packages/renderer/src/devtools.ts`, installed in dev builds)
+  with `Runtime.evaluate`. The app reports changes to the tree through a binding the handler adds
+  (`Runtime.addBinding`), which it turns into DOM events. A view's id is its tag.
+- **Styles** are each view's inline style, given a style sheet id and source ranges so the pane
+  edits it: its edits come back as `CSS.setStyleTexts`, which sets the view's style.
+- **Getting in.** Neither `react-native start` nor `expo start` lets an app's config pass the
+  proxy a handler, but both create the dev middleware after loading `metro.config.js`:
+  `withSolidNative` wraps `createDevMiddleware` there, in RN's CLI's copy and Expo's CLI's, and
+  keeps the handler Expo's passes (its network tab).
 
 ## What doesn't
 
-- **Element Inspector** (dev menu): does nothing. RN implements it in React (its `AppContainer`
-  listens for `toggleElementInspector`). The Elements tab's "select an element" does the same.
-- **React DevTools** (RN DevTools' Components and Profiler panels): React only. Our setup leaves
-  out React DevTools' backend.
-- **`solid-devtools`** (the browser extension and its `@solid-devtools/*` packages): Solid 1.9
-  only, and built for the DOM.
-- **Console errors and warnings in the overlay**: LogBox's `addLog` and `addConsoleLog` do
-  nothing in our stub. Solid's warnings are in logcat and RN DevTools only.
+- **Element Inspector** (dev menu): does nothing; RN implements it in React. Use the Elements
+  tab's picker.
+- **`solid-devtools`** (the browser extension and `@solid-devtools/*`): Solid 1.9 only, and built
+  for the DOM.
+- **Warnings in the overlay**: Solid's warnings and `console.warn`/`console.error` show in the
+  Console and logcat, not on the device.
+- **The box diagram**: `auto` margins count as 0, and layout is taken as left-to-right.
 
 ## What Solid 2 gives tools
 
 Solid 2 builds devtools hooks in, instead of leaving them to an extension:
-- `OBSERVE` (every build): `diagnostics.subscribe(listener)` for the diagnostics above as
-  records (code, severity, message, owner path), `ownerPath(subject)` for the component path of
-  an owner or signal, `exclude(owner)` so a tool's own UI isn't reported.
+- `OBSERVE` (every build): `diagnostics.subscribe(listener)` for the dev warnings as records
+  (code, severity, message, owner path), `ownerPath(subject)` for the component path of an
+  owner or signal (the Elements tab's `component`), `exclude(owner)` so a tool's own UI isn't
+  reported.
 - `DEV` (dev build): `getChildren`, `getSignals`, `getParent`, `getSources` and `getObservers`
   walk the owner and dependency graph, `setSignal` writes a signal, and `hooks` notify on
   changes.
 
-## What to build
+## Plan
 
-1. **Solid's warnings in the overlay**: subscribe to `OBSERVE.diagnostics` in the dev error
+1. **A component tree, with signals.** Solid's owner tree (components, their props, signals and
+   memos with their values, editable with `DEV.setSignal`), selecting a component outlines its
+   views. Two ways to show it:
+   - **(b) In the Components tab**, by answering React DevTools' protocol from the app (the
+     tab's backend talks over the `__FUSEBOX_REACT_DEVTOOLS_DISPATCHER__` binding): signals and
+     memos where React shows hooks. Reuses a UI people know; the protocol is React DevTools'
+     internal one and changes with its versions, so each RN upgrade needs checking. The
+     Profiler stays hidden: Solid has no re-renders to time.
+   - **(c) A Solid tab of our own**, registered in the page as the Elements panel is, over the
+     same handler and global. Ours to shape (the dependency graph, which effects re-ran and
+     why), but its UI is ours to build.
+2. **Solid's warnings in the overlay**: subscribe to `OBSERVE.diagnostics` in the dev error
    store, as warnings beside the errors.
-2. **Signals in DevTools**: a sidebar pane or a panel of the component tree's signals and their
-   values (`DEV.getSignals`, editing with `DEV.setSignal`), over the same handler and global.

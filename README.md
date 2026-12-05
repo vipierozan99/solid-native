@@ -8,6 +8,8 @@ commits once per task, and creates and clears 1,000-row lists within 15% of Reac
 `@solid-native/animated` drives props from the UI thread ([docs/animated.md](docs/animated.md)), and
 `TextInput` formats typed text there before it's drawn ([docs/textinput.md](docs/textinput.md)).
 iOS has never been built. [docs/device-bringup.md](docs/device-bringup.md) has the device checks.
+Debugging: RN DevTools with an Elements tab for the native view tree, plus Console, Sources and
+Network ([docs/devtools.md](docs/devtools.md)).
 
 ## Layout
 

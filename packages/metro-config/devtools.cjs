@@ -298,12 +298,22 @@ function declarations(/** @type {string} */ text) {
 const inset = (/** @type {number[]} */ [x, y, w, h], /** @type {number[]} */ [t, r, b, l]) => [x + l, y + t, Math.max(0, w - l - r), Math.max(0, h - t - b)];
 const quad = (/** @type {number[]} */ [x, y, w, h]) => [x, y, x + w, y, x + w, y + h, x, y + h];
 
-/** RN's DevTools page, with the Elements panel registered before the app starts. */
+/** Where the page loads devtools-page.js from: beside the frontend's files, which it imports. */
+const PAGE_SCRIPT = '/debugger-frontend/solid-native/devtools-page.js';
+
+/**
+ * RN's DevTools page, with the Elements panel registered before the app starts, and
+ * devtools-page.js after it (which hides React DevTools' tabs). The page's CSP allows only
+ * scripts from the server, hence a file and not an inline script.
+ */
 function elementsFrontendHtml(/** @type {string} */ frontendDir) {
   const html = fs.readFileSync(path.join(frontendDir, 'rn_fusebox.html'), 'utf8');
   const entry = '<script type="module" src="./entrypoints/rn_fusebox/rn_fusebox.js"></script>';
   if (!html.includes(entry)) return html;
-  return html.replace(entry, `<script type="module" src="./panels/elements/elements-meta.js"></script>\n${entry}`);
+  return html.replace(
+    entry,
+    `<script type="module" src="./panels/elements/elements-meta.js"></script>\n${entry}\n<script type="module" src=".${PAGE_SCRIPT.slice('/debugger-frontend'.length)}"></script>`,
+  );
 }
 
 /** Wraps a createDevMiddleware: the handler (composed with any the caller passes), and the page. */
@@ -334,6 +344,11 @@ function wrapCreateDevMiddleware(/** @type {any} */ original) {
       if (url.split('?')[0] === '/debugger-frontend/rn_fusebox.html') {
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.end(elementsFrontendHtml(frontendDir));
+        return;
+      }
+      if (url.split('?')[0] === PAGE_SCRIPT) {
+        res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        res.end(fs.readFileSync(path.join(__dirname, 'devtools-page.js'), 'utf8'));
         return;
       }
       middleware(req, res, next);

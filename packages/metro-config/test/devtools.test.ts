@@ -125,6 +125,8 @@ describe("the Elements tab's dev-server handler", () => {
     const html: string = elementsFrontendHtml(frontend);
     expect(html.indexOf("panels/elements/elements-meta.js")).toBeGreaterThan(0);
     expect(html.indexOf("panels/elements/elements-meta.js")).toBeLessThan(html.indexOf("entrypoints/rn_fusebox/rn_fusebox.js"));
+    // The script that hides React DevTools' tabs, after the entry, from the server (the CSP).
+    expect(html.indexOf('src="./solid-native/devtools-page.js"')).toBeGreaterThan(html.indexOf("entrypoints/rn_fusebox/rn_fusebox.js"));
   });
 
   it("keeps a handler the dev server's caller passes (Expo's CLI), after its own", () => {

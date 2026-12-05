@@ -17,3 +17,27 @@ declare module "react-native/Libraries/EventEmitter/RCTDeviceEventEmitter" {
   };
   export default RCTDeviceEventEmitter;
 }
+
+declare module "react-native/Libraries/Image/resolveAssetSource" {
+  export default function resolveAssetSource(source: number | { uri: string }): { uri: string; width?: number; height?: number; scale?: number; headers?: Record<string, string> } | null;
+}
+
+declare module "react-native/Libraries/Components/StatusBar/NativeStatusBarManagerAndroid" {
+  const StatusBarManager: { getConstants(): { HEIGHT: number }; setStyle(style?: string | null): void; setHidden(hidden: boolean): void };
+  export default StatusBarManager;
+}
+
+declare module "react-native/Libraries/Components/StatusBar/NativeStatusBarManagerIOS" {
+  const StatusBarManager: { getConstants(): { HEIGHT: number }; setStyle(style: string | null | undefined, animated: boolean): void; setHidden(hidden: boolean, animation: string): void };
+  export default StatusBarManager;
+}
+
+declare module "react-native/Libraries/Components/Keyboard/NativeKeyboardObserver" {
+  const KeyboardObserver: { addListener(event: string): void; removeListeners(count: number): void } | null;
+  export default KeyboardObserver;
+}
+
+declare module "react-native/Libraries/Utilities/NativeAppearance" {
+  const NativeAppearance: { getColorScheme(): "light" | "dark" | null } | null;
+  export default NativeAppearance;
+}

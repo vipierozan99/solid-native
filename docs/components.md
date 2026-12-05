@@ -1,0 +1,61 @@
+# The component kit
+
+What `@solid-native/core` has beyond `View`, `Text`, `Pressable`, `ScrollView`, `TextInput`
+and `List`: RN's everyday components, over the native views RN already ships, so they need no
+native code of their own. Each takes RN's props and behaves as RN's does, with the differences
+below. The playground's "Component kit" screen (`--es screen kit`) shows all of them.
+
+| Component | Native view (Android / iOS) | Notes |
+| --- | --- | --- |
+| `Switch` | `AndroidSwitch` / `Switch` | Controlled: a toggle the app doesn't take flips back. |
+| `ActivityIndicator` | `AndroidProgressBar` / `ActivityIndicatorView` | `size`: `small` (20), `large` (36) or a number. |
+| `Image` | `RCTImageView` | `source` as in RN (`require`, `{ uri, headers }`, several sizes), or `src`. |
+| `StatusBar` | `StatusBarManager` module | Renders nothing; a stack of mounted bars, last one wins. |
+| `Modal` | `RCTModalHostView` | Content in a window of its own; Back calls `onRequestClose`. |
+| `SafeAreaView` | `RCTSafeAreaView` | Pads by the system bars and cutout, on Android too. |
+| `KeyboardAvoidingView` | `RCTView` | `padding`, `height` or `position` by what the keyboard covers. |
+| `RefreshControl` | `AndroidSwipeRefreshLayout` / `PullToRefreshView` | For `ScrollView`'s `refreshControl`. |
+| `Keyboard` | keyboard events | `addListener`, `dismiss`, `isVisible`, `metrics`. |
+
+## Controlled values
+
+`Switch` and `RefreshControl` are controlled the way RN's are. Native changes first: the switch
+flips, or the spinner shows when pulled. The handler runs and its writes are applied. Then, if
+`value` or `refreshing` didn't follow, native is set back. So an app that ignores a toggle shows
+no change, with no React-style re-render to compare against:
+
+```tsx
+const [on, setOn] = createSignal(false);
+<Switch value={on()} onValueChange={setOn} />
+
+const [refreshing, setRefreshing] = createSignal(false);
+<ScrollView refreshControl={<RefreshControl refreshing={refreshing()} onRefresh={load} />}>
+```
+
+## Differences from RN
+
+- **`StatusBar`, with nothing mounted, follows the color scheme.** RN goes back to `default`,
+  which on Android means light icons: on a light app they vanish once the last `<StatusBar>`
+  unmounts. Here the base is `auto` (dark icons in light mode) until `StatusBar.setBarStyle`
+  sets one. There's no `backgroundColor` or `translucent`, as in RN 0.76+: Android apps draw
+  edge to edge, so pad with `SafeAreaView` or `StatusBar.currentHeight`.
+- **`KeyboardAvoidingView` measures itself in the window.** RN compares its parent-relative
+  `y` to the keyboard's screen position, which is right only when the view's parent is at the
+  top of the screen. It doesn't animate the change yet; RN uses `LayoutAnimation` with the
+  keyboard's timing.
+- **`Keyboard` is our own module.** RN's pulls in the React renderer (through
+  `dismissKeyboard` and `TextInputState`). `dismiss` blurs the focused `TextInput`.
+- **`Modal` unmounts its content while hidden**, as RN's does on Android. `transparent` gives
+  the content no background; `backdropColor` sets one.
+- **`Image` has no static methods** (`getSize`, `prefetch`, `queryCache`) and no
+  `ImageBackground` yet.
+- **`RefreshControl` on Android wraps the scroll view**, as RN's does: layout styles (margin,
+  flex, size, position) go on the refresh layout, the rest on the scroll view.
+
+## Not here yet
+
+`ImageBackground`, `Image.getSize`/`prefetch`, `TouchableOpacity`-style wrappers (use
+`Pressable`), `SectionList`, `Linking`, `Share`, `Alert`, `Vibration`, `Dimensions`/
+`useWindowDimensions`, `Appearance` change events. iOS is unbuilt, so the iOS halves above
+(`PullToRefreshView`, `UISwitch` commands, `KeyboardObserver`) are written from RN's code and
+not run.

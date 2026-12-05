@@ -9,3 +9,4 @@ export function nextCommit(): Promise<void> {
 export { default as SoundManager } from "./react-native/SoundManager";
 export { default as BackHandler } from "./react-native/BackHandler";
 export { default as DeviceEventEmitter } from "./react-native/RCTDeviceEventEmitter";
+export { default as StatusBarManager, calls as statusBarCalls } from "./react-native/StatusBarManager";

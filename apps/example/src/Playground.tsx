@@ -4,6 +4,7 @@ import { Pressable, ScrollView, Text, View } from "@solid-native/core";
 import type { JSX } from "@solid-native/renderer";
 import { App, Button, Row, styles } from "./App";
 import { ComponentsDemo } from "./ComponentsDemo";
+import { KitDemo } from "./KitDemo";
 import { AnimatedDemo } from "./AnimatedDemo";
 import { GesturesDemo } from "./GesturesDemo";
 import { SwipeDemo } from "./SwipeDemo";
@@ -47,6 +48,12 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
         title: "Components",
         detail: "Nested text spans, Pressable's pressed state and events, horizontal ScrollView",
         render: () => <ComponentsDemo />,
+      },
+      {
+        id: "kit",
+        title: "Component kit",
+        detail: "Switch, ActivityIndicator, Image, StatusBar, Modal, SafeAreaView, KeyboardAvoidingView, pull to refresh",
+        render: () => <KitDemo />,
       },
       {
         id: "textinput",

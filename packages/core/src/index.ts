@@ -1,8 +1,9 @@
-import { $PROXY } from "solid-js";
+import { $PROXY, untrack } from "solid-js";
 import Platform from "react-native/Libraries/Utilities/Platform";
 import {
   createElement,
   effect,
+  flattenStyle,
   insert,
   ref,
   setProp,
@@ -56,28 +57,42 @@ export interface ScrollViewProps extends ViewProps {
   /** Style of the content view, which holds the children. */
   contentContainerStyle?: Style;
   onScroll?: (event: NativeSyntheticEvent) => void;
+  /** Pull to refresh: a `<RefreshControl refreshing={…} onRefresh={…} />`. */
+  refreshControl?: JSX.Element;
 }
 
 /**
  * RN's `ScrollView` host structure: a scroll view (`RCTScrollView`, or on Android
  * `AndroidHorizontalScrollView` when horizontal) holding one content view, with RN's base styles.
- * Other props go to the scroll view as they are. No JS-side features yet (sticky headers,
- * keyboard handling, `scrollTo`).
+ * Other props go to the scroll view as they are; `refreshControl` takes a `RefreshControl`. No
+ * JS-side features yet (sticky headers, keyboard handling, `scrollTo`).
  */
 export function ScrollView(props: ScrollViewProps): JSX.Element {
   const horizontal = !!props.horizontal;
   const android = Platform.OS === "android";
   const scroll = createElement(horizontal && android ? "AndroidHorizontalScrollView" : "RCTScrollView");
   const content = createElement(horizontal && android ? "AndroidHorizontalScrollContentView" : "RCTScrollContentView");
+  // Created once: the prop is a getter that would make a new one on every read.
+  // In dev a component's output is an accessor (hot reload's boundary): read through it.
+  const refresh = untrack(() => {
+    let value: unknown = props.refreshControl;
+    while (typeof value === "function") value = (value as () => unknown)();
+    return value;
+  }) as HostNode | undefined;
+  const wrapped = !!refresh && android;
   const outer: ViewProps = {};
   for (const key of Object.keys(props)) {
-    if (key === "children" || key === "contentContainerStyle" || key === "style" || key === "horizontal") continue;
+    if (key === "children" || key === "contentContainerStyle" || key === "style" || key === "horizontal" || key === "refreshControl") continue;
     Object.defineProperty(outer, key, Object.getOwnPropertyDescriptor(props, key)!);
   }
+  const base = horizontal ? BASE_HORIZONTAL : BASE_VERTICAL;
   Object.defineProperty(outer, "style", {
     enumerable: true,
-    get: () => [horizontal ? BASE_HORIZONTAL : BASE_VERTICAL, props.style],
+    // Wrapped in Android's refresh layout, which takes the layout styles (RN's splitLayoutProps).
+    get: () => (wrapped ? [base, splitLayout(props.style).inner] : [base, props.style]),
   });
+  // A child scroll view handles the drag before the refresh layout around it.
+  if (wrapped && !("nestedScrollEnabled" in props)) outer.nestedScrollEnabled = true;
   if (horizontal) outer.horizontal = true;
   applyProps(scroll, outer);
   applyProps(content, {
@@ -89,8 +104,35 @@ export function ScrollView(props: ScrollViewProps): JSX.Element {
       return props.children;
     },
   });
+  if (refresh && !wrapped) {
+    // iOS: the refresh control is the scroll view's first child.
+    insert(scroll, refresh);
+  }
   insert(scroll, content);
-  return scroll;
+  if (!wrapped) return scroll;
+  effect(
+    () => [base, splitLayout(props.style).outer],
+    (style, prev) => {
+      setProp(refresh!, "style", style, prev);
+    },
+  );
+  insert(refresh!, scroll);
+  return refresh!;
+}
+
+/** The style keys that go on the layout around a scroll view: RN's `splitLayoutProps`. */
+const LAYOUT_KEYS = new Set([
+  "margin", "marginHorizontal", "marginVertical", "marginBottom", "marginTop", "marginLeft", "marginRight",
+  "flex", "flexGrow", "flexShrink", "flexBasis", "alignSelf",
+  "height", "minHeight", "maxHeight", "width", "minWidth", "maxWidth",
+  "position", "left", "right", "bottom", "top", "transform", "transformOrigin", "rowGap", "columnGap", "gap",
+]);
+
+function splitLayout(style: Style): { outer: Record<string, unknown>; inner: Record<string, unknown> } {
+  const outer: Record<string, unknown> = {};
+  const inner: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(flattenStyle(style))) (LAYOUT_KEYS.has(key) ? outer : inner)[key] = value;
+  return { outer, inner };
 }
 
 const BASE_VERTICAL = { flexGrow: 1, flexShrink: 1, flexDirection: "column", overflow: "scroll" };
@@ -135,6 +177,15 @@ export { List, type ListHandle, type ListProps } from "./list";
 export { Pressable, type PressableProps, type PressableState } from "./pressable";
 export { TextInput, type TextInputChangeEvent, type TextInputHandle, type TextInputProps } from "./text-input";
 export { Pressability, type PressabilityConfig, type Rect, type RectOrSize } from "./pressability";
+export { ActivityIndicator, type ActivityIndicatorProps } from "./activity-indicator";
+export { Image, type ImageProps, type ImageSource, type ImageURISource, type ResizeMode } from "./image";
+export { Keyboard, type KeyboardEvent, type KeyboardEventName, type KeyboardMetrics } from "./keyboard";
+export { KeyboardAvoidingView, type KeyboardAvoidingViewProps } from "./keyboard-avoiding-view";
+export { Modal, type ModalProps } from "./modal";
+export { RefreshControl, type RefreshControlProps } from "./refresh-control";
+export { SafeAreaView } from "./safe-area-view";
+export { StatusBar, type StatusBarAnimation, type StatusBarProps, type StatusBarStyle } from "./status-bar";
+export { Switch, type SwitchProps } from "./switch";
 
 // The dev error overlay (docs/dx.md), drawn over every surface in debug builds.
 import { setDevOverlay } from "@solid-native/renderer";

@@ -1,3 +1,4 @@
+import { onCleanup, untrack } from "solid-js";
 import Platform from "react-native/Libraries/Utilities/Platform";
 import { afterCommit, createElement, effect, type HostNode, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
 import { applyProps, type Style, type ViewProps } from "./index";
@@ -86,7 +87,15 @@ export interface TextInputProps extends Omit<ViewProps, "ref"> {
   ref?: (handle: TextInputHandle) => void;
 }
 
-const OWN = new Set(["children", "ref", "defaultValue", "format", "onChangeText", "onChange", "onChangeUI", "selection", "onSelectionChange"]);
+const OWN = new Set(["children", "ref", "defaultValue", "format", "onChangeText", "onChange", "onChangeUI", "selection", "onSelectionChange", "onFocus", "onBlur"]);
+
+// The focused input, for `Keyboard.dismiss` (RN's TextInputState).
+let focused: HostNode | null = null;
+
+/** Blurs the focused text input, which hides the keyboard. */
+export function blurFocusedInput(): void {
+  focused?.dispatchCommand("blur", []);
+}
 
 /**
  * A text field whose text belongs to native (architecture §7): typing changes it natively, and
@@ -99,7 +108,9 @@ export function TextInput(props: TextInputProps): JSX.Element {
     Platform.OS === "android" ? "AndroidTextInput" : props.multiline ? "RCTMultilineTextInputView" : "RCTSinglelineTextInputView",
   );
   const format = props.format;
-  let text = format ? format(props.defaultValue ?? "") : (props.defaultValue ?? "");
+  // The initial text, as in RN: read once, so a later value doesn't write over what's typed.
+  const initial = untrack(() => props.defaultValue) ?? "";
+  let text = format ? format(initial) : initial;
   let eventCount = 0;
   let selection: Selection = { start: text.length, end: text.length };
 
@@ -131,6 +142,17 @@ export function TextInput(props: TextInputProps): JSX.Element {
   }
   host.text = text;
   host.mostRecentEventCount = 0;
+  host.onFocus = (event: NativeSyntheticEvent) => {
+    focused = node;
+    props.onFocus?.(event);
+  };
+  host.onBlur = (event: NativeSyntheticEvent) => {
+    if (focused === node) focused = null;
+    props.onBlur?.(event);
+  };
+  onCleanup(() => {
+    if (focused === node) focused = null;
+  });
   host.onChange = (event: NativeSyntheticEvent) => {
     const native = event.nativeEvent as unknown as TextInputChangeEvent;
     eventCount = native.eventCount;

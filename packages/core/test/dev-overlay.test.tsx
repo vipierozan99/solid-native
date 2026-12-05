@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMemo, createSignal, Errored, Loading } from "solid-js";
 import { clearDevErrors, registerApp, setDevOverlay } from "@solid-native/renderer";
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
-import { DevOverlay, Text, View } from "@solid-native/core";
+import { DevOverlay, RefreshControl, ScrollView, Text, View } from "@solid-native/core";
 import { hot, refreshRuntime } from "../../renderer/src/refresh";
 import { RETRY_DELAY, setSymbolicator } from "../../renderer/src/dev-errors";
 import LogBox from "../../renderer/src/logbox-stub";
@@ -67,6 +67,16 @@ describe("dev overlay", () => {
     expect(has("devOverlay")).toBe(false);
     expect(has("screen")).toBe(true);
     expect(text()).toContain("fine");
+  });
+
+  it("puts a hot RefreshControl around the scroll view", async () => {
+    // Hot, a component's output is an accessor: ScrollView reads through it to the node.
+    refreshRuntime.register(RefreshControl, "core %exports% RefreshControl");
+    registerApp("Overlay", () => <ScrollView testID="scroll" refreshControl={<RefreshControl refreshing={false} />} />);
+    native.RN$AppRegistry.runApplication("Overlay", { rootTag: ROOT });
+    await nextCommit();
+    const [layout] = fabric.findAll(ROOT, (n) => n.viewName === "AndroidSwipeRefreshLayout");
+    expect(layout!.children.map((n) => n.props.testID)).toEqual(["scroll"]);
   });
 
   it("leaves errors under the app's own Errored to it: its fallback shows, not the overlay", async () => {

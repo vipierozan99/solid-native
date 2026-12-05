@@ -362,7 +362,7 @@ function SwipeRow(props: { contact: Contact }) {
 - `TextInput` with UI-thread `format` and native-owned text.
 - `ScrollView` with UI-thread scroll events.
 - Recycling list primitive.
-- `Modal`, `KeyboardAvoidingView`, `SafeArea` (reuse react-native-safe-area-context's native side).
+- `Modal`, `KeyboardAvoidingView`, `SafeAreaView`, `Switch`, `ActivityIndicator`, `StatusBar`, `RefreshControl` (docs/components.md).
 - Style system: StyleSheet-compatible object styles; UI values accepted in style props.
 
 ### Layer 6: Animation and gestures (`@solid-native/animated`)
@@ -436,9 +436,10 @@ gaps are breadth, most important first:
    C++ binding, the commit scheduling and the UI-thread graph were made and checked on Android.
 2. **Packages on npm, and `create-solid-native --expo`.** A two-minute first run, as
    `create-expo-app` gives; no `vendor/` tarballs.
-3. **The basic component kit.** `Image`, safe-area insets, `Modal`, `Switch`,
-   `ActivityIndicator`, `StatusBar`, `KeyboardAvoidingView`, `RefreshControl`: mostly thin
-   wrappers over views RN ships.
+3. **The basic component kit.** Done on Android (docs/components.md): `Image`,
+   `SafeAreaView`, `Modal`, `Switch`, `ActivityIndicator`, `StatusBar`,
+   `KeyboardAvoidingView`, `RefreshControl` and `Keyboard`, over views RN ships. Left:
+   `ImageBackground`, `Image.getSize`, and the small APIs (`Alert`, `Linking`, `Dimensions`).
 4. **Routing.** Tabs and deep links on react-native-screens, then a file-based layer, with
    navigation as a Solid transition (the old screen stays until the new one's data is in).
 5. **Ecosystem wrappers** for what people reach for and is React-only: gestures (pinch, rotate,

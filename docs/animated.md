@@ -28,8 +28,7 @@ const height = createUIMemo(() => {
   the task that made it.
 - **Style values.** A style key whose value holds UI values (`opacity: x`,
   `transform: [{ translateX: x }, { scale: 2 }]`) is driven from the UI thread and never sent in
-  the JS commit. Layout props (`layout-props.ts`) are committed to the shadow tree; the rest are
-  written straight to the view.
+  the JS commit. They're committed to the shadow tree from the UI thread, a commit per flush.
 - `toJS(source, initial?)`: a UI value or memo as a JS signal (`initial` until the first value
   arrives). Values come back through a JS task (worklets' `scheduleOnRN`), at most one per UI
   flush, and only when they change: derive something coarse on the UI thread first (a
@@ -121,21 +120,18 @@ would copy a plain function as a call back to JS, so each handle is mapped
 reader on the UI runtime (`src/native.ts`).
 
 **Native** (`cpp/SolidUIModule.cpp`). The graph hands `[target, props, layout]` updates, as raw
-props, to RN's `AnimationBackend`: layout props through a shadow-tree commit, the rest
-straight to views when on the main thread (see "JS to UI" for the other case). The backend's registry and commit hook keep UI values over
-later JS commits (docs/ui-thread-spike.md).
+props, to RN's `AnimationBackend`, and the applier commits all of them, layout or not, to the
+shadow tree: one commit per flush, mounted at once, as Reanimated does by default. The
+backend's registry and commit hook keep UI values over later JS commits
+(docs/ui-thread-spike.md). The backend's other path, writing non-layout props straight to the
+views, was used until the benchmark against Reanimated showed what it costs on Android (see
+"Two React Native behaviors" below).
 
 **JS to UI** (§9.1). JS's changes (`set`, `toUI`, new and changed bindings) wait for the
 renderer's commit. Then, in the same rendering update (the renderer's `afterCommit`), they're
 delivered with `runOnUISync`, which runs the graph on the JS thread while holding the UI
-runtime's lock (it doesn't switch threads). Only the main thread may write to views, so the
-applier picks the path per prop:
-
-- layout props, and non-layout props never written directly, go through one commit, which
-  also mounts the JS commit they follow: they land in the same frame;
-- a non-layout prop the UI thread has already written directly is pinned (below), and only a
-  direct write can change it. It's queued for the backend's next frame callback, on the main
-  thread, so it may land one frame after the JS commit.
+runtime's lock (it doesn't switch threads). They go through one commit, which also mounts
+the JS commit they follow: they land in the same frame.
 
 A task that only sets UI values still gets a rendering update.
 
@@ -163,18 +159,22 @@ resets the prop and makes the registry forget it.
 
 ## Two React Native behaviors this depends on
 
-- **Android pins directly written props.** Once a view's prop has been written directly
-  (`synchronouslyUpdateViewOnUIThread`), Android lays the last direct value over every later
-  commit's value for that prop, until a direct write sets it to `null` or the view is deleted
-  (`SurfaceMountingManager`, flag `overrideBySynchronousMountPropsAtMountingAndroid`, on by
-  default). So once a non-layout prop has been written directly, it must always take the direct
-  path, even in a batch that also commits. Found on the demo: a box written directly while the
-  header was static froze as soon as the header animated again and the whole batch went
-  through a commit. The applier tracks which props of each node are pinned (`Target::pinned`).
+- **Direct writes are expensive on Android, and pin the prop.** The backend's direct path
+  (`synchronouslyUpdateViewOnUIThread`) makes a JNI map per view per frame, and Android copies
+  it into Java maps to lay the last direct value over every later commit's value for that
+  prop (`SurfaceMountingManager.storeSynchronousMountPropsOverride`, flag
+  `overrideBySynchronousMountPropsAtMountingAndroid`, on by default). With 800 animated views
+  on the emulator, that copy was 15% of the main thread (simpleperf) and most of the Java
+  garbage; the commit path, which Reanimated uses by default, has neither. Turning the flag
+  off was faster still, but without the override, a JS commit (which the backend's commit hook
+  fills with the registry's values as of that commit) mounted after a UI frame would show the
+  previous frame's values for a frame. The applier used the direct path for the UI thread's
+  own changes until then, and had to track pinned props: a prop written directly could only
+  be changed directly again, so JS's changes to it waited for the next frame callback.
 - **Direct writes are main-thread only.** `FabricUIManager.synchronouslyUpdateViewOnUIThread`
-  asserts the UI thread in debug builds and doesn't check at all in release. The first version
-  of the applier wrote JS's non-layout values directly from the JS thread (inside
-  `runOnUISync`): in release it worked, touching Android views off the main thread.
+  asserts the UI thread in debug builds and doesn't check at all in release. An early applier
+  wrote JS's non-layout values directly from the JS thread (inside `runOnUISync`): in release
+  it worked, touching Android views off the main thread.
 - **On Android, the commit path only carries layout props and raw props**
   (docs/ui-thread-spike.md, "Same frame"). Everything is sent as raw props.
 
@@ -182,11 +182,10 @@ resets the prop and makes the registry forget it.
 
 - **Demo** (`--es screen animated`, `src/AnimatedDemo.tsx`): a header whose height is a UI memo
   of a `toUI` value and a UI value moved every frame by a worklet, and a box whose translateX
-  and opacity follow the same value. Height (a commit per frame) and translateX (a direct write)
-  stayed in step on every screenshot. Toggling `compact` from JS, blocking JS for 3 s, and
+  and opacity follow the same value. Height and translateX stayed in step on every screenshot. Toggling `compact` from JS, blocking JS for 3 s, and
   removing and re-adding the box all behave. "Stop at 0" sets the box's value from JS after
-  the UI thread has written it every frame: the box stops at x = 0 (the pinned, deferred path)
-  and stays there over later JS commits. The red box's color is an `interpolateColor` of the
+  the UI thread has written it every frame: the box stops at x = 0 and stays there over later
+  JS commits. The red box's color is an `interpolateColor` of the
   wave (red at the low end, blue at the high end), and a `toJS` readout of the wave, rounded,
   follows it. "Spring" moves a box 250 dp with `withSpring` from JS: it overshoots (to 830 px
   for a 677 px target) and settles on the target; "Timing" eases it with `withTiming`.

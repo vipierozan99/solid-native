@@ -15,6 +15,8 @@
 //              both libraries step their animations and apply the props.
 //   ui         IntendedVsync → SyncQueued: the main thread's part of the frame.
 // dropped: the vsyncs in the window that produced no frame.
+// With --rounds, it also prints and saves the median of each figure over the rounds: the
+// emulator shares the host's CPU, and a busy host slows a whole round.
 // CPU: the main (UI), JS and render threads' and the whole process's CPU time over the window, as
 // a share of one core.
 import { execFileSync } from "node:child_process";
@@ -143,6 +145,36 @@ for (let round = 0; round < rounds; round++) {
     }
   }
 }
+// Per app and N, the median over rounds of each figure: one round slowed by the host (the
+// emulator shares its CPU) doesn't move it.
+const median = (xs) => pct(xs, 50);
+const summary = [];
+for (const n of counts) {
+  for (const app of apps) {
+    const rs = results.filter((r) => r.app === app && r.n === n);
+    const m = (get) => r1(median(rs.map(get)));
+    summary.push({
+      app,
+      n,
+      fps: m((r) => r.fps),
+      dropped: m((r) => r.dropped),
+      anim: { p50: m((r) => r.anim.p50), p90: m((r) => r.anim.p90) },
+      ui: { p50: m((r) => r.ui.p50) },
+      frame: { p50: m((r) => r.frame.p50) },
+      cpu: { ui: m((r) => r.cpu.ui), process: m((r) => r.cpu.process) },
+    });
+  }
+}
+if (rounds > 1) {
+  console.log(`Median of ${rounds} rounds:`);
+  for (const s of summary) {
+    console.log(
+      `${s.app.padEnd(5)} n=${String(s.n).padStart(4)}  fps ${String(s.fps).padStart(4)}  dropped ${String(s.dropped).padStart(4)}%  ` +
+        `anim ${s.anim.p50}/${s.anim.p90}  ui ${s.ui.p50}  frame ${s.frame.p50}  cpu ui ${s.cpu.ui}% all ${s.cpu.process}%`,
+    );
+  }
+}
+
 adb("shell", "am", "force-stop", APPS.solid);
 adb("shell", "am", "force-stop", APPS.react);
 
@@ -154,6 +186,6 @@ if (args.label) {
     model: adb("shell", "getprop", "ro.product.model").trim(),
     android: adb("shell", "getprop", "ro.build.version.release").trim(),
   };
-  writeFileSync(file, JSON.stringify({ date: new Date().toISOString(), device, seconds, results }, null, 2) + "\n");
+  writeFileSync(file, JSON.stringify({ date: new Date().toISOString(), device, seconds, rounds, summary, results }, null, 2) + "\n");
   console.log(`Wrote ${file}`);
 }

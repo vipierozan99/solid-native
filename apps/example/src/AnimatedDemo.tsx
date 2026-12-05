@@ -74,7 +74,7 @@ export function AnimatedDemo() {
           testID="reset"
           label="Stop at 0"
           onPress={() => {
-            // A JS write to a value the UI thread has been writing (translateX is pinned).
+            // A JS write to a value the UI thread has been writing every frame.
             running.set(false);
             wave.set(0);
           }}

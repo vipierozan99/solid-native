@@ -323,33 +323,71 @@ the threads' CPU time.
   for a still screen, so frames overlap and 60 fps holds while it is over 16.7 ms.
 - **dropped**: vsyncs in the window with no frame.
 
-Emulator (`benchmarks/boxes-emulator.json`, 60 Hz, mean of 2 rounds):
+Emulator (`benchmarks/boxes-emulator.json`, 60 Hz, median of 3 rounds, with the commit-only
+applier described below):
 
 | N | | fps | dropped | anim (ms) | ui (ms) | frame (ms) | UI thread CPU | process CPU |
 |---|---|---|---|---|---|---|---|---|
-| 50 | Solid | 60.0 | 0.1% | 2.4 / 3.2 | 2.8 | 20.2 | 15.4% | 25.0% |
-| 50 | Reanimated | 59.8 | 0.5% | 2.9 / 3.7 | 3.3 | 20.6 | 18.6% | 26.1% |
-| 100 | Solid | 60.1 | 0.0% | 3.9 / 4.7 | 4.2 | 21.6 | 24.2% | 36.5% |
-| 100 | Reanimated | 60.0 | 0.1% | 4.1 / 5.0 | 4.5 | 21.8 | 25.1% | 33.4% |
-| 200 | Solid | 60.0 | 0.2% | 6.6 / 7.3 | 6.8 | 24.3 | 38.2% | 57.0% |
-| 200 | Reanimated | 60.0 | 0.1% | 6.9 / 7.6 | 7.1 | 24.6 | 40.9% | 53.2% |
-| 400 | Solid | 60.0 | 0.1% | 12.1 / 13.6 | 12.3 | 30.4 | 68.5% | 102.3% |
-| 400 | Reanimated | 59.5 | 0.9% | 11.1 / 13.8 | 11.8 | 30.1 | 69.7% | 89.2% |
-| 800 | Solid | 50.0 | 16.9% | 17.6 / 23.3 | 30.2 | 41.9 | 91.7% | 141.8% |
-| 800 | Reanimated | 49.5 | 17.6% | 17.7 / 20.6 | 29.9 | 33.9 | 93.5% | 125.0% |
-| 1600 | Solid | 26.1 | 56.6% | 35.3 / 39.7 | 66.3 | 83.5 | 93.4% | 144.2% |
-| 1600 | Reanimated | 23.7 | 60.5% | 37.2 / 40.0 | 70.9 | 83.5 | 93.3% | 123.2% |
+| 50 | Solid | 60.0 | 0.2% | 2.4 / 3.4 | 2.8 | 20.0 | 14.8% | 22.5% |
+| 50 | Reanimated | 60.1 | 0.0% | 2.6 / 3.8 | 2.9 | 16.9 | 16.9% | 26.2% |
+| 100 | Solid | 60.0 | 0.2% | 4.0 / 5.1 | 4.5 | 22.1 | 25.9% | 35.7% |
+| 100 | Reanimated | 60.1 | 0.0% | 4.6 / 5.4 | 4.9 | 22.2 | 28.2% | 38.2% |
+| 200 | Solid | 60.0 | 0.2% | 6.5 / 7.3 | 6.8 | 24.5 | 39.7% | 54.1% |
+| 200 | Reanimated | 60.1 | 0.0% | 7.2 / 8.3 | 7.4 | 25.1 | 43.5% | 58.2% |
+| 400 | Solid | 59.5 | 1.0% | 11.3 / 13.5 | 11.8 | 29.9 | 66.7% | 88.6% |
+| 400 | Reanimated | 60.0 | 0.2% | 9.4 / 13.7 | 9.7 | 27.9 | 63.9% | 85.7% |
+| 800 | Solid | 52.3 | 13.1% | 17.3 / 22.2 | 29.0 | 33.6 | 92.9% | 127.6% |
+| 800 | Reanimated | 46.9 | 21.9% | 18.5 / 21.2 | 31.5 | 50.1 | 92.8% | 123.6% |
+| 1600 | Solid | 26.0 | 56.7% | 35.3 / 38.1 | 65.3 | 83.4 | 92.0% | 124.9% |
+| 1600 | Reanimated | 22.9 | 61.8% | 38.5 / 42.4 | 74.1 | 83.5 | 93.8% | 123.9% |
 
-- **Parity.** The same frame rate at every N: 60 fps up to 400 boxes, 13–21% of frames
-  dropped at 800, about 25 fps at 1,600, where the UI thread is saturated in both. The time the
-  animations take per frame is within the run-to-run spread: Solid's median is 0.2–0.5 ms
-  lower up to 200 boxes and 1 ms higher at 400 (one round had Reanimated at 9.7). Per box
-  that's 22–30 µs a frame on the emulator's UI thread, for both.
-- **Solid's process uses more CPU off the UI thread** from 400 boxes on (about 105% against
-  90% at 400, 143% against 124% at 800 and 1,600). Per-thread `top` at 800 boxes puts it in
-  the Java heap: `HeapTaskDaemon` (GC) at 20% against 12%, and `HybridData Destructor` (which
-  frees fbjni objects) at 12% against 4%. RN's AnimationBackend, which the applier hands props
-  to, passes each view's props to Java as a separate map on every frame. Batching them, or
-  updating through a path that doesn't allocate a map per view, is the next thing to try.
+- **Parity up to 400 boxes, ahead from 800.** Both hold 60 fps up to 400 boxes. At 800
+  Solid drops 13% of frames against 22%, and at 1,600 it runs at 26 fps against 23. There
+  the UI thread is saturated in both. The animations' time per frame is within the
+  run-to-run spread: Solid is 0.2–0.6 ms lower up to 200 boxes and about 2 ms higher at 400,
+  where one Reanimated round was unusually fast. Per box, both take 22–30 µs a frame on the
+  emulator's UI thread.
+- **Process CPU is within 3–4 points from 400 boxes on**, down from 13–20 points before the
+  change below. Up to 200 boxes Solid uses less.
 - JS thread CPU is 0% in both, as it should be.
 
+### The extra CPU, and the fix
+
+The first run of this benchmark had Solid's process using 13–20 points more CPU than
+Reanimated's from 400 boxes on: about 102% against 89% at 400, and 142% against 125% at 800.
+Per-thread `top` showed it in the Java heap: GC (`HeapTaskDaemon`) and `HybridData Destructor`,
+which frees fbjni objects. The previous run's numbers are in git history
+(`benchmarks/boxes-emulator.json` at 239d4e5).
+
+simpleperf on the release build at 800 boxes pinned it down. The app's manifest is marked
+`<profileable android:shell="true"/>`, and simpleperf needs `adb root` on the emulator, where
+the `cpu-clock` event is otherwise refused:
+
+```sh
+adb root
+adb shell simpleperf record -p $(adb shell pidof com.solidexample) -g --duration 10 -o /data/local/tmp/perf.data
+adb shell simpleperf report -i /data/local/tmp/perf.data --sort comm,dso,symbol -g caller
+```
+
+The applier wrote non-layout props through RN AnimationBackend's direct path,
+`synchronouslyUpdateViewOnUIThread`. That path builds a JNI `ReadableNativeMap` for every view
+on every frame. On Android it also records each write as a mount override
+(`overrideBySynchronousMountPropsAtMountingAndroid`, on by default), which copies the view's
+props map. Together these took about 15% of the main thread's samples, and they fed the GC.
+
+Reanimated takes the other path by default: every frame's props go into one shadow-tree commit
+(its `ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS` flag is off). The applier now does the same. It
+merges each frame's updates per view and hands them to the backend as one commit, mounted
+synchronously in the same frame. Three variants were measured at 800 and 1,600 boxes on a quiet
+host:
+
+| Variant | 800 boxes | 1,600 boxes |
+|---|---|---|
+| Direct writes (before) | 50 fps | 26 fps |
+| Everything through the commit, merged per view (now) | 55 fps | 29 fps |
+| Direct writes with the mount override flag off | 58.5 fps | 36.5 fps |
+
+The flag-off variant is the fastest, but it was rejected. With the flag off, a later JS commit
+that touches the view mounts the stale committed value over the UI thread's, for one frame. The
+commit path has no such gap. The same-frame check (`--es screen frame`) still shows 0
+mismatches in its three modes. docs/animated.md has the details.

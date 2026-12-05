@@ -24,23 +24,10 @@ namespace facebook::react {
 
 namespace {
 
-/** Whether the caller is the process's main (UI) thread. */
-bool onMainThread() {
-#if defined(__APPLE__)
-  return pthread_main_np() != 0;
-#else
-  // Linux, Android: the main thread's id is the process id.
-  return gettid() == getpid();
-#endif
-}
-
 /**
  * A committed node, as the UI graph addresses it: its family (the same for every clone of the
  * node, so it outlives the ShadowNode it was made from) and tag. Crosses to the UI runtime by
  * reference, like any host object.
- *
- * `pinned` holds the props that have been written straight to the view (see Applier), guarded
- * by the applier's mutex.
  */
 class Target : public jsi::HostObject {
  public:
@@ -59,7 +46,6 @@ class Target : public jsi::HostObject {
 
   const std::shared_ptr<const ShadowNodeFamily> family;
   const Tag tag;
-  std::unordered_set<std::string> pinned;
 };
 
 AnimationMutation mutation(const Target &target, folly::dynamic props, bool viaCommit) {
@@ -76,20 +62,18 @@ AnimationMutation mutation(const Target &target, folly::dynamic props, bool viaC
  * backend's paths (Android's mount ignores typed non-layout props on the commit path;
  * docs/ui-thread-spike.md, "Same frame").
  *
- * Layout props are committed to the shadow tree. The rest are written straight to the views,
- * which only the main thread may do, and which pins the prop on Android: from then on the
- * view keeps the last direct value over every commit
- * (`overrideBySynchronousMountPropsAtMountingAndroid`). So:
+ * Every update is committed to the shadow tree, layout or not, in one commit per `apply`, as
+ * Reanimated does by default. The backend's other path, writing non-layout props straight to
+ * the views (`synchronouslyUpdateViewOnUIThread`), costs a JNI map per view per frame, and on
+ * Android a copy of it into Java maps so later commits can't override it
+ * (`overrideBySynchronousMountPropsAtMountingAndroid`): with 800 animated views on the
+ * emulator that was 15% of the main thread and most of the Java garbage
+ * (docs/benchmark.md, "Animations against Reanimated"). Through the commit, the shadow tree is
+ * the one record of every value: a JS commit gets the latest from the backend's registry, and
+ * a JS-thread change lands in the same frame as the JS commit it follows.
  *
- * - On the main thread (the UI graph's own changes), non-layout props are written directly.
- * - Elsewhere (JS's changes: the graph runs on the JS thread inside `runOnUISync`), a
- *   non-layout prop that isn't pinned yet goes through the commit with the layout props, and
- *   lands in the same frame as the JS commit. A pinned one can only be changed directly, so
- *   it's queued for the backend's next frame callback, on the main thread: it may show one
- *   frame after the JS commit.
- *
- * The commit goes first. With `commit` set there always is one, even if empty: it mounts the
- * JS commit these changes follow, now, so nothing can show before it.
+ * Every `apply` with updates commits, so one that follows a JS commit (`commit` set) also
+ * mounts that commit now, and nothing can show before it.
  */
 class Applier : public jsi::HostObject {
  public:
@@ -378,73 +362,32 @@ class Applier : public jsi::HostObject {
       return out;
     }
 
-    void apply(jsi::Runtime &rt, const jsi::Array &updates, bool commit) {
+    void apply(jsi::Runtime &rt, const jsi::Array &updates, [[maybe_unused]] bool commit) {
       auto strongBackend = backend.lock();
       if (!strongBackend) {
         return;
       }
-      auto onMain = onMainThread();
-      AnimationMutations viaCommit;
-      AnimationMutations direct;
-      std::shared_ptr<Target> anyTarget;
-      std::unique_lock lock(mutex);
+      // One mutation per node: the backend keeps one set of props per tag, and the graph sends
+      // a node's layout and other props as separate updates.
+      std::vector<std::pair<std::shared_ptr<Target>, folly::dynamic>> merged;
+      std::unordered_map<Tag, size_t> byTag;
       auto size = updates.size(rt);
       for (size_t i = 0; i < size; i++) {
         auto update = updates.getValueAtIndex(rt, i).asObject(rt).asArray(rt);
         auto target = update.getValueAtIndex(rt, 0).asObject(rt).getHostObject<Target>(rt);
-        auto isLayout = update.getValueAtIndex(rt, 2).getBool();
         auto props = jsi::dynamicFromValue(rt, update.getValueAtIndex(rt, 1));
-        anyTarget = target;
-        if (isLayout) {
-          viaCommit.batch.push_back(mutation(*target, std::move(props), true));
-          continue;
-        }
-        if (onMain) {
-          for (auto &[key, value] : props.items()) {
-            if (value.isNull()) {
-              target->pinned.erase(key.asString());
-            } else {
-              target->pinned.insert(key.asString());
-            }
-          }
-          direct.batch.push_back(mutation(*target, std::move(props), false));
-          continue;
-        }
-        folly::dynamic committed = folly::dynamic::object();
-        folly::dynamic later = folly::dynamic::object();
-        for (auto &[key, value] : props.items()) {
-          auto name = key.asString();
-          if (target->pinned.contains(name)) {
-            if (value.isNull()) {
-              target->pinned.erase(name);
-            }
-            later[key] = value;
-          } else {
-            committed[key] = value;
-          }
-        }
-        if (!committed.empty()) {
-          viaCommit.batch.push_back(mutation(*target, std::move(committed), true));
-        }
-        if (!later.empty()) {
-          deferred.batch.push_back(mutation(*target, std::move(later), false));
+        auto [it, added] = byTag.try_emplace(target->tag, merged.size());
+        if (added) {
+          merged.emplace_back(std::move(target), std::move(props));
+        } else {
+          merged[it->second].second.update(props);
         }
       }
-      if (commit && viaCommit.batch.empty() && anyTarget) {
-        // An empty update: a commit that changes nothing, to mount the JS commit now.
-        viaCommit.batch.push_back(mutation(*anyTarget, folly::dynamic::object(), true));
+      AnimationMutations viaCommit;
+      for (auto &[target, props] : merged) {
+        viaCommit.batch.push_back(mutation(*target, std::move(props), true));
       }
-      // Pushed without the lock: a commit can take a while, and the frame callback needs it.
-      lock.unlock();
       push(*strongBackend, std::move(viaCommit));
-      push(*strongBackend, std::move(direct));
-      lock.lock();
-      if (!deferred.batch.empty() && !frameCallback) {
-        frameCallback = strongBackend->start([weak = weak_from_this()](AnimationTimestamp) {
-          auto self = weak.lock();
-          return self ? self->takeDeferred() : AnimationMutations{};
-        });
-      }
     }
 
     /**
@@ -469,7 +412,7 @@ class Applier : public jsi::HostObject {
       push(*strongBackend, std::move(restore));
     }
 
-    /** The backend's frame callback, on the main thread: hands over the queued direct writes. */
+    /** The backend's frame callback, on the main thread: hands over the queued relayouts. */
     AnimationMutations takeDeferred() {
       std::lock_guard lock(mutex);
       AnimationMutations taken;
@@ -493,7 +436,7 @@ class Applier : public jsi::HostObject {
 
     const std::weak_ptr<UIManagerAnimationBackend> backend;
     std::mutex mutex;
-    /** Direct writes requested off the main thread, and relayouts, for the next frame. */
+    /** Relayouts, for the next frame. */
     AnimationMutations deferred;
     std::optional<CallbackId> frameCallback;
 

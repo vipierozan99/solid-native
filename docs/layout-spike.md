@@ -1,0 +1,103 @@
+# Layout transitions: spike results
+
+A spike for open question 1 in docs/layout-animations-research.md. Can a React-free app
+animate view frames with its own `MountingOverrideDelegate` next to React Native's delegates and
+the AnimationBackend, and what does that cost? Spike code only, in the example app:
+`android/app/src/main/jni/SolidLayoutSpike.cpp`, `src/LayoutSpike.tsx` (screen `layout`),
+`scripts/layout-spike.mjs`, and a Reanimated version of the benchmark screen in
+`react-bench/index.js`. Android emulator, release builds, RN 0.88.1, Reanimated 4.8.1.
+
+## What the spike does
+
+- **Registration.** A delegate on each running surface's `MountingCoordinator`, registered when
+  the screen calls `install()`, after React Native's own. The AnimationBackend's per-frame
+  callback (`AnimationBackend::start`) is its tick.
+- **Starting an animation.** When a commit changes a watched view's frame, through an `Update` or
+  a same-transaction `Remove` + `Insert` (a keyed move), the delegate mounts the view at the frame
+  that is on screen now, and records `{from, to, start}`.
+- **Each frame.** While anything animates, the tick calls `ShadowTree::notifyDelegatesOfUpdates()`.
+  That is a mount-only pull: no commit, no layout, no diff. In that pull the delegate appends an
+  `Update(current, latest committed view with the interpolated frame)` for each animation. This
+  is Reanimated's mechanism (research doc §2).
+- **Interpolation.** A C++ ease-in-out with a fixed duration. The spike measures the mount path,
+  not the UI graph.
+
+## Answers
+
+| Question | Answer |
+|---|---|
+| Does our delegate see a clean mutation stream? | Yes. JS commits arrive on the JS thread as the diff's mutations. UI-value commits (AnimationBackend) arrive on the main thread, one `Update` per frame with the props changed and the frame unchanged. A keyed reorder in `<For>` arrives as an `Update` (frame changed) for each moved row, plus a `Remove`/`Insert` of the same tags. |
+| Can it animate frames? | Yes. The box's width and position, and the rows' moves, pass through intermediate frames and settle exactly on the target. |
+| Do other commits during a transition break it? | No. JS recolored the box every 250 ms, and a UI value pulsed a sibling's opacity every frame, during the transitions. The colors changed and the frame kept animating. |
+| What does it cost? | With 800 views animating at once, the tick took 1.9 ms per frame on the main thread, the delegate's own work 0.33 ms of that. Reanimated's layout animations on the same screen: 14 ms (see below). |
+
+## Findings to design around
+
+- **A watched view must form a stacking context (`collapsable: false`).** Fabric's flattening
+  mounts the children of a view that doesn't form a stacking context into the nearest ancestor
+  that does. A row with only a background color is a native view, but its `Text` (a `Paragraph`)
+  was a sibling of the row under the root. Animating the row's frame left each label at its final
+  position while its row slid. With `collapsable={false}` the label stayed 45 px below its row's
+  top in every frame. The product should set it on every node with a `layout` config, as
+  `@solid-native/animated` already does for nodes with UI-owned style keys.
+- **Frames are relative to the native parent, not the JS parent.** All the rows were children of
+  the root (tag 1) even though their JS parent was a container `View`. Frame diffs are fine as
+  long as the native parent doesn't change; a move across native parents needs coordinates
+  converted.
+- **The `Remove` in a move carries the new frame.** For a moved row, the diff emits the
+  `Update(old → new)` before the `Remove`, and the `Remove`'s view already has the new frame. The
+  start frame has to come from the `Update` or from the delegate's own record of what's on
+  screen, not from the `Remove`.
+- **Android only emits a layout instruction when `old.layoutMetrics != new.layoutMetrics`**
+  (`FabricMountingManager`). So every patched mutation must use what's on screen as its old view,
+  not the shadow tree's view.
+- **Unrelated, to look into separately:** on this screen, when a JS commit happens within the
+  first 250 ms (the `anim` scenario's recolor), the screen's root `View` is laid out
+  shrink-wrapped (112 dp wide). It stays that way until a commit changes layout. Without the early
+  commits (the `log` scenario) it's full width from the start. It happens before the delegate is
+  installed.
+
+## Cost
+
+`node scripts/layout-spike.mjs`: n boxes in a wrapping row whose width toggles between 10 and 16 dp
+every second, so every box moves. Each toggle starts an 800 ms transition for every box: the
+spike's (solid) or Reanimated's `LinearTransition` with the same easing (react). `off` is the same
+screen without transitions. 8 s windows. Times in ms, p50/p90. `dropped` counts the 200 ms idle
+gap in every second too, so ~25% is the floor.
+
+| app | n | dropped | frame | anim | ui | CPU ui | CPU process |
+|---|---|---|---|---|---|---|---|
+| solid | 50 | 26.5% | 16.9/17 | 0.5/0.6 | 1.4/1.9 | 6.3% | 14.5% |
+| react | 50 | 29.5% | 16.9/17 | 4.7/5.4 | 5.7/6.8 | 24% | 31.2% |
+| solid | 200 | 26.4% | 16.9/17 | 1.1/1.3 | 3.0/4.1 | 12.8% | 24.4% |
+| react | 200 | 27.5% | 16.9/17 | 5.8/6.6 | 6.8/7.7 | 31.3% | 40.8% |
+| solid | 800 | 25.6% | 16.9/23.1 | 2.3/3.0 | 6.5/8.2 | 29% | 42.5% |
+| react | 800 | 37.1% | 33.6/50.3 | 14.3/16.1 | 29.5/37.1 | 77.7% | 100.2% |
+
+The spike's own counters per frame (tick = the whole `notifyDelegatesOfUpdates`, pull and mount
+included; pull = the delegate's `pullTransaction`):
+
+| n | tick avg (max) | pull avg (max) |
+|---|---|---|
+| 50 | 0.34 ms (1.4) | 0.04 ms (0.6) |
+| 200 | 0.88 ms (1.6) | 0.13 ms (0.3) |
+| 800 | 1.94 ms (5.7) | 0.33 ms (3.4) |
+
+**This isn't a like-for-like comparison of the two libraries.** Reanimated steps every layout
+animation in a worklet: `withTiming` per view, then `_notifyAboutProgress` from JS to C++ for each
+view each frame. The spike interpolates in C++. What it shows is that **the mount path itself**
+(an empty pull and one `Update` per view per frame) is cheap: about 2 µs per animating view in
+the pull, and about 2.4 µs per view for the whole tick at 800. Most of Reanimated's cost is in
+stepping animations per view on the UI runtime. The design consequence:
+- Step layout transitions in C++: port the closed-form springs, timing and easing from
+  `src/animations.ts`.
+- Or step them from one worklet call per frame for all views, not one per view.
+- Keep `pullTransaction` free of per-view JS calls.
+
+## Not covered
+
+- **Retargeting** a running transition: the toggles came after each transition finished, so the
+  counter stayed at 0.
+- **Exits and entering**, which the research doc proposes doing in the renderer.
+- **Nested watched views**, and moves across native parents.
+- **iOS.**

@@ -6,7 +6,8 @@
  */
 
 // Copied from react-native/ReactAndroid/cmake-utils/default-app-setup (RN 0.88.1) to add the
-// example's own C++ modules: the benchmark's, SolidBench, and the M3 spike's, SolidUISpike;
+// example's own C++ modules: the benchmark's, SolidBench, the M3 spike's, SolidUISpike, and the
+// layout-transition spike's, SolidLayoutSpike;
 // otherwise unchanged. The renderer's module, SolidNative, is autolinked.
 //
 // If you wish to customize it (because you want to manually link a C++ library
@@ -28,6 +29,7 @@
 // }
 
 #include "SolidBench.h"
+#include "SolidLayoutSpike.h"
 #include "SolidUISpike.h"
 
 #include <DefaultComponentsRegistry.h>
@@ -76,6 +78,9 @@ std::shared_ptr<TurboModule> cxxModuleProvider(
 
   if (name == SolidUISpike::kModuleName) {
     return std::make_shared<SolidUISpike>(jsInvoker);
+  }
+  if (name == SolidLayoutSpike::kModuleName) {
+    return std::make_shared<SolidLayoutSpike>(jsInvoker);
   }
   if (name == SolidBench::kModuleName) {
     return std::make_shared<SolidBench>(jsInvoker);

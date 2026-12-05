@@ -2,6 +2,7 @@ import { observeCommits, type CommitStats } from "@solid-native/renderer";
 import { Bench } from "./Bench";
 import { JsiBench } from "./JsiBench";
 import { UISpike } from "./UISpike";
+import { LayoutSpike } from "./LayoutSpike";
 import { SameFrame } from "./SameFrame";
 import { RegistryLeak } from "./RegistryLeak";
 import { BoxesBench } from "./BoxesBench";
@@ -32,6 +33,7 @@ export function Root(props: RootProps) {
   if (props.screen === "bench") return <Bench only={props.scenario} />;
   if (props.screen === "jsi") return <JsiBench />;
   if (props.screen === "ui") return <UISpike mode={props.scenario} />;
+  if (props.screen === "layout") return <LayoutSpike scenario={props.scenario} />;
   if (props.screen === "frame") return <SameFrame mode={props.scenario} />;
   if (props.screen === "leak") return <RegistryLeak mode={props.scenario} />;
   if (props.screen === "boxes") return <BoxesBench n={props.scenario} />;

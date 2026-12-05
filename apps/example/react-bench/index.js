@@ -8,7 +8,7 @@
 // memoized and keyed by id, and an update replaces only the objects that changed.
 import { createElement as h, memo, useEffect, useState } from "react";
 import { AppRegistry, FlatList, Text, View } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
+import Animated, { Easing, LinearTransition, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 
 const WARMUP = 5;
 const RUNS = 30;
@@ -169,6 +169,27 @@ function Boxes({ n }) {
   );
 }
 
+/**
+ * The layout-transition spike's boxes (src/LayoutSpike.tsx, `boxes:<n>[:off]`) with Reanimated's
+ * layout animations: n boxes whose size toggles every second, each with an 800 ms LinearTransition
+ * (or none with `off`), eased in and out as the spike's C++ does.
+ */
+const LAYOUT = LinearTransition.duration(800).easing(Easing.inOut(Easing.cubic));
+function LayoutBoxes({ n, off }) {
+  const [big, setBig] = useState(false);
+  useEffect(() => {
+    console.log(`[LayoutSpike] boxes n=${n} off=${off}`);
+    const id = setInterval(() => setBig((b) => !b), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const style = { ...BOX, width: big ? 16 : 10 };
+  return h(
+    View,
+    { style: { flex: 1, paddingTop: 48, flexDirection: "row", flexWrap: "wrap", alignContent: "flex-start", backgroundColor: "white" } },
+    Array.from({ length: n }, (_, i) => h(Animated.View, { key: i, style, layout: off ? undefined : LAYOUT })),
+  );
+}
+
 /** The rows of the list benchmark: same items as listBenchItems in src/ListBench.tsx. */
 const LIST_COLORS = ["#3182ce", "#38a169", "#d69e2e", "#e53e3e", "#805ad5", "#dd6b20"];
 const LIST_WORDS = "the list renders only the rows near the screen and reuses their views for the next ones in".split(" ");
@@ -233,6 +254,10 @@ function BenchList({ n }) {
 function Root({ screen, scenario, logCommits }) {
   if (logCommits) console.log(`[SolidBench] bundleStart=${globalThis.__BUNDLE_START_TIME__?.toFixed(3)}`);
   if (screen === "boxes") return h(Boxes, { n: Number(scenario ?? 100) });
+  if (screen === "layout") {
+    const [, n, off] = (scenario ?? "boxes:200").split(":");
+    return h(LayoutBoxes, { n: Number(n ?? 200), off: off === "off" });
+  }
   if (screen === "listbench") return h(ListScreen, { n: Number(scenario ?? 10000) });
   return screen === "bench" ? h(Bench, { only: scenario }) : h(Text, null, "React bench");
 }

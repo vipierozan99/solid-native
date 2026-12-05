@@ -1,9 +1,10 @@
 /**
  * Animations for UI values: `x.set(withTiming(100))`, from JS or from a worklet. They're plain
  * descriptions; the graph (graph.ts) runs them on the UI thread, a step per frame, and a new
- * `set` on the value cancels the running one.
+ * `set` on the value cancels the running one. `withDelay`, `withSequence` and `withRepeat`
+ * compose them.
  *
- * Numbers animate; so do colors (strings), channel by channel.
+ * Numbers animate; so do colors (strings), channel by channel (not with `withDecay`).
  */
 
 /** Runs on the UI thread when an animation ends: `finished` is false if it was cancelled. */
@@ -35,11 +36,39 @@ export interface SpringConfig {
   restSpeedThreshold?: number;
 }
 
-/** What `withTiming`, `withSpring` and `withDelay` return; `set` accepts it in place of a value. */
+export interface DecayConfig {
+  /** Units per second at the start. Default: the velocity of the animation it replaces, or 0. */
+  velocity?: number;
+  /** The share of the velocity kept per millisecond. Default 0.998; 0.99 stops sooner. */
+  deceleration?: number;
+  /** Stops at these bounds, `[min, max]`, instead of going past them. */
+  clamp?: [number, number];
+  /** Units per second below which it stops. Default 1. */
+  restSpeedThreshold?: number;
+}
+
+export interface RepeatConfig {
+  animation: UIAnimation<unknown>;
+  /** Runs; 0 or less repeats until cancelled. */
+  count: number;
+  reverse: boolean;
+}
+
+/**
+ * What `withTiming`, `withSpring`, `withDecay` and the composing functions return; `set`
+ * accepts it in place of a value. A plain description: the graph runs it.
+ */
 export interface UIAnimation<T> {
-  readonly __solidAnimation: "timing" | "spring" | "delay";
+  readonly __solidAnimation: "timing" | "spring" | "decay" | "delay" | "sequence" | "repeat";
+  /** Where it ends; a decay doesn't know (undefined). */
   readonly to: T;
-  readonly config: TimingConfig | SpringConfig | { delay: number; animation: UIAnimation<T> };
+  readonly config:
+    | TimingConfig
+    | SpringConfig
+    | DecayConfig
+    | { delay: number; animation: UIAnimation<T> }
+    | { animations: UIAnimation<T>[] }
+    | RepeatConfig;
   readonly callback?: AnimationCallback;
 }
 
@@ -57,10 +86,47 @@ export function withSpring(to: number, config: SpringConfig = {}, callback?: Ani
   return { __solidAnimation: "spring", to, config, callback };
 }
 
+/**
+ * Keeps moving with a velocity that dies down (a fling): `velocity` decays by `deceleration`
+ * per millisecond until it's below `restSpeedThreshold`, or the value reaches a `clamp` bound.
+ * Numbers only.
+ */
+export function withDecay(config: DecayConfig = {}, callback?: AnimationCallback): UIAnimation<number> {
+  "worklet";
+  return { __solidAnimation: "decay", to: undefined as unknown as number, config, callback };
+}
+
 /** Starts `animation` after `delay` ms; the value holds still until then. */
 export function withDelay<T>(delay: number, animation: UIAnimation<T>): UIAnimation<T> {
   "worklet";
   return { __solidAnimation: "delay", to: animation.to, config: { delay, animation }, callback: animation.callback };
+}
+
+/**
+ * Runs the animations one after another, each from where the last ended (and, for a spring or
+ * decay, with its velocity). Each one's callback runs when it ends; on a cancel, the running
+ * one's and those not started get `false`.
+ */
+export function withSequence<T>(...animations: UIAnimation<T>[]): UIAnimation<T> {
+  "worklet";
+  const last = animations[animations.length - 1];
+  return { __solidAnimation: "sequence", to: last ? last.to : (undefined as T), config: { animations } };
+}
+
+/**
+ * Runs `animation` `count` times (0 or less: until cancelled), each from the value it started
+ * from; with `reverse`, every other run goes back to it instead (timing, spring and delay only:
+ * the others aren't reversed). The animation's own callback runs after each run; `callback`
+ * once, at the end or on a cancel.
+ */
+export function withRepeat<T>(
+  animation: UIAnimation<T>,
+  count = 2,
+  reverse = false,
+  callback?: AnimationCallback,
+): UIAnimation<T> {
+  "worklet";
+  return { __solidAnimation: "repeat", to: animation.to, config: { animation, count, reverse }, callback };
 }
 
 /** Easing worklets for `withTiming`. */

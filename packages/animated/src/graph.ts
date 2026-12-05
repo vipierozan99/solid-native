@@ -8,7 +8,7 @@
  * outside world through the applier, which hands prop updates to RN's AnimationBackend
  * (cpp/SolidUIModule.cpp).
  */
-import type { SpringConfig, TimingConfig, UIAnimation } from "./animations";
+import type { DecayConfig, RepeatConfig, SpringConfig, TimingConfig, UIAnimation } from "./animations";
 import { COLOR_PROPS, interpolateColor, parseColor, processColorUI } from "./colors";
 
 /**
@@ -152,16 +152,20 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     sent: boolean;
     last: unknown;
   }
-  /** An animation running on a cell. */
+  /** An animation running on a cell, or inside a composed one (delay, sequence, repeat). */
   interface Running {
     animation: UIAnimation<unknown>;
     from: unknown;
-    /** Frame timestamp of the first step; set by it. */
+    /** Frame timestamp of the first step; set by it, or by the animation that runs it. */
     start?: number;
     /** Value units per second, as of the last step: a spring that replaces it starts with it. */
     velocity: number;
     /** Numbers interpolate; anything else is a color. */
     numeric: boolean;
+    /** A composed animation's current part. */
+    child?: Running;
+    /** A sequence's current part, or the runs a repeat has finished. */
+    index: number;
   }
   interface Binding extends Computation {
     kind: "binding";
@@ -263,16 +267,41 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     const previous = cell.animation;
     const velocity = previous ? previous.velocity : 0;
     if (previous) stop(cell, false);
-    cell.animation = { animation, from: cell.value, velocity, numeric: typeof animation.to === "number" };
+    cell.animation = begin(animation, cell.value, velocity);
     animating.add(cell);
     requestFrame();
+  }
+
+  function begin(animation: UIAnimation<unknown>, from: unknown, velocity: number): Running {
+    return { animation, from, velocity, numeric: typeof animation.to !== "string", index: 0 };
   }
 
   function stop(cell: Cell, finished: boolean): void {
     const running = cell.animation;
     cell.animation = undefined;
     animating.delete(cell);
-    running?.animation.callback?.(finished);
+    if (!running) return;
+    if (!finished) cancelParts(running);
+    running.animation.callback?.(finished);
+  }
+
+  /** A cancelled composed animation's parts that hadn't ended: their callbacks get `false`. */
+  function cancelParts(running: Running): void {
+    const animation = running.animation;
+    const child = running.child;
+    if (animation.__solidAnimation === "sequence") {
+      const list = (animation.config as { animations: UIAnimation<unknown>[] }).animations;
+      for (let i = running.index; i < list.length; i++) {
+        if (i === running.index && child) cancelParts(child);
+        list[i]!.callback?.(false);
+      }
+    } else if (animation.__solidAnimation === "repeat") {
+      if (child) cancelParts(child);
+      (animation.config as RepeatConfig).animation.callback?.(false);
+    } else if (child) {
+      // A delay shares its animation's callback: the cell's stop calls it.
+      cancelParts(child);
+    }
   }
 
   function requestFrame(): void {
@@ -285,9 +314,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     frameRequested = false;
     const done: Cell[] = [];
     for (const cell of animating) {
-      const running = cell.animation!;
-      running.start ??= timestamp;
-      const [value, finished] = step(running, running.animation, timestamp - running.start);
+      const [value, finished] = advance(cell.animation!, timestamp);
       assign(cell, value);
       if (finished) done.push(cell);
     }
@@ -299,12 +326,63 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     requestFrame();
   }
 
-  /** The value `elapsed` ms in, and whether the animation has ended. */
-  function step(running: Running, animation: UIAnimation<unknown>, elapsed: number): [unknown, boolean] {
-    if (animation.__solidAnimation === "delay") {
-      const { delay, animation: inner } = animation.config as { delay: number; animation: UIAnimation<unknown> };
-      if (elapsed < delay) return [running.from, false];
-      return step(running, inner, elapsed - delay);
+  /** The animation's value at the frame `timestamp`, and whether it has ended. */
+  function advance(running: Running, timestamp: number): [unknown, boolean] {
+    running.start ??= timestamp;
+    const elapsed = timestamp - running.start;
+    const animation = running.animation;
+    switch (animation.__solidAnimation) {
+      case "delay": {
+        const { delay, animation: inner } = animation.config as { delay: number; animation: UIAnimation<unknown> };
+        if (elapsed < delay) return [running.from, false];
+        const child = (running.child ??= begin(inner, running.from, running.velocity));
+        child.start ??= running.start + delay;
+        const result = advance(child, timestamp);
+        running.velocity = child.velocity;
+        return result;
+      }
+      case "sequence": {
+        const list = (animation.config as { animations: UIAnimation<unknown>[] }).animations;
+        if (list.length === 0) return [running.from, true];
+        let child = (running.child ??= begin(list[0]!, running.from, running.velocity));
+        child.start ??= running.start;
+        const [value, done] = advance(child, timestamp);
+        running.velocity = child.velocity;
+        if (!done) return [value, false];
+        child.animation.callback?.(true);
+        running.index++;
+        if (running.index >= list.length) {
+          running.child = undefined;
+          return [value, true];
+        }
+        // The next part starts from here, at this frame.
+        child = running.child = begin(list[running.index]!, value, child.velocity);
+        child.start = timestamp;
+        return [value, false];
+      }
+      case "repeat": {
+        const { animation: inner, count, reverse } = animation.config as RepeatConfig;
+        let child = (running.child ??= begin(inner, running.from, running.velocity));
+        child.start ??= running.start;
+        const [value, done] = advance(child, timestamp);
+        running.velocity = child.velocity;
+        if (!done) return [value, false];
+        inner.callback?.(true);
+        running.index++;
+        if (count > 0 && running.index >= count) {
+          running.child = undefined;
+          return [value, true];
+        }
+        // Again from the start (shown from the next frame), or back to it.
+        const back = reverse && running.index % 2 === 1;
+        child = running.child = reverse
+          ? begin(back ? retarget(inner, running.from) : inner, value, child.velocity)
+          : begin(inner, running.from, 0);
+        child.start = timestamp;
+        return [value, false];
+      }
+      case "decay":
+        return decay(running, animation.config as DecayConfig, elapsed);
     }
     const to = animation.to;
     let progress: number;
@@ -327,6 +405,40 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     if (finished) return [to, true];
     const from = parseColor(running.from) === null ? to : running.from;
     return [interpolateColor(progress, [0, 1], [from as string, to as string]), false];
+  }
+
+  /** The same animation going to `to` instead (for a reversed repeat). */
+  function retarget(animation: UIAnimation<unknown>, to: unknown): UIAnimation<unknown> {
+    const kind = animation.__solidAnimation;
+    if (kind === "timing" || kind === "spring") return { ...animation, to };
+    if (kind === "delay") {
+      const config = animation.config as { delay: number; animation: UIAnimation<unknown> };
+      return { ...animation, to, config: { delay: config.delay, animation: retarget(config.animation, to) } };
+    }
+    return animation;
+  }
+
+  /**
+   * A fling's position `elapsed` ms in, in closed form: the velocity keeps `deceleration` of
+   * itself per ms, so it travels `v0 · d (1 − dᵗ) / (1 − d)` (v0 per ms). Ends when slower than
+   * the threshold, or at a clamp bound.
+   */
+  function decay(running: Running, config: DecayConfig, elapsed: number): [number, boolean] {
+    const from = typeof running.from === "number" ? running.from : 0;
+    const d = config.deceleration ?? 0.998;
+    const v0 = config.velocity ?? running.velocity;
+    const kept = Math.pow(d, elapsed);
+    let value = from + (v0 / 1000) * ((d * (1 - kept)) / (1 - d));
+    running.velocity = v0 * kept;
+    let finished = Math.abs(running.velocity) < (config.restSpeedThreshold ?? 1);
+    const clamp = config.clamp;
+    // Only a bound it's moving towards: a fling may start at one, going inwards.
+    if (clamp && ((v0 < 0 && value <= clamp[0]) || (v0 > 0 && value >= clamp[1]))) {
+      value = Math.min(clamp[1], Math.max(clamp[0], value));
+      finished = true;
+    }
+    if (finished) running.velocity = 0;
+    return [value, finished];
   }
 
   /**

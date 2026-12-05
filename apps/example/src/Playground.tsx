@@ -7,6 +7,7 @@ import { ComponentsDemo } from "./ComponentsDemo";
 import { AnimatedDemo } from "./AnimatedDemo";
 import { GesturesDemo } from "./GesturesDemo";
 import { SwipeDemo } from "./SwipeDemo";
+import { MotionDemo } from "./MotionDemo";
 import { TextInputDemo } from "./TextInputDemo";
 import { MountChecks } from "./MountChecks";
 
@@ -64,6 +65,12 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
         title: "Swipe rows",
         detail: "pan({ axis: \"x\" }) in a vertical list: open on Delete, or swipe out and remove the row from JS",
         render: () => <SwipeDemo />,
+      },
+      {
+        id: "motion",
+        title: "Motion",
+        detail: "Loaders from withRepeat, withSequence and withDelay; a card flung with withDecay, clamped to its box",
+        render: () => <MotionDemo />,
       },
     ],
   },

@@ -4,7 +4,7 @@ import { render } from "@solid-native/renderer";
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
 import { View } from "@solid-native/core";
 import { createUIMemo, createUIValue, toJS, toUI, type UIValue } from "../src/core";
-import { Easing, withDelay, withSpring, withTiming } from "../src/animations";
+import { Easing, withDecay, withDelay, withRepeat, withSequence, withSpring, withTiming } from "../src/animations";
 import { interpolate, interpolateColor, parseColor, processColorUI } from "../src/colors";
 import { installTestUIThread, type TestUIThread } from "../src/testing";
 
@@ -158,6 +158,115 @@ describe("animations", () => {
     expect(lastApplied("backgroundColor")).toBe(processColorUI("rgba(128, 0, 0, 1)"));
     ui.frames();
     expect(lastApplied("backgroundColor")).toBe(processColorUI("#ff0000"));
+  });
+
+  it("runs withSequence's parts one after another, calling each back", async () => {
+    let x!: UIValue<number>;
+    const seen: string[] = [];
+    await mount(() => {
+      x = createUIValue(0);
+      return <View style={{ opacity: x }} />;
+    });
+    const linear = (to: number, name: string) =>
+      withTiming(to, { duration: 100, easing: Easing.linear }, (done) => void seen.push(`${name} ${done}`));
+    ui.run(() => x.set(withSequence(linear(10, "a"), linear(-10, "b"), linear(0, "c"))));
+    ui.frame();
+    ui.frame(50);
+    expect(lastApplied("opacity")).toBeCloseTo(5);
+    ui.frame(50); // a ends; b starts at this frame
+    expect(lastApplied("opacity")).toBe(10);
+    ui.frame(50);
+    expect(lastApplied("opacity")).toBeCloseTo(0);
+    expect(seen).toEqual(["a true"]);
+    // Cancelled during b: b and c get false.
+    ui.run(() => x.set(3));
+    expect(seen).toEqual(["a true", "b false", "c false"]);
+    expect(ui.graph.size.animating).toBe(0);
+  });
+
+  it("repeats withRepeat, reversed every other run, and calls back once at the end", async () => {
+    let x!: UIValue<number>;
+    const runs: boolean[] = [];
+    const finished: boolean[] = [];
+    await mount(() => {
+      x = createUIValue(0);
+      return <View style={{ opacity: x }} />;
+    });
+    const go = withTiming(100, { duration: 100, easing: Easing.linear }, (done) => void runs.push(done));
+    ui.run(() => x.set(withRepeat(go, 3, true, (done) => void finished.push(done))));
+    const values: number[] = [];
+    ui.frame();
+    for (let i = 0; i < 7; i++) {
+      ui.frame(50);
+      values.push(Math.round(lastApplied("opacity") as number));
+    }
+    // There, back, there again.
+    expect(values).toEqual([50, 100, 50, 0, 50, 100, 100]);
+    expect(runs).toEqual([true, true, true]);
+    expect(finished).toEqual([true]);
+    expect(ui.graph.size.animating).toBe(0);
+  });
+
+  it("repeats without reverse from the start value, until cancelled when the count is 0", async () => {
+    let x!: UIValue<number>;
+    const finished: boolean[] = [];
+    await mount(() => {
+      x = createUIValue(20);
+      return <View style={{ opacity: x }} />;
+    });
+    ui.run(() => x.set(withRepeat(withTiming(40, { duration: 100, easing: Easing.linear }), 0, false, (done) => void finished.push(done))));
+    const values: number[] = [];
+    ui.frame();
+    for (let i = 0; i < 6; i++) {
+      ui.frame(50);
+      values.push(Math.round(lastApplied("opacity") as number));
+    }
+    expect(values).toEqual([30, 40, 30, 40, 30, 40]);
+    ui.run(() => x.set(0));
+    expect(finished).toEqual([false]);
+  });
+
+  it("slows withDecay down to a stop, and stops at a clamp bound", async () => {
+    let x!: UIValue<number>;
+    let y!: UIValue<number>;
+    await mount(() => {
+      x = createUIValue(0);
+      y = createUIValue(0);
+      return <View style={{ opacity: x, zIndex: y }} />;
+    });
+    ui.run(() => {
+      x.set(withDecay({ velocity: 1000 }));
+      y.set(withDecay({ velocity: 1000, clamp: [0, 100] }));
+    });
+    ui.frame();
+    ui.frame(100);
+    // 1 px/ms, keeping 0.998 per ms: 0.998 (1 - 0.998^100) / 0.002 ≈ 90.6.
+    expect(lastApplied("opacity")).toBeCloseTo(90.6, 0);
+    ui.frame(100);
+    expect(lastApplied("zIndex")).toBe(100);
+    ui.frames();
+    // At most v0·d/(1−d) ≈ 499 away; it stops when under 1 unit/s.
+    const end = lastApplied("opacity") as number;
+    expect(end).toBeGreaterThan(495);
+    expect(end).toBeLessThan(499);
+    expect(ui.graph.size.animating).toBe(0);
+  });
+
+  it("hands withDecay the velocity of the animation it replaces", async () => {
+    let x!: UIValue<number>;
+    await mount(() => {
+      x = createUIValue(0);
+      return <View style={{ opacity: x }} />;
+    });
+    ui.run(() => x.set(withSpring(1000)));
+    ui.frame();
+    ui.frame();
+    ui.frame();
+    const before = lastApplied("opacity") as number;
+    ui.run(() => x.set(withDecay()));
+    ui.frame();
+    ui.frame();
+    expect(lastApplied("opacity") as number).toBeGreaterThan(before);
   });
 });
 

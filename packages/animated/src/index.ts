@@ -7,10 +7,14 @@ import "./native";
 export { createUIMemo, createUIValue, toJS, toUI, type UIMemo, type UIValue } from "./core";
 export {
   Easing,
+  withDecay,
   withDelay,
+  withRepeat,
+  withSequence,
   withSpring,
   withTiming,
   type AnimationCallback,
+  type DecayConfig,
   type EasingFunction,
   type SpringConfig,
   type TimingConfig,

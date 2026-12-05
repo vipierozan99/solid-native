@@ -42,6 +42,15 @@ const height = createUIMemo(() => {
   velocity. Numbers animate, and colors (strings) channel by channel. `Easing` has `linear`,
   `quad`, `cubic`, `sin`, `circle`, `exp`, `ease`, `bezier(x1, y1, x2, y2)`, and `in`, `out`,
   `inOut` to shape them. The springs are solved in closed form, not integrated.
+- **Decay and composition.** `withDecay({ velocity, deceleration, clamp: [min, max] })` keeps
+  going with a velocity that dies down (a fling; the velocity defaults to the animation it
+  replaces), closed form too, and stops below `restSpeedThreshold` (1/s) or at the `clamp`
+  bound it's moving towards. `withSequence(a, b, ...)` runs animations one after another, each
+  from where the last ended, with its velocity; `withRepeat(animation, count = 2, reverse,
+  callback?)` runs one `count` times (0: until cancelled), from its start value each time, or
+  there and back with `reverse`. A part's callback runs when it ends; a cancel gives `false`
+  to the running part and those not started. Each part has its own start time: a sequence's
+  next part, or a repeat's next run, starts at the frame the last one ended.
 - **Colors.** A color key (`backgroundColor`, `color`, `borderColor`, ...) can hold a UI value
   that produces CSS color strings: hex, `rgb()`/`rgba()`, `hsl()`/`hsla()`, named colors. The
   graph converts them on the UI thread (`colors.ts`, a worklet port of RN's `normalizeColor`).
@@ -196,6 +205,13 @@ resets the prop and makes the registry forget it.
   from the JS list through `scheduleOnRN`; tapping Delete on an open row removed it; swiping an
   open row right closed it. A vertical drag starting on a row scrolled the list and left the
   row in place.
+- **Motion** (`--es screen motion`, `src/MotionDemo.tsx`): a pulse (`withRepeat` reversed), a
+  spinner (`withRepeat` of a linear 360° `withTiming`, as a `rotate` memo) and three bouncing
+  dots (`withDelay` then `withRepeat(withSequence(...))`) start from JS when the screen opens.
+  A card flung with `pan` + `withDecay`: a gentle fling kept moving after release, 124, 64, 28,
+  12 and 8 px per 200 ms, and stopped inside its box, with `toJS` showing where; a fast one
+  stopped at both clamp bounds. With JS blocked, the spinner kept turning (112°, 171°, −125°,
+  −65° in successive screenshots) and a fling went to the corner.
 - **Same frame** (`--es screen frame --es scenario toUI[:width][:busy<ms>]`): box B's translateX
   or width is a `toUI` of the step that changes box A's opacity in the JS commit. No drawn frame
   disagreed, for 0, 8 and 100 ms of work after the change (400 steps; 271 at 100 ms), before

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createSignal } from "solid-js";
+import { createMemo, createSignal, Errored, Loading } from "solid-js";
 import { clearDevErrors, registerApp, setDevOverlay } from "@solid-native/renderer";
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
 import { DevOverlay, Text, View } from "@solid-native/core";
-import { hot } from "../../renderer/src/refresh";
+import { hot, refreshRuntime } from "../../renderer/src/refresh";
 import { RETRY_DELAY, setSymbolicator } from "../../renderer/src/dev-errors";
 import LogBox from "../../renderer/src/logbox-stub";
 
@@ -67,6 +67,40 @@ describe("dev overlay", () => {
     expect(has("devOverlay")).toBe(false);
     expect(has("screen")).toBe(true);
     expect(text()).toContain("fine");
+  });
+
+  it("leaves errors under the app's own Errored to it: its fallback shows, not the overlay", async () => {
+    // In dev Metro registers every module's exports, Solid Native's `Text` included, so each
+    // gets a dev boundary of its own between the read and the app's boundary.
+    refreshRuntime.register(Text, "core %exports% Text");
+    const [failing, setFailing] = createSignal(false);
+    const load = (fail: boolean) => new Promise<string>((resolve, reject) => setTimeout(() => (fail ? reject(new Error("HTTP 503")) : resolve("quote")), 1));
+    function Card() {
+      // Created inside the boundary, in a hot component of its own.
+      const data = createMemo(() => load(failing()));
+      return <Text testID="data">{data()}</Text>;
+    }
+    refreshRuntime.register(Card, "app %exports% Card");
+    registerApp("Overlay", () => (
+      <View testID="screen">
+        <Errored fallback={(error) => <Text testID="appFallback">{String(error())}</Text>}>
+          <Loading fallback={<Text>loading</Text>}>
+            <Card />
+          </Loading>
+        </Errored>
+      </View>
+    ));
+    native.RN$AppRegistry.runApplication("Overlay", { rootTag: ROOT });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await nextCommit();
+    expect(text()).toContain("quote");
+
+    setFailing(true);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await nextCommit();
+    expect(has("appFallback")).toBe(true);
+    expect(text()).toContain("HTTP 503");
+    expect(has("devOverlay")).toBe(false);
   });
 
   it("shows exceptions RN reports, compile errors by their kind, and hides on Dismiss", async () => {

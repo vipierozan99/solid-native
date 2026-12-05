@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Errored, untrack, type Accessor } from "solid-js";
+import { createMemo, createSignal, Errored, getOwner, OBSERVE, untrack, type Accessor } from "solid-js";
 import { reportRenderError } from "./dev-errors";
 import type { JSX } from "./jsx-runtime";
 
@@ -60,10 +60,20 @@ export function renderHot(
   return view as unknown as JSX.Element;
 }
 
-/** A render error boundary for dev: reports what it catches to the overlay and renders nothing. */
+/**
+ * A render error boundary for dev: reports what it catches to the overlay and renders nothing.
+ *
+ * Every hot component gets one, Solid Native's own (`Text`, `View`) included, so one sits
+ * between nearly any read and the app's own `<Errored>`. It hands what it catches on to the
+ * app's boundary when there is one above it: the app's fallback shows, as in a release build,
+ * where these boundaries don't exist.
+ */
 export function devBoundary(render: () => JSX.Element): JSX.Element {
+  const owner = getOwner();
   return Errored({
     fallback: (error: () => unknown, retry: () => void) => {
+      // The app's boundaries are components (`<Errored>` in the owner path); these aren't.
+      if (owner && OBSERVE?.ownerPath(owner)?.includes("<Errored>")) throw untrack(error);
       reportRenderError(untrack(error), retry);
       return undefined;
     },

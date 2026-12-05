@@ -66,6 +66,9 @@ dropped silently, and a component that threw halted Solid with the screen frozen
 - In dev, the renderer puts an `Errored` boundary around the root and around each
   hot-refreshed component (`devBoundary` in `refresh.ts`). A render error blanks that part of
   the app and goes to the same store. Without the boundary, Solid halts its reactive system.
+  Metro registers every module's exports, so `Text` and `View` get these boundaries too. Under
+  an app's own `<Errored>`, a dev boundary passes the error up to it, so the app's fallback
+  shows, as in a release build. It finds the app's boundary from Solid's owner path.
 - `DevOverlay` (`packages/core/src/dev-overlay.tsx`) draws the store's errors, newest first.
   It has a header for the kind and the message, the details and a shortened stack, and
   ‹ › / Dismiss / Reload buttons. Core registers it with `setDevOverlay`. The surface renders

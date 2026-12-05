@@ -1,4 +1,4 @@
-import { action, createMemo, createOptimistic, createSignal, Errored, For, isPending, latest, Loading, refresh, Show } from "solid-js";
+import { action, createMemo, createOptimistic, createSignal, Errored, flush, For, isPending, latest, Loading, refresh, Show } from "solid-js";
 import { ScrollView, Text, TextInput, View } from "@solid-native/core";
 import { Button, Row, Section, styles } from "./App";
 
@@ -137,6 +137,8 @@ function Likes() {
   const onLike = () => {
     setSaving(saving() + 1);
     setMessage("");
+    // Show these now: written in the same task the action starts in, they'd wait for it.
+    flush();
     like()
       .then(() => setMessage("Saved"))
       .catch((error: Error) => {

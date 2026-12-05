@@ -21,6 +21,10 @@ export interface TestUIThread {
   readonly applied: AppliedBatch[];
   /** Every registry collection, oldest first. */
   readonly collected: CollectedBatch[];
+  /** Every listen/unlisten the graph asked native for, oldest first. */
+  readonly listening: [op: "listen" | "unlisten", tag: number, type: string][];
+  /** Delivers a native event (`topScroll`, ...) for node `tag`, as the UI thread would. */
+  emit(tag: number, type: string, payload: unknown, target?: number): void;
   readonly graph: UIGraph;
   /** Runs `work` as if on the UI runtime, e.g. a gesture or frame callback setting UI values. */
   run(work: () => void): void;
@@ -38,6 +42,7 @@ export interface TestUIThread {
 export function installTestUIThread(): TestUIThread {
   const applied: AppliedBatch[] = [];
   const collected: CollectedBatch[] = [];
+  const listening: [op: "listen" | "unlisten", tag: number, type: string][] = [];
   let frameCallbacks: ((timestamp: number) => void)[] = [];
   let now = 0;
   installUIGraph({
@@ -47,6 +52,10 @@ export function installTestUIThread(): TestUIThread {
         updates: updates.map(([target, props, layout]) => ({ tag: (target as { tag: number }).tag, props, layout })),
       });
     },
+    listen: (target: object, type: string) => void listening.push(["listen", (target as { tag: number }).tag, type]),
+    unlisten: (target: object, type: string) => void listening.push(["unlisten", (target as { tag: number }).tag, type]),
+    setDispatcher: () => {},
+    takeEvent: () => undefined,
     collect(surfaces: number[], updates: UIUpdate[]) {
       collected.push({
         surfaces,
@@ -109,5 +118,8 @@ export function installTestUIThread(): TestUIThread {
     return count;
   };
 
-  return { applied, collected, graph, run, frame, frames };
+  const emit = (tag: number, type: string, payload: unknown, target = tag) =>
+    run(() => graph.dispatch({ tag, target, type, payload }));
+
+  return { applied, collected, listening, graph, run, frame, frames, emit };
 }

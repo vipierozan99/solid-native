@@ -9,8 +9,11 @@ import { TurboModuleRegistry } from "react-native";
 export interface Spec extends TurboModule {
   /** A handle for a committed node (its ShadowNode), which the UI runtime updates it through. */
   createTarget(shadowNode: Object): Object;
-  /** The object the UI graph applies updates through: `apply(updates, commit)`, on the UI thread. */
-  createApplier(): Object;
+  /**
+   * The object the UI graph applies updates through (`apply(updates, commit)`) and listens to
+   * events through, given worklets' UI runtime holder (`getUIRuntimeHolder()`).
+   */
+  createApplier(uiRuntimeHolder: Object): Object;
 }
 
 export default TurboModuleRegistry.getEnforcing<Spec>("SolidUI");

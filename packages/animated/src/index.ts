@@ -17,3 +17,4 @@ export {
   type UIAnimation,
 } from "./animations";
 export { interpolate, interpolateColor } from "./colors";
+export { pan, type PanConfig, type PanEvent, type PanHandlers } from "./gestures";

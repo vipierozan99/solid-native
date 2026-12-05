@@ -5,7 +5,13 @@ import { describe, expect, it } from "vitest";
 const plugin = createRequire(import.meta.url)("../babel.cjs");
 
 const compile = (code: string) =>
-  transformSync(code, { babelrc: false, configFile: false, plugins: [plugin], filename: "app.js" })!.code!;
+  transformSync(code, {
+    babelrc: false,
+    configFile: false,
+    plugins: [plugin],
+    parserOpts: { plugins: ["jsx"] },
+    filename: "app.js",
+  })!.code!;
 
 describe("babel plugin", () => {
   it("rejects a JS signal read inside a worklet", () => {
@@ -79,5 +85,11 @@ describe("babel plugin", () => {
         const a = createUIMemo(() => count() * 2);
       `),
     ).toThrow(/"count" comes from createSignal/);
+  });
+
+  it("makes on<Event>UI props' functions worklets", () => {
+    const out = compile(`const v = <View onScrollUI={(e) => y.set(e.contentOffset.y)} onScroll={(e) => log(e)} />;`);
+    expect(out).toContain('onScrollUI={e => {\n  "worklet";\n\n  return y.set(e.contentOffset.y);\n}}');
+    expect(out).toContain("onScroll={e => log(e)}");
   });
 });

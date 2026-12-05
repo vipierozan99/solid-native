@@ -1,5 +1,6 @@
 #include "SolidUIModule.h"
 
+#include <deque>
 #include <mutex>
 #include <optional>
 #include <unordered_set>
@@ -16,6 +17,7 @@
 #include <react/renderer/uimanager/UIManager.h>
 #include <react/renderer/uimanager/UIManagerBinding.h>
 #include <react/renderer/uimanager/primitives.h>
+#include <worklets/Compat/StableApi.h>
 
 namespace facebook::react {
 
@@ -67,7 +69,8 @@ AnimationMutation mutation(const Target &target, folly::dynamic props, bool viaC
 }
 
 /**
- * `apply(updates, commit)` and `collect(surfaces, updates)`, called by the UI graph (src/graph.ts, UIApplier). Each update is
+ * `apply(updates, commit)` and `collect(surfaces, updates)`, called by the UI graph (and
+ * `listen`, `unlisten`, `setDispatcher`, `takeEvent` for UI-thread events, below) (src/graph.ts, UIApplier). Each update is
  * `[target, props, layout]`, with props as raw props, which reach the view on both of the
  * backend's paths (Android's mount ignores typed non-layout props on the commit path;
  * docs/ui-thread-spike.md, "Same frame").
@@ -89,11 +92,39 @@ AnimationMutation mutation(const Target &target, folly::dynamic props, bool viaC
  */
 class Applier : public jsi::HostObject {
  public:
-  explicit Applier(std::weak_ptr<UIManagerAnimationBackend> backend)
-      : state_(std::make_shared<State>(std::move(backend))) {}
+  Applier(
+      std::weak_ptr<UIManagerAnimationBackend> backend,
+      UIManager *uiManager,
+      std::shared_ptr<worklets::WorkletRuntime> uiRuntime)
+      : state_(std::make_shared<State>(std::move(backend), uiManager, std::move(uiRuntime))) {}
 
   jsi::Value get(jsi::Runtime &rt, const jsi::PropNameID &name) override {
     auto property = name.utf8(rt);
+    if (property == "listen" || property == "unlisten") {
+      auto on = property == "listen";
+      return jsi::Function::createFromHostFunction(
+          rt, name, 2, [state = state_, on](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+            if (count < 2) {
+              throw jsi::JSError(rt, "listen(target, type): expected two arguments");
+            }
+            auto target = args[0].asObject(rt).getHostObject<Target>(rt);
+            state->listen(target, args[1].asString(rt).utf8(rt), on);
+            return jsi::Value::undefined();
+          });
+    }
+    if (property == "setDispatcher") {
+      return jsi::Function::createFromHostFunction(
+          rt, name, 1, [state = state_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t) {
+            state->setDispatcher(args[0].asObject(rt).asFunction(rt));
+            return jsi::Value::undefined();
+          });
+    }
+    if (property == "takeEvent") {
+      return jsi::Function::createFromHostFunction(
+          rt, name, 0, [state = state_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *, size_t) {
+            return state->takeEvent(rt);
+          });
+    }
     if (property == "collect") {
       return jsi::Function::createFromHostFunction(
           rt, name, 2, [state = state_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
@@ -119,7 +150,133 @@ class Applier : public jsi::HostObject {
 
  private:
   struct State : std::enable_shared_from_this<State> {
-    explicit State(std::weak_ptr<UIManagerAnimationBackend> backend) : backend(std::move(backend)) {}
+    State(
+        std::weak_ptr<UIManagerAnimationBackend> backend,
+        UIManager *uiManager,
+        std::shared_ptr<worklets::WorkletRuntime> uiRuntime)
+        : backend(std::move(backend)), uiManager(uiManager), uiRuntime(std::move(uiRuntime)) {}
+
+    ~State() {
+      if (listener) {
+        uiManager->removeEventListener(listener);
+      }
+      // A jsi::Function can only be released on its runtime's thread, with the runtime alive;
+      // neither holds here, so the dispatcher is leaked (one per graph install).
+      if (dispatcher) {
+        new std::shared_ptr<jsi::Function>(std::move(dispatcher));
+      }
+    }
+
+    // UI-thread events (`on<Event>UI` props). React Native hands every event to the UIManager's
+    // listeners first, synchronously, on the thread that dispatches it (Android: the main
+    // thread). The listener matches the event's target against the listened-to nodes (for
+    // touches, the target's ancestors too: a touch targets the innermost view), queues a match,
+    // and runs the graph's dispatcher on the UI runtime, under the runtime's lock. The
+    // dispatcher takes the queued events with `takeEvent`, which makes their payloads JS
+    // values there. Events still go on to JS.
+
+    struct Listening {
+      std::shared_ptr<const ShadowNodeFamily> family;
+      Tag tag;
+      std::unordered_set<std::string> types;
+    };
+
+    struct Pending {
+      Tag tag;
+      Tag targetTag;
+      std::string type;
+      SharedEventPayload payload;
+    };
+
+    void listen(const std::shared_ptr<Target> &target, const std::string &type, bool on) {
+      std::lock_guard lock(eventsMutex);
+      auto key = target->family.get();
+      if (on) {
+        auto &entry = listening[key];
+        entry.family = target->family;
+        entry.tag = target->tag;
+        entry.types.insert(type);
+        if (!listener) {
+          listener = std::make_shared<const EventListener>([weak = weak_from_this()](const RawEvent &event) {
+            if (auto self = weak.lock()) {
+              self->onEvent(event);
+            }
+            return false;
+          });
+          uiManager->addEventListener(listener);
+        }
+        return;
+      }
+      auto it = listening.find(key);
+      if (it == listening.end()) {
+        return;
+      }
+      it->second.types.erase(type);
+      if (it->second.types.empty()) {
+        listening.erase(it);
+      }
+    }
+
+    void setDispatcher(jsi::Function function) {
+      std::lock_guard lock(eventsMutex);
+      dispatcher = std::make_shared<jsi::Function>(std::move(function));
+    }
+
+    void onEvent(const RawEvent &event) {
+      auto family = event.shadowNodeFamily.lock();
+      if (!family) {
+        return;
+      }
+      std::shared_ptr<jsi::Function> function;
+      {
+        std::lock_guard lock(eventsMutex);
+        if (listening.empty() || !dispatcher) {
+          return;
+        }
+        auto queued = events.size();
+        auto match = [&](const ShadowNodeFamily &candidate) {
+          auto it = listening.find(&candidate);
+          if (it != listening.end() && it->second.types.contains(event.type)) {
+            events.push_back(Pending{
+                .tag = it->second.tag, .targetTag = family->getTag(), .type = event.type, .payload = event.eventPayload});
+          }
+        };
+        match(*family);
+        if (event.type.starts_with("topTouch")) {
+          uiManager->getShadowTreeRegistry().visit(family->getSurfaceId(), [&](const ShadowTree &tree) {
+            auto root = tree.getCurrentRevision().rootShadowNode;
+            auto ancestors = family->getAncestors(*root);
+            for (auto it = ancestors.rbegin(); it != ancestors.rend(); ++it) {
+              match(it->first.get().getFamily());
+            }
+          });
+        }
+        if (events.size() == queued) {
+          return;
+        }
+        function = dispatcher;
+      }
+      worklets::runSyncOnRuntime(uiRuntime, *function);
+    }
+
+    /** On the UI runtime, from the dispatcher: the next queued event, or undefined. */
+    jsi::Value takeEvent(jsi::Runtime &rt) {
+      Pending next;
+      {
+        std::lock_guard lock(eventsMutex);
+        if (events.empty()) {
+          return jsi::Value::undefined();
+        }
+        next = std::move(events.front());
+        events.pop_front();
+      }
+      jsi::Object out(rt);
+      out.setProperty(rt, "tag", next.tag);
+      out.setProperty(rt, "target", next.targetTag);
+      out.setProperty(rt, "type", jsi::String::createFromUtf8(rt, next.type));
+      out.setProperty(rt, "payload", next.payload ? next.payload->asJSIValue(rt) : jsi::Value::undefined());
+      return out;
+    }
 
     void apply(jsi::Runtime &rt, const jsi::Array &updates, bool commit) {
       auto strongBackend = backend.lock();
@@ -239,6 +396,14 @@ class Applier : public jsi::HostObject {
     /** Direct writes requested off the main thread, for the next frame. */
     AnimationMutations deferred;
     std::optional<CallbackId> frameCallback;
+
+    UIManager *const uiManager;
+    const std::shared_ptr<worklets::WorkletRuntime> uiRuntime;
+    std::mutex eventsMutex;
+    std::unordered_map<const ShadowNodeFamily *, Listening> listening;
+    std::deque<Pending> events;
+    std::shared_ptr<jsi::Function> dispatcher;
+    std::shared_ptr<const EventListener> listener;
   };
 
   std::shared_ptr<State> state_;
@@ -253,15 +418,17 @@ jsi::Object SolidUIModule::createTarget(jsi::Runtime &rt, jsi::Object shadowNode
   return jsi::Object::createFromHostObject(rt, std::make_shared<Target>(node->getFamilyShared(), node->getTag()));
 }
 
-jsi::Object SolidUIModule::createApplier(jsi::Runtime &rt) {
-  auto backend = UIManagerBinding::getBinding(rt)->getUIManager().unstable_getAnimationBackend();
+jsi::Object SolidUIModule::createApplier(jsi::Runtime &rt, jsi::Object uiRuntimeHolder) {
+  auto &uiManager = UIManagerBinding::getBinding(rt)->getUIManager();
+  auto backend = uiManager.unstable_getAnimationBackend();
   if (backend.expired()) {
     throw jsi::JSError(
         rt,
         "@solid-native/animated: React Native's AnimationBackend is off. Turn on the feature flags "
         "useSharedAnimatedBackend and cxxNativeAnimatedEnabled (docs/animated.md).");
   }
-  return jsi::Object::createFromHostObject(rt, std::make_shared<Applier>(std::move(backend)));
+  auto uiRuntime = worklets::getWorkletRuntimeFromHolder(rt, uiRuntimeHolder);
+  return jsi::Object::createFromHostObject(rt, std::make_shared<Applier>(std::move(backend), &uiManager, std::move(uiRuntime)));
 }
 
 } // namespace facebook::react

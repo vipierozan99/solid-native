@@ -1,4 +1,5 @@
 import { $PROXY } from "solid-js";
+import Platform from "react-native/Libraries/Utilities/Platform";
 import {
   createElement,
   effect,
@@ -49,6 +50,52 @@ export function Text(props: TextProps): JSX.Element {
   applyProps(node, props);
   return node;
 }
+
+export interface ScrollViewProps extends ViewProps {
+  horizontal?: boolean;
+  /** Style of the content view, which holds the children. */
+  contentContainerStyle?: Style;
+  onScroll?: (event: NativeSyntheticEvent) => void;
+}
+
+/**
+ * RN's `ScrollView` host structure: a scroll view (`RCTScrollView`, or on Android
+ * `AndroidHorizontalScrollView` when horizontal) holding one content view, with RN's base styles.
+ * Other props go to the scroll view as they are. No JS-side features yet (sticky headers,
+ * keyboard handling, `scrollTo`).
+ */
+export function ScrollView(props: ScrollViewProps): JSX.Element {
+  const horizontal = !!props.horizontal;
+  const android = Platform.OS === "android";
+  const scroll = createElement(horizontal && android ? "AndroidHorizontalScrollView" : "RCTScrollView");
+  const content = createElement(horizontal && android ? "AndroidHorizontalScrollContentView" : "RCTScrollContentView");
+  const outer: ViewProps = {};
+  for (const key of Object.keys(props)) {
+    if (key === "children" || key === "contentContainerStyle" || key === "style" || key === "horizontal") continue;
+    Object.defineProperty(outer, key, Object.getOwnPropertyDescriptor(props, key)!);
+  }
+  Object.defineProperty(outer, "style", {
+    enumerable: true,
+    get: () => [horizontal ? BASE_HORIZONTAL : BASE_VERTICAL, props.style],
+  });
+  if (horizontal) outer.horizontal = true;
+  applyProps(scroll, outer);
+  applyProps(content, {
+    collapsable: false,
+    get style() {
+      return [horizontal ? CONTENT_HORIZONTAL : null, props.contentContainerStyle];
+    },
+    get children() {
+      return props.children;
+    },
+  });
+  insert(scroll, content);
+  return scroll;
+}
+
+const BASE_VERTICAL = { flexGrow: 1, flexShrink: 1, flexDirection: "column", overflow: "scroll" };
+const BASE_HORIZONTAL = { flexGrow: 1, flexShrink: 1, flexDirection: "row", overflow: "scroll" };
+const CONTENT_HORIZONTAL = { flexDirection: "row" };
 
 /**
  * Like the renderer's `spread`, but cheaper for the props compiled JSX passes: a plain object

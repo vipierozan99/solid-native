@@ -3,7 +3,8 @@
 //
 //   plugins: ['@solid-native/animated/babel', 'react-native-worklets/plugin']
 //
-// - Makes a function literal passed to `createUIMemo` a worklet (adds the 'worklet' directive).
+// - Makes function literals worklets (adds the 'worklet' directive) where they can only be
+//   worklets: passed to `createUIMemo`, or the value of an `on<Event>UI` JSX prop.
 // - Fails the build when a worklet reads a JS signal: a binding made by one of Solid's reactive
 //   primitives (`createSignal`, `createMemo`, `createStore`, ...) in an enclosing scope. On the
 //   UI runtime it would be a call back to JS, which can't run there. Passing one to
@@ -70,6 +71,14 @@ module.exports = function solidNativeAnimated({ types: t }) {
     });
   }
 
+  function makeWorklet(fn) {
+    if (!fn || !fn.node || !(fn.isFunctionExpression() || fn.isArrowFunctionExpression())) return;
+    if (!t.isBlockStatement(fn.node.body)) {
+      fn.get("body").replaceWith(t.blockStatement([t.returnStatement(fn.node.body)]));
+    }
+    if (!isWorklet(fn)) fn.node.body.directives.unshift(t.directive(t.directiveLiteral("worklet")));
+  }
+
   function isInside(path, ancestor) {
     return path.findParent((p) => p === ancestor) !== null;
   }
@@ -89,12 +98,13 @@ module.exports = function solidNativeAnimated({ types: t }) {
           program.traverse({
             CallExpression(call) {
               if (importedName(call, call.node.callee, ["@solid-native/animated"]) !== "createUIMemo") return;
-              const fn = call.get("arguments.0");
-              if (!fn || !(fn.isFunctionExpression() || fn.isArrowFunctionExpression())) return;
-              if (!t.isBlockStatement(fn.node.body)) {
-                fn.get("body").replaceWith(t.blockStatement([t.returnStatement(fn.node.body)]));
-              }
-              if (!isWorklet(fn)) fn.node.body.directives.unshift(t.directive(t.directiveLiteral("worklet")));
+              makeWorklet(call.get("arguments.0"));
+            },
+            JSXAttribute(attribute) {
+              const name = attribute.node.name;
+              if (!t.isJSXIdentifier(name) || !/^on[A-Z]\w*UI$/.test(name.name)) return;
+              const value = attribute.get("value");
+              if (value.isJSXExpressionContainer()) makeWorklet(value.get("expression"));
             },
           });
           program.traverse({

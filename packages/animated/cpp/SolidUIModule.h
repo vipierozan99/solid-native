@@ -21,7 +21,7 @@ class SolidUIModule : public NativeSolidUICxxSpec<SolidUIModule> {
   explicit SolidUIModule(std::shared_ptr<CallInvoker> jsInvoker);
 
   jsi::Object createTarget(jsi::Runtime &rt, jsi::Object shadowNode);
-  jsi::Object createApplier(jsi::Runtime &rt);
+  jsi::Object createApplier(jsi::Runtime &rt, jsi::Object uiRuntimeHolder);
 };
 
 } // namespace facebook::react

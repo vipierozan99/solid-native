@@ -1,4 +1,10 @@
-import { registerCustomSerializable, runOnUISync, scheduleOnRN, setSerializableMapping } from "react-native-worklets";
+import {
+  getUIRuntimeHolder,
+  registerCustomSerializable,
+  runOnUISync,
+  scheduleOnRN,
+  setSerializableMapping,
+} from "react-native-worklets";
 import type { HostNode } from "@solid-native/renderer";
 import { receiveFromUI, setUIBridge, type UIBridge } from "./core";
 import { installUIGraph, type UIApplier, type UIOp, type UIRefData } from "./graph";
@@ -10,8 +16,8 @@ import { installUIGraph, type UIApplier, type UIOp, type UIRefData } from "./gra
 interface SolidUIModule {
   /** A native handle for a committed node; it crosses to the UI runtime by reference. */
   createTarget(shadowNode: object): object;
-  /** The object the graph applies updates through, on the UI thread. */
-  createApplier(): UIApplier;
+  /** The object the graph applies updates and listens to events through. */
+  createApplier(uiRuntimeHolder: object): UIApplier;
 }
 
 /**
@@ -31,7 +37,7 @@ function setUp(): void {
   const proxy = (globalThis as { nativeModuleProxy?: Record<string, unknown> }).nativeModuleProxy;
   const module = proxy?.SolidUI as SolidUIModule | undefined;
   if (!module) throw new Error("@solid-native/animated: the SolidUI native module isn't linked.");
-  const applier = module.createApplier();
+  const applier = module.createApplier(getUIRuntimeHolder());
   runOnUISync(() => {
     "worklet";
     installUIGraph(applier, {

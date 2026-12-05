@@ -142,7 +142,7 @@ Prototype with **A** to learn the model, then move to **B**.
 4. **Commit hook** re-applying the latest UI-thread values to every JS commit.
 5. The **JS-thread Solid graph remains the source of app state**. The UI graph handles only animation, gesture, and input-transform values, with an explicit, narrow boundary (`toUI`, `toJS`).
 
-*Spike result (docs/ui-thread-spike.md):* items 1, 3 and 4 work today in a React-free app. RN 0.88's C++ `AnimationBackend` already splits each frame's mutations into direct view writes and one layout commit, and its commit hook keeps UI values over our JS commits. Worklets run React-free with one Metro redirect. It needs two RN feature flags (`useSharedAnimatedBackend`, `cxxNativeAnimatedEnabled`). Same-frame delivery of JS-provided values (§9.1) holds if the renderer pushes them right after its commit. Still open: gestures. *Built (M3 core, docs/animated.md):* `@solid-native/animated` has `createUIValue`, `createUIMemo` (dynamic tracking), `toUI`, and UI values in style props, on that backend; the per-prop split is per key, and non-layout props always go straight to views, because Android pins directly written props over later commits.
+*Spike result (docs/ui-thread-spike.md):* items 1, 3 and 4 work today in a React-free app. RN 0.88's C++ `AnimationBackend` already splits each frame's mutations into direct view writes and one layout commit, and its commit hook keeps UI values over our JS commits. Worklets run React-free with one Metro redirect. It needs two RN feature flags (`useSharedAnimatedBackend`, `cxxNativeAnimatedEnabled`). Same-frame delivery of JS-provided values (§9.1) holds if the renderer pushes them right after its commit. *Built (docs/animated.md):* `@solid-native/animated` has `createUIValue`, `createUIMemo` (dynamic tracking), `toUI`, and UI values in style props, on that backend; the per-prop split is per key, and non-layout props always go straight to views, because Android pins directly written props over later commits.
 
 ---
 
@@ -420,7 +420,7 @@ function SwipeRow(props: { contact: Contact }) {
 
 1. **M1, prove the pipeline (Strategy A).** One surface, `View`/`Text`, events via own dispatcher, one batched `completeRoot` per flush. Counter + list update correctly.
 2. **M2, C++ binding (Strategy B).** Mutable handles, single commit per flush, event loop alignment, sync flush for discrete events and layout reads. Profile against M1.
-3. **M3, UI graph.** Worklets-based `createUIValue`/`createUIMemo`, non-layout fast path, layout batching, commit hook. Swipe row + collapsing header demo. *Core done (docs/animated.md); next: `toJS`, springs, gestures.*
+3. **M3, UI graph.** Worklets-based `createUIValue`/`createUIMemo`, non-layout fast path, layout batching, commit hook. Swipe row + collapsing header demo. *Built on Android (docs/animated.md): the graph, `toJS`, timing and spring animations, colors, UI-thread scroll and touch handlers with a pan, and the §9.3 Babel check. Collapsing header and drag demos run on the emulator; iOS unbuilt.*
 4. **M4, TextInput.** UI-thread `format`, native-owned text.
 5. **M5, lists.** Recycling list primitive.
 6. **M6, DX.** Metro config, fast refresh, error overlay, CLI template, prebuild integration.

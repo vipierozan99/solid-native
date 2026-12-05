@@ -19,4 +19,6 @@ Pod::Spec.new do |s|
 
   # Codegen's spec header, TurboModule, JSI, and React-Fabric, which ships the AnimationBackend.
   install_modules_dependencies(s)
+  # The UI runtime, for UI-thread events (worklets/Compat/StableApi.h). Unbuilt, like the rest.
+  s.dependency "RNWorklets"
 end

@@ -1,6 +1,6 @@
 # @solid-native/animated: values on the UI thread
 
-M3's core (architecture §6, §10). UI values live on the UI thread, update every frame without
+M3 (architecture §6, §10). UI values live on the UI thread, update every frame without
 JS, and drive view props directly. JS hands values over with `toUI`; they reach the screen in
 the same frame as the JS changes made alongside them (§9.1).
 
@@ -51,14 +51,27 @@ const height = createUIMemo(() => {
   reactive owner that created them; disposing a value stops its animation.
 
 - **Babel plugin** (`@solid-native/animated/babel`, before `react-native-worklets/plugin`).
-  It makes function literals passed to `createUIMemo` worklets. It fails the build when a
+  It makes function literals passed to `createUIMemo`, or given to `on<Event>UI` props,
+  worklets. It fails the build when a
   worklet reads a JS signal (§9.3): a binding made by `createSignal`, `createMemo`,
   `createStore`, `createProjection`, `createOptimistic(Store)` or `createDeferred` from
   `solid-js`, in a scope around the worklet. On the UI thread that read would be a call back
   to JS, which throws. Passing one to `scheduleOnRN` is allowed. It works on bindings, so a
   signal that reaches a worklet through props or a helper isn't caught.
 
-Not yet: gestures and scroll handlers on the UI thread. Colors that aren't strings (`PlatformColor`) aren't
+- **UI-thread events.** A prop `on<Event>UI` (`onScrollUI`, `onTouchMoveUI`, ...) takes a
+  worklet that runs on the UI thread for that native event (`topScroll`, `topTouchMove`),
+  with the event's payload (RN's `nativeEvent`: `contentOffset` for scrolls, `pageX`,
+  `changedTouches`, ... for touches). A touch on a descendant counts. The event still goes on
+  to JS, where an ordinary handler (`onScroll`) can take it too.
+- **`pan(config)`**: a one-finger pan recognized from those touch events, on the UI thread:
+  `<View {...pan({ minDistance, onStart, onUpdate, onEnd })} />`, with translation, absolute
+  position and velocity in dp. It doesn't take part in JS's responder system, so it doesn't
+  claim the touch (a parent scroll view can take it, and the pan ends, cancelled).
+- **`ScrollView`** (in `@solid-native/core`): RN's host structure (scroll view and content
+  view, with RN's base styles), so far without its JS features (sticky headers, `scrollTo`).
+
+Colors that aren't strings (`PlatformColor`) aren't
 supported in UI values.
 
 ## Setup
@@ -102,6 +115,19 @@ applier picks the path per prop:
 
 A task that only sets UI values still gets a rendering update.
 
+**UI to JS** (`toJS`). A watcher in the graph reruns like a binding; when its value changed, it
+goes back with the flush's others through one `scheduleOnRN`.
+
+**Events.** React Native offers every event to the UIManager's listeners first, synchronously,
+on the thread that dispatches it: the main thread, for scrolls and touches on Android (logged:
+all of them). The applier's listener (`cpp/SolidUIModule.cpp`) matches the target against the
+nodes that have UI handlers (for touches, its ancestors too), queues the match, and runs the
+graph's dispatcher on the UI runtime with worklets' stable C++ API (`runSyncOnRuntime`, which
+takes the runtime's lock). The dispatcher takes the queued events from native, so the payload
+only becomes a JS value inside the lock, and calls the handlers. Their `set`s flush when the
+runtime drains its microtasks, right after: one batch of view writes per event, on the main
+thread. The package links against worklets' prefab for this.
+
 **Keys stay UI-owned.** Once a node's style key has held a UI value, later values of that key
 (static ones too) go through the UI thread. Otherwise the backend's registry, which re-applies
 the last UI value to every JS commit, would hide them. A removed key is sent as `null`, which
@@ -136,6 +162,11 @@ resets the prop and makes the registry forget it.
   wave (red at the low end, blue at the high end), and a `toJS` readout of the wave, rounded,
   follows it. "Spring" moves a box 250 dp with `withSpring` from JS: it overshoots (to 830 px
   for a 677 px target) and settles on the target; "Timing" eases it with `withTiming`.
+- **Gestures** (`--es screen gestures`, `src/GesturesDemo.tsx`): a list's `onScrollUI` shrinks
+  the header above it from 160 to 56 dp over the first 300 dp of scroll (420 → 327 → 147 px on
+  screen), also while JS is blocked for 3 s. A card follows a `pan` (dragged by 390 × 450 px,
+  it moved by the same) and springs back on release with the pan's velocity, overshooting
+  first.
 - **Same frame** (`--es screen frame --es scenario toUI[:width][:busy<ms>]`): box B's translateX
   or width is a `toUI` of the step that changes box A's opacity in the JS commit. No drawn frame
   disagreed, for 0, 8 and 100 ms of work after the change (400 steps; 271 at 100 ms), before
@@ -174,3 +205,8 @@ resets the prop and makes the registry forget it.
 - Bindings of nodes not yet committed wait for their first commit.
 - iOS: the podspec and provider are written but have never compiled, and whether iOS needs the
   same split of paths is unknown.
+- Events with a UI handler still reach JS, which wakes for each (and drops it when nothing
+  there handles it). Letting a UI handler consume them is easy natively (the listener's return
+  value) but would need a way to say so.
+- Reloading JS leaks the graph's dispatcher (a `jsi::Function` can't be released off its
+  runtime's thread), one per reload.

@@ -133,6 +133,16 @@ export interface UIPropsHandler {
    * props unless they hold UI values, and `null` for a key that was removed.
    */
   update(node: HostNode, changes: Record<string, unknown>): void;
+  /**
+   * A UI-thread event handler prop, `on<Event>UI` (e.g. `onScrollUI`): its worklet, or `null`
+   * when removed. These never reach native props or JS event dispatch.
+   */
+  event?(node: HostNode, name: string, handler: unknown): void;
+}
+
+/** `onScrollUI` → `topScroll`: the event a UI-thread handler prop listens to, or null. */
+export function uiEventType(prop: string): string | null {
+  return /^on[A-Z]\w*UI$/.test(prop) ? `top${prop.slice(2, -2)}` : null;
 }
 
 export function setUIPropsHandler(handler: UIPropsHandler | null): void {
@@ -197,6 +207,7 @@ function setProperty(node: HostNode, name: string, value: unknown): void {
   // is the global object, which native would try to convert until it runs out of memory.
   if (name === "children" || name === "ref" || name === "__self" || name === "__source") return;
   if (name === "style") return setStyle(node, value);
+  if (uiHandler?.event && uiEventType(name)) return uiHandler.event(node, name, value ?? null);
   if (typeof value === "function") node.handlers[name] = value as EventHandler;
   else delete node.handlers[name];
   updateNativeProp(node, name, toNativeValue(name, value));

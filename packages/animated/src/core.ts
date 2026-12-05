@@ -1,4 +1,4 @@
-import { afterCommit, setUIPropsHandler, type HostNode } from "@solid-native/renderer";
+import { afterCommit, setUIPropsHandler, uiEventType, type HostNode } from "@solid-native/renderer";
 import { createRenderEffect, createSignal, getOwner, onCleanup, runWithOwner, untrack, type Accessor } from "solid-js";
 import type { UIAnimation } from "./animations";
 import type { UIGraph, UIOp, UIRefData } from "./graph";
@@ -136,6 +136,8 @@ interface PendingBind {
   node: HostNode;
   changes: Record<string, unknown>;
   layoutKeys: string[];
+  /** Instead of style changes: a UI-thread event handler (`on<Event>UI`), or null to remove it. */
+  event?: { type: string; handler: unknown };
 }
 
 function queue(op: UIOp | PendingBind): void {
@@ -153,7 +155,9 @@ function deliver(): void {
   for (const op of pending.splice(0)) {
     if (Array.isArray(op)) ops.push(op);
     // A node that hasn't been committed yet has no native side to bind; it will next commit.
-    else if (op.node.shadow) ops.push(["bind", op.node.tag, getBridge().target(op.node), op.changes, op.layoutKeys]);
+    else if (op.node.shadow && op.event) {
+      ops.push(["listen", op.node.tag, getBridge().target(op.node), op.event.type, op.event.handler as never]);
+    } else if (op.node.shadow) ops.push(["bind", op.node.tag, getBridge().target(op.node), op.changes, op.layoutKeys]);
     else waiting.push(op);
   }
   if (ops.length > 0) getBridge().deliver(ops);
@@ -165,12 +169,22 @@ const handler = {
   update(node: HostNode, changes: Record<string, unknown>): void {
     const layoutKeys = Object.keys(changes).filter((key) => LAYOUT_PROPS.has(key));
     queue({ node, changes, layoutKeys });
-    if (!boundNodes.has(node)) {
-      boundNodes.add(node);
-      if (node.owner) runWithOwner(node.owner, () => onCleanup(() => unbind(node)));
+    unbindWithOwner(node);
+  },
+  event(node: HostNode, name: string, handler: unknown): void {
+    if (handler !== null && typeof handler !== "function") {
+      throw new Error(`${name} takes a worklet, got ${typeof handler}.`);
     }
+    queue({ node, changes: {}, layoutKeys: [], event: { type: uiEventType(name)!, handler } });
+    unbindWithOwner(node);
   },
 };
+
+function unbindWithOwner(node: HostNode): void {
+  if (boundNodes.has(node)) return;
+  boundNodes.add(node);
+  if (node.owner) runWithOwner(node.owner, () => onCleanup(() => unbind(node)));
+}
 
 function unbind(node: HostNode): void {
   boundNodes.delete(node);

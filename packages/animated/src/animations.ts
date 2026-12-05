@@ -129,6 +129,43 @@ export function withRepeat<T>(
   return { __solidAnimation: "repeat", to: animation.to, config: { animation, count, reverse }, callback };
 }
 
+/**
+ * y at x = `t` on the curve (0,0) (x1,y1) (x2,y2) (1,1): solves x by Newton, then bisection.
+ * Above `Easing`: the worklets plugin turns a worklet function declaration into an assignment,
+ * which isn't hoisted, and `Easing`'s worklets capture it when they're created.
+ */
+function cubicBezier(x1: number, y1: number, x2: number, y2: number, t: number): number {
+  "worklet";
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  const ax = 3 * x1 - 3 * x2 + 1;
+  const bx = 3 * x2 - 6 * x1;
+  const cx = 3 * x1;
+  const ay = 3 * y1 - 3 * y2 + 1;
+  const by = 3 * y2 - 6 * y1;
+  const cy = 3 * y1;
+  const x = (s: number) => ((ax * s + bx) * s + cx) * s;
+  let s = t;
+  for (let i = 0; i < 8; i++) {
+    const error = x(s) - t;
+    if (Math.abs(error) < 1e-6) return ((ay * s + by) * s + cy) * s;
+    const slope = (3 * ax * s + 2 * bx) * s + cx;
+    if (Math.abs(slope) < 1e-6) break;
+    s -= error / slope;
+  }
+  let lo = 0;
+  let hi = 1;
+  s = t;
+  for (let i = 0; i < 30; i++) {
+    const value = x(s);
+    if (Math.abs(value - t) < 1e-6) break;
+    if (value < t) lo = s;
+    else hi = s;
+    s = (lo + hi) / 2;
+  }
+  return ((ay * s + by) * s + cy) * s;
+}
+
 /** Easing worklets for `withTiming`. */
 export const Easing = {
   linear: function linearEasing(t: number): number {
@@ -187,36 +224,3 @@ export const Easing = {
     };
   },
 };
-
-/** y at x = `t` on the curve (0,0) (x1,y1) (x2,y2) (1,1): solves x by Newton, then bisection. */
-function cubicBezier(x1: number, y1: number, x2: number, y2: number, t: number): number {
-  "worklet";
-  if (t <= 0) return 0;
-  if (t >= 1) return 1;
-  const ax = 3 * x1 - 3 * x2 + 1;
-  const bx = 3 * x2 - 6 * x1;
-  const cx = 3 * x1;
-  const ay = 3 * y1 - 3 * y2 + 1;
-  const by = 3 * y2 - 6 * y1;
-  const cy = 3 * y1;
-  const x = (s: number) => ((ax * s + bx) * s + cx) * s;
-  let s = t;
-  for (let i = 0; i < 8; i++) {
-    const error = x(s) - t;
-    if (Math.abs(error) < 1e-6) return ((ay * s + by) * s + cy) * s;
-    const slope = (3 * ax * s + 2 * bx) * s + cx;
-    if (Math.abs(slope) < 1e-6) break;
-    s -= error / slope;
-  }
-  let lo = 0;
-  let hi = 1;
-  s = t;
-  for (let i = 0; i < 30; i++) {
-    const value = x(s);
-    if (Math.abs(value - t) < 1e-6) break;
-    if (value < t) lo = s;
-    else hi = s;
-    s = (lo + hi) / 2;
-  }
-  return ((ay * s + by) * s + cy) * s;
-}

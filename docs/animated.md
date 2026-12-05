@@ -257,6 +257,10 @@ resets the prop and makes the registry forget it.
   nodes (0.63 ms with static opacity); with it, 0.56 ms. Native heap readings were too noisy
   to show the memory side.
 - Bindings of nodes not yet committed wait for their first commit.
+- A node with UI-owned style keys is sent `collapsable: false` (unless it sets `collapsable`):
+  the UI thread writes to its native view, and Fabric would otherwise flatten a view whose
+  committed props don't form one. A `borderRadius` with a UI `backgroundColor` was drawn
+  square: the radius alone doesn't form a view, and the color landed without it.
 - iOS: the podspec and provider are written but have never compiled, and whether iOS needs the
   same split of paths is unknown.
 - Touches with a UI handler still reach JS, which wakes for each (see UI-thread events).

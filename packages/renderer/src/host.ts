@@ -247,7 +247,14 @@ function setStyle(node: HostNode, style: unknown): void {
     const value = next[key];
     const isUI = uiHandler !== null && uiHandler.isUIValue(value);
     if (isUI || node.uiKeys?.has(key)) {
-      (node.uiKeys ??= new Set()).add(key);
+      if (!node.uiKeys) {
+        node.uiKeys = new Set();
+        // The UI thread writes these to the native view, so there must be one: a view whose
+        // committed props don't form one (a borderRadius with a UI backgroundColor) would be
+        // flattened, and the UI-thread props drawn without the rest of its style.
+        if (!("collapsable" in node.nativeProps)) updateNativeProp(node, "collapsable", false);
+      }
+      node.uiKeys.add(key);
       if (value !== node.style[key]) (ui ??= {})[key] = isUI ? value : toNativeValue(key, value);
     } else {
       updateNativeProp(node, key, toNativeValue(key, value));

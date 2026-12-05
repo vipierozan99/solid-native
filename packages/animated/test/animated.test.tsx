@@ -42,7 +42,8 @@ describe("UI values in style", () => {
     });
 
     const box = fabric.findByTestID(ROOT, "box");
-    expect(box.props).toEqual({ testID: "box", width: 50 });
+    // Never flattened: the UI thread writes to its native view.
+    expect(box.props).toEqual({ testID: "box", width: 50, collapsable: false });
     expect(ui.applied).toEqual([
       {
         commit: true,

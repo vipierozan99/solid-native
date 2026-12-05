@@ -134,3 +134,10 @@ export { List, type ListHandle, type ListProps } from "./list";
 export { Pressable, type PressableProps, type PressableState } from "./pressable";
 export { TextInput, type TextInputChangeEvent, type TextInputHandle, type TextInputProps } from "./text-input";
 export { Pressability, type PressabilityConfig, type Rect, type RectOrSize } from "./pressability";
+
+// The dev error overlay (docs/dx.md), drawn over every surface in debug builds.
+import { setDevOverlay } from "@solid-native/renderer";
+import { DevOverlay } from "./dev-overlay";
+declare const __DEV__: boolean | undefined;
+if (typeof __DEV__ !== "undefined" && __DEV__) setDevOverlay(DevOverlay);
+export { DevOverlay } from "./dev-overlay";

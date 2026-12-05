@@ -19,3 +19,4 @@ export {
 } from "./host";
 export type { JSX } from "./jsx-runtime";
 export { registerApp } from "./surface";
+export { devErrors, subscribeDevErrors, clearDevErrors, setDevOverlay, type DevError } from "./dev-errors";

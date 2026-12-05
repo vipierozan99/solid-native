@@ -46,3 +46,50 @@ signals and native views start over.
   module until they run again.
 - A component kept outside JSX (stored in a variable and called directly, as a function)
   isn't swapped.
+
+## Error overlay
+
+In a debug build, errors are drawn over the app instead of going only to logcat. RN's LogBox
+is a React surface, so it was stubbed out until now: compile errors and uncaught errors were
+dropped silently, and a component that threw halted Solid with the screen frozen as it was.
+
+**What it shows.**
+- **Compile errors:** Metro's syntax and resolution errors on save, with its code frame. The
+  HMR client throws them to RN's exception handler.
+- **Uncaught errors:** from event handlers, timers and promises, as RN's exception handler
+  reports them.
+- **Render errors:** a component that throws while rendering.
+
+**How.**
+- `packages/renderer/src/logbox-stub.ts` stands in for LogBox. RN calls its `addException`
+  for compile and uncaught errors; it sends them to a small store, `dev-errors.ts`.
+- In dev, the renderer puts an `Errored` boundary around the root and around each
+  hot-refreshed component (`devBoundary` in `refresh.ts`). A render error blanks that part of
+  the app and goes to the same store. Without the boundary, Solid halts its reactive system.
+- `DevOverlay` (`packages/core/src/dev-overlay.tsx`) draws the store's errors, newest first.
+  It has a header for the kind and the message, the details and a shortened stack, and
+  ‹ › / Dismiss / Reload buttons. Core registers it with `setDevOverlay`. The surface renders
+  it next to the app, reading it after the app has rendered: Metro's inline requires load core
+  only when the app first uses it.
+- **Recovery:** when Metro applies the next edit, the HMR client calls `LogBox.clearAllLogs()`.
+  That clears the store and, 50 ms later (after Metro's refresh, 30 ms after the edited
+  modules run), retries the boundaries that caught errors. Saving the fix closes the overlay
+  and renders the app again, without a reload.
+- The store notifies the overlay in a microtask: errors are reported from inside Solid's
+  computations, where the overlay can't write its signals.
+
+**Checked on the emulator:**
+- A syntax error in `ListDemo.tsx` showed as "Compile error" with Metro's code frame. Saving
+  the fix closed the overlay.
+- A throw in `ListDemo`'s body showed as "Render error" with its stack, and Solid didn't halt.
+  Saving the fix rendered the screen again.
+
+`packages/core/test/dev-overlay.test.tsx` covers render errors and their recovery, compile
+errors, and Dismiss.
+
+**Not done.**
+- Stacks aren't symbolicated: frames in the main bundle show bundle line numbers. RN's
+  `symbolicateStackTrace` (Metro's `/symbolicate` endpoint) could map them.
+- Console errors and warnings aren't collected (`addLog` and `addConsoleLog` do nothing).
+- Release builds have no overlay and no boundaries: uncaught errors go to RN's native handler,
+  as before.

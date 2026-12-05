@@ -1,4 +1,5 @@
-import { createMemo, createSignal, untrack, type Accessor } from "solid-js";
+import { createMemo, createSignal, Errored, untrack, type Accessor } from "solid-js";
+import { reportRenderError } from "./dev-errors";
 import type { JSX } from "./jsx-runtime";
 
 /**
@@ -52,9 +53,24 @@ export function renderHot(
   const view = createMemo(() => {
     version();
     const Comp = family.current;
-    return untrack(() => render(Comp, props));
+    // An edit that throws blanks this component and shows the overlay, instead of halting
+    // Solid; the next edit (or the errors clearing) renders it again.
+    return untrack(() => devBoundary(() => render(Comp, props)));
   });
   return view as unknown as JSX.Element;
+}
+
+/** A render error boundary for dev: reports what it catches to the overlay and renders nothing. */
+export function devBoundary(render: () => JSX.Element): JSX.Element {
+  return Errored({
+    fallback: (error: () => unknown, retry: () => void) => {
+      reportRenderError(untrack(error), retry);
+      return undefined;
+    },
+    get children() {
+      return render();
+    },
+  } as never) as JSX.Element;
 }
 
 export const refreshRuntime = {

@@ -1,4 +1,6 @@
 import type { JSX } from "./jsx-runtime";
+import { devOverlay } from "./dev-errors";
+import { devBoundary, hot } from "./refresh";
 // Ours, not solid-js's: the root component renders hot too (./refresh.ts).
 import { createComponent, render } from "./renderer";
 
@@ -29,11 +31,25 @@ const appRegistry = {
     if (!App) throw new Error(`No app registered as "${appKey}". Call registerApp("${appKey}", App).`);
     stopSurface(params.rootTag);
     const props = params.initialProps ?? {};
-    surfaces.set(params.rootTag, render(() => createComponent(App as never, props) as JSX.Element, params.rootTag));
+    surfaces.set(params.rootTag, render(() => root(App, props), params.rootTag));
   },
   // TODO: re-render with new props instead of ignoring them.
   setSurfaceProps(): void {},
 };
+
+/**
+ * The app; in dev (fast refresh installed), inside an error boundary that reports to the dev
+ * overlay, which is drawn over it (./dev-errors.ts).
+ */
+function root(App: (props: object) => JSX.Element, props: object): JSX.Element {
+  const app = () => createComponent(App as never, props) as JSX.Element;
+  if (!hot.enabled) return app();
+  const guarded = devBoundary(app);
+  // Read after the app has rendered: Metro's inline requires load @solid-native/core, which
+  // registers the overlay, only when the app first uses it.
+  const Overlay = devOverlay();
+  return [guarded, Overlay ? createComponent(Overlay as never, {}) : undefined] as unknown as JSX.Element;
+}
 
 function stopSurface(rootTag: number): void {
   surfaces.get(rootTag)?.();

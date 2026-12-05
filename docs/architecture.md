@@ -420,7 +420,7 @@ function SwipeRow(props: { contact: Contact }) {
 
 1. **M1, prove the pipeline (Strategy A).** One surface, `View`/`Text`, events via own dispatcher, one batched `completeRoot` per flush. Counter + list update correctly.
 2. **M2, C++ binding (Strategy B).** Mutable handles, single commit per flush, event loop alignment, sync flush for discrete events and layout reads. Profile against M1.
-3. **M3, UI graph.** Worklets-based `createUIValue`/`createUIMemo`, non-layout fast path, layout batching, commit hook. Swipe row + collapsing header demo. *Built on Android (docs/animated.md): the graph, `toJS`, timing and spring animations, colors, UI-thread scroll and touch handlers with a pan, and the §9.3 Babel check. Collapsing header and drag demos run on the emulator; iOS unbuilt.*
+3. **M3, UI graph.** Worklets-based `createUIValue`/`createUIMemo`, non-layout fast path, layout batching, commit hook. Swipe row + collapsing header demo. *Built on Android (docs/animated.md): the graph, `toJS`, timing and spring animations, colors, UI-thread scroll and touch handlers with a pan, and the §9.3 Babel check. Collapsing header, drag and swipe-row demos run on the emulator; iOS unbuilt.*
 4. **M4, TextInput.** UI-thread `format`, native-owned text.
 5. **M5, lists.** Recycling list primitive.
 6. **M6, DX.** Metro config, fast refresh, error overlay, CLI template, prebuild integration.

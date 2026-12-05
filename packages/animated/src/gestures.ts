@@ -15,8 +15,17 @@ export interface PanEvent {
 }
 
 export interface PanConfig {
-  /** Distance the finger must move before the pan starts. Default 0: it starts on touch down. */
+  /**
+   * Distance the finger must move before the pan starts. Default 0 (it starts on touch down),
+   * or 10 with `axis`.
+   */
   minDistance?: number;
+  /**
+   * Only pans along this axis: it starts once the finger has moved `minDistance` along it, more
+   * than across it, and fails for this touch if it first moves that far across. A horizontal
+   * pan inside a vertical list leaves vertical drags to the list.
+   */
+  axis?: "x" | "y";
   /**
    * Once started, keep the touch: parent scroll views can't take it over, and views inside
    * (a Pressable) get a cancel. Default true.
@@ -43,6 +52,8 @@ interface PanState {
   /** The finger being followed, or -1. */
   id: number;
   active: boolean;
+  /** Moved off its axis first: it won't start for this touch. */
+  failed: boolean;
   /** The view whose handlers these are, and whether the pan made it the responder. */
   tag: number;
   claimed: boolean;
@@ -55,7 +66,7 @@ interface PanState {
   vy: number;
 }
 
-const IDLE: PanState = { id: -1, active: false, tag: -1, claimed: false, x0: 0, y0: 0, x: 0, y: 0, t: 0, vx: 0, vy: 0 };
+const IDLE: PanState = { id: -1, active: false, failed: false, tag: -1, claimed: false, x0: 0, y0: 0, x: 0, y: 0, t: 0, vx: 0, vy: 0 };
 
 /**
  * A one-finger pan, recognized on the UI thread from the view's touch events (`<View
@@ -65,7 +76,8 @@ const IDLE: PanState = { id: -1, active: false, tag: -1, claimed: false, x0: 0, 
  */
 export function pan(config: PanConfig): PanHandlers {
   const state = createUIValue<PanState>(IDLE);
-  const minDistance = config.minDistance ?? 0;
+  const axis = config.axis;
+  const minDistance = config.minDistance ?? (axis ? 10 : 0);
   const claim = config.claim ?? true;
   const { onStart, onUpdate, onEnd } = config;
 
@@ -93,8 +105,11 @@ export function pan(config: PanConfig): PanHandlers {
   };
   const finish = (event: TouchEventPayload, cancelled: boolean) => {
     "worklet";
-    const s = state();
-    if (s.id < 0 || !point(event, s.id)) return;
+    const last = state();
+    const touch = last.id < 0 ? undefined : point(event, last.id);
+    if (!touch) return;
+    // Where the finger left; the velocity stays the moves' (an up repeats the last position).
+    const s = { ...last, x: touch.pageX, y: touch.pageY };
     state.set(IDLE);
     if (s.claimed) responder(s.tag, false);
     if (s.active) onEnd?.(describe(s), cancelled);
@@ -135,10 +150,17 @@ export function pan(config: PanConfig): PanHandlers {
         vx: dt > 0 ? ((touch.pageX - previous.x) / dt) * 1000 : previous.vx,
         vy: dt > 0 ? ((touch.pageY - previous.y) / dt) * 1000 : previous.vy,
       };
-      const starting = !s.active && Math.hypot(s.x - s.x0, s.y - s.y0) >= minDistance;
-      if (starting) {
-        s.active = true;
-        begin(s);
+      if (!s.active && !s.failed) {
+        const dx = Math.abs(s.x - s.x0);
+        const dy = Math.abs(s.y - s.y0);
+        const along = axis === "x" ? dx : axis === "y" ? dy : Math.hypot(dx, dy);
+        const across = axis === "x" ? dy : axis === "y" ? dx : 0;
+        if (along >= minDistance && along > across) {
+          s.active = true;
+          begin(s);
+        } else if (axis && across >= minDistance) {
+          s.failed = true;
+        }
       }
       state.set(s);
       if (s.active) onUpdate?.(describe(s));

@@ -132,6 +132,41 @@ describe("UI-thread events", () => {
     expect(seen.at(-1)).toBe("end 30 937.5 true");
   });
 
+  it("with an axis, starts only along it and fails for the touch when it moves across first", async () => {
+    const seen: string[] = [];
+    await mount(() => (
+      <View
+        testID="row"
+        {...pan({
+          axis: "x",
+          onStart: (e: PanEvent) => void seen.push(`start ${e.translationX}`),
+          onEnd: (e: PanEvent) => void seen.push(`end ${e.translationX}`),
+        })}
+      />
+    ));
+    const row = fabric.findByTestID(ROOT, "row").tag;
+
+    // Mostly vertical: fails at 10 dp across, and stays failed when it then moves sideways.
+    ui.emit(row, "topTouchStart", touch(1, 100, 100, 0));
+    ui.emit(row, "topTouchMove", touch(1, 104, 112, 16));
+    ui.emit(row, "topTouchMove", touch(1, 160, 112, 32));
+    ui.emit(row, "topTouchEnd", touch(1, 160, 112, 48));
+    expect(seen).toEqual([]);
+    expect(ui.responder).toEqual([]);
+
+    // Mostly horizontal: starts at the default 10 dp along x.
+    ui.emit(row, "topTouchStart", touch(2, 100, 100, 100));
+    ui.emit(row, "topTouchMove", touch(2, 106, 103, 116));
+    expect(seen).toEqual([]);
+    ui.emit(row, "topTouchMove", touch(2, 88, 104, 132));
+    ui.emit(row, "topTouchEnd", touch(2, 60, 104, 148));
+    expect(seen).toEqual(["start -12", "end -40"]);
+    expect(ui.responder).toEqual([
+      [row, true],
+      [row, false],
+    ]);
+  });
+
   it("keeps events from JS when only a UI handler takes them, and tracks the JS handler", async () => {
     const [jsHandler, setJsHandler] = createSignal<(() => void) | undefined>(undefined);
     let y!: UIValue<number>;

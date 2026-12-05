@@ -8,13 +8,14 @@ import { SameFrame } from "./SameFrame";
 import { AnimatedDemo } from "./AnimatedDemo";
 import { RegistryLeak } from "./RegistryLeak";
 import { GesturesDemo } from "./GesturesDemo";
+import { SwipeDemo } from "./SwipeDemo";
 
 /**
  * The registered component. Its props are the launch intent's string extras (MainActivity), e.g.
  * `adb shell am start -n com.solidexample/.MainActivity --es screen mounts`.
  */
 export interface RootProps {
-  /** `mounts` for the §9.2 checks, `bench` for the benchmark, `jsi` for JSI call costs, `ui` for the M3 spike, `frame` for the same-frame check, `animated` for @solid-native/animated, `leak` for its registry growth, `gestures` for its UI-thread events; anything else shows the demo app. */
+  /** `mounts` for the §9.2 checks, `bench` for the benchmark, `jsi` for JSI call costs, `ui` for the M3 spike, `frame` for the same-frame check, `animated` for @solid-native/animated, `leak` for its registry growth, `gestures` for its UI-thread events, `swipe` for swipe rows; anything else shows the demo app. */
   screen?: string;
   /** With `screen: "bench"`, runs only the named scenario. */
   scenario?: string;
@@ -35,6 +36,7 @@ export function Root(props: RootProps) {
   if (props.screen === "animated") return <AnimatedDemo />;
   if (props.screen === "leak") return <RegistryLeak mode={props.scenario} />;
   if (props.screen === "gestures") return <GesturesDemo />;
+  if (props.screen === "swipe") return <SwipeDemo />;
   return props.screen === "mounts" ? <MountChecks /> : <App />;
 }
 

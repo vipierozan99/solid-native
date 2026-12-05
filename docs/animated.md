@@ -68,8 +68,11 @@ const height = createUIMemo(() => {
   removing the JS handler later switches this. Touches always go on to JS, whose responder
   system (`Pressable`) needs the whole sequence.
 - **`pan(config)`**: a one-finger pan recognized from those touch events, on the UI thread:
-  `<View {...pan({ minDistance, onStart, onUpdate, onEnd })} />`, with translation, absolute
-  position and velocity in dp. Once started it claims the touch (`claim`, default true), with
+  `<View {...pan({ minDistance, axis, onStart, onUpdate, onEnd })} />`, with translation,
+  absolute position and velocity in dp. With `axis: "x"` (or `"y"`) it starts only once the
+  finger has moved `minDistance` (default 10 dp) along that axis, more than across, and fails
+  for the touch if it moves that far across first: a horizontal pan in a vertical list leaves
+  vertical drags to the list. Once started it claims the touch (`claim`, default true), with
   the native call RN's responder system makes on a grant (`setIsJSResponder`): a parent scroll
   view can't take it over. Before it starts (under `minDistance`) the parent still can, and
   then the pan never starts. With `claim: false` the parent can take it at any time, and the
@@ -181,6 +184,12 @@ resets the prop and makes the registry forget it.
   440 px, it moved 440 px and the list didn't scroll; with `claim: false` it moved 4 px and the
   list took the touch. Scroll and pan still work after a JS reload (debug build, Metro), with
   no assertion in logcat.
+- **Swipe rows** (`--es screen swipe`, `src/SwipeDemo.tsx`): each row of a 30-row
+  `ScrollView` has a `pan({ axis: "x" })`. A slow 84 dp swipe left left the row open on its
+  Delete button (96 dp); a fast swipe slid the row out and its `withTiming` callback removed it
+  from the JS list through `scheduleOnRN`; tapping Delete on an open row removed it; swiping an
+  open row right closed it. A vertical drag starting on a row scrolled the list and left the
+  row in place.
 - **Same frame** (`--es screen frame --es scenario toUI[:width][:busy<ms>]`): box B's translateX
   or width is a `toUI` of the step that changes box A's opacity in the JS commit. No drawn frame
   disagreed, for 0, 8 and 100 ms of work after the change (400 steps; 271 at 100 ms), before

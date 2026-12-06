@@ -123,7 +123,7 @@ Prototype with **A** to learn the model, then move to **B**.
 - **Non-layout props** (transform, opacity, colors) take a fast path: written straight to native views, skipping the shadow tree.
 - **Commit hook.** A registry holds the latest animated props and re-applies them to every JS commit, so a JS commit carrying stale values doesn't snap animations back.
 - **It's already a reactive graph.** Shared values are observable cells; `useDerivedValue` / `useAnimatedStyle` register mappers (inputs → outputs). Dirty mappers run once per frame in dependency order.
-- (Entering/exiting and layout-transition animations are a separate system: snapshot frames before and after a layout change and animate between them.)
+- (Entering/exiting, layout and shared transitions are a separate system: docs/transitions.md.)
 
 ### How it differs from what Solid would offer
 
@@ -370,7 +370,7 @@ function SwipeRow(props: { contact: Contact }) {
 - UI graph on `react-native-worklets`: `createUIValue`, `createUIMemo`, `toUI`, `toJS`, `withSpring`, `withTiming`, `withDecay`.
 - Layout vs non-layout prop routing per frame.
 - Gesture API over react-native-gesture-handler's native recognizers.
-- Later: entering/exiting and layout transitions (snapshot-based).
+- Entering/exiting, layout and shared transitions: docs/transitions.md (Android so far).
 - Babel plugin: worklet transform + compile-time error when a JS signal is captured in a worklet.
 
 ### Layer 7: Native modules (Expo Modules API)

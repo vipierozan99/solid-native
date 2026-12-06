@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Layout-transition spike (docs/layout-animations-research.md): frame stats for the `layout`
-// screen's `boxes:<n>[:off]` scenario: n boxes whose size toggles every second, so every box
-// moves, with 800 ms layout transitions by the spike's MountingOverrideDelegate (solid,
-// src/LayoutSpike.tsx + SolidLayoutSpike.cpp) or Reanimated's LinearTransition (react,
+// Layout transitions (docs/transitions.md): frame stats for the `layout` screen's
+// `boxes:<n>[:off]` scenario: n boxes whose size toggles every second, so every box moves, with
+// 800 ms layout transitions: `layout={LinearTransition}` (solid, src/LayoutBench.tsx, stepped by
+// packages/animated/cpp/LayoutAnimator.cpp) or Reanimated's LinearTransition (react,
 // react-bench/index.js), and the same screen with no transitions (`off`).
 //
-//   node scripts/layout-spike.mjs [--counts 50,200,800] [--seconds 8] [--apps solid,react] [--modes on,off]
+//   node scripts/layout-bench.mjs [--counts 50,200,800] [--seconds 8] [--apps solid,react] [--modes on,off]
 //
 // Release builds of both apps must be installed (gradlew installRelease, and -PreactBench).
 // Figures as in scripts/boxes.mjs.
@@ -27,7 +27,7 @@ async function measure(app, n, off) {
   const pkg = APPS[app];
   const scenario = `boxes:${n}${off ? ":off" : ""}`;
   launch(pkg, { screen: "layout", scenario });
-  await waitForLog(new RegExp(`\\[LayoutSpike\\] boxes n=${n} off=${off}`), `${app}: ${scenario}`);
+  await waitForLog(new RegExp(`\\[LayoutBench\\] boxes n=${n} off=${off}`), `${app}: ${scenario}`);
   await sleep(2500);
   const pid = adb("shell", "pidof", pkg).trim();
   adb("shell", "dumpsys", "gfxinfo", pkg, "reset");
@@ -42,11 +42,10 @@ async function measure(app, n, off) {
   const wall = (Date.now() - t0) / 1000;
   let stats = "";
   if (app === "solid") {
-    const match = await waitForLog(/\[LayoutSpike\] stats=(.*)/, "stats", 8000).catch(() => null);
+    const match = await waitForLog(/\[LayoutBench\] stats=(.*)/, "stats", 8000).catch(() => null);
     if (match) {
       const s = JSON.parse(match[1]);
-      const f = (x) => `${x.count}×${r1(x.avgUs)}µs (max ${r1(x.maxUs)})`;
-      stats = `  tick ${f(s.ticks)}  framePull ${f(s.framePulls)}  commitPull ${f(s.commitPulls)}  started ${s.started} retargeted ${s.retargeted} frameUpdates ${s.frameUpdates}`;
+      stats = `  started ${s.started} retargeted ${s.retargeted} finished ${s.finished} frameUpdates ${s.frames}`;
     }
   }
   const list = [...frames.values()].sort((a, b) => a.vsync - b.vsync);

@@ -4,6 +4,9 @@ M3 (architecture §6, §10). UI values live on the UI thread, update every frame
 JS, and drive view props directly. JS hands values over with `toUI`; they reach the screen in
 the same frame as the JS changes made alongside them (§9.1).
 
+Layout, entering/exiting and shared transitions (`layout`, `entering`, `exiting`,
+`sharedTransitionTag`) are built on this package: docs/transitions.md.
+
 ```tsx
 import { createUIMemo, createUIValue, toUI } from "@solid-native/animated";
 

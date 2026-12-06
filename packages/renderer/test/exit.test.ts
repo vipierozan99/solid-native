@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createComponent, createElement, insert, render, setProp, type ExitContext } from "../src";
 import { FakeFabric, nextCommit } from "../src/testing";
 
-// The experimental `exiting` prop (docs/layout-spike.md): a removed node stays mounted as a
+// The `exiting` prop (docs/transitions.md): a removed node stays mounted as a
 // ghost, pinned at its last frame, until its handler calls `done`.
 
 let fabric: FakeFabric;

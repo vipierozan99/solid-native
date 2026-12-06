@@ -1,5 +1,7 @@
 # Layout, entering/exiting and shared-element transitions: research
 
+**What shipped, and the decisions taken, are in docs/transitions.md.**
+
 Research for option "2b" in the animation discussion: per-view layout transitions done in C++,
 on top of `@solid-native/animated` (docs/animated.md). It covers how Reanimated 4.5.1, React
 Native 0.88, the web (Solid, Motion, View Transitions, Svelte, Vue) and native toolkits

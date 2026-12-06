@@ -7,6 +7,12 @@ the AnimationBackend, and what does that cost? Spike code only, in the example a
 `scripts/layout-spike.mjs`, and a Reanimated version of the benchmark screen in
 `react-bench/index.js`. Android emulator, release builds, RN 0.88.1, Reanimated 4.8.1.
 
+**The spike is retired.** The product version is in docs/transitions.md
+(`packages/animated/cpp/LayoutAnimator.cpp`). The spike's code was removed: see the commit
+"Retire the layout spike" for the last version. The `layout` screen (`src/LayoutBench.tsx`)
+and `scripts/layout-bench.mjs` now run the product's `boxes` and `moves` scenarios. The
+reparenting pass (`packages/renderer/cpp/Reparenting.cpp`) stays as it was.
+
 ## What the spike does
 
 - **Registration.** A delegate on each running surface's `MountingCoordinator`, registered when

@@ -170,7 +170,7 @@ function Boxes({ n }) {
 }
 
 /**
- * The layout-transition spike's boxes (src/LayoutSpike.tsx, `boxes:<n>[:off]`) with Reanimated's
+ * The layout benchmark's boxes (src/LayoutBench.tsx, `boxes:<n>[:off]`) with Reanimated's
  * layout animations: n boxes whose size toggles every second, each with an 800 ms LinearTransition
  * (or none with `off`), eased in and out as the spike's C++ does.
  */
@@ -178,7 +178,7 @@ const LAYOUT = LinearTransition.duration(800).easing(Easing.inOut(Easing.cubic))
 function LayoutBoxes({ n, off }) {
   const [big, setBig] = useState(false);
   useEffect(() => {
-    console.log(`[LayoutSpike] boxes n=${n} off=${off}`);
+    console.log(`[LayoutBench] boxes n=${n} off=${off}`);
     const id = setInterval(() => setBig((b) => !b), 1000);
     return () => clearInterval(id);
   }, []);

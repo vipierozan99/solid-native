@@ -73,8 +73,9 @@ What's built:
   navigation: a screen transition) and what tests can read with `addTestProbe` (animated:
   `layoutTransitions`, the animator's counters; `layoutTrace`, below).
 - **Driver**: `apps/example/e2e/driver/` (`app.ts`, `adb.ts`, `cdp.ts`, `trace.ts`,
-  `global-setup.ts`). `open`, `idle`, `queryAll`/`query`/`waitFor`, `tap`, `back`, `probe`,
-  `busy`, `startTrace`/`takeTrace`.
+  `global-setup.ts`, `image.ts`, `snapshots.ts`). `open`, `idle`, `queryAll`/`query`/`waitFor`,
+  `tap`, `back`, `probe`, `busy`, `startTrace`/`takeTrace`, `screenshot`/`snapshot`, and
+  `expectImage`.
 - **Trace**: what native drew, recorded by the LayoutAnimator and the mount pipeline while a test
   asks (SolidUI's `setLayoutTrace`/`takeLayoutTrace`; off, it costs a branch per step):
   - `start`: a flight's kind (frame, morph, crossfade), what drives it (clock, progress, its
@@ -201,8 +202,18 @@ For frames during a transition, `adb shell screenrecord` and extracting frames w
 the orange-ball investigation did. Prefer the animator's frame log where it can answer the
 question: it's exact and doesn't depend on the emulator's speed.
 
-Stored images live next to the test. A mismatch writes the actual image and a diff to the run's
-output folder.
+Built (`driver/image.ts`, `driver/snapshots.ts`):
+- `app.screenshot()` gives an `Image` in device pixels (RGBA; a small PNG codec on `node:zlib`, no
+  dependency). `app.snapshot(testID)` crops it to the view's rect; `app.toPixels(rect)` converts a
+  dp rect. `Image` has `pixel`, `crop`, `count(color)` and `boundsOf(color)`.
+- `expectImage(image, name)` compares with `apps/example/e2e/images/<name>.png`: a pixel differs
+  when a channel is off by more than 16, and at most 0.2% may differ. No stored image, or
+  `E2E_UPDATE_IMAGES=1`, stores it and passes (check it in after looking at it). A mismatch writes
+  the actual image and a diff (differing pixels red, the rest dimmed) to
+  `apps/example/e2e/.output/`, which git ignores, and names both in the failure.
+- In `stack.e2e.ts`: avatar 1 shows once on screen, a filled circle where it lays out, after a
+  push and after a pop (avatars of the same color masked by their rects); the inbox's row matches
+  a stored image before and after a round trip. Hiding the avatar (breaking `show`) fails both.
 
 ### Scenarios
 
@@ -293,7 +304,7 @@ Not built (CLAUDE.md). What carries over and what doesn't:
 2. **Done.** The trace, through the agent, and the stack's transition checks (z-order of kept
    copies, props restored on landing, crossfade order) as tests. Next in this vein: the
    Transitions demo's scenarios (moves, list, accordion, presence) as tests.
-3. Screenshots and stored images.
+3. **Done.** Screenshots and stored images.
 4. CI emulator job running L2 and L3.
 5. L4 smoke flows, if wanted.
 
@@ -302,4 +313,6 @@ Not built (CLAUDE.md). What carries over and what doesn't:
 - Timers aren't a busy condition: a screen that loads after a delay (Basics' 800 ms) is idle
   meanwhile. Tests wait for what they expect with `waitFor`.
 - How stable are emulator screenshots across emulator images and GPU modes (host GPU versus
-  SwiftShader in CI)? Decides whether stored images compare exactly or with a tolerance.
+  SwiftShader in CI)? On one emulator (API 36, host GPU), three runs matched the stored image
+  within the default tolerance. The CI job decides whether images need one set per GPU mode or a
+  looser tolerance.

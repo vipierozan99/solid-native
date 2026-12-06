@@ -1,6 +1,7 @@
 import type { TestNode } from "@solid-native/renderer";
 import { Adb } from "./adb";
 import { Cdp, targets } from "./cdp";
+import { decodePng, type Image } from "./image";
 import { Trace, type TraceEvent } from "./trace";
 
 export type { TestNode };
@@ -156,6 +157,26 @@ export class App {
   /** What keeps the app from idle right now, by name. */
   busy(): Promise<string[]> {
     return this.call("busy");
+  }
+
+  /** The screen as it's drawn now, in device pixels (`adb exec-out screencap -p`, ~100 ms or more). */
+  async screenshot(): Promise<Image> {
+    const { stdout } = await this.adb.raw("exec-out", "screencap", "-p");
+    return decodePng(stdout);
+  }
+
+  /** A dp rect (`TestNode.rect`) in device pixels. */
+  toPixels([x, y, width, height]: [number, number, number, number]): [number, number, number, number] {
+    const d = this.density;
+    return [x * d, y * d, width * d, height * d];
+  }
+
+  /** The part of a screenshot the view with this testID covers. Wait for idle first. */
+  async snapshot(testID: string): Promise<Image> {
+    const node = await this.query(testID);
+    if (!node.rect) throw new Error(`snapshot("${testID}"): it has no layout yet.`);
+    const image = await this.screenshot();
+    return image.crop(...this.toPixels(node.rect));
   }
 
   /** Taps the center of the view with this testID, with a real touch (adb input). */

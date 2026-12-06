@@ -86,7 +86,7 @@ function Inbox() {
       </Row>
       <For each={MESSAGES}>
         {(m) => (
-          <View style={styles.section}>
+          <View testID={`message-row-${m.id}`} style={styles.section}>
             <View style={{ flexDirection: "row", gap: 12, alignItems: "center", marginBottom: 8 }}>
               <Avatar id={m.id} size={40} />
               <View>

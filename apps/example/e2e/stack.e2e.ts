@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { App, Trace } from "./driver/app";
+import { hex, type Image } from "./driver/image";
+import { expectImage } from "./driver/snapshots";
 import type { EndEvent, TracedView } from "./driver/trace";
 
 // The stack demo (StackDemo.tsx): each message's avatar has a sharedTransitionTag, so it flies
@@ -114,4 +116,49 @@ test("pop: the avatar crossfades in over a copy of the popped screen's, and land
   expect(avatar.tag).toBe(inbox);
   expect(avatar.props.opacity ?? 1).toBe(1);
   expect((await app.probe("layoutTransitions")).animating).toBe(0);
+});
+
+/** Avatar 1's color (StackDemo's AVATAR_COLORS); avatars 6 and 11 have it too. */
+const ORANGE = hex("#dd6b20");
+
+/**
+ * The screen as drawn shows avatar 1 once, as the view `tag` where it lays out: inside its rect
+ * a filled circle, and no avatar-1 orange anywhere else (avatars 6 and 11, the same color, are
+ * left out by their rects).
+ */
+async function expectOneAvatar(tag: number): Promise<void> {
+  const image = await app.screenshot();
+  const [avatar] = (await app.queryAll("avatar-1")).filter((n) => n.tag === tag);
+  expect(avatar?.rect).toBeTruthy();
+  const [x, y, width, height] = app.toPixels(avatar!.rect!);
+  const inside = image.crop(x, y, width, height).count(ORANGE);
+  // A circle fills π/4 of its square; edges are antialiased.
+  expect(inside).toBeGreaterThan(0.7 * (Math.PI / 4) * width * height);
+  const others = [...(await app.queryAll("avatar-6")), ...(await app.queryAll("avatar-11"))];
+  for (const rect of [avatar!.rect!, ...others.flatMap((n) => (n.rect ? [n.rect] : []))]) blank(image, app.toPixels(rect));
+  expect(image.boundsOf(ORANGE)).toBeNull();
+}
+
+/** Paints a pixel rect (and a 2 px margin, for antialiasing) black. */
+function blank(image: Image, [x, y, width, height]: [number, number, number, number]): void {
+  for (let row = Math.max(0, Math.floor(y) - 2); row < Math.min(image.height, Math.ceil(y + height) + 2); row++) {
+    for (let col = Math.max(0, Math.floor(x) - 2); col < Math.min(image.width, Math.ceil(x + width) + 2); col++) {
+      image.set(col, row, [0, 0, 0, 255]);
+    }
+  }
+}
+
+test("on screen, avatar 1 shows once, where it lays out, after the push and after the pop", async () => {
+  await expectOneAvatar(inbox);
+  await app.tap("open-message-1");
+  await expectOneAvatar(await messageAvatar());
+  await app.back();
+  await expectOneAvatar(inbox);
+});
+
+test("the inbox's row looks the same after a round trip as before it", async () => {
+  expectImage(await app.snapshot("message-row-1"), "stack/inbox-row-1");
+  await app.tap("open-message-1");
+  await app.back();
+  expectImage(await app.snapshot("message-row-1"), "stack/inbox-row-1");
 });

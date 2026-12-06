@@ -37,6 +37,12 @@ export class Adb {
     return stdout;
   }
 
+  /** adb's output as bytes (a screenshot). */
+  async raw(...args: string[]): Promise<{ stdout: Buffer }> {
+    const { stdout } = await run("adb", ["-s", this.serial, ...args], { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 });
+    return { stdout };
+  }
+
   shell(...args: string[]): Promise<string> {
     return this.adb("shell", ...args);
   }

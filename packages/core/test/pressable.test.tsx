@@ -41,7 +41,7 @@ const node = (testID: string) => fabric.findByTestID(ROOT, testID);
  * match.
  */
 function touch(testID: string, phase: "Start" | "Move" | "End" | "Cancel", point = INSIDE): void {
-  const [tag] = gh.tagsAround(ROOT, testID);
+  const [tag] = gh.tagsOn(node(testID));
   const data = { x: point.pageX, y: point.pageY, absoluteX: point.pageX, absoluteY: point.pageY };
   if (phase === "Start") gh.setState(tag!, State.BEGAN, data);
   else if (phase === "Move") gh.touches(tag!, TouchEventType.TOUCHES_MOVE, [data]);
@@ -144,7 +144,7 @@ describe("Pressable", () => {
 
   it("is a tap that never fails on its own, so other gestures decide", async () => {
     await mount(() => <Pressable testID="btn" hitSlop={8} {...logged("btn")} />);
-    const [tag] = gh.tagsAround(ROOT, "btn");
+    const [tag] = gh.tagsOn(node("btn"));
     expect(gh.handler(tag!).config).toMatchObject({ maxDurationMs: 2147483647, shouldCancelWhenOutside: false, needsPointerData: true, hitSlop: 8 });
   });
 

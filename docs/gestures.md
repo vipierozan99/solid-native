@@ -156,7 +156,8 @@ const tap = createTapGesture({ numberOfTaps: 2, onActivate: () => setLiked(true)
   `delayLongPress`, a 130 ms minimum pressed state. The tap recognizing on release is
   `onPress`. If any other gesture activates (a scroll, a swipe, a switch), RNGH cancels the
   tap and the press ends without `onPress`: a press can't fire after something else took the
-  touch. `simultaneousWith`, `requireToFail` and `block` props relate it to your gestures.
+  touch. `simultaneousWith`, `requireToFail` and `block` props relate it to your gestures. The
+  tap is on the pressable's view, a virtual child of the window's gesture host (decision 7).
 - **Nested presses**: RNGH begins every tap under the finger, so a pressable inside another
   would press both. Each press provides a scope to the presses inside it; one that begins makes
   the ones around it yield for that touch, whichever began first. Only the innermost presses,
@@ -195,9 +196,19 @@ a context:
 - The decision waits a turn (`setTimeout(0)`) for the gesture events of the same touch. A tap
   that moved focus to another input leaves the keyboard to it.
 - The innermost scroll view decides: the first to see the touch start claims it.
-- **Not covered:** native taps that aren't presses (a `Switch`'s toggle, focusing a
-  `TextInput`) still happen in `never` mode, where RN's responder would stop them.
-  `keyboardDismissMode` (dismiss on drag) isn't implemented.
+- **Native controls:** RN's scroll view, as the responder, intercepts the touch and the native
+  control under it gets a cancel. A `Switch` here fails its Native gesture when it begins in
+  `never` mode, and RNGH sends the switch the cancel. Its gesture activated on touch down, so
+  RNGH had already cancelled the scroll view's JS touch: the switch hides the keyboard itself
+  (`yielded`). A toggle that lands before JS hears the touch is undone and not reported. A
+  text input under the finger takes focus, as in RN (its responder check skips text inputs).
+- **Not covered:** a third-party native control without a gesture of ours (a native slider
+  from a library) still takes the tap in `never` mode.
+- **`keyboardDismissMode`**: `on-drag` hides the keyboard when a drag starts scrolling. Android
+  does it in JS on `onScrollBeginDrag`, as RN does; iOS's scroll view takes the prop natively.
+- Keyboard tracking starts when core loads (`trackKeyboard()`, a call: under Metro's inline
+  requires the keyboard module would otherwise load at its first use, after the keyboard came
+  up, and `isVisible` would be false). Found on the release build; debug had loaded it earlier.
 
 ### What changed elsewhere
 
@@ -277,6 +288,18 @@ Then, after the gesture host and the responder's removal (`857a4c3`):
   with the keyboard up. `handled`: a button pressed and the keyboard stayed; a tap on blank
   space hid it. `always`: the button pressed, and neither it nor blank space hid it.
 
+Then, with `Pressable` on the gesture host, `keyboardDismissMode` and the switch in `never`
+mode, release build:
+
+- Arbitration: a row pressed; its switch toggled without pressing the row; a row swiped; the
+  list scrolled; a span pressed; in the modal, the card dragged and Close (a pressable on the
+  modal window's own host) closed it.
+- Components: a tap gave pressIn, press, pressOut; a hold gave pressIn, longPress, pressOut; a
+  swatch picked.
+- Keyboard: in `never`, a tap on the switch hid the keyboard and didn't toggle it; with the
+  keyboard down it toggled. With `on-drag`, a scroll hid the keyboard; with `none`, it stayed.
+  In `handled`, a press kept it up, a blank tap hid it, the switch toggled.
+
 Found on the way, both invisible to unit tests, which load the TypeScript as it is:
 
 - **Metro's inline requires make re-exports lazy.** The package's index re-exported the root
@@ -354,7 +377,7 @@ Found on the way, both invisible to unit tests, which load the TypeScript as it 
 - **Alternative: `exclusive` between parent and child.** Same delay, and composition only works
   inside one detector.
 
-### 7. Pressable text on the window's gesture host
+### 7. Pressable text and `Pressable` on the window's gesture host
 
 - **Chosen:** the root view holds one intercepting detector around the app, the gesture host.
   A `<Text onPress>` (outer or span) attaches its tap to its own node as a virtual child of
@@ -365,8 +388,14 @@ Found on the way, both invisible to unit tests, which load the TypeScript as it 
   found through a context. Rejected after the bench (docs/benchmark.md, "Mount cost of
   gestures"): every text with dynamic children had to provide the context and watch for spans,
   which made a 1000-row list mount 70% slower.
-- **Alternative: attach `Pressable` the same way.** Would save a detector node per pressable;
-  not done, as the bench shows the node costs little. Its view would need `collapsable: false`.
+- **`Pressable` attaches the same way**, to its view, which is kept out of Fabric's view
+  flattening (`collapsable: false`): one host node per pressable, not two. 200 pressables
+  mount in about 75–80 ms total against 100 with a detector each (docs/benchmark.md). Outside
+  a gesture host (a surface rendered without the root view), it falls back to a detector.
+- **Cost of one host:** the host's virtual children are one prop, sent whole on each commit
+  that adds or removes one (RNGH diffs them natively by view tag). That is per commit, not per
+  pressable: mounting a list of rows is one update. A screen with thousands of pressables
+  would send thousands of entries on each change; not measured beyond 200.
 
 ### 8. keyboardShouldPersistTaps from touch events, not a gesture
 
@@ -390,6 +419,7 @@ Found on the way, both invisible to unit tests, which load the TypeScript as it 
 | Remove `pan`; move demos | done |
 | Device checks: press in a horizontal pan in a ScrollView, Text onPress spans, a gesture in a Modal | done, Android |
 | Mount cost (docs/benchmark.md), pressable text on the gesture host, the responder removed | done |
-| `keyboardShouldPersistTaps` | done, Android |
+| `keyboardShouldPersistTaps`, the switch in `never` mode, `keyboardDismissMode` | done, Android |
+| `Pressable` on the gesture host (no detector node) | done, Android |
 | Device checks: debug build, fast refresh and reload, nested horizontal scroll, navigation stack and back swipe, keyboard taps | done, Android |
 | Template and docs | done |

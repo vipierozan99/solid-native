@@ -61,13 +61,11 @@ describe("devtools (the Elements tab's app side)", () => {
     ));
     const doc = api.document(-1) as unknown as Node;
     expect(doc).toMatchObject({ nodeId: 1, nodeType: 9, xmlVersion: "1.0" });
-    // The pressable's gesture detector is a host node too (display: contents, no box of its own).
-    expect(markup(doc.children![0]!)).toBe(
-      '<Surface><View><View><Text>"Hello"</Text></View><RNGestureHandlerDetector><View><Text>"Go"</Text></View></RNGestureHandlerDetector></View></Surface>',
-    );
+    // A pressable is its view: its tap is on the window's gesture host, which the tree leaves out.
+    expect(markup(doc.children![0]!)).toBe('<Surface><View><View><Text>"Hello"</Text></View><View><Text>"Go"</Text></View></View></Surface>');
     const card = doc.children![0]!.children![0]!.children![0]!;
     expect(attrs(card)).toMatchObject({ component: "Card", testID: "card", style: "padding: 8; backgroundColor: white" });
-    const button = doc.children![0]!.children![0]!.children![1]!.children![0]!;
+    const button = doc.children![0]!.children![0]!.children![1]!;
     expect(attrs(button).onClick).toBe("ƒ");
   });
 

@@ -456,8 +456,9 @@ mounts and clears 200 `Pressable`s, each with a label.
   that press), which made list-create-1k 314 ms and list-update-every-10th 30 ms. A pressable
   text now attaches its tap to the window's gesture host instead (docs/gestures.md,
   decision 7).
-- **A `Pressable` costs one more host node**, its detector (800 nodes for 200 pressables
-  against 600), about 12 ms of flush for 200. Attaching its tap to the gesture host as a virtual
-  child, as text does, would remove the node; its view would then have to be kept out of view
-  flattening (`collapsable: false`). Not done: the cost is small next to the row's own.
+- **A `Pressable` cost one more host node**, its detector (800 nodes for 200 pressables
+  against 600). Its tap now attaches to its view as a virtual child of the gesture host, as
+  text's does (`benchmarks/gestures-virtual-press-emulator.json`): 600 nodes, and
+  pressables-create-200 at 55–66 ms js and 75–81 ms total over two runs, against 65 and 100
+  with the detector. The emulator's spread between runs is about 10 ms on these.
 - **Startup** is within noise.

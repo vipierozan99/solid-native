@@ -1,9 +1,10 @@
-import { flush } from "solid-js";
+import { flush, useContext } from "solid-js";
 import Platform from "react-native/Libraries/Utilities/Platform";
 import { createElement, registerViewProps, type HostNode, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
-import { createNativeGesture, GestureDetector } from "@solid-native/gestures";
+import { createNativeGesture, GestureDetector, GestureStateManager } from "@solid-native/gestures";
 import { forward } from "./forward";
 import { applyProps, type Style, type ViewProps } from "./index";
+import { KeyboardTapsContext } from "./keyboard-taps";
 
 export interface SwitchProps extends ViewProps {
   /** On or off. A controlled value: a toggle the app doesn't take flips back. */
@@ -33,9 +34,13 @@ export function Switch(props: SwitchProps): JSX.Element {
   const node = createElement(android ? "AndroidSwitch" : "Switch");
   // What native shows after the last toggle, until `value` catches up.
   let nativeValue: boolean | null = null;
+  const keyboardTaps = useContext(KeyboardTapsContext);
 
   const onChange = (event: NativeSyntheticEvent<{ value: boolean }>) => {
     nativeValue = event.nativeEvent.value;
+    // The touch only hides the keyboard (a scroll view's `keyboardShouldPersistTaps`), and the
+    // toggle beat the gesture's failing: undo it.
+    if (keyboardTaps?.consumes()) return reconcile();
     props.onChange?.(event);
     props.onValueChange?.(event.nativeEvent.value);
     // Apply the handler's writes, then check whether `value` followed.
@@ -108,7 +113,18 @@ export function Switch(props: SwitchProps): JSX.Element {
   // A drag on the switch is the switch's: a scroll view doesn't take it over (RNGH's Switch
   // config).
   return GestureDetector({
-    gesture: createNativeGesture({ shouldActivateOnStart: true, disallowInterruption: true, shouldCancelWhenOutside: false }),
+    gesture: createNativeGesture({
+      shouldActivateOnStart: true,
+      disallowInterruption: true,
+      shouldCancelWhenOutside: false,
+      // Failing it sends the switch a cancel, so it doesn't toggle: the scroll view around keeps
+      // this touch to hide the keyboard, as RN's responder would take it from the switch.
+      onBegin: (e) => {
+        if (!keyboardTaps?.consumes()) return;
+        GestureStateManager.fail(e.handlerTag);
+        keyboardTaps.yielded();
+      },
+    }),
     children: node as unknown as JSX.Element,
   });
 }

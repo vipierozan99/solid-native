@@ -1,5 +1,5 @@
 import { createSignal, omit, untrack } from "solid-js";
-import { GestureDetector, type AnyGesture } from "@solid-native/gestures";
+import { attachVirtualGesture, GestureDetector, type AnyGesture } from "@solid-native/gestures";
 import type { GestureResponderEvent, HostNode, JSX, NativeSyntheticEvent } from "@solid-native/renderer";
 import { View, type Style } from "./index";
 import { createPress, PressScopeContext, type RectOrSize } from "./press";
@@ -80,20 +80,24 @@ export function Pressable(props: PressableProps): JSX.Element {
     return typeof children === "function" ? untrack(() => children(state)) : children;
   };
 
-  return (
-    <GestureDetector gesture={gesture}>
-      <View
-        {...rest}
-        ref={(node: HostNode) => (view = node)}
-        accessible={props.accessible !== false}
-        hitSlop={props.hitSlop}
-        onClick={(event: NativeSyntheticEvent) => onAccessibilityClick(event, props)}
-        style={typeof props.style === "function" ? props.style(state) : props.style}
-      >
-        <PressScopeContext value={scope}>{children()}</PressScopeContext>
-      </View>
-    </GestureDetector>
+  const node = (
+    <View
+      {...rest}
+      ref={(node: HostNode) => (view = node)}
+      // Kept a native view (Fabric flattens views that only lay out): the tap is attached to it.
+      collapsable={false}
+      accessible={props.accessible !== false}
+      hitSlop={props.hitSlop}
+      onClick={(event: NativeSyntheticEvent) => onAccessibilityClick(event, props)}
+      style={typeof props.style === "function" ? props.style(state) : props.style}
+    >
+      <PressScopeContext value={scope}>{children()}</PressScopeContext>
+    </View>
   );
+  // The tap goes on the view as a virtual child of the window's gesture host: no detector node
+  // per pressable (docs/gestures.md, decision 7). Without a host, a detector of its own.
+  if (view && attachVirtualGesture(view.tag, gesture)) return node;
+  return <GestureDetector gesture={gesture}>{node}</GestureDetector>;
 }
 
 /** A click that isn't a touch: accessibility actions (TalkBack's double tap) press too. */

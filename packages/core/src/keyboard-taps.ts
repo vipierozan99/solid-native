@@ -17,6 +17,12 @@ export interface KeyboardTaps {
   consumes(): boolean;
   /** A press inside took this touch (`handled` keeps the keyboard up then). */
   handled(): void;
+  /**
+   * A native control inside gave up this touch (`consumes`) after its gesture activated on
+   * touch down: RNGH cancelled the scroll view's touch then, so it won't see the tap end. Hides
+   * the keyboard now.
+   */
+  yielded(): void;
 }
 
 export const KeyboardTapsContext = createContext<KeyboardTaps | null>(null);
@@ -55,6 +61,7 @@ export function createKeyboardTaps(mode: () => KeyboardShouldPersistTaps | undef
     // Reset once the touch is decided, not when it starts: the press's gesture may begin before
     // the scroll view hears the touch start.
     handled: () => void (handled = true),
+    yielded: () => Keyboard.dismiss(),
   };
 
   const handlers: KeyboardTapHandlers = {

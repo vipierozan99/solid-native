@@ -2,6 +2,7 @@ import { $PROXY, untrack } from "solid-js";
 import Platform from "react-native/Libraries/Utilities/Platform";
 import { createNativeGesture, GestureDetector, InterceptingGestureDetector, type NativeGesture } from "@solid-native/gestures";
 import { createKeyboardTaps, KeyboardTapsContext, type KeyboardShouldPersistTaps } from "./keyboard-taps";
+import { Keyboard, trackKeyboard } from "./keyboard";
 import {
   createComponent,
   createElement,
@@ -75,16 +76,23 @@ export interface ScrollViewProps extends ViewProps {
    * hides it unless a press inside took the tap, `always` leaves it up. As RN's.
    */
   keyboardShouldPersistTaps?: KeyboardShouldPersistTaps;
+  /**
+   * `on-drag` hides the keyboard when a drag starts scrolling; `interactive` (iOS) lets the drag
+   * pull it down. Default `none`. As RN's.
+   */
+  keyboardDismissMode?: "none" | "on-drag" | "interactive";
+  onScrollBeginDrag?: (event: NativeSyntheticEvent) => void;
 }
 
 const TOUCH_HANDLERS = ["onTouchStart", "onTouchMove", "onTouchEnd", "onTouchCancel"] as const;
-const SCROLL_OWN = new Set(["children", "contentContainerStyle", "style", "horizontal", "refreshControl", "gesture", "keyboardShouldPersistTaps", ...TOUCH_HANDLERS]);
+const SCROLL_OWN = new Set(["children", "contentContainerStyle", "style", "horizontal", "refreshControl", "gesture", "keyboardShouldPersistTaps", "onScrollBeginDrag", ...TOUCH_HANDLERS]);
 
 /**
  * RN's `ScrollView` host structure: a scroll view (`RCTScrollView`, or on Android
  * `AndroidHorizontalScrollView` when horizontal) holding one content view, with RN's base styles.
  * Other props go to the scroll view as they are; `refreshControl` takes a `RefreshControl`. No
- * JS-side features yet (sticky headers, `scrollTo`) beyond `keyboardShouldPersistTaps`.
+ * JS-side features yet (sticky headers, `scrollTo`) beyond `keyboardShouldPersistTaps` and
+ * `keyboardDismissMode`.
  */
 export function ScrollView(props: ScrollViewProps): JSX.Element {
   const horizontal = !!props.horizontal;
@@ -112,6 +120,11 @@ export function ScrollView(props: ScrollViewProps): JSX.Element {
       props[key]?.(event);
     };
   }
+  // iOS's scroll view does `keyboardDismissMode` natively; on Android RN does `on-drag` in JS.
+  outer.onScrollBeginDrag = (event: NativeSyntheticEvent) => {
+    if (android && props.keyboardDismissMode === "on-drag") Keyboard.dismiss();
+    props.onScrollBeginDrag?.(event);
+  };
   const base = horizontal ? BASE_HORIZONTAL : BASE_VERTICAL;
   Object.defineProperty(outer, "style", {
     enumerable: true,
@@ -242,6 +255,10 @@ export { RefreshControl, type RefreshControlProps } from "./refresh-control";
 export { SafeAreaView } from "./safe-area-view";
 export { StatusBar, type StatusBarAnimation, type StatusBarProps, type StatusBarStyle } from "./status-bar";
 export { Switch, type SwitchProps } from "./switch";
+
+// Known from the start, for ScrollView's keyboard taps: a call, as a re-export alone wouldn't
+// load the module under Metro's inline requires.
+trackKeyboard();
 
 // The dev error overlay (docs/dx.md), drawn over every surface in debug builds.
 import { setDevOverlay } from "@solid-native/renderer";

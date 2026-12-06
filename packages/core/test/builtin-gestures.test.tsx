@@ -234,6 +234,47 @@ describe("ScrollView keyboardShouldPersistTaps", () => {
     expect(t.blurred()).toBe(false);
   });
 
+  it("never: a switch inside doesn't toggle, as RN's responder takes the touch from it", async () => {
+    const changes: boolean[] = [];
+    await mount(() => (
+      <ScrollView>
+        <TextInput testID="input" />
+        <Switch testID="toggle" value={false} onValueChange={(value) => changes.push(value)} />
+      </ScrollView>
+    ));
+    const input = fabric.findByTestID(ROOT, "input");
+    fabric.dispatchEvent(input, "topFocus");
+    DeviceEventEmitter.emit("keyboardDidShow", { endCoordinates: { screenX: 0, screenY: 500, width: 400, height: 300 } });
+    // Its Native gesture fails as it begins: RNGH sends the switch a cancel.
+    const [tag] = gh.tagsAround(ROOT, "toggle");
+    gh.setState(tag!, State.BEGAN);
+    expect(gh.manual).toContainEqual([tag, State.FAILED]);
+    // RNGH cancelled the scroll view's touch when the switch's gesture activated: it hides the
+    // keyboard as it gives the touch up.
+    expect(fabric.commands).toContainEqual([input.tag, "blur", []]);
+    // A toggle that got through first is undone, unheard.
+    const toggle = fabric.findByTestID(ROOT, "toggle");
+    fabric.commands.length = 0;
+    fabric.dispatchEvent(toggle, "topChange", { value: true });
+    expect(changes).toEqual([]);
+    expect(fabric.commands).toEqual([[toggle.tag, "setNativeValue", [false]]]);
+  });
+
+  it("keyboardDismissMode on-drag hides the keyboard when a drag starts scrolling (Android: in JS, as RN)", async () => {
+    const drags: string[] = [];
+    await mount(() => (
+      <ScrollView testID="list" keyboardDismissMode="on-drag" onScrollBeginDrag={() => drags.push("drag")}>
+        <TextInput testID="input" />
+      </ScrollView>
+    ));
+    const input = fabric.findByTestID(ROOT, "input");
+    fabric.dispatchEvent(input, "topFocus");
+    fabric.commands.length = 0;
+    fabric.dispatchEvent(fabric.findByTestID(ROOT, "list"), "topScrollBeginDrag");
+    expect(fabric.commands).toEqual([[input.tag, "blur", []]]);
+    expect(drags).toEqual(["drag"]);
+  });
+
   it("an inner scroll view decides for its taps", async () => {
     await mount(() => (
       <ScrollView keyboardShouldPersistTaps="always">

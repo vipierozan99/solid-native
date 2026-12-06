@@ -54,7 +54,15 @@ export const Keyboard = {
   },
 };
 
-// Tracks the keyboard from the first listener on, as RN's does from its module's load.
+/**
+ * Tracks the keyboard from now on, as RN's does from its module's load. Core's index calls it:
+ * Metro's inline requires load this module only where it's first used, which can be after the
+ * keyboard came up (`isVisible` would say it's down).
+ */
+export function trackKeyboard(): void {
+  observe();
+}
+
 function observe(): void {
   if (observing) return;
   observing = true;
@@ -65,4 +73,3 @@ function observe(): void {
   if (Platform.OS === "ios") KeyboardObserver?.addListener("keyboardDidHide");
   RCTDeviceEventEmitter.addListener("keyboardDidHide", () => (metrics = undefined));
 }
-observe();

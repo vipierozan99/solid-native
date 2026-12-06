@@ -5,6 +5,7 @@ import type { JSX } from "@solid-native/renderer";
 import { App, Button, Row, styles } from "./App";
 import { ComponentsDemo } from "./ComponentsDemo";
 import { KitDemo } from "./KitDemo";
+import { StylesDemo } from "./StylesDemo";
 import { AnimatedDemo } from "./AnimatedDemo";
 import { GesturesDemo } from "./GesturesDemo";
 import { SwipeDemo } from "./SwipeDemo";
@@ -50,6 +51,12 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
         title: "Components",
         detail: "Nested text spans, Pressable's pressed state and events, horizontal ScrollView",
         render: () => <ComponentsDemo />,
+      },
+      {
+        id: "styles",
+        title: "Styles",
+        detail: "The style keys RN converts in JS: boxShadow, filter, gradients, transform strings, transformOrigin, aspectRatio, fontVariant",
+        render: () => <StylesDemo />,
       },
       {
         id: "kit",

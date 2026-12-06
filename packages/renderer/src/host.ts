@@ -1,6 +1,6 @@
 import { createRoot as createOwnerRoot, flush, getOwner, runWithOwner, type Owner } from "solid-js";
 import { getFabric, getSolidNative, type FabricUIManager, type MeasureCallback, type RawProps, type ShadowNode, type SolidNativeModule } from "./binding";
-import { flattenStyle, toNativeValue } from "./props";
+import { flattenStyle, toNativeStyleValue, toNativeValue } from "./props";
 
 /**
  * Strategy A (docs/architecture.md §4): a mutable JS mirror of the host tree. Solid's
@@ -587,9 +587,9 @@ function setStyle(node: HostNode, next: Record<string, unknown>): void {
         if (!("collapsable" in node.nativeProps)) updateNativeProp(node, "collapsable", false);
       }
       node.uiKeys.add(key);
-      if (value !== node.style[key]) (ui ??= {})[key] = isUI ? value : toNativeValue(key, value);
+      if (value !== node.style[key]) (ui ??= {})[key] = isUI ? value : toNativeStyleValue(key, value);
     } else {
-      updateNativeProp(node, key, toNativeValue(key, value));
+      updateNativeProp(node, key, toNativeStyleValue(key, value));
     }
   }
   node.style = next;

@@ -1,4 +1,6 @@
 import normalizeColor from "@react-native/normalize-colors";
+import processColorRN from "react-native/Libraries/StyleSheet/processColor";
+import { STYLE_PROCESSORS } from "./style";
 
 /**
  * Converts a JS prop value into what Fabric's prop parsers expect, mirroring what
@@ -13,6 +15,15 @@ export function flattenStyle(style: unknown, out: Record<string, unknown> = {}):
     Object.assign(out, style);
   }
   return out;
+}
+
+/** A style key's value as Fabric takes it: colors as ints, CSS-like strings as RN's view config converts them. */
+export function toNativeStyleValue(key: string, value: unknown): unknown {
+  if (value == null) return null;
+  const process = STYLE_PROCESSORS[key];
+  if (process) return process(value as never) ?? null;
+  if (COLOR_KEYS.has(key)) return processColor(value);
+  return value;
 }
 
 /** `viewName`: a prop (not a style key) of that component; its {@link registerViewProps} apply. */
@@ -51,10 +62,12 @@ const viewProps = new Map<string, { colors: Set<string>; process?: (key: string,
  * masks each channel, so the sign doesn't matter there, while Android's Java view managers
  * need the signed form.
  */
-export function processColor(color: unknown): number | null {
+export function processColor(color: unknown): number | object | null {
+  // `PlatformColor`/`DynamicColorIOS` objects: RN's turns them into what native reads.
+  if (color !== null && typeof color === "object") return (processColorRN(color) as object | null | undefined) ?? null;
   if (typeof color !== "string" && typeof color !== "number") return null;
   const rgba = normalizeColor(color);
-  if (typeof rgba !== "number") return null; // TODO: PlatformColor / DynamicColorIOS objects
+  if (typeof rgba !== "number") return null;
   return ((rgba << 24) | (rgba >>> 8)) | 0;
 }
 

@@ -58,10 +58,20 @@ as RN recommends, costs one effect per element; for a 1,000-row list, that's 1,0
 
 ## Plan
 
-1. **Check the conversion gap on the emulator.** Render each example above, before any fix,
-   and record what draws.
-2. **Convert the keys RN converts.** Run RN's converters (they import no React) from
-   `toNativeValue`, for style keys only.
+1. **Check the conversion gap on the emulator.** *Done.* The example's "Styles" screen
+   (`--es screen styles`) renders each example above. Before the fix, the first one,
+   `boxShadow: "4px 4px 6px rgba(0,0,0,0.5)"`, crashed the view manager: native showed
+   `Error while updating property 'boxShadow' … String cannot be cast to ReadableArray`. The
+   string forms don't just fail to draw; they throw.
+2. **Convert the keys RN converts.** *Done.* `toNativeStyleValue` (`renderer/src/props.ts`)
+   runs RN's converters (`renderer/src/style.ts`) for style keys; component props still go
+   through `toNativeValue`. On the emulator, every case draws: string and object
+   `boxShadow`, `blur(3px)` and grayscale filters, linear and radial gradients, the string
+   transform, `transformOrigin: "top left"`, `aspectRatio: "3/1"`. `fontVariant:
+   "small-caps"` reaches native without error but draws no visibly different text in the
+   default font; unchecked. The tests run RN's own converters too: `vitest.config.ts`
+   parses their Flow with RN's parser plugin and turns their `require`s into imports. The
+   release bundle stays React-free (`pnpm check:bundle`).
    - Alternative: turn on `enableNativeCSSParsing` with the feature flags we already override,
      and send the raw values. That's less JS, but the flag is experimental and would drop the
      JS fallback for every app.

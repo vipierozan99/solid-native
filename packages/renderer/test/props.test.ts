@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flattenStyle, processColor, toNativeValue } from "../src/props";
+import { flattenStyle, processColor, toNativeStyleValue, toNativeValue } from "../src/props";
 
 describe("processColor", () => {
   it("returns signed ARGB like RN's Android path", () => {
@@ -27,5 +27,36 @@ describe("toNativeValue", () => {
     expect(toNativeValue("testID", "blue")).toBe("blue");
     expect(toNativeValue("onLayout", () => {})).toBe(true);
     expect(toNativeValue("width", undefined)).toBeNull();
+  });
+});
+
+describe("toNativeStyleValue", () => {
+  it("converts CSS-like strings as RN's view config does", () => {
+    expect(toNativeStyleValue("boxShadow", "4px 4px 6px red")).toEqual([
+      { offsetX: 4, offsetY: 4, blurRadius: 6, color: 0xffff0000 | 0 },
+    ]);
+    expect(toNativeStyleValue("filter", "blur(3px) grayscale(1)")).toEqual([{ blur: 3 }, { grayscale: 1 }]);
+    expect(toNativeStyleValue("transform", "rotate(20deg) scale(0.8)")).toEqual([{ rotate: "20deg" }, { scale: 0.8 }]);
+    expect(toNativeStyleValue("aspectRatio", "16/9")).toBeCloseTo(16 / 9);
+    expect(toNativeStyleValue("fontVariant", "small-caps tabular-nums")).toEqual(["small-caps", "tabular-nums"]);
+    expect(toNativeStyleValue("transformOrigin", "top left")).toEqual([0, 0, 0]);
+    const gradient = toNativeStyleValue("backgroundImage", "linear-gradient(red, blue)") as { type: string; colorStops: { color: number }[] }[];
+    expect(gradient[0]!.type).toBe("linear-gradient");
+    expect(gradient[0]!.colorStops.map((stop) => stop.color)).toEqual([0xffff0000 | 0, 0xff0000ff | 0]);
+  });
+
+  it("leaves values native reads as they are, and converts colors", () => {
+    const transform = [{ rotate: "20deg" }];
+    expect(toNativeStyleValue("transform", transform)).toBe(transform);
+    expect(toNativeStyleValue("aspectRatio", 2)).toBe(2);
+    expect(toNativeStyleValue("backgroundColor", "red")).toBe(0xffff0000 | 0);
+    expect(toNativeStyleValue("padding", 8)).toBe(8);
+    expect(toNativeStyleValue("filter", undefined)).toBeNull();
+  });
+});
+
+describe("processColor with platform colors", () => {
+  it("passes PlatformColor objects to native as RN does", () => {
+    expect(processColor({ resource_paths: ["?attr/colorAccent"] })).toEqual({ resource_paths: ["?attr/colorAccent"] });
   });
 });

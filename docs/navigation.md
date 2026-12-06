@@ -70,5 +70,9 @@ Android's toolbar arrow as `onHeaderBackButtonClicked` (native dismissal is off)
 system Back through `BackHandler`, which pops while the stack can and then lets Back through. A
 stack inside a screen of another registers later, so it gets Back first.
 
+Each screen's content gets a `SharedTransitionScopeContext` (from core): `sharedTransitionTag`s
+match only within a screen and between the two screens of the latest push or pop, and a flight
+between them follows the screen's transition (docs/transitions.md, decisions 30 and 31).
+
 Not there yet: header buttons and custom header views (`RNSScreenStackHeaderSubview`), search
-bars, tabs, freezing hidden screens, transition progress, deep links and state persistence.
+bars, tabs, freezing hidden screens, transition progress in JS, deep links and state persistence.

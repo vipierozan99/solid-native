@@ -181,6 +181,20 @@ view goes away while the older one is still mounted, the older one flies back fr
 newer one was. `sharedTransitionStyle` takes a `LayoutTransition`. The default,
 `SharedTransition`, is 350 ms with ease in-out.
 
+The flying view morphs from its counterpart: its opacity, background color and corner radii go
+from the counterpart's to its own. With `.crossfade()`, both views fly instead, each scaled to
+the flight's rect (its content scales, as on the web), the counterpart fading out as the view
+fades in.
+
+In a navigation stack (`@solid-native/navigation`):
+- A tag matches only within one screen, and between the two screens of the latest push or pop.
+  Pushing a third screen flies from the second, not the first.
+- A flight between two screens follows the screen's transition (its progress, not the style's
+  duration and easing), and crossfades unless its style sets `crossfade` either way.
+- The overlay draws above modals in the stack too.
+
+`<SharedTransitionBoundary>` (from core or animated) makes tags below it match only each other.
+
 ### Easings
 
 Layout transitions run in C++, so their easing has to be described, not called. `Easing.linear`,
@@ -230,7 +244,23 @@ any worklet easing.
     native that rect, in page coordinates, with the config (`setSharedStart`), right after the
     view's `createNode`. Native takes each start once.
   - On its Insert, the animator converts the rect to the new parent's coordinates and animates
-    from there. A view already mounted (a counterpart flying back) starts in the same pull.
+    from there. A view already mounted (a counterpart flying back) starts in the same pull. It
+    is placed by its page origin less its native parent's (`Requests::nativeParent`): Fabric
+    flattens views that only lay out, so the native parent can be an ancestor of the shadow one.
+  - JS passes the counterpart's shadow node with the start. Native reads its props from its
+    Update's or Delete's old view in the transaction (JS may hide it in the same commit), else
+    from the tree.
+  - Morph: a fifth channel (progress, 0 to 1) interpolates the props that differ; each frame's
+    Update carries props cloned through the component's `cloneProps`, over the view's own raw
+    props (decision 28). A counterpart deleted in the transaction (a popped screen's) gets an
+    Update to opacity 0 before its Delete: react-native-screens keeps drawing a popped screen's
+    views for its exit, and JS can't change them any more.
+  - Crossfade: the counterpart flies too, in the overlay. A mounted one is lifted and lands back
+    with its props as on the tree. One Fabric deletes in the transaction is kept as copies
+    (decision 29). A flight that ends early puts its counterpart back, or releases the copies.
+  - Scope: each tag's node reads `SharedTransitionScopeContext` under its owner (decision 31).
+  - A flight that starts in a transaction that creates or deletes an `RNSScreen` follows its
+    screen's progress (decision 30).
 - **Overlay**: `OverlayLifts` in the pipeline, after the stages. The animator asks for a view to
   be lifted when its flight starts, and landed when it ends.
   - The renderer keeps one overlay view per surface (`surfaceOverlays()`): absolute, filling the
@@ -460,17 +490,72 @@ Each entry gives what was chosen, why, and the alternative.
       Fabric's rules. That repeats Fabric's flattening logic, and still needs the index among
       native siblings, placeholders included.
 
+28. **Shared flights morph props through `cloneProps`, over the view's own raw props.** The
+    frame loop's Update per frame carries props built with the component descriptor's
+    `cloneProps` and a `RawProps` of the interpolated values. That sets the typed fields (Props
+    2.0's diff) and the raw props (Props 1.5), so it reaches Android either way. Unless React
+    Native accumulates raw props (`enableAccumulatedUpdatesInRawPropsAndroid`, off by default),
+    a clone's raw props are only the ones given, and Android creates a view from them: a view
+    created by a flight came up without a background. The animator merges the view's raw props
+    first.
+    - *Alternative:* animate in JS (the morph as a UI-graph style): JS can't reach a popped
+      screen's views, which react-native-screens keeps drawing after Fabric deletes them.
+
+29. **A crossfade keeps a deleted counterpart as copies.** Fabric deletes a popped screen's
+    views, while react-native-screens keeps them drawn for the exit: `startViewTransition` keeps
+    them attached to their parent, so inserting one into the overlay throws ("already has a
+    parent"). The pipeline (`keep` and `release` requests) creates copies with new tags, Inserts
+    them into the overlay at the view's page position, and routes later Updates of the view to
+    its copy. The view itself is hidden in the transaction that keeps it, and goes with its
+    screen.
+    - *Alternative:* a custom overlay view that calls `endViewTransition` and takes the view.
+      Reaches into react-native-screens' views.
+    - *Alternative:* no crossfade for a popped counterpart: the pop would morph and the push
+      crossfade.
+
+30. **A flight between screens follows the screen's transition progress.** The animator listens
+    to events natively (`UIManager::addEventListener`, returning false so JS gets them too) and
+    keeps each screen's `topTransitionProgress` as progress `kScreenProgress + tag`.
+    react-native-screens emits it every animation frame on Android (`ScreensAnimation`). A shared
+    flight that starts in a transaction creating or deleting an `RNSScreen` uses the
+    progress-driven path with the progress of the screen its view is in: on push and on pop,
+    the screen coming in. Its own easing is dropped, as the screen's progress is eased already.
+    It holds until the first event (about 45 ms after the commit on the emulator), and runs on
+    its own clock if none comes within 300 ms.
+    - *Alternative:* the style's own timing: lands before or after the screen does.
+    - *Alternative:* listen in JS: a frame late at best, and JS may be busy mounting the screen.
+
+31. **Shared tags match within a scope** (`SharedTransitionScopeContext`, in core because
+    navigation doesn't depend on animated). A scope is a group and a key; two views match only
+    in the same group, and only if the group pairs their keys. Views outside any scope match
+    across the app, as before. The stack gives each screen its key in one group per stack; the
+    group pairs a key with itself and the two screens of the latest push or pop, from the top
+    before and after each change of the entries. `SharedTransitionBoundary` is a group that
+    pairs everything. Between two keys, a flight crossfades unless its style sets `crossfade`:
+    the screens' views usually differ, and a morph shows only one of them.
+    - *Alternative:* match by tag across the app (Reanimated without a boundary): a screen
+      further down the stack with the same tag could be the counterpart.
+
 ## Limitations
 
 - **iOS**: not built or checked. Everything here is Android only so far. The config table needs
-  nothing per platform; on iOS a config can apply one commit early (decision 26).
+  nothing per platform; on iOS a config can apply one commit early (decision 26). Across
+  navigation, flagged so the design doesn't rule it out:
+  - Swipe-back: UIKit calls `viewWillDisappear` when the swipe begins (`onWillDisappear`), and
+    react-native-screens sends `onGestureCancel` and `onTransitionProgress`. Views can lift at
+    the start, native scrubs by progress (decision 30), and a cancel lands them back.
+  - Modals are presented above the root view, so the surface's overlay draws under them: it
+    needs an overlay per presentation, which the lift already takes as a parameter.
+  - Progress events are dispatched from the main thread too, so decision 30's listener works
+    the same way.
 - **Reflow**: views only (the `ViewKind` trait; the props are static_cast, since RTTI doesn't
   match across libraries).
   - A view whose `flex` decides its size can't be pinned; flex wins.
   - Reflow relies on `ShadowNodeFamily`'s parent link, which is set once, when the view is first
     appended. A view moved to another parent can't be pinned (no animation).
 - **Overlay**:
-  - Lifted: a move to another parent, a shared arrival, and a shared counterpart flying back.
+  - Lifted: a move to another parent, a shared arrival, a shared counterpart flying back, and
+    a crossfade's counterpart (kept as copies when Fabric deletes it).
   - A hidden source shows again a commit after the landing (the event goes through JS).
   - Frame changes within a parent aren't lifted either.
   - A lifted view takes no touches while it flies: the overlay is `pointerEvents: "none"`.
@@ -488,6 +573,15 @@ Each entry gives what was chosen, why, and the alternative.
     when the value doesn't move. A transition that reverts ends at once.
   - There's no predictive-back integration yet: the progress value has to come from a gesture
     the app handles.
+- **Across navigation**:
+  - Android's predictive back can't scrub a flight: react-native-screens 4.31's stack has no
+    in-app predictive back, so Back is an animated pop (which flights follow). It needs
+    react-native-screens to support it, or a stack animation of our own.
+  - Crossfade: halfway, two identical views at half opacity each show through (about 75%
+    coverage). The web blends with `plus-lighter`; Android Views have no such blend mode across
+    siblings.
+  - A flight lands at its view's final position: it doesn't follow its screen while the screen
+    slides, it arrives as the slide ends.
 
 ## Checking on device
 
@@ -496,6 +590,7 @@ Each entry gives what was chosen, why, and the alternative.
 adb shell am start -n com.solidexample/.MainActivity --es screen transitions --es scenario list        # or accordion, shared, interactive, presence, config, keyframes
 adb shell am start -n com.solidexample/.MainActivity --es screen transitions --es scenario list:manual # no timer
 adb shell am start -n com.solidexample/.MainActivity --es screen layout --es scenario moves           # reparenting + layout
+adb shell am start -n com.solidexample/.MainActivity --es screen stack --es scenario shared           # across navigation; or modal
 node apps/example/scripts/layout-bench.mjs                                                            # frames vs Reanimated
 npm run test:cpp                                                                                      # the mount rewrites, on the emulator
 ```
@@ -513,6 +608,8 @@ the Android emulator: `moves` and `shared` after decision 27 (129b8cc), the rest
 | `presence` | 8; per-pixel samples show `wait` fading the old card out, then the new one in |
 | `interactive` | the card's height through a step: 100 → 103 → 116 → 137 → … → 320 dp; with `adb input swipe`, a long drag opens, a short one reverts, a long one closes |
 | `config` | `started+` per step: 0, 0, 1, 1, 1, 1, 1, 0, 1, 1. A (UI-animated opacity) animates after getting its config in a commit of its own; B after a remove and re-insert; C after getting `layout` once built; D, a Text, when B leaves and comes back and when its text grows |
+| `stack shared` | 6 shared starts, 12 lifts, 6 finished; push and pop crossfade with the screen's slide (bound about 45 ms after the commit); the overlay is empty afterwards. With 4 s flights interrupted every 2 s, no crash and no copy left |
+| `stack modal` | the avatar flies into the compose modal and back, drawn over the sliding sheet |
 | `keyframes` | 6 keyframe animations (4 in, 2 out) end with `finished=true` at 700 and 500 ms; screenshots mid-entry show the rotation, scale and purple → green |
 
 ## Cost

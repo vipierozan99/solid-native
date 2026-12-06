@@ -155,13 +155,14 @@ const api = {
    * must have arrived after that count first: one the driver just sent over adb takes a few
    * frames to reach JS, and the app is idle until it does. Answers through the binding with
    * `{ id, ok: true }`, or `{ id, ok: false, error }` naming what stayed busy after `timeout` ms.
+   * Checks named in `ignore` don't count (an animation that repeats forever).
    */
-  idle(id: number, timeout: number, afterInput?: number | null): void {
+  idle(id: number, timeout: number, afterInput?: number | null, ignore: string[] = []): void {
     const start = performance.now();
     let quiet = 0;
     let busy: string[] = [];
     const tick = () => {
-      busy = afterInput != null && inputs <= afterInput ? ["input (not arrived yet)"] : busyNow();
+      busy = afterInput != null && inputs <= afterInput ? ["input (not arrived yet)"] : busyNow().filter((name) => !ignore.includes(name));
       quiet = busy.length === 0 ? quiet + 1 : 0;
       if (quiet >= 2) return emit({ id, ok: true });
       if (performance.now() - start > timeout) {

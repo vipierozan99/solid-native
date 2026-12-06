@@ -1520,7 +1520,9 @@ RootShadowNode::Unshared LayoutAnimator::shadowTreeWillCommit(
 
 LayoutAnimator::Stats LayoutAnimator::stats() const {
   std::lock_guard lock(mutex_);
-  return stats_;
+  auto out = stats_;
+  out.reflowing = std::count_if(reflows_.begin(), reflows_.end(), [](const auto &r) { return r.second.animating; });
+  return out;
 }
 
 void LayoutAnimator::setTracing(bool on) {

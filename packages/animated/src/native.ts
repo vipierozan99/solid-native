@@ -139,8 +139,8 @@ const nativeBridge: UIBridge = {
 setUIBridge(nativeBridge);
 
 // The end-to-end tests' idle() (docs/testing.md): busy while a UI value animates or a layout
-// transition runs (shared flights waiting for their screen included). Nothing to wait for
-// before the graph is set up.
+// transition runs (shared flights waiting for their screen, and reflows, included). Nothing to
+// wait for before the graph is set up.
 addIdleCheck("animations", () => {
   if (!ready) return false;
   return runOnUISync(() => {
@@ -148,7 +148,11 @@ addIdleCheck("animations", () => {
     return (globalThis as unknown as { __solidUI: { size: { animating: number } } }).__solidUI.size.animating > 0;
   });
 });
-addIdleCheck("layout transitions", () => ready && (targetModule.layoutTransitionStats().animating ?? 0) > 0);
+addIdleCheck("layout transitions", () => {
+  if (!ready) return false;
+  const stats = targetModule.layoutTransitionStats();
+  return (stats.animating ?? 0) + (stats.reflowing ?? 0) > 0;
+});
 addTestProbe("layoutTransitions", () => (ready ? targetModule.layoutTransitionStats() : null));
 // The animator's and the pipeline's trace: "start" records (anew), "take" returns what's been
 // recorded since the last take, "stop" stops.

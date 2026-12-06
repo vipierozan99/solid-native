@@ -507,6 +507,7 @@ jsi::Object SolidUIModule::layoutTransitionStats(jsi::Runtime &rt) {
   out.setProperty(rt, "reflows", static_cast<double>(s.reflows));
   out.setProperty(rt, "reflowFrames", static_cast<double>(s.reflowFrames));
   out.setProperty(rt, "animating", static_cast<double>(s.animating));
+  out.setProperty(rt, "reflowing", static_cast<double>(s.reflowing));
   return out;
 }
 

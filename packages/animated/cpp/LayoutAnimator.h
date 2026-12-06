@@ -151,6 +151,8 @@ class LayoutAnimator : public MountStage,
     uint64_t animating = 0;
     uint64_t reflows = 0;
     uint64_t reflowFrames = 0;
+    /** Reflow animations running now (not in `animating`: they're pinned sizes, not frames). */
+    uint64_t reflowing = 0;
   };
   Stats stats() const;
 

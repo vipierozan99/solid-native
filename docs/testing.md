@@ -151,7 +151,8 @@ Black-box tools guess when the screen is still. We know: the app is idle when al
 for two frames in a row:
 
 - the renderer has no commit scheduled (one commit per task, docs/architecture.md §9.2),
-- `layoutTransitionStats().animating` is 0 and no shared flight waits for its screen,
+- `layoutTransitionStats()`'s `animating` and `reflowing` are 0 (no flight, frame animation or
+  reflow running) and no shared flight waits for its screen,
 - no animated value is running (`@solid-native/animated`),
 - no react-native-screens transition is in progress: the stack marks the screen a push or pop
   brought to the top until its `onAppear`, which react-native-screens sends when the fragment's
@@ -160,6 +161,10 @@ for two frames in a row:
 `idle()` resolves then, or rejects after a timeout naming the condition that never held. Every
 `tap` and `back` in the driver waits for idle afterwards unless told not to: a test checking a
 transition mid-flight passes `{ wait: false }` and waits on an event instead.
+
+A scenario with something that never stops (the Transitions demo's config tab runs a repeating
+animation) passes `ignore: ["animations"]` to `open`, `idle` and the input actions: `idle` leaves
+out the conditions named, by the names it reports when it times out.
 
 An input sent over adb takes a few frames to reach JS, and until it does the app looks idle. So
 the agent counts inputs (touches and gesture state changes through the renderer's events, and
@@ -190,6 +195,7 @@ Through adb, so native touch handling and our gestures run for real:
 `input tap`, `input swipe` (long press: a swipe that doesn't move), `input motionevent
 DOWN|MOVE|UP` for press and slide off, `input keyevent 4` for Back. `app.tap(testID)` reads the
 view's box from the agent and taps its center, converting dp to pixels with the device's density.
+`app.swipe(x, y, dx, dy, duration)` drags a finger in dp, through our gesture handlers.
 
 A JS-side shortcut (calling a handler directly) is left out: it would skip what we most need to
 test.
@@ -214,6 +220,27 @@ Built (`driver/image.ts`, `driver/snapshots.ts`):
 - In `stack.e2e.ts`: avatar 1 shows once on screen, a filled circle where it lays out, after a
   push and after a pop (avatars of the same color masked by their rects); the inbox's row matches
   a stored image before and after a round trip. Hiding the avatar (breaking `show`) fails both.
+
+### The Transitions demo's tests
+
+`transitions.e2e.ts` opens each tab with `--es scenario <tab>:manual` (the tab without its timer)
+and drives it with taps and swipes. Mostly from the trace, with pixels where color is the point:
+- **list**: an added row pushes the rows below it down, a removed one's neighbours close up after
+  its ghost, and reverse swaps them: frame animations with the expected deltas.
+- **accordion**: frame mode grows the card, position mode snaps its size and slides, reflow lays
+  it out each frame as the open card closes.
+- **shared**: the tile morphs into the detail in the overlay, lands with its props back, and morphs
+  back into its slot; the tile's color is where it lays out.
+- **presence**: popLayout takes the old view out of the flow, sync keeps both, wait holds the new
+  one until the old one is gone.
+- **interactive**: a long drag opens the card along the drag's progress; a short one springs back.
+- **config**: a transition's config survives native's own changes to the view (decisions 25 and
+  26): how many animations each button starts.
+- **keyframes**: an entering view ends at its last keyframe's color; an exit leaves and the rest
+  close up.
+
+The accordion test found a reflow bug: a pin leaked into JS's shadow node references, and card 3
+wouldn't open once another card had opened (fixed; docs/transitions.md, "Reflow").
 
 ### Scenarios
 
@@ -302,8 +329,8 @@ Not built (CLAUDE.md). What carries over and what doesn't:
 1. **Done.** Agent: `idle()` and `query` over CDP, with the driver's `open`, `tap`, `back` and the
    runner. One test: the stack demo's push and pop.
 2. **Done.** The trace, through the agent, and the stack's transition checks (z-order of kept
-   copies, props restored on landing, crossfade order) as tests. Next in this vein: the
-   Transitions demo's scenarios (moves, list, accordion, presence) as tests.
+   copies, props restored on landing, crossfade order) as tests, then the Transitions demo's
+   tabs.
 3. **Done.** Screenshots and stored images.
 4. CI emulator job running L2 and L3.
 5. L4 smoke flows, if wanted.

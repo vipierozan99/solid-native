@@ -19,6 +19,8 @@ export interface ActionOptions {
   wait?: boolean;
   /** How long `idle()` may take, ms. Default 10 s. */
   timeout?: number;
+  /** Busy conditions `idle()` leaves out, by name (`"animations"` for one that repeats forever). */
+  ignore?: string[];
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -48,7 +50,7 @@ export class App {
    * Starts the app afresh on a screen: a playground demo by id (Playground.tsx), or one of
    * Root.tsx's screens with a scenario. Resolves once the app's JS is up and idle.
    */
-  async open(screen: string, scenario?: string, { timeout = 60_000 }: { timeout?: number } = {}): Promise<void> {
+  async open(screen: string, scenario?: string, { timeout = 60_000, ignore }: { timeout?: number; ignore?: string[] } = {}): Promise<void> {
     this.cdp?.close();
     this.cdp = undefined;
     await this.adb.adb("reverse", "tcp:8081", "tcp:8081");
@@ -67,7 +69,7 @@ export class App {
           if (await cdp.evaluate<boolean>(`typeof ${AGENT} === "object"`)) {
             await cdp.addBinding(BINDING, (payload) => this.received(payload));
             this.cdp = cdp;
-            await this.idle({ timeout: Math.max(1000, deadline - Date.now()) });
+            await this.idle({ timeout: Math.max(1000, deadline - Date.now()), ignore });
             return;
           }
           lastError = `the app has no ${AGENT} (a release build, or the bundle hasn't run yet)`;
@@ -101,10 +103,10 @@ export class App {
    * running, no screen transition unfinished, for two frames. With `afterInput` (an `inputs()`
    * count), an input must have arrived after it first.
    */
-  async idle({ timeout = 10_000, afterInput }: { timeout?: number; afterInput?: number } = {}): Promise<void> {
+  async idle({ timeout = 10_000, afterInput, ignore = [] }: { timeout?: number; afterInput?: number; ignore?: string[] } = {}): Promise<void> {
     const id = this.nextIdle++;
     const result = new Promise<{ ok: boolean; error?: string }>((resolve) => this.idles.set(id, resolve));
-    await this.call("idle", id, timeout, afterInput ?? null);
+    await this.call("idle", id, timeout, afterInput ?? null, ignore);
     // The agent answers by its own clock; this is for a runtime that died meanwhile.
     const { ok, error } = await Promise.race([
       result,
@@ -192,10 +194,20 @@ export class App {
     return this.input(() => this.adb.key(KEY_BACK), options);
   }
 
-  private async input(send: () => Promise<unknown>, { wait = true, timeout }: ActionOptions): Promise<void> {
+  private async input(send: () => Promise<unknown>, { wait = true, timeout, ignore }: ActionOptions): Promise<void> {
     const before = await this.call<number>("inputs");
     await send();
-    if (wait) await this.idle({ timeout, afterInput: before });
+    if (wait) await this.idle({ timeout, afterInput: before, ignore });
+  }
+
+  /**
+   * A finger dragged from (x, y) by (dx, dy), dp, over `duration` ms (adb input swipe): real
+   * touches, so gestures see a pan.
+   */
+  swipe(x: number, y: number, dx: number, dy: number, duration = 400, options: ActionOptions = {}): Promise<void> {
+    const d = this.density;
+    const px = (v: number) => String(Math.round(v * d));
+    return this.input(() => this.adb.shell("input", "swipe", px(x), px(y), px(x + dx), px(y + dy), String(duration)), options);
   }
 
   close(): void {

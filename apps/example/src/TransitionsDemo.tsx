@@ -37,7 +37,7 @@ export function TransitionsDemo(props: { scenario?: string }) {
       <View style={{ flexDirection: "row", paddingHorizontal: 12, marginBottom: 8 }}>
         <For each={["list", "accordion", "shared", "interactive", "presence", "config", "keyframes"]}>
           {(name) => (
-            <Pressable onPress={() => setTab(name)} style={{ marginRight: 8 }}>
+            <Pressable testID={`tab-${name}`} onPress={() => setTab(name)} style={{ marginRight: 8 }}>
               <Text style={{ padding: 8, color: tab() === name ? "#2b6cb0" : "#4a5568", fontWeight: tab() === name ? "bold" : "normal" }}>
                 {name}
               </Text>
@@ -73,9 +73,9 @@ export function TransitionsDemo(props: { scenario?: string }) {
 const log = (message: string) => console.log(`[Transitions] ${message}`);
 const COLORS = ["#e53e3e", "#dd6b20", "#d69e2e", "#38a169", "#319795", "#3182ce", "#805ad5", "#d53f8c"];
 
-function Button(props: { title: string; onPress: () => void }) {
+function Button(props: { title: string; onPress: () => void; testID?: string }) {
   return (
-    <Pressable onPress={props.onPress} style={{ backgroundColor: "#2b6cb0", borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8, marginRight: 8 }}>
+    <Pressable testID={props.testID} onPress={props.onPress} style={{ backgroundColor: "#2b6cb0", borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8, marginRight: 8 }}>
       <Text style={{ color: "white" }}>{props.title}</Text>
     </Pressable>
   );
@@ -121,13 +121,14 @@ function ListTab(props: { auto: boolean }) {
   return (
     <View style={{ flex: 1, paddingHorizontal: 12 }}>
       <View style={{ flexDirection: "row", marginBottom: 12 }}>
-        <Button title="Add" onPress={add} />
-        <Button title="Remove 2nd" onPress={remove} />
-        <Button title="Reverse" onPress={shuffle} />
+        <Button testID="add" title="Add" onPress={add} />
+        <Button testID="remove" title="Remove 2nd" onPress={remove} />
+        <Button testID="reverse" title="Reverse" onPress={shuffle} />
       </View>
       <For each={items()}>
         {(item) => (
           <View
+            testID={`row-${item}`}
             layout={LinearTransition.springify({ damping: 18, stiffness: 180 })}
             entering={FadeInLeft.duration(250)}
             exiting={FadeOutRight.duration(250)}
@@ -149,12 +150,12 @@ function AccordionTab(props: { auto: boolean }) {
     log(`accordion step ${i} open=${open()}`);
   });
   const card = (i: number, title: string, layout: unknown, body: TransitionBuilder) => (
-    <View layout={layout} style={{ marginBottom: 10, borderRadius: 8, backgroundColor: "#edf2f7", overflow: "hidden" }}>
-      <Pressable onPress={() => toggle(i)} style={{ padding: 14 }}>
+    <View testID={`card-${i}`} layout={layout} style={{ marginBottom: 10, borderRadius: 8, backgroundColor: "#edf2f7", overflow: "hidden" }}>
+      <Pressable testID={`card-${i}-header`} onPress={() => toggle(i)} style={{ padding: 14 }}>
         <Text style={{ fontSize: 16, fontWeight: "bold" }}>{title}</Text>
       </Pressable>
       <Show when={open() === i}>
-        <View entering={body} style={{ paddingHorizontal: 14, paddingBottom: 14 }}>
+        <View testID={`card-${i}-body`} entering={body} style={{ paddingHorizontal: 14, paddingBottom: 14 }}>
           <View style={{ height: 120, borderRadius: 6, backgroundColor: COLORS[i * 2] }} />
         </View>
       </Show>
@@ -166,7 +167,7 @@ function AccordionTab(props: { auto: boolean }) {
       {card(1, "Position only", LinearTransition.position(), FadeIn.delay(100))}
       {card(2, "Spring", LinearTransition.springify(), ZoomIn.springify())}
       {card(3, "Reflow", LinearTransition.reflow(), FadeIn.delay(100))}
-      <View layout={LinearTransition} style={{ height: 60, borderRadius: 8, backgroundColor: "#a0aec0" }} />
+      <View testID="accordion-footer" layout={LinearTransition} style={{ height: 60, borderRadius: 8, backgroundColor: "#a0aec0" }} />
     </View>
   );
 }
@@ -182,16 +183,17 @@ function SharedTab(props: { auto: boolean }) {
       <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
         <For each={[0, 1, 2, 3, 4, 5]}>
           {(i) => (
-            <Pressable onPress={() => setSelected(i)} style={{ width: "33%", padding: 4 }}>
-              <View sharedTransitionTag={`tile-${i}`} style={{ height: 100, borderRadius: 8, backgroundColor: COLORS[i] }} />
+            <Pressable testID={`open-tile-${i}`} onPress={() => setSelected(i)} style={{ width: "33%", padding: 4 }}>
+              <View testID={`tile-${i}`} sharedTransitionTag={`tile-${i}`} style={{ height: 100, borderRadius: 8, backgroundColor: COLORS[i] }} />
             </Pressable>
           )}
         </For>
       </View>
       <Show when={selected() !== null}>
         <View entering={FadeIn} exiting={FadeOut} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "white" }}>
-          <Pressable onPress={() => setSelected(null)} style={{ flex: 1 }}>
+          <Pressable testID="close-detail" onPress={() => setSelected(null)} style={{ flex: 1 }}>
             <View
+              testID="detail-tile"
               sharedTransitionTag={`tile-${selected()}`}
               sharedTransitionStyle={LinearTransition.springify({ damping: 16 })}
               style={{ height: 320, margin: 16, borderRadius: 16, backgroundColor: COLORS[selected() ?? 0] }}
@@ -252,13 +254,14 @@ function InteractiveTab(props: { auto: boolean }) {
       <Text style={{ marginBottom: 8, color: "#4a5568" }}>Drag the card up or down</Text>
       <GestureDetector gesture={drag}>
         <View
+          testID="drag-card"
           layout={transition}
           style={{ height: open() ? 320 : 100, borderRadius: 12, backgroundColor: "#3182ce", padding: 16, overflow: "hidden" }}
         >
           <Text style={{ color: "white", fontSize: 20 }}>{open() ? "Open" : "Closed"}</Text>
         </View>
       </GestureDetector>
-      <View layout={transition} style={{ marginTop: 12, height: 80, borderRadius: 12, backgroundColor: "#a0aec0" }} />
+      <View testID="drag-below" layout={transition} style={{ marginTop: 12, height: 80, borderRadius: 12, backgroundColor: "#a0aec0" }} />
     </View>
   );
 }
@@ -277,19 +280,19 @@ function PresenceTab(props: { auto: boolean }) {
       <View presenceMode={mode} style={{ backgroundColor: "#edf2f7", borderRadius: 8, padding: 6, minHeight: 200 }}>
         <Show when={n() + 1} keyed>
           {(k: number) => (
-            <View entering={FadeIn.duration(500)} exiting={FadeOut.duration(500)} style={{ height: 80, marginBottom: 6, borderRadius: 8, backgroundColor: COLORS[k % COLORS.length], justifyContent: "center", alignItems: "center" }}>
+            <View testID={`${mode}-${k}`} entering={FadeIn.duration(500)} exiting={FadeOut.duration(500)} style={{ height: 80, marginBottom: 6, borderRadius: 8, backgroundColor: COLORS[k % COLORS.length], justifyContent: "center", alignItems: "center" }}>
               <Text style={{ color: "white", fontSize: 18 }}>{k}</Text>
             </View>
           )}
         </Show>
-        <View layout={LinearTransition} style={{ height: 30, borderRadius: 6, backgroundColor: "#a0aec0" }} />
+        <View testID={`${mode}-footer`} layout={LinearTransition} style={{ height: 30, borderRadius: 6, backgroundColor: "#a0aec0" }} />
       </View>
     </View>
   );
   return (
     <View style={{ flex: 1, paddingHorizontal: 12 }}>
       <View style={{ flexDirection: "row", marginBottom: 12 }}>
-        <Button title="Next" onPress={next} />
+        <Button testID="next" title="Next" onPress={next} />
       </View>
       <View style={{ flexDirection: "row" }}>
         {column("popLayout")}
@@ -322,7 +325,7 @@ function ConfigTab(props: { auto: boolean }) {
   const pulse = createUIValue(1);
   pulse.set(withRepeat(withTiming(0.4, { duration: 400 }), -1, true));
   const b = (
-    <View layout={LinearTransition} style={{ width: wideB() ? 300 : 150, height: 60, borderRadius: 8, backgroundColor: COLORS[5], marginTop: 12 }}>
+    <View testID="b" layout={LinearTransition} style={{ width: wideB() ? 300 : 150, height: 60, borderRadius: 8, backgroundColor: COLORS[5], marginTop: 12 }}>
       <Text style={{ color: "white", padding: 8 }}>B: re-inserted</Text>
     </View>
   );
@@ -342,22 +345,28 @@ function ConfigTab(props: { auto: boolean }) {
   return (
     <View style={{ flex: 1, paddingHorizontal: 12 }}>
       <View style={{ flexDirection: "row", marginBottom: 12 }}>
-        <Button title="Config A" onPress={() => setConfig(config() ? undefined : LinearTransition)} />
-        <Button title="Resize A" onPress={() => setWideA(!wideA())} />
-        <Button title="Toggle B" onPress={() => setShowB(!showB())} />
-        <Button title="Resize B" onPress={() => setWideB(!wideB())} />
+        <Button testID="config-a" title="Config A" onPress={() => setConfig(config() ? undefined : LinearTransition)} />
+        <Button testID="resize-a" title="Resize A" onPress={() => setWideA(!wideA())} />
+        <Button testID="toggle-b" title="Toggle B" onPress={() => setShowB(!showB())} />
+        <Button testID="resize-b" title="Resize B" onPress={() => setWideB(!wideB())} />
       </View>
-      <View layout={config()} style={{ width: wideA() ? 300 : 150, height: 60, borderRadius: 8, backgroundColor: COLORS[0], opacity: pulse }}>
+      <View style={{ flexDirection: "row", marginBottom: 12 }}>
+        <Button testID="config-c" title="Config C" onPress={() => setConfigC(!configC())} />
+        <Button testID="resize-c" title="Resize C" onPress={() => setWideC(!wideC())} />
+        <Button testID="grow-d" title="Grow D" onPress={() => setLongD(!longD())} />
+      </View>
+      <View testID="a" layout={config()} style={{ width: wideA() ? 300 : 150, height: 60, borderRadius: 8, backgroundColor: COLORS[0], opacity: pulse }}>
         <Text style={{ color: "white", padding: 8 }}>A: animated, config later</Text>
       </View>
       <Show when={showB()}>{b}</Show>
       <View
+        testID="c"
         {...(configC() ? { layout: LinearTransition } : {})}
         style={{ width: wideC() ? 300 : 150, height: 60, borderRadius: 8, backgroundColor: COLORS[3], marginTop: 12 }}
       >
         <Text style={{ color: "white", padding: 8 }}>C: layout later</Text>
       </View>
-      <Text layout={LinearTransition} style={{ marginTop: 12, fontSize: 18, alignSelf: "flex-start", backgroundColor: "#edf2f7" }}>
+      <Text testID="d" layout={LinearTransition} style={{ marginTop: 12, fontSize: 18, alignSelf: "flex-start", backgroundColor: "#edf2f7" }}>
         {longD() ? "D: a Text whose text got longer" : "D: a Text"}
       </Text>
     </View>
@@ -398,12 +407,13 @@ function KeyframesTab(props: { auto: boolean }) {
   return (
     <View style={{ flex: 1, paddingHorizontal: 12 }}>
       <View style={{ flexDirection: "row", marginBottom: 12 }}>
-        <Button title="Add" onPress={add} />
-        <Button title="Remove first" onPress={remove} />
+        <Button testID="add" title="Add" onPress={add} />
+        <Button testID="remove" title="Remove first" onPress={remove} />
       </View>
       <For each={items()}>
         {(item) => (
           <View
+            testID={`keyframes-${item}`}
             layout={LinearTransition}
             entering={enter}
             exiting={exit}

@@ -71,7 +71,18 @@ export function KeyboardProvider(props: KeyboardProviderProps): JSX.Element {
     height.set(event.height);
     progress.set(event.progress);
   };
-  const keyboard: Keyboard = { height: createUIMemo(() => height()), progress: createUIMemo(() => progress()) };
+  // Read-only views of the two values. This package's own worklets are marked by hand: its Babel
+  // plugin only recognizes `createUIMemo` imported from "@solid-native/animated".
+  const keyboard: Keyboard = {
+    height: createUIMemo(() => {
+      "worklet";
+      return height();
+    }),
+    progress: createUIMemo(() => {
+      "worklet";
+      return progress();
+    }),
+  };
   const edgeToEdge = () => props.edgeToEdge !== false;
   // As the library's provider does: Android sends every frame (`Move`), the last one (`End`)
   // and a drag's (`Interactive`); iOS sends where the keyboard is going (`Start`) and a drag's.
@@ -129,10 +140,22 @@ function AvoidingView(props: KeyboardAvoidingViewProps, keyboard: Keyboard): JSX
   const gapUI = toUI(gap);
   const offsetUI = toUI(() => props.keyboardVerticalOffset ?? 0);
   const enabledUI = toUI(() => props.enabled !== false);
-  const covered = createUIMemo(() => (enabledUI() ? Math.max(0, keyboard.height() - gapUI() - offsetUI()) : 0));
-  const lift = createUIMemo(() => -covered());
+  const covered = createUIMemo(() => {
+    "worklet";
+    return enabledUI() ? Math.max(0, keyboard.height() - gapUI() - offsetUI()) : 0;
+  });
+  const lift = createUIMemo(() => {
+    "worklet";
+    return -covered();
+  });
   // `height` moves the view's own bottom: measure only while nothing is covered.
-  const open = toJS(createUIMemo(() => covered() > 0), false);
+  const open = toJS(
+    createUIMemo(() => {
+      "worklet";
+      return covered() > 0;
+    }),
+    false,
+  );
 
   let node: HostNode | undefined;
   const measure = () => {

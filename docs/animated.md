@@ -124,8 +124,21 @@ const progress = keyboardProgress();
   `keyboardDismissMode="interactive"`), iOS to `topKeyboardMoveStart` and the drag.
 - Why not the keyboard events JS already gets: Android sends `keyboardDidShow` only once the
   keyboard has finished moving, with no duration, so anything timed from it trails the keyboard.
-- Not yet run on a device: the package isn't installed in the example app. The tests drive
-  the native events through the test UI thread.
+- On the emulator (release, the example's "Keyboard" screen, `--es screen keyboard`), recorded
+  at 60 fps: opening, the composer and the riding button moved together over 17 frames of
+  ease-out and stopped on the keyboard's top edge (the keyboard reported 336 dp; the composer
+  ended at y = 1517 px, the keyboard began at 1518). Closing, they stayed on the keyboard's edge
+  in every frame it was drawn. Gboard there slides down about 70 dp while it fades, and the
+  system then reports 0: the views follow the system's insets, as any app does. `height`
+  shrank the view to end at the keyboard; `position` moved the content up by the same amount.
+- The window is the full screen under edge to edge (914 dp on the emulator), the same frame
+  the keyboard's height is measured in, so the avoiding view's gap needs no correction.
+- The demo pads its composer by the safe-area bottom inset less the keyboard's height
+  (`toUI(() => insets().bottom)` in a memo with `keyboardHeight()`): clear of the navigation
+  bar while the keyboard is down, flush with it when it's up.
+- Not here yet: dragging the keyboard down on Android. RN's Android `ScrollView` has no
+  `keyboardDismissMode="interactive"`; the library adds it with its `KeyboardGestureArea` view,
+  which isn't wrapped. iOS isn't built.
 
 ## Compared with Reanimated
 
@@ -221,6 +234,19 @@ reports changes to the node's JS handlers (`jsHandlerChanged`). The dispatcher t
 only becomes a JS value inside the lock, and calls the handlers. Their `set`s flush when the
 runtime drains its microtasks, right after: one batch of view writes per event, on the main
 thread. The package links against worklets' prefab for this.
+
+**A node waiting for its first commit doesn't ask for one.** JS hands the UI thread a bind
+for a node once that node is in the committed tree (it needs a native side). Until then the
+bind waits for the next commit, which the node's insertion asks for. It used to ask for one
+itself, so a node that never mounted made a commit after every commit, forever, in microtasks:
+a view with a UI value shown and hidden in the same task, or one under a root whose render
+threw, froze the JS thread. A disposed node's waiting binds are dropped (`deliver` and
+`unbind` in `src/core.ts`; `test/delivery.test.tsx`).
+
+**Worklets are checked in dev.** `createUIMemo` and `on<Event>UI` throw in dev when given a
+plain function (worklets' `isWorkletFunction`), with what to do. Serialized for the UI runtime,
+one crashed the app with a segfault and no message. This package's own code marks its worklets
+by hand: its Babel plugin only recognizes `createUIMemo` imported from "@solid-native/animated".
 
 **Keys stay UI-owned.** Once a node's style key has held a UI value, later values of that key
 (static ones too) go through the UI thread. Otherwise the backend's registry, which re-applies

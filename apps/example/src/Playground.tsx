@@ -16,6 +16,7 @@ import { SheetDemo } from "./SheetDemo";
 import { GalleryDemo } from "./GalleryDemo";
 import { TransitionsDemo } from "./TransitionsDemo";
 import { TextInputDemo } from "./TextInputDemo";
+import { KeyboardDemo } from "./KeyboardDemo";
 import { ListDemo } from "./ListDemo";
 import { StackDemo } from "./StackDemo";
 import { ConsoleDemo } from "./ConsoleDemo";
@@ -76,6 +77,12 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
         title: "Text input",
         detail: "Native-owned text; format on the UI thread (uppercase code, phone mask); commands; a growing multiline with key presses and a selection prop",
         render: () => <TextInputDemo />,
+      },
+      {
+        id: "keyboard",
+        title: "Keyboard",
+        detail: "The keyboard as UI values: a chat input that moves with it frame by frame (KeyboardAvoidingView below a KeyboardProvider), a button riding its height, a backdrop fading with its progress",
+        render: () => <KeyboardDemo />,
       },
       {
         id: "list",

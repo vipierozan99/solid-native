@@ -76,7 +76,7 @@ docs/components.md has the details.
 | `Modal` | Same | | |
 | `SafeAreaView` | Same | react-native-safe-area-context's, with `edges` and `mode` (RN deprecated its own). `SafeAreaProvider`, and the insets and frame as signals (`safeAreaInsets()`, `useSafeAreaInsets` for ports). No `SafeAreaListener`, `withSafeAreaInsets`. | |
 | `StatusBar` | Same | | |
-| `KeyboardAvoidingView` | Same | Below `KeyboardProvider` (@solid-native/animated, on react-native-keyboard-controller), it follows the keyboard frame by frame, which RN's doesn't on Android. Not yet run on a device. | |
+| `KeyboardAvoidingView` | Same | Below `KeyboardProvider` (@solid-native/animated, on react-native-keyboard-controller), it follows the keyboard frame by frame, which RN's doesn't on Android (checked on the emulator). `keyboardHeight()` and `keyboardProgress()` as UI values. No interactive dismiss on Android yet. | |
 | `RefreshControl` | Same | Android checked. iOS half written, not run. | |
 | `FlatList`, `VirtualizedList` | Different | `List` (see "Lists"). | |
 | `SectionList` | Missing | | M |

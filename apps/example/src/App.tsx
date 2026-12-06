@@ -1,9 +1,16 @@
-import { createMemo, createSignal, For, isPending, Loading, Show } from "solid-js";
+import { createContext, createMemo, createSignal, For, isPending, Loading, Show, useContext } from "solid-js";
 import { Pressable, StyleSheet, Text, View, type ViewProps } from "@solid-native/core";
+
+/**
+ * Where a screen's content starts: below the status bar when launched bare (`--es screen …` for a
+ * script), and just under the native header in the playground's stack, which provides 16.
+ */
+export const ScreenTop = createContext(56);
+export const useScreenTop = () => useContext(ScreenTop);
 
 export function App() {
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { paddingTop: useScreenTop() }]}>
       <Text style={styles.title}>Solid Native</Text>
       <Counter />
       <List />

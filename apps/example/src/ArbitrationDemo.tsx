@@ -3,7 +3,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { Modal, Pressable, ScrollView, Switch, Text, View } from "@solid-native/core";
 import { createUIValue, withSpring } from "@solid-native/animated";
 import { createPanGesture, GestureDetector } from "@solid-native/gestures";
-import { Button, Row, styles } from "./App";
+import { Button, Row, styles, useScreenTop } from "./App";
 
 /**
  * Built-ins and app gestures in one arbitration (docs/gestures.md): rows of a vertical list,
@@ -13,12 +13,13 @@ import { Button, Row, styles } from "./App";
  * too. The log is what JS heard. Launch with `--es screen arbitration`.
  */
 export function ArbitrationDemo() {
+  const top = useScreenTop();
   const [log, setLog] = createSignal<readonly string[]>([]);
   const note = (line: string) => setLog([line, ...log()].slice(0, 4));
   const [modal, setModal] = createSignal(false);
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { paddingTop: top }]}>
       <Text style={styles.title}>Arbitration</Text>
       <View testID="log" style={{ height: 76, marginBottom: 8 }}>
         <For each={log()}>{(line) => <Text style={styles.muted}>{line}</Text>}</For>

@@ -1,6 +1,6 @@
 import { action, createMemo, createOptimistic, createSignal, Errored, flush, For, isPending, latest, Loading, refresh, Show } from "solid-js";
 import { ScrollView, Text, TextInput, View } from "@solid-native/core";
-import { Button, Row, Section, styles } from "./App";
+import { Button, Row, Section, styles, useScreenTop } from "./App";
 
 /** A public test API: real requests, with `delay` to make waits visible and `/http/<status>` to fail. */
 const API = "https://dummyjson.com";
@@ -17,8 +17,9 @@ async function getJSON<T>(path: string, init?: RequestInit): Promise<T> {
  * (`action`, `createOptimistic`). Every request is in DevTools' Network tab.
  */
 export function FetchDemo() {
+  const top = useScreenTop();
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: "#f6f7f9" }} contentContainerStyle={{ paddingTop: 56, paddingHorizontal: 16, paddingBottom: 80 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: "#f6f7f9" }} contentContainerStyle={{ paddingTop: top, paddingHorizontal: 16, paddingBottom: 80 }}>
       <Text style={styles.title}>Fetch</Text>
       <Search />
       <Quote />

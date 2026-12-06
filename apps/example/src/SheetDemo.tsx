@@ -2,7 +2,7 @@ import { For } from "solid-js";
 import { Pressable, Text, View } from "@solid-native/core";
 import { createUIMemo, createUIValue, interpolate, toJS, withSpring } from "@solid-native/animated";
 import { createPanGesture, GestureDetector } from "@solid-native/gestures";
-import { Button, Row, styles } from "./App";
+import { Button, Row, styles, useScreenTop } from "./App";
 
 const SHEET = 560;
 /** The sheet's translateY at each snap point: closed (its handle and title peek out), half open, open. */
@@ -17,6 +17,7 @@ const SPRING = { damping: 24, stiffness: 240 };
  * springs don't wait for JS: try it with "Block JS 3 s". Launch with `--es screen sheet`.
  */
 export function SheetDemo() {
+  const top = useScreenTop();
   const y = createUIValue(SNAPS[0]!);
   const snap = createUIValue(0);
   const from = createUIValue(0);
@@ -57,7 +58,7 @@ export function SheetDemo() {
 
   return (
     <View style={{ flex: 1, backgroundColor: "#f6f7f9" }}>
-      <View style={{ paddingTop: 56, paddingHorizontal: 16 }}>
+      <View style={{ paddingTop: top, paddingHorizontal: 16 }}>
         <Text style={styles.title}>Bottom sheet</Text>
         <Text testID="sheetState" style={[styles.muted, { marginBottom: 12 }]}>
           Sheet: {NAMES[index() ?? 0]} (snap index {index()}, from toJS)

@@ -22,8 +22,9 @@ pnpm --filter solid-native-example android   # in a second terminal: build, inst
 `pnpm check:bundle` bundles the app and fails if React gets in. Run it before touching the device
 when something looks wrong.
 
-The app opens on the playground menu (`src/Playground.tsx`). Back, or "‹ Playground", returns to
-it. `--es screen <id>` opens a screen directly:
+The app opens on the playground menu (`src/Playground.tsx`), the first screen of a native stack
+(`@solid-native/navigation`). Each demo opens above it with a native header: its back arrow, or
+Back, returns to the menu. `--es screen <id>` opens a demo directly, with the menu under it:
 
 ```bash
 adb shell am start -n com.solidexample/.MainActivity --es screen basics

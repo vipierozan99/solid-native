@@ -1,6 +1,6 @@
 import { createSignal, Show } from "solid-js";
 import { ScrollView, Text } from "@solid-native/core";
-import { Button, Row, Section, styles } from "./App";
+import { Button, Row, Section, styles, useScreenTop } from "./App";
 
 /**
  * Things to look at in RN DevTools' Console and Sources tabs (docs/devtools.md): each button
@@ -8,6 +8,7 @@ import { Button, Row, Section, styles } from "./App";
  * server's terminal).
  */
 export function ConsoleDemo() {
+  const top = useScreenTop();
   const [taps, setTaps] = createSignal(0);
   const [showMistake, setShowMistake] = createSignal(false);
   const [last, setLast] = createSignal("Nothing yet");
@@ -17,7 +18,7 @@ export function ConsoleDemo() {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: "#f6f7f9" }} contentContainerStyle={{ paddingTop: 56, paddingHorizontal: 16, paddingBottom: 80 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: "#f6f7f9" }} contentContainerStyle={{ paddingTop: top, paddingHorizontal: 16, paddingBottom: 80 }}>
       <Text style={styles.title}>Console</Text>
       <Text testID="console-last" style={[styles.muted, { marginBottom: 12 }]}>
         Last: {last()} · open DevTools' Console to see it

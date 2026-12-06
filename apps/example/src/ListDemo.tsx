@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import { List, Text, View, type ListHandle } from "@solid-native/core";
-import { Button, Row, styles } from "./App";
+import { Button, Row, styles, useScreenTop } from "./App";
 
 interface Item {
   id: number;
@@ -32,13 +32,14 @@ function makeItems(from: number, count: number): Item[] {
  * `--es screen list`.
  */
 export function ListDemo() {
+  const top = useScreenTop();
   const [items, setItems] = createSignal(makeItems(0, 10000));
   const [loads, setLoads] = createSignal(0);
   let list!: ListHandle;
 
   return (
     <View style={{ flex: 1, backgroundColor: "#f6f7f9" }}>
-      <View style={{ paddingTop: 56, paddingHorizontal: 16, paddingBottom: 8 }}>
+      <View style={{ paddingTop: top, paddingHorizontal: 16, paddingBottom: 8 }}>
         <Text style={styles.title}>Recycling list</Text>
         <Text testID="listState" style={[styles.muted, { marginBottom: 8 }]}>
           {items().length} rows, {loads()} loaded at the end

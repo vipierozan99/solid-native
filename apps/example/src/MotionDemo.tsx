@@ -13,7 +13,7 @@ import {
   withSpring,
   withTiming,
 } from "@solid-native/animated";
-import { Button, Row, Section, styles } from "./App";
+import { Button, Row, Section, styles, useScreenTop } from "./App";
 
 const linear = Easing.linear;
 
@@ -24,6 +24,7 @@ const linear = Easing.linear;
  * Launch with `--es screen motion`.
  */
 export function MotionDemo() {
+  const top = useScreenTop();
   // Pulse: grows and fades, then back, until the screen goes.
   const pulse = createUIValue(0);
   pulse.set(withRepeat(withTiming(1, { duration: 700, easing: Easing.inOut(Easing.quad) }), 0, true));
@@ -80,7 +81,7 @@ export function MotionDemo() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#f6f7f9", paddingTop: 56, paddingHorizontal: 16 }}>
+    <View style={{ flex: 1, backgroundColor: "#f6f7f9", paddingTop: top, paddingHorizontal: 16 }}>
       <Text style={styles.title}>Motion</Text>
       <Section title="Loaders: withRepeat, withSequence, withDelay">
         <View style={{ flexDirection: "row", justifyContent: "space-around", alignItems: "center", height: 80, backgroundColor: "white", borderRadius: 12 }}>

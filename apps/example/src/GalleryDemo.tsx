@@ -13,7 +13,7 @@ import {
   type EasingFunction,
   type SpringConfig,
 } from "@solid-native/animated";
-import { Button, Row, Section, styles } from "./App";
+import { Button, Row, Section, styles, useScreenTop } from "./App";
 
 /** How far the dots travel, dp. */
 const TRACK = 230;
@@ -48,6 +48,7 @@ const COLORS = ["#e53e3e", "#d69e2e", "#38a169", "#3182ce", "#805ad5"];
  * runs; nothing else does. Launch with `--es screen gallery`.
  */
 export function GalleryDemo() {
+  const top = useScreenTop();
   const [ticks, setTicks] = createSignal(0);
   const timer = setInterval(() => setTicks(ticks() + 1), 100);
   onCleanup(() => clearInterval(timer));
@@ -92,7 +93,7 @@ export function GalleryDemo() {
   );
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: "#f6f7f9" }} contentContainerStyle={{ paddingTop: 56, paddingHorizontal: 16, paddingBottom: 80 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: "#f6f7f9" }} contentContainerStyle={{ paddingTop: top, paddingHorizontal: 16, paddingBottom: 80 }}>
       <Text style={styles.title}>Animation gallery</Text>
       <Row>
         <Button

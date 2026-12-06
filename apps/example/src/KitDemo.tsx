@@ -13,7 +13,7 @@ import {
   TextInput,
   View,
 } from "@solid-native/core";
-import { Button, Row, Section, styles } from "./App";
+import { Button, Row, Section, styles, useScreenTop } from "./App";
 
 /**
  * The component kit: Switch, ActivityIndicator, Image, StatusBar, Modal, SafeAreaView,
@@ -21,6 +21,7 @@ import { Button, Row, Section, styles } from "./App";
  * Launch with `--es screen kit`.
  */
 export function KitDemo() {
+  const top = useScreenTop();
   const [refreshing, setRefreshing] = createSignal(false);
   const [refreshes, setRefreshes] = createSignal(0);
   const refresh = () => {
@@ -35,7 +36,7 @@ export function KitDemo() {
     <ScrollView
       testID="kit"
       style={{ flex: 1, backgroundColor: "#f6f7f9" }}
-      contentContainerStyle={{ paddingTop: 56, paddingHorizontal: 16, paddingBottom: 120 }}
+      contentContainerStyle={{ paddingTop: top, paddingHorizontal: 16, paddingBottom: 120 }}
       refreshControl={<RefreshControl refreshing={refreshing()} onRefresh={refresh} colors={["#2c4f7c", "#e53e3e"]} />}
     >
       <Text style={styles.title}>Component kit</Text>

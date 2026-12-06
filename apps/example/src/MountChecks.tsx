@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import { Text, View } from "@solid-native/core";
-import { Button, Row, Section, styles } from "./App";
+import { Button, Row, Section, styles, useScreenTop } from "./App";
 
 /**
  * On-device check for docs/architecture.md §9.2: a task's Solid updates should reach native as
@@ -8,10 +8,11 @@ import { Button, Row, Section, styles } from "./App";
  * docs/running.md, "One commit per task"); each button is one case.
  */
 export function MountChecks() {
+  const top = useScreenTop();
   const [a, setA] = createSignal(0);
   const [b, setB] = createSignal(0);
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { paddingTop: top }]}>
       <Text style={styles.title}>Mount checks</Text>
       <Section title="Values">
         <Text testID="a" style={styles.big}>

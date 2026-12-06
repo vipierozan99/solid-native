@@ -19,7 +19,7 @@ import {
   View,
   windowDimensions,
 } from "@solid-native/core";
-import { Button, Row, styles } from "./App";
+import { Button, Row, styles, useScreenTop } from "./App";
 
 type Behavior = "padding" | "height" | "position";
 
@@ -38,6 +38,7 @@ export function KeyboardDemo() {
 }
 
 function Chat() {
+  const top = useScreenTop();
   const height = keyboardHeight();
   const progress = keyboardProgress();
   const [behavior, setBehavior] = createSignal<Behavior>("padding");
@@ -71,7 +72,7 @@ function Chat() {
       <KeyboardAvoidingView
         testID="kav"
         behavior={behavior()}
-        style={{ flex: 1, paddingTop: 56 }}
+        style={{ flex: 1, paddingTop: top }}
         contentContainerStyle={{ flex: 1 }}
       >
         <View style={{ paddingHorizontal: 16 }}>

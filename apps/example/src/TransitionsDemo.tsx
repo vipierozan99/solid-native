@@ -17,6 +17,7 @@ import {
   type LayoutTransition,
   type TransitionBuilder,
 } from "@solid-native/animated";
+import { useScreenTop } from "./App";
 
 /**
  * Transitions (docs/transitions.md): `layout`, `entering`, `exiting` and `sharedTransitionTag`.
@@ -29,11 +30,12 @@ import {
  * tab without the timer.
  */
 export function TransitionsDemo(props: { scenario?: string }) {
+  const top = useScreenTop();
   const [name, variant] = (props.scenario ?? "list").split(":");
   const [tab, setTab] = createSignal(name!);
   const auto = !!props.scenario && !variant?.startsWith("manual");
   return (
-    <View style={{ flex: 1, backgroundColor: "white", paddingTop: 48 }}>
+    <View style={{ flex: 1, backgroundColor: "white", paddingTop: top - 8 }}>
       <View style={{ flexDirection: "row", paddingHorizontal: 12, marginBottom: 8 }}>
         <For each={["list", "accordion", "shared", "interactive", "presence", "config", "keyframes"]}>
           {(name) => (

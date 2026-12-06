@@ -13,6 +13,8 @@ const AGENT = "__SOLID_NATIVE_TEST__";
 /** packages/renderer/src/test-agent.ts's TEST_BINDING. */
 const BINDING = "__solidNativeTestEmit";
 const KEY_BACK = 4;
+/** A native stack header's height on Android (the Material toolbar), dp. */
+const HEADER = 56;
 
 export interface ActionOptions {
   /** Wait for the app to be idle afterwards (default). False returns as soon as it's sent. */
@@ -33,6 +35,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export class App {
   private cdp: Cdp | undefined;
   private nextIdle = 1;
+  private size: [number, number] | undefined;
   private readonly idles = new Map<number, (result: { ok: boolean; error?: string }) => void>();
 
   private constructor(
@@ -192,6 +195,54 @@ export class App {
   /** Android's Back. */
   back(options: ActionOptions = {}): Promise<void> {
     return this.input(() => this.adb.key(KEY_BACK), options);
+  }
+
+  /**
+   * Taps a native stack header's back arrow: the header of the screen whose content holds
+   * `below` (a view at the content's top, such as the screen's root). The arrow is the
+   * toolbar's navigation button, at its start, in the 56 dp bar right above the content.
+   */
+  async headerBack(below: string, options: ActionOptions = {}): Promise<void> {
+    const node = await this.query(below);
+    if (!node.rect) throw new Error(`headerBack("${below}"): it has no layout yet.`);
+    const y = node.rect[1] - HEADER / 2;
+    if (y < 0) throw new Error(`headerBack("${below}"): no header above it (its top is at ${node.rect[1]} dp).`);
+    await this.input(() => this.adb.tap((HEADER / 2) * this.density, y * this.density), options);
+  }
+
+  /** The screen's size in dp. */
+  async screenSize(): Promise<[width: number, height: number]> {
+    this.size ??= (await this.adb.size()).map((px) => px / this.density) as [number, number];
+    return this.size;
+  }
+
+  /**
+   * Scrolls the view with this testID fully on screen (with a margin, clear of the system bars),
+   * swiping in the screen's middle: for a row further down a list.
+   */
+  async reveal(testID: string, { margin = 80, attempts = 20, ...options }: ActionOptions & { margin?: number; attempts?: number } = {}): Promise<TestNode> {
+    const [width, height] = await this.screenSize();
+    for (let i = 0; i < attempts; i++) {
+      const node = await this.query(testID);
+      if (!node.rect) throw new Error(`reveal("${testID}"): it has no layout yet.`);
+      const [, y, , h] = node.rect;
+      const below = y + h - (height - margin);
+      const above = margin - y;
+      if (below <= 0 && above <= 0) return node;
+      // At most half a screen a swipe, slow enough not to fling.
+      const dy = below > 0 ? -Math.min(below + 20, height / 2) : Math.min(above + 20, height / 2);
+      await this.swipe(width / 2, height / 2 - dy / 2, 0, dy, 600, options);
+      // A scroll's momentum isn't something idle() knows: wait until the view stops moving, or a
+      // tap would only stop the scroll.
+      let last = node.rect[1];
+      for (let still = 0; still < 2; ) {
+        await sleep(100);
+        const now = (await this.query(testID)).rect?.[1];
+        still = now === last ? still + 1 : 0;
+        last = now ?? last;
+      }
+    }
+    throw new Error(`reveal("${testID}"): still not on screen after ${attempts} swipes.`);
   }
 
   private async input(send: () => Promise<unknown>, { wait = true, timeout, ignore }: ActionOptions): Promise<void> {

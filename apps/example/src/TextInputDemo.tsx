@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import { ScrollView, Switch, Text, TextInput, type KeyboardShouldPersistTaps, type TextInputHandle } from "@solid-native/core";
-import { Button, Row, Section, styles } from "./App";
+import { Button, Row, Section, styles, useScreenTop } from "./App";
 
 const box = {
   borderWidth: 1,
@@ -22,6 +22,7 @@ const input = { ...box, height: 48 };
  * "Drag" switches `keyboardDismissMode` between `none` and `on-drag`.
  */
 export function TextInputDemo() {
+  const top = useScreenTop();
   const [code, setCode] = createSignal("");
   const [phone, setPhone] = createSignal("");
   const [name, setName] = createSignal("");
@@ -44,7 +45,7 @@ export function TextInputDemo() {
       keyboardShouldPersistTaps={taps()}
       keyboardDismissMode={dragDismiss() ? "on-drag" : "none"}
       style={{ flex: 1, backgroundColor: "#f6f7f9" }}
-      contentContainerStyle={{ paddingTop: 56, paddingHorizontal: 16, paddingBottom: 80 }}
+      contentContainerStyle={{ paddingTop: top, paddingHorizontal: 16, paddingBottom: 80 }}
     >
       <Text style={styles.title}>Text input</Text>
       <Section title="Taps while the keyboard is up">

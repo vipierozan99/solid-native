@@ -51,7 +51,8 @@ export function installEventHandler(): void {
 }
 
 /** Touches and gesture state changes: what tells the tests' `idle()` an input arrived. */
-const INPUT = /^top(Touch(Start|End|Cancel)|GestureHandler(Reanimated)?StateChange)$/;
+// A native stack's header arrow comes as its own event: a tap that never reaches JS as a touch.
+const INPUT = /^top(Touch(Start|End|Cancel)|GestureHandler(Reanimated)?StateChange|HeaderBackButtonClicked)$/;
 
 export function dispatchEvent(
   instanceHandle: object | null,

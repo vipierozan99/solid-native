@@ -1,6 +1,6 @@
 import { createSignal, For } from "solid-js";
 import { Pressable, ScrollView, Text, View } from "@solid-native/core";
-import { Row, Section, styles } from "./App";
+import { Row, Section, styles, useScreenTop } from "./App";
 
 const SWATCHES = ["#e53e3e", "#dd6b20", "#d69e2e", "#38a169", "#319795", "#3182ce", "#5a67d8", "#805ad5", "#d53f8c"];
 
@@ -11,11 +11,12 @@ const SWATCHES = ["#e53e3e", "#dd6b20", "#d69e2e", "#38a169", "#319795", "#3182c
  * Launch with `--es screen components`.
  */
 export function ComponentsDemo() {
+  const top = useScreenTop();
   const [events, setEvents] = createSignal<string[]>([]);
   const log = (event: string) => setEvents([event, ...events()].slice(0, 4));
   const [picked, setPicked] = createSignal(SWATCHES[0]!);
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: "#f6f7f9" }} contentContainerStyle={{ paddingTop: 56, paddingHorizontal: 16, paddingBottom: 900 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: "#f6f7f9" }} contentContainerStyle={{ paddingTop: top, paddingHorizontal: 16, paddingBottom: 900 }}>
       <Text style={styles.title}>Components</Text>
       <Section title="Nested text">
         <Text testID="nested" style={{ fontSize: 16, color: "#111" }}>

@@ -57,6 +57,14 @@ export class Adb {
     return dpi / 160;
   }
 
+  /** The screen's size in pixels ("Override size" wins over "Physical size"). */
+  async size(): Promise<[width: number, height: number]> {
+    const out = await this.shell("wm", "size");
+    const last = [...out.matchAll(/size:\s*(\d+)x(\d+)/g)].at(-1);
+    if (!last) throw new Error(`Can't read the screen size from: ${out}`);
+    return [Number(last[1]), Number(last[2])];
+  }
+
   tap(x: number, y: number): Promise<string> {
     return this.shell("input", "tap", String(Math.round(x)), String(Math.round(y)));
   }

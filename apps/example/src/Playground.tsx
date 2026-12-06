@@ -1,8 +1,8 @@
-import { createSignal, For, onCleanup } from "solid-js";
-import BackHandler from "react-native/Libraries/Utilities/BackHandler";
+import { createSignal, For, Show } from "solid-js";
 import { Pressable, ScrollView, Text, View } from "@solid-native/core";
 import type { JSX } from "@solid-native/renderer";
-import { App, Button, Row, styles } from "./App";
+import { Stack, useNavigation, type ScreenOptions } from "@solid-native/navigation";
+import { App, Button, Row, ScreenTop, styles, useScreenTop } from "./App";
 import { ComponentsDemo } from "./ComponentsDemo";
 import { KitDemo } from "./KitDemo";
 import { StylesDemo } from "./StylesDemo";
@@ -35,6 +35,8 @@ export interface Demo {
   /** What it shows, and which APIs. */
   detail: string;
   render: () => JSX.Element;
+  /** Its screen's options in the playground's stack, over the defaults (a title, the header). */
+  options?: ScreenOptions;
 }
 
 /** Every feature's demo, grouped. Each screen can also be launched alone with `--es screen <id>`. */
@@ -100,6 +102,9 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
         title: "Native stack",
         detail: "react-native-screens' native stack: push, pop, a modal, the native header and its colors, setOptions; Android's Back pops",
         render: () => <StackDemo />,
+        // Its own stack's header has the back arrow out (Android shows it on a nested stack's
+        // first screen while the outer one can go back).
+        options: { headerShown: false },
       },
     ],
   },
@@ -221,102 +226,87 @@ export function findDemo(id: string | undefined): Demo | undefined {
   return undefined;
 }
 
+type PlaygroundRoutes = { menu: undefined; demo: { id: string } };
+
 /**
- * The example app's home: a menu of every demo. A demo opened here gets a "Playground" button
- * to come back, and Android's Back does the same.
+ * The example app's home: a native stack (@solid-native/navigation) with the menu of every demo
+ * at the bottom. Each demo is a screen above it, with a native header whose back arrow, like
+ * Android's Back, leads to the menu. `initial` (a demo launched with `--es screen <id>`) opens
+ * that demo with the menu under it.
  */
 export function Playground(props: { initial?: Demo }) {
-  const [open, setOpen] = createSignal<Demo | null>(props.initial ?? null);
+  return (
+    <Stack<PlaygroundRoutes>
+      initial={props.initial ? ["menu", { name: "demo", params: { id: props.initial.id } }] : "menu"}
+      screenOptions={{ headerStyle: { backgroundColor: "#2c4f7c" }, headerTintColor: "white" }}
+      screens={{
+        menu: { component: Menu, options: { title: "Solid Native" } },
+        demo: {
+          component: (p) => (
+            // Under the header: the demo needn't clear the status bar.
+            <ScreenTop value={16}>
+              <View testID={`screen-${p.params.id}`} style={{ flex: 1 }}>
+                {findDemo(p.params.id)!.render()}
+              </View>
+            </ScreenTop>
+          ),
+          options: ({ id }) => {
+            const demo = findDemo(id)!;
+            return { title: demo.title, animation: "slide_from_right", ...demo.options };
+          },
+        },
+      }}
+    />
+  );
+}
+
+function Menu() {
+  const nav = useNavigation<PlaygroundRoutes>();
   // Built when first shown: a demo launched directly (pnpm bench times "basics" starting up)
-  // doesn't pay for the menu.
-  const [menuBuilt, setMenuBuilt] = createSignal(!props.initial);
-  const back = () => {
-    setMenuBuilt(true);
-    setOpen(null);
-  };
-  const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-    if (!open()) return false;
-    back();
-    return true;
-  });
-  onCleanup(() => subscription.remove());
-
+  // doesn't pay for the menu under it.
+  let shown = false;
+  const built = () => (shown ||= nav.isFocused());
   return (
-    <View style={{ flex: 1 }}>
-      {/* Kept mounted while a demo is open, so coming back finds it scrolled where it was. */}
-      <View style={{ flex: 1, display: open() ? "none" : "flex" }}>{menuBuilt() ? <Menu onOpen={setOpen} /> : null}</View>
-      {(() => {
-        const demo = open();
-        return demo ? <Opened demo={demo} onBack={back} /> : null;
-      })()}
-    </View>
-  );
-}
-
-function Menu(props: { onOpen: (demo: Demo) => void }) {
-  return (
-    <ScrollView testID="playground" style={{ flex: 1, backgroundColor: "#f6f7f9" }} contentContainerStyle={{ paddingTop: 56, paddingHorizontal: 16, paddingBottom: 32 }}>
-      <Text style={styles.title}>Solid Native playground</Text>
-      <For each={DEMOS}>
-        {(group) => (
-          <View style={{ marginBottom: 16 }}>
-            <Text style={[styles.sectionTitle, { marginLeft: 4 }]}>{group.group}</Text>
-            <View style={{ backgroundColor: "white", borderRadius: 12, overflow: "hidden" }}>
-              <For each={group.demos}>
-                {(demo) => (
-                  <Pressable
-                    testID={`open-${demo.id}`}
-                    onPress={() => props.onOpen(demo)}
-                    style={({ pressed }) => ({
-                      padding: 16,
-                      borderBottomWidth: 1,
-                      borderColor: "#eef1f5",
-                      backgroundColor: pressed ? "#eef1f5" : "white",
-                    })}
-                  >
-                    <Text style={{ fontSize: 17, fontWeight: "600", color: "#111", marginBottom: 4 }}>{demo.title}</Text>
-                    <Text style={styles.muted}>{demo.detail}</Text>
-                  </Pressable>
-                )}
-              </For>
+    <Show when={built()}>
+      <ScrollView testID="playground" style={{ flex: 1, backgroundColor: "#f6f7f9" }} contentContainerStyle={{ paddingTop: 16, paddingHorizontal: 16, paddingBottom: 32 }}>
+        <For each={DEMOS}>
+          {(group) => (
+            <View style={{ marginBottom: 16 }}>
+              <Text style={[styles.sectionTitle, { marginLeft: 4 }]}>{group.group}</Text>
+              <View style={{ backgroundColor: "white", borderRadius: 12, overflow: "hidden" }}>
+                <For each={group.demos}>
+                  {(demo) => (
+                    <Pressable
+                      testID={`open-${demo.id}`}
+                      onPress={() => nav.push("demo", { id: demo.id })}
+                      style={({ pressed }) => ({
+                        padding: 16,
+                        borderBottomWidth: 1,
+                        borderColor: "#eef1f5",
+                        backgroundColor: pressed ? "#eef1f5" : "white",
+                      })}
+                    >
+                      <Text style={{ fontSize: 17, fontWeight: "600", color: "#111", marginBottom: 4 }}>{demo.title}</Text>
+                      <Text style={styles.muted}>{demo.detail}</Text>
+                    </Pressable>
+                  )}
+                </For>
+              </View>
             </View>
-          </View>
-        )}
-      </For>
-      <Text style={[styles.muted, { fontSize: 12 }]}>
-        {"Each screen also opens directly with --es screen <id>: "}{DEMOS.flatMap((g) => g.demos.map((d) => d.id)).join(", ")}.
-        {" JSI call costs only opens that way (--es screen jsi): it leaves tens of thousands of preallocated native views behind, too many for the rest of a session."}
-      </Text>
-    </ScrollView>
-  );
-}
-
-function Opened(props: { demo: Demo; onBack: () => void }) {
-  return (
-    <View style={{ flex: 1 }}>
-      {props.demo.render()}
-      <Pressable
-        testID="back"
-        onPress={() => props.onBack()}
-        style={({ pressed }) => ({
-          position: "absolute",
-          // Clear of the status bar and of the demos' top rows of buttons.
-          bottom: 28,
-          left: 12,
-          paddingVertical: 4,
-          paddingHorizontal: 10,
-          borderRadius: 12,
-          backgroundColor: pressed ? "#1b3352" : "#2c4f7cdd",
-        })}
-      >
-        <Text style={{ color: "white", fontSize: 13, fontWeight: "600" }}>‹ Playground</Text>
-      </Pressable>
-    </View>
+          )}
+        </For>
+        <Text style={[styles.muted, { fontSize: 12 }]}>
+          {"Each screen also opens directly with --es screen <id>: "}{DEMOS.flatMap((g) => g.demos.map((d) => d.id)).join(", ")}.
+          {" JSI call costs only opens that way (--es screen jsi): it leaves tens of thousands of preallocated native views behind, too many for the rest of a session."}
+        </Text>
+      </ScrollView>
+    </Show>
   );
 }
 
 /** The animation benchmark's box count, then the boxes. */
 function BoxesPicker() {
+  const top = useScreenTop();
   const [count, setCount] = createSignal(0);
   return (
     <View style={{ flex: 1 }}>
@@ -324,7 +314,7 @@ function BoxesPicker() {
         const n = count();
         if (n) return <BoxesBench n={String(n)} />;
         return (
-          <View style={{ flex: 1, paddingTop: 56, paddingHorizontal: 16, backgroundColor: "#f6f7f9" }}>
+          <View style={{ flex: 1, paddingTop: top, paddingHorizontal: 16, backgroundColor: "#f6f7f9" }}>
             <Text style={styles.title}>Animation benchmark</Text>
             <Text style={[styles.muted, { marginBottom: 12 }]}>
               How many boxes? On the emulator, 400 still holds 60 fps; 1,600 runs at about 25.

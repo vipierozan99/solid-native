@@ -196,6 +196,10 @@ Through adb, so native touch handling and our gestures run for real:
 DOWN|MOVE|UP` for press and slide off, `input keyevent 4` for Back. `app.tap(testID)` reads the
 view's box from the agent and taps its center, converting dp to pixels with the device's density.
 `app.swipe(x, y, dx, dy, duration)` drags a finger in dp, through our gesture handlers.
+`app.reveal(testID)` scrolls a view on screen with swipes, waiting for the scroll's momentum to
+end (idle() doesn't track it). `app.headerBack(testID)` taps a native header's back arrow, found
+by geometry: the 56 dp toolbar right above the screen content that holds the view. The arrow's
+tap reaches JS as `topHeaderBackButtonClicked`, not as a touch, so the input count includes it.
 
 A JS-side shortcut (calling a handler directly) is left out: it would skip what we most need to
 test.
@@ -238,6 +242,11 @@ and drives it with taps and swipes. Mostly from the trace, with pixels where col
   26): how many animations each button starts.
 - **keyframes**: an entering view ends at its last keyframe's color; an exit leaves and the rest
   close up.
+
+`navigation.e2e.ts` walks the playground: every demo in `DEMOS` opens from the menu and leads back
+to it, by the header's arrow or by Back (alternating); the stack demo's own stack pops first,
+then its first screen's arrow leaves the demo; a demo opened with `--es screen <id>` has the
+menu under it.
 
 The accordion test found a reflow bug: a pin leaked into JS's shadow node references, and card 3
 wouldn't open once another card had opened (fixed; docs/transitions.md, "Reflow").

@@ -5,7 +5,7 @@ import { Button, Row, Section, styles } from "./App";
 /**
  * On-device check for docs/architecture.md §9.2: a task's Solid updates should reach native as
  * one commit and one mount. Launch with `--es screen mounts` and commit logging on (see
- * docs/device-bringup.md, step 5); each button is one case.
+ * docs/running.md, "One commit per task"); each button is one case.
  */
 export function MountChecks() {
   const [a, setA] = createSignal(0);

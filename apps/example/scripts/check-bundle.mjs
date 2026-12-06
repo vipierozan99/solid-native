@@ -1,5 +1,5 @@
 // Bundles the app for Android (dev and release) and fails if React or LogBox code made it in.
-// React must never load (README, "Findings"): ReactFabric would take over Fabric's single
+// React must never load (docs/architecture.md §14): ReactFabric would take over Fabric's single
 // event handler, and AppRegistry/LogBox would render through React.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";

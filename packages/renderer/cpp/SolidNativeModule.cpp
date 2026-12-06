@@ -26,7 +26,7 @@ namespace {
  * the same styles, keeps the root clean (`YogaLayoutableShadowNode::updateYogaChildren`) and
  * skips layout, and the old layout comes back until a commit changes layout. Seen as a screen
  * that stays shrink-wrapped when JS commits before the surface was measured
- * (docs/layout-spike.md).
+ * (docs/architecture.md, §14).
  *
  * The hook remembers the constraints each surface's last JS commit (`completeRoot`, source
  * React) was laid out with, and dirties the root of a JS commit whose constraints differ. Yoga

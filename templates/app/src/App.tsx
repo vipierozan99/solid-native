@@ -1,13 +1,55 @@
-import { createSignal } from "solid-js";
+import { createSignal, Errored } from "solid-js";
+import type { JSX } from "@solid-native/renderer";
 import { Pressable, SafeAreaProvider, safeAreaInsets, Text, View } from "@solid-native/core";
 import { createUIValue, withSpring } from "@solid-native/animated";
 
-/** The root: a SafeAreaProvider, so screens below can read the insets of the system bars. */
+declare const __DEV__: boolean;
+
+/**
+ * The root: a SafeAreaProvider, so screens below can read the insets of the system bars, inside
+ * a boundary for render errors.
+ */
 export function App() {
   return (
-    <SafeAreaProvider>
-      <Home />
-    </SafeAreaProvider>
+    <CrashScreen>
+      <SafeAreaProvider>
+        <Home />
+      </SafeAreaProvider>
+    </CrashScreen>
+  );
+}
+
+/**
+ * In a release build, a component that throws while rendering shows this screen instead of
+ * leaving the app blank. In dev, the error overlay shows the error and its source instead (an
+ * `Errored` here would take the errors from it). Errors thrown in event handlers, timers and
+ * promises aren't render errors: React Native's handler gets them, and in release it closes the
+ * app, as in any React Native app.
+ */
+function CrashScreen(props: { children: JSX.Element }) {
+  return (
+    <>
+      {__DEV__ ? (
+        props.children
+      ) : (
+        <Errored
+          fallback={(error, reset) => {
+            // Logcat, and any crash reporter that collects console errors.
+            console.error(error());
+            return (
+              <View style={{ flex: 1, justifyContent: "center", padding: 24, backgroundColor: "#f6f7f9" }}>
+                <Text style={{ fontSize: 22, fontWeight: "700", color: "#111" }}>Something went wrong</Text>
+                <Pressable testID="crash-retry" onPress={reset} style={{ marginTop: 24, alignSelf: "flex-start", paddingHorizontal: 20, paddingVertical: 12, borderRadius: 10, backgroundColor: "#2b6cb0" }}>
+                  <Text style={{ color: "white", fontSize: 17, fontWeight: "600" }}>Try again</Text>
+                </Pressable>
+              </View>
+            );
+          }}
+        >
+          {props.children}
+        </Errored>
+      )}
+    </>
   );
 }
 

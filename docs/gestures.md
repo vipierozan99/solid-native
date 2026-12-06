@@ -88,6 +88,7 @@ animated styles) are compared in docs/animated.md, "Compared with Reanimated".
 | RNGH's `Swipeable`, `DrawerLayout` | Not provided: build them from `createPanGesture` (the swipe-row and sheet demos) |
 | `PanResponder`, `onStartShouldSetResponder` and the other `onResponder*` props | Not supported: there's no responder. The props do nothing. Use a gesture |
 | `onTouchStart` / `Move` / `End` / `Cancel` | The same, observe-only. They can't claim a touch; a gesture activating cancels them |
+| `Pressable`'s `focusable`, `onFocus`, `onBlur` | The same: focusable by default, Enter or the D-pad presses the focused one |
 | `keyboardShouldPersistTaps`, `keyboardDismissMode` | The same props and modes |
 | RNGH's jest utilities (`fireGestureHandler`) | `FakeGestureHandler` from `@solid-native/gestures/testing`, installed for every test file |
 
@@ -110,8 +111,15 @@ animated styles) are compared in docs/animated.md, "Compared with Reanimated".
 - **No Reanimated.** Worklet callbacks run on the UI thread through `@solid-native/animated`'s
   event listener, not Reanimated's event handlers. Reanimated isn't installed, and its hooks
   don't exist here.
-- **Not yet:** `Pressable`'s `android_ripple`, hover and focus props; iOS, which has never been
-  built.
+- **Focus is RN's.** A `Pressable` is `focusable` by default, and `onFocus` / `onBlur` report
+  keyboard, D-pad and TV focus. On Android a focusable view is clickable, so Enter or the
+  D-pad's center on the focused one fires `onPress` (only `onPress`, as in RN: no press in or
+  out), through the same click path as TalkBack's double tap. A touch doesn't focus it, and
+  doesn't click: RN's views take touches without Android's click handling, so a tap presses
+  once, through the tap gesture.
+- **Not yet:** `Pressable`'s `android_ripple` and hover (`onHoverIn`, `onHoverOut`); iOS, which
+  has never been built. For hover, RNGH's Hover gesture is the likely route: RN's own hover on
+  Android needs pointer events, which are off by default (`ReactFeatureFlags.dispatchPointerEvents`).
 
 ### What stays the same
 
@@ -367,6 +375,10 @@ mode, release build:
   modal window's own host) closed it.
 - Components: a tap gave pressIn, press, pressOut; a hold gave pressIn, longPress, pressOut; a
   swatch picked.
+- Focus (Components screen, keyboard events through `adb`): a tap pressed the button once;
+  Tab focused it and the next Tab moved focus to a swatch (Android's focus highlight on it),
+  each reported (`focus`, `blur`); Enter picked the focused swatch; Shift+Tab focused the button
+  again, and Enter and the D-pad's center each fired `onPress` once.
 - Keyboard: in `never`, a tap on the switch hid the keyboard and didn't toggle it; with the
   keyboard down it toggled. With `on-drag`, a scroll hid the keyboard; with `none`, it stayed.
   In `handled`, a press kept it up, a blank tap hid it, the switch toggled.
@@ -492,5 +504,7 @@ Found on the way, both invisible to unit tests, which load the TypeScript as it 
 | Mount cost (docs/benchmark.md), pressable text on the gesture host, the responder removed | done |
 | `keyboardShouldPersistTaps`, the switch in `never` mode, `keyboardDismissMode` | done, Android |
 | `Pressable` on the gesture host (no detector node) | done, Android |
+| `Pressable` focus (`focusable`, `onFocus`, `onBlur`, keyboard press) | done, Android |
+| `Pressable`'s `android_ripple`, hover | not started |
 | Device checks: debug build, fast refresh and reload, nested horizontal scroll, navigation stack and back swipe, keyboard taps | done, Android |
 | Template and docs | done |

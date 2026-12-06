@@ -6,8 +6,8 @@ const SWATCHES = ["#e53e3e", "#dd6b20", "#d69e2e", "#38a169", "#319795", "#3182c
 
 /**
  * `@solid-native/core`'s components beyond the basics: nested text (spans become
- * `RCTVirtualText`), Pressable's pressed state and events, and a horizontal ScrollView in the
- * page's vertical one (padded so the page scrolls: a vertical drag on the swatches scrolls it).
+ * `RCTVirtualText`), Pressable's pressed state and events (Tab focuses it, Enter presses it), and
+ * a horizontal ScrollView in the page's vertical one (padded so the page scrolls: a vertical drag on the swatches scrolls it).
  * Launch with `--es screen components`.
  */
 export function ComponentsDemo() {
@@ -41,6 +41,8 @@ export function ComponentsDemo() {
             onPressOut={() => log("pressOut")}
             onPress={() => log("press")}
             onLongPress={() => log("longPress")}
+            onFocus={() => log("focus")}
+            onBlur={() => log("blur")}
           >
             {(state) => <Text style={styles.buttonLabel}>{state.pressed ? "Pressed" : "Press or hold me"}</Text>}
           </Pressable>

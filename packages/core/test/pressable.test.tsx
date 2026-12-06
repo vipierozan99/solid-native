@@ -198,4 +198,33 @@ describe("Pressable", () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(log).toEqual(["btn:pressIn"]);
   });
+
+  it("is focusable by default, as RN's, and reports focus and blur", async () => {
+    await mount(() => (
+      <>
+        <Pressable testID="btn" onFocus={() => log.push("focus")} onBlur={() => log.push("blur")} />
+        <Pressable testID="off" focusable={false} />
+      </>
+    ));
+    // Native makes a focusable view clickable, for Enter and the D-pad.
+    expect(node("btn").props.focusable).toBe(true);
+    expect(node("off").props.focusable).toBe(false);
+    fabric.dispatchEvent(node("btn"), "topFocus");
+    fabric.dispatchEvent(node("btn"), "topBlur");
+    expect(log).toEqual(["focus", "blur"]);
+  });
+
+  it("presses on a click that isn't a touch (Enter or the D-pad on the focused view), unless disabled", async () => {
+    const [disabled, setDisabled] = createSignal(false);
+    await mount(() => <Pressable testID="btn" disabled={disabled()} onPress={() => log.push("press")} />);
+    fabric.dispatchEvent(node("btn"), "topClick", {});
+    expect(log).toEqual(["press"]);
+    // A click from a pointer is the tap's, which presses already.
+    fabric.dispatchEvent(node("btn"), "topClick", { pointerType: "touch" });
+    expect(log).toEqual(["press"]);
+    setDisabled(true);
+    await vi.advanceTimersByTimeAsync(0);
+    fabric.dispatchEvent(node("btn"), "topClick", {});
+    expect(log).toEqual(["press"]);
+  });
 });

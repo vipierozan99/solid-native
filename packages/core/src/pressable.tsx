@@ -30,6 +30,15 @@ export interface PressableProps {
   simultaneousWith?: AnyGesture | readonly AnyGesture[];
   /** Gestures that must fail before the press begins. */
   requireToFail?: AnyGesture | readonly AnyGesture[];
+  /**
+   * Whether the keyboard, a D-pad or a TV remote can focus it (default true, as RN's). Focused,
+   * Enter or the D-pad's center presses it (`onPress`, through a click).
+   */
+  focusable?: boolean;
+  /** It got focus (keyboard, D-pad, `focus()`). Not touches: a tap doesn't focus a view. */
+  onFocus?: (event: NativeSyntheticEvent) => void;
+  /** It lost focus. */
+  onBlur?: (event: NativeSyntheticEvent) => void;
   /** Gestures that wait for the press to fail. */
   block?: AnyGesture | readonly AnyGesture[];
   testID?: string;
@@ -39,7 +48,8 @@ export interface PressableProps {
 /**
  * RN's `Pressable`, on a gesture (docs/gestures.md): it takes part in the same arbitration as
  * scroll views and your gestures. When a parent scroll view or swipe takes the touch, the press
- * ends without `onPress`. TODO: android_ripple, hover, focus props.
+ * ends without `onPress`. Focus as RN's: `focusable` (default true), `onFocus`, `onBlur`.
+ * TODO: android_ripple, hover.
  */
 export function Pressable(props: PressableProps): JSX.Element {
   const [pressed, setPressed] = createSignal(false);
@@ -86,6 +96,10 @@ export function Pressable(props: PressableProps): JSX.Element {
       ref={(node: HostNode) => (view = node)}
       // Kept a native view (Fabric flattens views that only lay out): the tap is attached to it.
       collapsable={false}
+      // Focusable views are clickable on Android: Enter or the D-pad's center clicks the
+      // focused one, which presses (onClick below). A touch doesn't click: RN's views take
+      // touches without Android's click handling.
+      focusable={props.focusable !== false}
       accessible={props.accessible !== false}
       hitSlop={props.hitSlop}
       onClick={(event: NativeSyntheticEvent) => onAccessibilityClick(event, props)}
@@ -100,7 +114,7 @@ export function Pressable(props: PressableProps): JSX.Element {
   return <GestureDetector gesture={gesture}>{node}</GestureDetector>;
 }
 
-/** A click that isn't a touch: accessibility actions (TalkBack's double tap) press too. */
+/** A click that isn't a touch presses too: Enter or the D-pad on the focused view, TalkBack's double tap. */
 function onAccessibilityClick(event: NativeSyntheticEvent, props: PressableProps): void {
   // Clicks from pointer events would fire onPress a second time.
   if (Object.prototype.hasOwnProperty.call(event?.nativeEvent ?? {}, "pointerType")) return;
@@ -128,4 +142,5 @@ const OWN_PROPS = [
   "simultaneousWith",
   "requireToFail",
   "block",
+  "focusable",
 ] as const;

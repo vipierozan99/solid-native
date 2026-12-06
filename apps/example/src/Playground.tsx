@@ -19,6 +19,7 @@ import { RefsDemo } from "./RefsDemo";
 import { TextInputDemo } from "./TextInputDemo";
 import { KeyboardDemo } from "./KeyboardDemo";
 import { ListDemo } from "./ListDemo";
+import { SvgDemo } from "./SvgDemo";
 import { StackDemo } from "./StackDemo";
 import { TabsDemo } from "./TabsDemo";
 import { ConsoleDemo } from "./ConsoleDemo";
@@ -93,6 +94,12 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
         title: "Recycling list",
         detail: "List: 10,000 rows of measured heights, views reused as they scroll; onEndReached loads more, scrollToIndex",
         render: () => <ListDemo />,
+      },
+      {
+        id: "svg",
+        title: "SVG",
+        detail: "shapes, a gradient and text on react-native-svg's native views; a ring that fills with a UI value",
+        render: () => <SvgDemo />,
       },
     ],
   },

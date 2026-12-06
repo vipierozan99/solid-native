@@ -11,6 +11,7 @@ export { flushSync, registerEventTypes, type GestureResponderEvent, type NativeS
 export {
   afterCommit,
   beforeCommit,
+  isUIValue,
   observeCommits,
   registerPropHandler,
   setTransitionStyle,

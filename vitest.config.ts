@@ -96,19 +96,21 @@ export default defineConfig({
   plugins: [solidUniversal(), rnFlow()],
   resolve: {
     conditions,
-    alias: {
-      "react-native/Libraries/Utilities/Platform": rnStub("Platform"),
-      "react-native/Libraries/Utilities/Dimensions": rnStub("Dimensions"),
-      "react-native/Libraries/Components/Sound/SoundManager": rnStub("SoundManager"),
-      "react-native/Libraries/Utilities/BackHandler": rnStub("BackHandler"),
-      "react-native/Libraries/EventEmitter/RCTDeviceEventEmitter": rnStub("RCTDeviceEventEmitter"),
-      "react-native/Libraries/Image/resolveAssetSource": rnStub("resolveAssetSource"),
-      "react-native/Libraries/Components/StatusBar/NativeStatusBarManagerAndroid": rnStub("StatusBarManager"),
-      "react-native/Libraries/Components/StatusBar/NativeStatusBarManagerIOS": rnStub("StatusBarManager"),
-      "react-native/Libraries/Components/Keyboard/NativeKeyboardObserver": rnStub("KeyboardObserver"),
-      "react-native/Libraries/Utilities/NativeAppearance": rnStub("Appearance"),
-      "react-native/Libraries/Utilities/Appearance": rnStub("AppearanceModule"),
-    },
+    alias: [
+      // Bare 'react-native' only (a library's source importing processColor): RN's index can't load.
+      { find: /^react-native$/, replacement: rnStub("index") },
+      { find: "react-native/Libraries/Utilities/Platform", replacement: rnStub("Platform") },
+      { find: "react-native/Libraries/Utilities/Dimensions", replacement: rnStub("Dimensions") },
+      { find: "react-native/Libraries/Components/Sound/SoundManager", replacement: rnStub("SoundManager") },
+      { find: "react-native/Libraries/Utilities/BackHandler", replacement: rnStub("BackHandler") },
+      { find: "react-native/Libraries/EventEmitter/RCTDeviceEventEmitter", replacement: rnStub("RCTDeviceEventEmitter") },
+      { find: "react-native/Libraries/Image/resolveAssetSource", replacement: rnStub("resolveAssetSource") },
+      { find: "react-native/Libraries/Components/StatusBar/NativeStatusBarManagerAndroid", replacement: rnStub("StatusBarManager") },
+      { find: "react-native/Libraries/Components/StatusBar/NativeStatusBarManagerIOS", replacement: rnStub("StatusBarManager") },
+      { find: "react-native/Libraries/Components/Keyboard/NativeKeyboardObserver", replacement: rnStub("KeyboardObserver") },
+      { find: "react-native/Libraries/Utilities/NativeAppearance", replacement: rnStub("Appearance") },
+      { find: "react-native/Libraries/Utilities/Appearance", replacement: rnStub("AppearanceModule") },
+    ],
   },
   // RN's sources read it (dev-only checks); Metro defines it in the app.
   define: { __DEV__: "true" },
@@ -116,6 +118,6 @@ export default defineConfig({
   test: {
     include: ["{packages,apps}/*/test/**/*.test.{ts,tsx}"],
     setupFiles: ["packages/gestures/test/setup.ts"],
-    server: { deps: { inline: [/solid-js/, /@solidjs\//, /react-native\/Libraries/] } },
+    server: { deps: { inline: [/solid-js/, /@solidjs\//, /react-native\/Libraries/, /react-native-svg/] } },
   },
 });

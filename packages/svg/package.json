@@ -1,0 +1,25 @@
+{
+  "name": "@solid-native/svg",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SVG for Solid Native: Solid components over react-native-svg's native views, without its React code. Needs react-native-svg 15.16 in the app.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "peerDependencies": {
+    "@solid-native/renderer": "workspace:*",
+    "react-native-svg": "^15.16.2",
+    "solid-js": "^2.0.4"
+  },
+  "devDependencies": {
+    "@solid-native/animated": "workspace:*",
+    "@solid-native/core": "workspace:*",
+    "@solid-native/renderer": "workspace:*",
+    "react-native-svg": "15.16.2",
+    "solid-js": "2.0.4"
+  }
+}

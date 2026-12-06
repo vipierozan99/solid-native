@@ -75,18 +75,26 @@ as RN recommends, costs one effect per element; for a 1,000-row list, that's 1,0
    - Alternative: turn on `enableNativeCSSParsing` with the feature flags we already override,
      and send the raw values. That's less JS, but the flag is experimental and would drop the
      JS fallback for every app.
-3. **`StyleSheet`** in `@solid-native/core`: `create` (returns the same object, frozen in dev),
-   `flatten`, `compose`, `hairlineWidth`, `absoluteFill`, `absoluteFillObject`. It's for ports
-   and types, not speed. Styles can go wherever reads best.
-4. **`PlatformColor`** (Android resource colors, `?attr/…` and `@android:color/…`) and
-   `DynamicColorIOS` (written, unchecked). `processColor` passes the objects they make through
-   to native, as RN's does.
-5. **Typed styles.** `ViewStyle`, `TextStyle`, `ImageStyle` on the components and on
-   `StyleSheet.create`.
-   - Use RN's own types if they typecheck without React. They import `createAnimatedComponent`,
-     which imports React, so they may not.
-   - Otherwise, copy the style types (about 900 lines in RN) into core, without the animated
-     and React parts.
+3. **`StyleSheet`** in `@solid-native/core`. *Done* (`core/src/style.ts`): `create` (returns
+   the same object, its styles frozen in dev), `flatten`, `compose`, `hairlineWidth`,
+   `absoluteFill`, `absoluteFillObject`. Ours, not RN's module: RN's pulls in its style attribute
+   table and the feature flags. `setStyleAttributePreprocessor` isn't there. It's for ports and
+   types, not speed, and styles can go wherever reads best.
+4. **`PlatformColor`** and `DynamicColorIOS`. *Done:* RN's own, from core. `processColor` hands
+   their objects to RN's, which turns them into what native reads. On the emulator,
+   `PlatformColor("@android:color/holo_green_dark")` and `PlatformColor("?attr/colorAccent", …)`
+   (the theme's teal) draw. `DynamicColorIOS` throws off iOS, as RN's does.
+5. **Typed styles.** *Done:* `ViewStyle`, `TextStyle` and `ImageStyle` are RN's types (they
+   typecheck without React: only an animated-style type there reaches React), widened by
+   `WithUIValues`: each key may instead be a UI value, and so may each `transform` entry's
+   values. `View` and the other views take `StyleProp<ViewStyle>`, `Text` and `TextInput`
+   `StyleProp<TextStyle>`, `Image` `StyleProp<ImageStyle>`.
+   - A plain function passes the type (UI values are functions). The renderer warns once per
+     key in dev when a style value is a function that isn't a UI value: a JS signal passed
+     unread.
+   - As in RN, a style object kept in a variable widens `"row"` to `string`, which the types
+     then reject. `StyleSheet.create` (a `const` type parameter) or `as const` keeps the
+     literals; the example's shared styles use `create` now.
 6. **The environment as signals**, in core:
    - `windowDimensions()`, `screenDimensions()`, `colorScheme()`, `fontScale()`, following
      `Dimensions` and `Appearance` change events.

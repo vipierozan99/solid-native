@@ -217,7 +217,7 @@ function headerConfig(o: ScreenOptions): Record<string, unknown> {
 }
 
 const noop = (_: NativeSyntheticEvent) => {};
-const ABSOLUTE_FILL = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 };
-const CONTENT = { flex: 1, backgroundColor: "white" };
+const ABSOLUTE_FILL = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 } as const;
+const CONTENT = { flex: 1, backgroundColor: "white" } as const;
 // The spec's default for each edge: the platform's distance.
 const NO_GESTURE_DISTANCE = { start: -1, end: -1, top: -1, bottom: -1 };

@@ -38,6 +38,7 @@ function rnFlow(): Plugin {
       if (!importer?.includes("node_modules/react-native/Libraries/") || !source.startsWith(".")) return null;
       const target = path.resolve(path.dirname(importer), source);
       if (target.endsWith("Libraries/Utilities/Platform")) return rnStub("Platform");
+      if (target.endsWith("Libraries/Utilities/Dimensions")) return rnStub("Dimensions");
       if (fs.existsSync(`${target}.android.js`)) return `${target}.android.js`;
       return null;
     },

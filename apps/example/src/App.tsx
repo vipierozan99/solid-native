@@ -1,5 +1,5 @@
 import { createMemo, createSignal, For, isPending, Loading, Show } from "solid-js";
-import { Pressable, Text, View, type ViewProps } from "@solid-native/core";
+import { Pressable, StyleSheet, Text, View, type ViewProps } from "@solid-native/core";
 
 export function App() {
   return (
@@ -114,7 +114,7 @@ export function Button(props: { label: string; testID?: string; onPress: () => v
   );
 }
 
-export const styles = {
+export const styles = StyleSheet.create({
   screen: { flex: 1, paddingTop: 56, paddingHorizontal: 16, backgroundColor: "#f6f7f9" },
   title: { fontSize: 28, fontWeight: "700", marginBottom: 16, color: "#111" },
   section: { backgroundColor: "white", borderRadius: 12, padding: 16, marginBottom: 12 },
@@ -127,4 +127,4 @@ export const styles = {
   button: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 8, backgroundColor: "#2c4f7c" },
   buttonPressed: { backgroundColor: "#1b3352" },
   buttonLabel: { color: "white", fontWeight: "600" },
-};
+});

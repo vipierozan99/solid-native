@@ -46,3 +46,18 @@ declare module "react-native/Libraries/Utilities/Dimensions" {
   const Dimensions: { get(dim: "window" | "screen"): { width: number; height: number; scale: number; fontScale: number } };
   export default Dimensions;
 }
+
+declare module "react-native/Libraries/Utilities/PixelRatio" {
+  const PixelRatio: { get(): number; getFontScale(): number; roundToNearestPixel(size: number): number; getPixelSizeForLayoutSize(size: number): number };
+  export default PixelRatio;
+}
+
+declare module "react-native/Libraries/StyleSheet/PlatformColorValueTypes" {
+  import type { ColorValue } from "react-native";
+  export function PlatformColor(...names: string[]): ColorValue;
+}
+
+declare module "react-native/Libraries/StyleSheet/PlatformColorValueTypesIOS" {
+  import type { ColorValue } from "react-native";
+  export function DynamicColorIOS(tuple: { light: ColorValue; dark: ColorValue; highContrastLight?: ColorValue; highContrastDark?: ColorValue }): ColorValue;
+}

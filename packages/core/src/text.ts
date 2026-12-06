@@ -2,9 +2,11 @@ import { attachVirtualGesture } from "@solid-native/gestures";
 import { createComponent, createElement, type GestureResponderEvent, type JSX } from "@solid-native/renderer";
 import { forward } from "./forward";
 import { applyProps, type ViewProps } from "./index";
+import type { StyleProp, TextStyle } from "./style";
 import { createPress, PressScopeContext } from "./press";
 
 export interface TextProps extends ViewProps {
+  style?: StyleProp<TextStyle>;
   numberOfLines?: number;
   /** A press on the text, or on this span of it (a nested `<Text>`). */
   onPress?: (event: GestureResponderEvent) => void;

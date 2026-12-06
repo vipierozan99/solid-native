@@ -1,5 +1,5 @@
 import { For } from "solid-js";
-import { ScrollView, Text, View } from "@solid-native/core";
+import { PlatformColor, ScrollView, StyleSheet, Text, View } from "@solid-native/core";
 
 /** Each style RN converts in JS before native (docs/styling.md), as RN's docs write it. */
 const CASES: { label: string; style: Record<string, unknown> }[] = [
@@ -11,6 +11,9 @@ const CASES: { label: string; style: Record<string, unknown> }[] = [
   { label: "radial-gradient", style: { backgroundImage: "radial-gradient(circle, #ffd54a, #2c4f7c)" } },
   { label: "transform string", style: { transform: "rotate(20deg) scale(0.8)" } },
   { label: "transformOrigin", style: { transform: [{ rotate: "20deg" }], transformOrigin: "top left" } },
+  { label: "PlatformColor holo_green_dark", style: { backgroundColor: PlatformColor("@android:color/holo_green_dark") } },
+  { label: "PlatformColor ?attr/colorAccent", style: { backgroundColor: PlatformColor("?attr/colorAccent", "@android:color/holo_red_dark") } },
+  { label: "hairlineWidth border", style: { borderWidth: StyleSheet.hairlineWidth, borderColor: "black" } },
   { label: "aspectRatio 3/1", style: { aspectRatio: "3/1", height: undefined, width: 120 } },
 ];
 

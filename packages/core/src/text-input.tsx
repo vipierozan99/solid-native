@@ -2,6 +2,7 @@ import { onCleanup, untrack } from "solid-js";
 import Platform from "react-native/Libraries/Utilities/Platform";
 import { afterCommit, createElement, effect, type HostNode, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
 import { applyProps, type Style, type ViewProps } from "./index";
+import type { ImageStyle, StyleProp, TextStyle } from "./style";
 
 declare const __DEV__: boolean | undefined;
 
@@ -48,7 +49,7 @@ export interface TextInputProps extends Omit<ViewProps, "ref"> {
   autoFocus?: boolean;
   keyboardType?: "default" | "number-pad" | "decimal-pad" | "numeric" | "email-address" | "phone-pad" | "url";
   returnKeyType?: "done" | "go" | "next" | "search" | "send";
-  style?: Style;
+  style?: StyleProp<TextStyle>;
   /**
    * A worklet from the typed text to the text to show, run on the UI thread in the change
    * callback: the formatted text is what gets drawn, the raw keystroke never is. It must be

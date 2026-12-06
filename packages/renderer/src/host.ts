@@ -589,12 +589,26 @@ function setStyle(node: HostNode, next: Record<string, unknown>): void {
       node.uiKeys.add(key);
       if (value !== node.style[key]) (ui ??= {})[key] = isUI ? value : toNativeStyleValue(key, value);
     } else {
+      if (typeof value === "function") warnStyleFunction(key);
       updateNativeProp(node, key, toNativeStyleValue(key, value));
     }
   }
   node.style = next;
   if (ui) uiHandler?.update(node, ui);
   devtoolsHook?.propChanged(node);
+}
+
+declare const __DEV__: boolean | undefined;
+const warnedStyleKeys = new Set<string>();
+
+/** A function as a style value that isn't a UI value: a JS signal passed unread, most likely. */
+function warnStyleFunction(key: string): void {
+  if (typeof __DEV__ === "undefined" || !__DEV__ || warnedStyleKeys.has(key)) return;
+  warnedStyleKeys.add(key);
+  console.warn(
+    `@solid-native/renderer: style.${key} is a function that isn't a UI value. Read a signal where it's used (\`${key}: value()\`); ` +
+      "a function is only a style value when it's a UI value from @solid-native/animated (docs/styling.md).",
+  );
 }
 
 function updateNativeProp(node: HostNode, key: string, value: unknown): void {

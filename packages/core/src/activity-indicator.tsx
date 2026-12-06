@@ -56,4 +56,4 @@ export function ActivityIndicator(props: ActivityIndicatorProps): JSX.Element {
 }
 
 const OWN = new Set(["animating", "color", "hidesWhenStopped", "size", "style", "children"]);
-const CONTAINER = { alignItems: "center", justifyContent: "center" };
+const CONTAINER = { alignItems: "center", justifyContent: "center" } as const;

@@ -2,6 +2,7 @@ import resolveAssetSource from "react-native/Libraries/Image/resolveAssetSource"
 import { createElement, registerViewProps, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
 import { forward } from "./forward";
 import { applyProps, type Style, type ViewProps } from "./index";
+import type { ImageStyle, StyleProp, TextStyle } from "./style";
 
 /** A remote or local image: `{ uri }`, with its size and request headers if known. */
 export interface ImageURISource {
@@ -19,6 +20,7 @@ export type ImageSource = number | ImageURISource | readonly ImageURISource[];
 export type ResizeMode = "cover" | "contain" | "stretch" | "repeat" | "center" | "none";
 
 export interface ImageProps extends ViewProps {
+  style?: StyleProp<ImageStyle>;
   source?: ImageSource;
   /** Shorthand for `source={{ uri: src }}`. */
   src?: string;
@@ -102,7 +104,7 @@ export function Image(props: ImageProps): JSX.Element {
 }
 
 const OWN = new Set(["source", "src", "defaultSource", "style", "resizeMode", "tintColor", "alt", "children"]);
-const BASE = { overflow: "hidden" };
+const BASE = { overflow: "hidden" } as const;
 
 /** A key from a style that may be an array of styles: the last one set wins. */
 function styleValue(style: Style, key: string): unknown {

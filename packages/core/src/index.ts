@@ -21,8 +21,10 @@ import {
 
 export type { NativeSyntheticEvent } from "@solid-native/renderer";
 
-// TODO: typed style objects; M1 passes styles through to Fabric's prop parsers.
-export type Style = Record<string, unknown> | false | null | undefined | Style[];
+import type { StyleProp, ViewStyle } from "./style";
+
+/** A view's `style` prop: RN's `ViewStyle`, UI values allowed (style.ts). */
+export type Style = StyleProp<ViewStyle>;
 
 export interface ViewProps {
   style?: Style;
@@ -202,9 +204,9 @@ function splitLayout(style: Style): { outer: Record<string, unknown>; inner: Rec
   return { outer, inner };
 }
 
-const BASE_VERTICAL = { flexGrow: 1, flexShrink: 1, flexDirection: "column", overflow: "scroll" };
-const BASE_HORIZONTAL = { flexGrow: 1, flexShrink: 1, flexDirection: "row", overflow: "scroll" };
-const CONTENT_HORIZONTAL = { flexDirection: "row" };
+const BASE_VERTICAL = { flexGrow: 1, flexShrink: 1, flexDirection: "column", overflow: "scroll" } as const;
+const BASE_HORIZONTAL = { flexGrow: 1, flexShrink: 1, flexDirection: "row", overflow: "scroll" } as const;
+const CONTENT_HORIZONTAL = { flexDirection: "row" } as const;
 
 /**
  * Like the renderer's `spread`, but cheaper for the props compiled JSX passes: a plain object
@@ -239,6 +241,17 @@ export function applyProps(node: HostNode, props: ViewProps): void {
   );
 }
 
+export {
+  DynamicColorIOS,
+  PlatformColor,
+  StyleSheet,
+  type ColorValue,
+  type ImageStyle,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+  type WithUIValues,
+} from "./style";
 export { nativeComponent, type NativeComponentConfig } from "./native-component";
 export { List, type ListHandle, type ListProps } from "./list";
 export { Pressable, type PressableProps, type PressableState } from "./pressable";

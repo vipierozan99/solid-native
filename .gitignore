@@ -10,8 +10,3 @@ templates/*/android/build/
 templates/*/android/app/build/
 templates/*/android/app/.cxx/
 templates/*/android/local.properties
-
-# Native build output of packages with an Android library.
-packages/*/android/build/
-packages/*/android/.cxx/
-packages/*/android/.gradle/

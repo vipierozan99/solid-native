@@ -96,7 +96,11 @@ function every(ms: number, steps: number, step: (i: number) => void) {
       log("done");
       return;
     }
+    const n = i;
     step(i++);
+    // Animations started by this step, for comparing runs.
+    const before = solidUI?.layoutTransitionStats().started ?? 0;
+    setTimeout(() => log(`step ${n} started+${(solidUI?.layoutTransitionStats().started ?? 0) - before}`), ms / 2);
   }, ms);
   onCleanup(() => clearInterval(timer));
 }
@@ -300,13 +304,19 @@ function PresenceTab(props: { auto: boolean }) {
  *   props on every React commit), gets its `layout` in a commit of its own, then resizes.
  * - B, a node Solid keeps, resizes (an update without its config), is removed (deleted
  *   natively) and inserted again, then resizes.
- * Each resize should start one transition: `started` goes 0, 0, 1, 2, 2, 2, 3.
+ * - C, a View that gets `layout` only after it's built (a spread), then resizes.
+ * - D, a Text with `layout`, whose text grows.
+ * Each resize starts one transition, and so does D's move when B goes and comes back: the steps
+ * log `started+` 0, 0, 1, 1, 1, 1, 1, 0, 1, 1.
  */
 function ConfigTab(props: { auto: boolean }) {
   const [config, setConfig] = createSignal<LayoutTransition | undefined>(undefined);
   const [wideA, setWideA] = createSignal(false);
   const [wideB, setWideB] = createSignal(false);
   const [showB, setShowB] = createSignal(true);
+  const [configC, setConfigC] = createSignal(false);
+  const [wideC, setWideC] = createSignal(false);
+  const [longD, setLongD] = createSignal(false);
   const pulse = createUIValue(1);
   pulse.set(withRepeat(withTiming(0.4, { duration: 400 }), -1, true));
   const b = (
@@ -322,14 +332,11 @@ function ConfigTab(props: { auto: boolean }) {
     () => setShowB(false),
     () => setShowB(true),
     () => setWideB(false),
+    () => setConfigC(true),
+    () => setWideC(true),
+    () => setLongD(true),
   ];
-  if (props.auto) {
-    const base = solidUI?.layoutTransitionStats().started ?? 0;
-    every(1200, steps.length, (i) => {
-      steps[i]!();
-      setTimeout(() => log(`config step ${i} started=${(solidUI?.layoutTransitionStats().started ?? 0) - base}`), 600);
-    });
-  }
+  if (props.auto) every(1200, steps.length, (i) => steps[i]!());
   return (
     <View style={{ flex: 1, paddingHorizontal: 12 }}>
       <View style={{ flexDirection: "row", marginBottom: 12 }}>
@@ -342,6 +349,15 @@ function ConfigTab(props: { auto: boolean }) {
         <Text style={{ color: "white", padding: 8 }}>A: animated, config later</Text>
       </View>
       <Show when={showB()}>{b}</Show>
+      <View
+        {...(configC() ? { layout: LinearTransition } : {})}
+        style={{ width: wideC() ? 300 : 150, height: 60, borderRadius: 8, backgroundColor: COLORS[3], marginTop: 12 }}
+      >
+        <Text style={{ color: "white", padding: 8 }}>C: layout later</Text>
+      </View>
+      <Text layout={LinearTransition} style={{ marginTop: 12, fontSize: 18, alignSelf: "flex-start", backgroundColor: "#edf2f7" }}>
+        {longD() ? "D: a Text whose text got longer" : "D: a Text"}
+      </Text>
     </View>
   );
 }

@@ -22,8 +22,8 @@ namespace facebook::react {
  * config, from where they are on screen to where the latest commit put them.
  *
  * A stage of the renderer's mount pipeline (MountPipeline.h): it sees each transaction after the
- * reparenting rewrite, and before the overlay's. A view's config is its `solidLayoutTransition`
- * prop, read from the transaction that carries it (`transitionPropOf`). When a
+ * reparenting rewrite, and before the overlay's. A view's config is set from JS before the commit
+ * it's for (`setTransition`), kept by tag while the view's ShadowNodeFamily lives. When a
  * transaction changes a configured view's frame (an Update, or a Remove + Insert: a move,
  * within its parent or to another), the view is mounted at the frame it has on screen, and an
  * animation starts towards the new one. Each frame, the AnimationBackend's frame callback asks
@@ -32,7 +32,7 @@ namespace facebook::react {
  * A new target while animating retargets from the frame on screen, with the velocity it has.
  *
  * Shared transitions use the same animations: JS gives a newly mounted view the rect, in page
- * coordinates, that its counterpart had (its `solidSharedFrom` prop), and the view animates from
+ * coordinates, that its counterpart had (`setSharedStart`), and the view animates from
  * there.
  *
  * Reflow mode (`mode: "reflow"`) animates the size through layout instead, so the view's
@@ -116,6 +116,15 @@ class LayoutAnimator : public MountStage,
   /** The value of progress `id` (UI thread). */
   void setProgress(int id, double value);
 
+  /**
+   * The layout transition config of `family`'s view (null: none), from JS before the commit it's
+   * for. Kept while the family lives: through every clone, and when Solid inserts a node again
+   * after its view was deleted (docs/transitions.md, decision 26).
+   */
+  void setTransition(const std::shared_ptr<const ShadowNodeFamily> &family, const folly::dynamic &config);
+  /** A shared transition's start for `family`'s view: `{x, y, width, height, config}`. Taken once. */
+  void setSharedStart(const std::shared_ptr<const ShadowNodeFamily> &family, const folly::dynamic &start);
+
   struct Stats {
     uint64_t started = 0;
     uint64_t retargeted = 0;
@@ -177,8 +186,8 @@ class LayoutAnimator : public MountStage,
   double progressOf(const Config &config, uint64_t armedAt) const;
   /** The latest update of progress `id` (0: none yet), for `armedAt`. */
   uint64_t progressSeqOf(int id) const;
-  /** Learns configs and shared starts from the transition props in `mutations`. */
-  void readProps(const ShadowViewMutationList &mutations) const;
+  /** Drops what's kept for views whose families are gone; amortized over calls. */
+  void sweep();
 
   void begin(Animation &animation, const Rect &from, const Rect &to, double now, bool fresh) const;
   Rect frameAt(Animation &animation, double now) const;
@@ -191,12 +200,13 @@ class LayoutAnimator : public MountStage,
   std::weak_ptr<UIManagerAnimationBackend> backend_;
 
   mutable std::mutex mutex_;
-  /** From each view's `solidLayoutTransition` prop. */
+  /** From `setTransition`, by tag (a family's tag never changes). */
   mutable std::unordered_map<Tag, Config> configs_;
-  /** From `solidSharedFrom` props, until the view's Insert (or this pull, if it's mounted). */
+  /** From `setSharedStart`, until the view's Insert (or the next pull, if it's mounted). */
   mutable std::unordered_map<Tag, std::pair<Rect, Config>> sharedStarts_;
-  /** The last `solidSharedFrom.n` seen per view: each start is taken once. */
-  mutable std::unordered_map<Tag, double> sharedSeen_;
+  /** The families of the views in `configs_` and `sharedStarts_`: entries go when they do. */
+  std::unordered_map<Tag, std::weak_ptr<const ShadowNodeFamily>> families_;
+  size_t sweepAt_ = 64;
   /** Views this asked the pipeline to lift: they land when their animation ends. */
   mutable std::unordered_set<Tag> flying_;
   mutable std::unordered_map<Tag, Animation> animations_;

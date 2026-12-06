@@ -147,10 +147,12 @@ reading the code changed the plan:
      transaction at every commit, but the AnimationBackend's commit hook replaces the raw props
      of views it animates, so a config change on such a view in the same commit is missed
      (docs/transitions.md, Limitations).
-   - Later (decision 25 in docs/transitions.md): a View with a transition prop is a SolidView,
-     whose props are typed, which fixed a re-inserted view losing its config and gives iOS a
-     path. The AnimationBackend case above was read from the code; on the device the config
-     survived, and it's no longer listed.
+   - Later (docs/transitions.md, decisions 25 and 26): props didn't hold. Raw props lost a
+     re-inserted view's config, and a typed-props View (SolidView) fixed that only for Views
+     that had the prop from the start. The config is now a native table keyed by the node's
+     ShadowNodeFamily, written by synchronous calls right after `createNode`, before the commit:
+     any component, any time, both platforms. The AnimationBackend case above was read from the
+     code; on the device the config survived.
 2. **The replay stays.** With Metro's inline requires, "eager" would need every app to add a
    side-effect `import "@solid-native/animated"`. The replay is the generic fix for a module
    that loads late. The bug it caused was really the overlay's channel, which item 1 removes.

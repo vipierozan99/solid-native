@@ -2,7 +2,7 @@ import { createSignal, For, Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { render } from "@solid-native/renderer";
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
-import { View } from "@solid-native/core";
+import { Text, View } from "@solid-native/core";
 import { Easing } from "../src/animations";
 import { createUIValue } from "../src/core";
 import { installTestUIThread, type TestUIThread } from "../src/testing";
@@ -37,6 +37,12 @@ async function mount(app: () => unknown): Promise<void> {
   await nextCommit();
 }
 
+/** Lets Solid run the effects of a signal write (before any commit). */
+const flushed = async () => {
+  await Promise.resolve();
+  await Promise.resolve();
+};
+
 /** Lets the graph's microtask flush run, then its notification to JS (a later task, like scheduleOnRN). */
 const settle = async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -51,12 +57,19 @@ function uiProps(tag: number): Record<string, unknown> {
 }
 
 describe("layout", () => {
-  it("sends the config as a prop in the node's first commit, and keeps a native view", async () => {
+  it("gives native the config in the node's first commit, and keeps a native view", async () => {
+    const order: string[] = [];
+    const complete = fabric.completeRoot.bind(fabric);
+    fabric.completeRoot = (...args) => (order.push("complete"), complete(...args));
+    const set = ui.transitions.set.bind(ui.transitions);
+    ui.transitions.set = (...args) => (order.push("config"), set(...args));
     await mount(() => <View testID="box" layout={LinearTransition.springify({ damping: 20 }).delay(50)} />);
     const box = fabric.findByTestID(ROOT, "box");
     expect(box.props.collapsable).toBe(false);
-    expect(box.props.solidLayoutTransition).toEqual({ type: "spring", duration: 300, damping: 20, delay: 50 });
+    expect(ui.transitions.get(box.tag)).toEqual({ type: "spring", duration: 300, damping: 20, delay: 50 });
     expect(box.props.layout).toBeUndefined();
+    // After the node's createNode, before the commit it's for.
+    expect(order).toEqual(["config", "complete"]);
   });
 
   it("clears the prop when the transition goes, and sends none for a node that never had one", async () => {
@@ -69,24 +82,26 @@ describe("layout", () => {
     ));
     const box = fabric.findByTestID(ROOT, "box");
     setOn(false);
-    await nextCommit();
-    expect(fabric.findByTestID(ROOT, "box").props.solidLayoutTransition).toBeUndefined(); // native got null
-    expect("solidLayoutTransition" in fabric.findByTestID(ROOT, "plain").props).toBe(false);
+    await flushed();
+    expect(ui.transitions.get(box.tag)).toBeNull();
+    expect(ui.transitions.has(fabric.findByTestID(ROOT, "plain").tag)).toBe(false);
+    expect("solidLayoutTransition" in box.props).toBe(false);
   });
 
-  it("builds a View with a transition prop as a SolidView, even an undefined one", async () => {
+  it("configures a node that gets its transition after it's built, and any component", async () => {
+    const [on, setOn] = createSignal(false);
     await mount(() => (
       <View>
-        <View testID="box" layout={LinearTransition} />
-        <View testID="maybe" layout={undefined} />
-        <View testID="shared" sharedTransitionTag="photo" />
-        <View testID="plain" />
+        <View testID="late" layout={on() ? LinearTransition : undefined} />
+        <Text testID="label" layout={LinearTransition}>
+          hi
+        </Text>
       </View>
     ));
-    expect(fabric.findByTestID(ROOT, "box").viewName).toBe("SolidView");
-    expect(fabric.findByTestID(ROOT, "maybe").viewName).toBe("SolidView");
-    expect(fabric.findByTestID(ROOT, "shared").viewName).toBe("SolidView");
-    expect(fabric.findByTestID(ROOT, "plain").viewName).toBe("RCTView");
+    expect(ui.transitions.get(fabric.findByTestID(ROOT, "label").tag)).toEqual({ type: "timing", duration: 300 });
+    setOn(true);
+    await flushed();
+    expect(ui.transitions.get(fabric.findByTestID(ROOT, "late").tag)).toEqual({ type: "timing", duration: 300 });
   });
 
   it("describes easings for native, and refuses custom ones", () => {
@@ -101,9 +116,8 @@ describe("layout", () => {
     await mount(() => <View testID="box" layout={slow() ? LinearTransition.duration(900) : LinearTransition} />);
     const box = fabric.findByTestID(ROOT, "box");
     setSlow(true);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(fabric.findByTestID(ROOT, "box").props.solidLayoutTransition).toEqual({ type: "timing", duration: 900 });
+    await flushed();
+    expect(ui.transitions.get(box.tag)).toEqual({ type: "timing", duration: 900 });
   });
 });
 
@@ -137,7 +151,7 @@ describe("progress", () => {
       return <View testID="box" layout={LinearTransition.easing(Easing.linear).progress(p)} />;
     });
     const box = fabric.findByTestID(ROOT, "box");
-    const config = box.props.solidLayoutTransition as object;
+    const config = ui.transitions.get(box.tag)!;
     const id = (config as { progress: number }).progress;
     expect(config).toMatchObject({ type: "timing", progress: expect.any(Number) });
     expect(ui.progress).toEqual([[id, 0.25]]);
@@ -323,7 +337,7 @@ describe("sharedTransitionTag", () => {
     setDetail(true);
     await nextCommit();
     const hero = fabric.findByTestID(ROOT, "hero");
-    expect(hero.props.solidSharedFrom).toEqual({ x: 10, y: 120, width: 50, height: 50, config: { type: "timing", duration: 500 }, n: expect.any(Number) });
+    expect(ui.sharedStarts).toEqual([[hero.tag, { x: 10, y: 120, width: 50, height: 50, config: { type: "timing", duration: 500 } }]]);
   });
 
   it("flies from a counterpart that stays, and back to it when the new one goes", async () => {
@@ -341,15 +355,11 @@ describe("sharedTransitionTag", () => {
     setDetail(true);
     await nextCommit();
     const hero = fabric.findByTestID(ROOT, "hero");
-    expect(hero.props.solidSharedFrom).toEqual({ x: 5, y: 6, width: 50, height: 50, config: SharedTransition.config, n: expect.any(Number) });
-    expect("solidSharedFrom" in thumb.props).toBe(false);
+    expect(ui.sharedStarts).toEqual([[hero.tag, { x: 5, y: 6, width: 50, height: 50, config: SharedTransition.config }]]);
 
     fabric.setLayout(hero, { x: 0, y: 0, width: 400, height: 300, pageX: 0, pageY: 60 });
     setDetail(false);
     await nextCommit();
-    const back = fabric.findByTestID(ROOT, "thumb").props.solidSharedFrom as { n: number };
-    expect(back).toEqual({ x: 0, y: 60, width: 400, height: 300, config: SharedTransition.config, n: expect.any(Number) });
-    // Each start is new to native: it takes one per `n`.
-    expect(back.n).toBeGreaterThan((hero.props.solidSharedFrom as { n: number }).n);
+    expect(ui.sharedStarts[1]).toEqual([thumb.tag, { x: 0, y: 60, width: 400, height: 300, config: SharedTransition.config }]);
   });
 });

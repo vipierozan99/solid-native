@@ -20,6 +20,8 @@ interface SolidUIModule {
   /** The object the graph applies updates and listens to events through. */
   createApplier(uiRuntimeHolder: object, dispatcher: object): UIApplier;
   installTransitions(): void;
+  setTransition(shadowNode: object, config: object | null): void;
+  setSharedStart(shadowNode: object, start: object): void;
 }
 
 /**
@@ -106,6 +108,14 @@ const nativeBridge: UIBridge = {
   installTransitions() {
     setUp();
     targetModule.installTransitions();
+  },
+  setTransition(_node, shadow, config) {
+    setUp();
+    targetModule.setTransition(shadow, config);
+  },
+  setSharedStart(_node, shadow, start) {
+    setUp();
+    targetModule.setSharedStart(shadow, start);
   },
 };
 

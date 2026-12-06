@@ -197,9 +197,9 @@ any worklet easing.
   The rewrites are templates over a small traits type, with no React Native types, tested
   against a fake Android mount layer (`packages/renderer/cpp/test`, `npm run test:cpp`).
 - **`layout`**: `packages/animated/cpp/LayoutAnimator.cpp`, a stage of the pipeline.
-  - The config is the view's `solidLayoutTransition` prop: it travels in the JS commit and is
-    read from the transaction that carries it (`transitionPropOf`). A View with a transition
-    prop is built as a SolidView, whose props are typed (decision 25). In each pull, an Update
+  - The config is set from JS before the commit it's for (`setTransition`, a synchronous call
+    on the SolidUI module) and kept by the node's ShadowNodeFamily while the node lives
+    (decision 26). In each pull, an Update
     that changes a configured view's frame is mounted at the frame on screen, and an animation
     starts towards the new one. So is a Remove + Insert of the same tag.
   - Each frame, the AnimationBackend's frame callback asks the animating surfaces for a
@@ -223,9 +223,9 @@ any worklet easing.
     (packages/animated/src/transitions.ts).
 - **Shared transitions**: in JS, before commits.
   - A view with a tag that isn't committed yet measures its counterpart's committed rect
-    (`HostNode.measureCommitted`), or takes the rect of one removed in the same flush. It sets
-    that rect, in page coordinates, as the view's `solidSharedFrom` prop (with the config and a
-    number `n`: native takes each start once).
+    (`HostNode.measureCommitted`), or takes the rect of one removed in the same flush. It gives
+    native that rect, in page coordinates, with the config (`setSharedStart`), right after the
+    view's `createNode`. Native takes each start once.
   - On its Insert, the animator converts the rect to the new parent's coordinates and animates
     from there. A view already mounted (a counterpart flying back) starts in the same pull.
 - **Overlay**: `OverlayLifts` in the pipeline, after the stages. The animator asks for a view to
@@ -270,7 +270,7 @@ Each entry gives what was chosen, why, and the alternative.
 2. **Custom easings are refused for `layout`**, with an error that says why.
    - *Alternative:* sample the easing on JS into a lookup table sent with the config: 64 samples,
      linear interpolation.
-3. **The config is a native prop, in the view's first commit** (decision 23). It used to be sent
+3. **The config reaches native before the view's first commit** (decisions 23 and 26). It used to be sent
    by tag after that commit, so that the animator's delegate registered after the reparenting
    pass; the mount pipeline (decision 22) made the order explicit instead.
 4. **Retargeting.** A timing restarts from where the view is, at speed 0, for the full duration.
@@ -381,15 +381,14 @@ Each entry gives what was chosen, why, and the alternative.
       keeps state across transactions. Merging them into one loop wouldn't make either simpler.
     - *Alternative:* keep two delegates and an ordering API. That keeps two models of the native
       tree.
-23. **Transition config travels in the commit, as props** (`solidLayoutTransition`,
+23. **Superseded by decision 26.** **Transition config travels in the commit, as props** (`solidLayoutTransition`,
     `solidSharedFrom`), read from `Props::rawProps`, which Android keeps in C++.
     - Why: the config belongs to the commit that sets it. As TurboModule calls by tag, it had to
       be ordered against commits by hand (`afterCommit`, the overlay's early registration, the
       owner cleanup that cleared it).
     - Android pulls a transaction at every commit, and `rawProps` holds what that commit's update
       set, so every change is seen (or all props, with `enableAccumulatedUpdatesInRawPropsAndroid`).
-    - iOS doesn't keep raw props. Decision 25 replaced raw props for Views with typed props, which
-      both platforms keep.
+    - iOS doesn't keep raw props. Decision 26 replaced this.
     - Progress stays a separate channel (`armedAt`, decision 20): it comes from the UI thread.
     - *Alternative:* keep the TurboModule calls and queue them to apply with the next commit's
       transaction number. That's a second channel with an ordering protocol.
@@ -400,46 +399,45 @@ Each entry gives what was chosen, why, and the alternative.
     - a moved view's Update came before its Insert, while it was still in its old parent;
     - Removes hoisted ahead of an Insert used stale indices when the parent had already gained a
       child. They now go before the first Insert into that parent.
-25. **A View with a transition prop is a SolidView** (`specs/SolidViewNativeComponent.ts`): a
-    View whose `solidLayoutTransition` and `solidSharedFrom` props are typed (codegen's
-    `UnsafeMixed`, a `folly::dynamic` in C++).
-    - Why: an unknown View prop exists only in Android's raw props, which hold the latest
-      update's keys (decision 23). A view Solid removed (deleted natively) and inserted again is
-      created with props whose last update didn't set the config, so it lost it: the `config`
-      scenario showed it. Typed props are copied by every clone, whoever makes it, and are on the
-      Create of a view made again. iOS keeps them too.
-    - The renderer builds a View as a SolidView if it has `layout` (even undefined) or
-      `sharedTransitionTag` before its first commit (`setNativeComponent`). The name can't change
-      once the node exists natively.
-    - A SolidView always forms a native view (`ConcreteViewShadowNode`'s traits), which a
-      configured view needed anyway (`collapsable: false`).
-    - On Android it's a plain `ReactViewGroup`: a view manager named SolidView that extends
-      `ReactViewManager`. That made `@solid-native/animated` an Android library
-      (`android/`) with codegen type `all`, rather than a pure C++ dependency. Autolinking
-      registers the descriptor and the view manager.
-    - Other components (Text, Image), and Views that get a transition prop after they're built,
-      still go through raw props, on Android only.
-    - A re-created view's Create brings its last `solidSharedFrom` too, so the animator keeps the
-      last start number it saw per view, past the view's deletion.
-    - *Alternative:* `enableAccumulatedUpdatesInRawPropsAndroid`, so raw props hold every key.
-      That fixes Android only, and it's a global flag the app has to set.
-    - *Alternative:* name the C++ component `RCTView`, which Android's view manager lookup
-      finds, and create it as `RCTRCTView`, which React Native's name unification strips down to
-      that. No Android library is needed, but it relies on a quirk React Native means to remove.
-    - Checked against the earlier limit "the AnimationBackend's commit hook drops raw props": on
-      0.88.1 a React commit on a view with a UI-animated opacity kept the config in raw props
-      (`opacity,solidLayoutTransition`). That limit was read from the code, not seen, and is gone
-      from the list.
+25. **Superseded by decision 26.** A View with a transition prop was a SolidView (a codegen'd
+    View whose transition props were typed), built as one if it had the prop before its first
+    commit. It fixed a re-inserted view losing its config (the `config` scenario showed the loss
+    with raw props), but the component type is fixed when the node is made: Views configured
+    later, and Text or Image, still needed raw props. It also made `@solid-native/animated` an
+    Android library (a view manager for the name), and iOS would have needed a component view.
+    - Checked while doing it: the limit "the AnimationBackend's commit hook drops raw props" was
+      read from the code, not seen. On 0.88.1 a React commit on a view with a UI-animated opacity
+      kept the config in raw props (`opacity,solidLayoutTransition`).
+26. **Transition config is a native table keyed by the node's ShadowNodeFamily**
+    (`LayoutAnimator::setTransition`, `setSharedStart`), written by synchronous calls from JS.
+    - Why: Fabric has no channel for a library's per-view data. Props belong to a component
+      type: iOS drops unknown ones, Android keeps the latest update's keys (decision 23), and a
+      type of our own can't be chosen after the node is made (decision 25). The family is the
+      identity Fabric keeps across clones, and the renderer keeps a node's ShadowNode while the
+      node lives, so a re-inserted node's view is created with the same family and tag.
+    - Order: the renderer runs `whenCreated` callbacks right after a node's `createNode`, before
+      the commit completes, or at once for a node that exists. So the config is in the table
+      before any pull of the commit it's for.
+    - Any component, at any time, on both platforms. It removed SolidView, the Android library,
+      raw props reading, and the shared starts' numbering (a start is an entry taken once).
+    - Lifetime: entries hold the family weakly and go when it does (`sweep`, amortized over
+      writes). A view deleted natively keeps its config, for a re-insert.
+    - Cost: the table isn't tied to a tree revision. On Android, pulls happen in the commit, so
+      a config always applies to its commit. On iOS (pulls on the main thread, later), a config
+      written for the next commit can apply to one still being mounted: that commit animates
+      with the newer config. A shared start for a view already mounted can be taken by a frame
+      pull just before its commit; the flight starts a frame early.
+    - *Alternative:* a slot on `ShadowNodeFamily` in Fabric (a patch, or an upstream proposal).
+      That's this table with Fabric holding it; we'd have to build React Native from source and
+      every app would need the patch. If one lands upstream, only `setTransition` changes.
+    - *Alternative:* every View a SolidView: fixes late config for Views only, and needs a copy
+      of `ViewShadowNode`'s flattening rules to keep view flattening.
+    - *Alternative:* `enableAccumulatedUpdatesInRawPropsAndroid`: Android only, an app-wide flag.
 
 ## Limitations
 
-- **iOS**: not built or checked. Everything here is Android only so far. SolidView's props are
-  typed, so its config reaches iOS's C++ too, but SolidView still needs a component view there
-  (an `RCTViewComponentView` subclass registered for it).
-- **Config props**: only a SolidView's are typed (decision 25). A View that gets `layout` or
-  `sharedTransitionTag` after its first commit, and Text or Image with `layout`, send them as
-  raw props: Android only, and a view of theirs that Solid removes and inserts again loses its
-  config until it changes.
+- **iOS**: not built or checked. Everything here is Android only so far. The config table needs
+  nothing per platform; on iOS a config can apply one commit early (decision 26).
 - **Reflow**: views only (the `ViewKind` trait; the props are static_cast, since RTTI doesn't
   match across libraries).
   - A view whose `flex` decides its size can't be pinned; flex wins.
@@ -494,13 +492,15 @@ counters: `moves` 4 moves and 4 lifts (192 views kept across parents, 7 Removes 
 `presence` 8; `interactive` 100 → 103 → 116 → 137 → … → 320 dp. No soft exceptions, and Android
 ignores the two unknown props.
 
-With SolidView (decision 25), the same counters again (`list` 37 and 9, `accordion` 4 reflows,
-`shared` 3 lifts for 6 starts, `presence` 8, `moves` 4 moves and 4 lifts, 192 kept, 7 hoisted),
-and:
+With the config table (decision 26): `shared` 3 lifts for 6 starts, `presence` 8, `moves` 4
+moves and 4 lifts (192 kept, 7 hoisted), `interactive` 8, and the same per-step counts as the
+commit before it for `list` (33 started, 9 moves) and `accordion` (22, 4 reflows). (`list` and
+`accordion` were 37 and 27 on earlier versions of the demo screen; the previous commit gives 33
+and 22 on this one.) And:
 
 | scenario | result |
 |---|---|
-| `config` | `started` goes 0, 0, 1, 2, 2, 2, 3: A (UI-animated opacity) animates after getting its config in a commit of its own; B animates after a remove and re-insert. With SolidView turned off, B's last resize doesn't animate (2): its Create's raw props held only `width` |
+| `config` | `started+` per step: 0, 0, 1, 1, 1, 1, 1, 0, 1, 1. A (UI-animated opacity) animates after getting its config in a commit of its own; B after a remove and re-insert (with raw props, under decision 23, it didn't: its Create's raw props held only `width`); C after getting `layout` once built; D, a Text, when B leaves and comes back and when its text grows |
 | `keyframes` | 6 keyframe animations (4 in, 2 out) end with `finished=true` at 700 and 500 ms; screenshots mid-entry show the rotation, scale and purple → green |
 
 ## Cost

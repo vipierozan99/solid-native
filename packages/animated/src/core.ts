@@ -40,11 +40,15 @@ export interface UIBridge {
   uiGraph(): UIGraph | undefined;
   /** Whether code runs on the UI runtime now, so `set` applies at once. In the app, never. */
   onUIThread(): boolean;
-  /**
-   * Makes native's layout transitions animator (cpp/LayoutAnimator.cpp). Its config travels as
-   * props (`solidLayoutTransition`, `solidSharedFrom`), not through the bridge.
-   */
+  /** Makes native's layout transitions animator (cpp/LayoutAnimator.cpp). */
   installTransitions(): void;
+  /**
+   * `node`'s layout transition config, or null: native keeps it by the node's ShadowNodeFamily
+   * (`shadow`, any of its ShadowNodes). Called before the commit it's for.
+   */
+  setTransition(node: HostNode, shadow: object, config: object | null): void;
+  /** Where `node` starts a shared transition from (`{x, y, width, height, config}`): taken once. */
+  setSharedStart(node: HostNode, shadow: object, start: object): void;
 }
 
 export function setUIBridge(next: UIBridge): void {

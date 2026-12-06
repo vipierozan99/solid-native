@@ -1,6 +1,5 @@
 #include "LayoutAnimator.h"
 
-#include <react/renderer/components/SolidUISpec/ShadowNodes.h>
 #include <react/renderer/components/root/RootShadowNode.h>
 #include <react/renderer/components/view/YogaStylableProps.h>
 #include <react/renderer/core/LayoutableShadowNode.h>
@@ -92,53 +91,6 @@ std::shared_ptr<const ShadowNode> findNode(const std::shared_ptr<const ShadowNod
   return findWithParent(root, tag).first;
 }
 
-constexpr const char *kLayoutProp = "solidLayoutTransition";
-constexpr const char *kSharedProp = "solidSharedFrom";
-
-/**
- * The value of transition prop `name` that mutation `m` brings, or nullptr if it brings none. A
- * null value means the view has none.
- *
- * - SolidView (specs/SolidViewNativeComponent.ts), which the renderer makes every view that has
- *   a transition prop when it's first built: the props are typed, so they're on every props
- *   object the view gets, whoever cloned it (the AnimationBackend's commit hook), and on a
- *   Create of a view deleted before. A Create brings the value; an Update brings it if it changed.
- * - Any other view: Android keeps its raw props in C++ (`Props::rawProps`, under
- *   RN_SERIALIZABLE_STATE), those of the update that made the props object (or all of them with
- *   `enableAccumulatedUpdatesInRawPropsAndroid`). Android pulls a transaction at every commit, so
- *   each update that sets the prop is seen, unless something clones the props in between. iOS
- *   doesn't keep raw props. This covers views that got the prop after they were built, and other
- *   components (Text, Image); docs/transitions.md, limitations.
- */
-const folly::dynamic *transitionPropOf(const ShadowViewMutation &m, const char *name) {
-  const auto &view = m.newChildShadowView;
-  if (!view.props) {
-    return nullptr;
-  }
-  auto isSolidView = [](const ShadowView &v) { return v.componentHandle == SolidViewShadowNode::Handle() && v.props; };
-  if (isSolidView(view)) {
-    bool layout = std::strcmp(name, kLayoutProp) == 0;
-    auto field = [&](const ShadowView &v) -> const folly::dynamic & {
-      // static_cast, as RN does: RTTI doesn't match across the libraries.
-      const auto &props = static_cast<const SolidViewProps &>(*v.props);
-      return layout ? props.solidLayoutTransition : props.solidSharedFrom;
-    };
-    const auto &value = field(view);
-    if (m.type == ShadowViewMutation::Update && isSolidView(m.oldChildShadowView) &&
-        field(m.oldChildShadowView) == value) {
-      return nullptr;
-    }
-    return &value;
-  }
-#ifdef RN_SERIALIZABLE_STATE
-  if (!view.props->rawProps.isObject()) {
-    return nullptr;
-  }
-  return view.props->rawProps.get_ptr(name);
-#else
-  return nullptr;
-#endif
-}
 
 } // namespace
 
@@ -417,47 +369,75 @@ std::optional<Point> LayoutAnimator::originOf(SurfaceId surfaceId, Tag tag) cons
   return origin;
 }
 
-void LayoutAnimator::readProps(const ShadowViewMutationList &mutations) const {
-  for (const auto &m : mutations) {
-    bool updated = m.type == ShadowViewMutation::Update && m.newChildShadowView.props != m.oldChildShadowView.props;
-    if (m.type != ShadowViewMutation::Create && !updated) {
-      continue;
+void LayoutAnimator::setTransition(const std::shared_ptr<const ShadowNodeFamily> &family, const folly::dynamic &config) {
+  std::lock_guard lock(mutex_);
+  auto tag = family->getTag();
+  if (config.isObject()) {
+    auto parsed = Config::parse(config);
+    configs_[tag] = parsed;
+    families_[tag] = family;
+    // Without the mode, the next React commit leaves the view its own size.
+    if (parsed.reflow) {
+      auto &reflow = reflows_[tag];
+      reflow.config = parsed;
+      reflow.family = family;
+    } else {
+      reflows_.erase(tag);
     }
-    const auto &view = m.newChildShadowView;
-    auto tag = view.tag;
-    if (const auto *c = transitionPropOf(m, kLayoutProp)) {
-      if (c->isObject()) {
-        auto config = Config::parse(*c);
-        configs_[tag] = config;
-        // Without the mode, the next React commit leaves the view its own size.
-        if (config.reflow) {
-          reflows_[tag].config = config;
-        } else {
-          reflows_.erase(tag);
-        }
-      } else {
-        configs_.erase(tag);
-        reflows_.erase(tag);
-      }
-    }
-    if (const auto *from = transitionPropOf(m, kSharedProp); from != nullptr && from->isObject()) {
-      auto n = from->getDefault("n", 0).asDouble();
-      auto seen = sharedSeen_.find(tag);
-      if (seen != sharedSeen_.end() && seen->second == n) {
-        continue;
-      }
-      sharedSeen_[tag] = n;
-      auto number = [&](const char *key) { return static_cast<Float>(from->getDefault(key, 0).asDouble()); };
-      Rect rect{.origin = {.x = number("x"), .y = number("y")}, .size = {.width = number("width"), .height = number("height")}};
-      const auto *config = from->get_ptr("config");
-      sharedStarts_[tag] = {rect, config != nullptr && config->isObject() ? Config::parse(*config) : Config{}};
+  } else {
+    configs_.erase(tag);
+    reflows_.erase(tag);
+    if (!sharedStarts_.contains(tag)) {
+      families_.erase(tag);
     }
   }
+  sweep();
+}
+
+void LayoutAnimator::setSharedStart(const std::shared_ptr<const ShadowNodeFamily> &family, const folly::dynamic &start) {
+  std::lock_guard lock(mutex_);
+  auto tag = family->getTag();
+  auto number = [&](const char *key) { return static_cast<Float>(start.getDefault(key, 0).asDouble()); };
+  Rect rect{.origin = {.x = number("x"), .y = number("y")}, .size = {.width = number("width"), .height = number("height")}};
+  const auto *config = start.get_ptr("config");
+  sharedStarts_[tag] = {rect, config != nullptr && config->isObject() ? Config::parse(*config) : Config{}};
+  families_[tag] = family;
+  sweep();
+}
+
+void LayoutAnimator::sweep() {
+  if (families_.size() < sweepAt_) {
+    return;
+  }
+  for (auto it = families_.begin(); it != families_.end();) {
+    if (it->second.expired()) {
+      configs_.erase(it->first);
+      sharedStarts_.erase(it->first);
+      reflows_.erase(it->first);
+      it = families_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  sweepAt_ = std::max<size_t>(64, families_.size() * 2);
 }
 
 void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations, Requests &requests) const {
   std::lock_guard lock(mutex_);
-  readProps(mutations);
+  // A view created again (Solid inserted a node whose view was deleted) is in reflow mode again.
+  for (const auto &m : mutations) {
+    if (m.type != ShadowViewMutation::Create) {
+      continue;
+    }
+    auto c = configs_.find(m.newChildShadowView.tag);
+    if (c != configs_.end() && c->second.reflow && !reflows_.contains(c->first)) {
+      auto &reflow = reflows_[c->first];
+      reflow.config = c->second;
+      if (auto f = families_.find(c->first); f != families_.end()) {
+        reflow.family = f->second.lock();
+      }
+    }
+  }
   if (mutations.empty() && animations_.empty() && sharedStarts_.empty()) {
     return;
   }
@@ -634,13 +614,11 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
         }
       }
     }
-    // A view deleted for good stops, and its config goes. (Solid may create it again: a SolidView's
-    // Create brings its config back; see transitionPropOf.) The last shared start it saw stays,
-    // a number per view that had one: that Create brings the start too, already played.
+    // A view deleted for good stops. Its config stays with its family: Solid may insert the node
+    // again, and its view is created again with the same tag (`sweep` drops it once it's gone).
     for (auto tag : deleted) {
       if (!inserted.contains(tag)) {
         animations_.erase(tag);
-        configs_.erase(tag);
         reflows_.erase(tag);
         flying_.erase(tag);
       }

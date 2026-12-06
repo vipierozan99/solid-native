@@ -2,11 +2,11 @@ import {
   afterCommit,
   beforeCommit,
   registerPropHandler,
-  setNativeComponent,
   setProp,
   surfaceOverlays,
   type EnterContext,
   type ExitContext,
+  whenCreated,
   type HostNode,
 } from "@solid-native/renderer";
 import { onCleanup, runWithOwner } from "solid-js";
@@ -162,14 +162,13 @@ function keepNativeView(node: HostNode): void {
 }
 
 /**
- * A View with a transition prop is built as a SolidView (specs/SolidViewNativeComponent.ts): a
- * View whose transition props are typed, so they reach native on every props object it gets,
- * whoever made it, and on a view created again (docs/transitions.md, decision 25). Only before
- * it's built: one that gets a transition prop later stays a View, whose props native reads as
- * raw props (Android only, with limits), as it does for other components.
+ * Native keeps a node's config by its ShadowNodeFamily (cpp/LayoutAnimator.cpp, `setTransition`):
+ * for every clone, and for as long as the node lives, removed or not. Sent before the commit it's
+ * for: at once if the node exists natively, else right after the commit's `createNode`
+ * (docs/transitions.md, decision 26).
  */
-function useSolidView(node: HostNode): void {
-  setNativeComponent(node, "SolidView");
+function sendConfig(node: HostNode, config: LayoutTransitionConfig | null): void {
+  whenCreated(node, (shadow) => getBridge().setTransition(node, shadow, config));
 }
 
 /**
@@ -224,11 +223,7 @@ let installed = false;
 
 const configured = new WeakSet<HostNode>();
 
-// The config travels with the commit, as a native prop the mount pipeline reads in the
-// transaction it belongs to (cpp/LayoutAnimator.cpp, `transitionPropOf`).
 registerPropHandler("layout", (node, value) => {
-  // Even when it's undefined: the view may get one later.
-  useSolidView(node);
   const config = nodeConfig(node, "layout", value);
   if (!config && !configured.has(node)) return;
   installTransitions();
@@ -237,7 +232,7 @@ registerPropHandler("layout", (node, value) => {
     configured.add(node);
     if (config.overlay !== false) useOverlay();
   } else configured.delete(node);
-  setProp(node, "solidLayoutTransition", config);
+  sendConfig(node, config);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -629,7 +624,6 @@ registerPropHandler("sharedTransitionTag", (node, value) => {
     sharedOf.delete(node);
   }
   if (typeof value !== "string") return;
-  useSolidView(node);
   keepNativeView(node);
   useOverlay();
   const shared: Shared = { name: value, style: pendingStyles.get(node) ?? SharedTransition.config };
@@ -660,10 +654,8 @@ function arrive(node: HostNode, shared: Shared): void {
 /** `node` animates from `rect` (page coordinates) when this commit mounts. */
 function sharedFrom(node: HostNode, rect: Rect, config: LayoutTransitionConfig): void {
   installTransitions();
-  // `n` makes each start new: native takes one once (cpp/LayoutAnimator.cpp, `readProps`).
-  setProp(node, "solidSharedFrom", { ...rect, config, n: ++sharedStarts });
+  whenCreated(node, (shadow) => getBridge().setSharedStart(node, shadow, { ...rect, config }));
 }
-let sharedStarts = 0;
 
 /**
  * `node` goes away (its owner is disposed, before the commit). A node mounted in the same commit

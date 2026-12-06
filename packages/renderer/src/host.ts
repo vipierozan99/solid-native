@@ -62,6 +62,8 @@ export class HostNode {
   held = false;
   /** Surface roots only: the transition overlay, built after the root's children (see {@link surfaceOverlays}). */
   overlay: HostNode | null = null;
+  /** `whenCreated` callbacks waiting for the node's `createNode`. */
+  onCreated: ((shadow: ShadowNode) => void)[] | null = null;
 
   constructor(
     /** Fixed once built; before that `insertNode` may switch a text between RCTText and RCTVirtualText. */
@@ -201,15 +203,14 @@ export function beforeCommit(callback: () => void): void {
 }
 
 /**
- * Builds `node`, a View, as native component `viewName`: a View with props of its own, such as
- * SolidView (@solid-native/animated), whose transition props are typed. Only before the node is
- * first built; returns whether it is (or already was) one.
+ * Runs `callback` with `node`'s ShadowNode once the node exists natively: now if it does, else
+ * right after `createNode` in the commit that makes it, before that commit completes. For native
+ * state a package keeps by the node's ShadowNodeFamily (layout transitions,
+ * @solid-native/animated), which every later clone shares.
  */
-export function setNativeComponent(node: HostNode, viewName: string): boolean {
-  if (node.viewName === viewName) return true;
-  if (node.shadow || node.viewName !== "RCTView") return false;
-  node.viewName = viewName;
-  return true;
+export function whenCreated(node: HostNode, callback: (shadow: ShadowNode) => void): void {
+  if (node.shadow) callback(node.shadow);
+  else (node.onCreated ??= []).push(callback);
 }
 
 /**
@@ -712,6 +713,7 @@ function build(node: HostNode, rootTag: number, fabric: FabricUIManager): Shadow
   let shadow: ShadowNode;
   if (node.shadow === null) {
     shadow = fabric.createNode(node.tag, node.viewName, rootTag, { ...node.nativeProps }, node);
+    if (node.onCreated) for (const callback of node.onCreated.splice(0)) callback(shadow);
     node.surface = rootTag;
     created++;
     let count = 0;

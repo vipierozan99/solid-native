@@ -17,10 +17,20 @@ export interface Spec extends TurboModule {
   createApplier(uiRuntimeHolder: Object, dispatcher: Object): Object;
   /**
    * Layout transitions (cpp/LayoutAnimator.cpp, docs/transitions.md): makes the runtime's
-   * animator, a stage of the renderer's mount pipeline. Config travels in the commit, as the
-   * views' `solidLayoutTransition` and `solidSharedFrom` props, so this takes none.
+   * animator, a stage of the renderer's mount pipeline.
    */
   installTransitions(): void;
+  /**
+   * A node's layout transition config (src/transitions.ts, `LayoutTransitionConfig`), or null
+   * for none: kept by the node's ShadowNodeFamily, so it holds for every clone and while the node
+   * lives. Called before the commit it's for.
+   */
+  setTransition(shadowNode: Object, config: Object | null): void;
+  /**
+   * A shared transition's start for a node: `{x, y, width, height, config}`, page coordinates.
+   * Taken once, by the node's next Insert (or the next mount, if it's mounted).
+   */
+  setSharedStart(shadowNode: Object, start: Object): void;
   /** Counters, for tests and benchmarks. */
   layoutTransitionStats(): Object;
 }

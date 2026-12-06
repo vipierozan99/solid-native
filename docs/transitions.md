@@ -230,6 +230,14 @@ any worklet easing.
     value.
   - Each frame commits the next pinned size from the UI thread. The last commit puts back the
     view's own size, taken from its React props.
+  - The pinned clones never become JS's shadow node references (`runtimeShadowNodeReference =
+    false`). With RN's `updateRuntimeShadowNodeReferencesOnCommit`, a React commit points JS's
+    references at the nodes it commits, and React clones a view's next version from its
+    reference. A pinned reference would carry the pin into every later commit, so the view
+    could no longer change size. The e2e accordion test found this: card 3 wouldn't open once
+    another card had opened.
+  - A size change under a pixel doesn't start a reflow: it's layout's rounding (a view that
+    moves can round to another size).
   - Configured views that a reflow frame moves follow it: their animations shift by the same
     amount instead of retargeting every frame.
 - **`entering` and `exiting`**: in the renderer (`packages/renderer/src/host.ts`).

@@ -1351,10 +1351,15 @@ RootShadowNode::Unshared LayoutAnimator::applyPins(
     const RootShadowNode &root,
     const std::unordered_set<std::shared_ptr<const ShadowNodeFamily>> &families,
     const Pins &pins) {
+  // The clones aren't JS's: with updateRuntimeShadowNodeReferencesOnCommit, a React commit points
+  // JS's references at the nodes it commits, and React clones the next version of a view from its
+  // reference. A pinned one would carry the pin into every later commit: the view's own size
+  // would be the pin's, its `base` too, and it couldn't grow or shrink again.
   auto cloned = root.cloneMultiple(families, [&](const ShadowNode &node, const ShadowNodeFragment &fragment) {
     auto it = pins.find(node.getTag());
     if (it == pins.end() || !families.contains(node.getFamilyShared())) {
-      return node.clone({.props = ShadowNodeFragment::propsPlaceholder(), .children = fragment.children, .state = node.getState()});
+      return node.clone(
+          {.props = ShadowNodeFragment::propsPlaceholder(), .children = fragment.children, .state = node.getState(), .runtimeShadowNodeReference = false});
     }
     const auto &pin = it->second;
     PropsParserContext context{node.getSurfaceId(), *node.getContextContainer()};
@@ -1381,7 +1386,7 @@ RootShadowNode::Unshared LayoutAnimator::applyPins(
         }
       }
     }
-    return node.clone({.props = props, .children = fragment.children, .state = node.getState()});
+    return node.clone({.props = props, .children = fragment.children, .state = node.getState(), .runtimeShadowNodeReference = false});
   });
   return cloned ? std::static_pointer_cast<RootShadowNode>(cloned) : std::static_pointer_cast<RootShadowNode>(root.ShadowNode::clone({}));
 }
@@ -1467,7 +1472,11 @@ RootShadowNode::Unshared LayoutAnimator::shadowTreeWillCommit(
     const double target[2] = {natural.frame.size.width, natural.frame.size.height};
     if (!r->animating) {
       auto mounted = LayoutableShadowNode::computeLayoutMetricsFromRoot(*r->family, *oldRoot, {});
-      if (mounted == EmptyLayoutMetrics || mounted.frame.size == natural.frame.size) {
+      // Less than a pixel is layout's rounding (a view that moves can round to another size).
+      const auto pixel = 1 / std::max<Float>(natural.pointScaleFactor, 1);
+      if (mounted == EmptyLayoutMetrics ||
+          (std::abs(mounted.frame.size.width - natural.frame.size.width) < pixel &&
+           std::abs(mounted.frame.size.height - natural.frame.size.height) < pixel)) {
         continue;
       }
       const double from[2] = {mounted.frame.size.width, mounted.frame.size.height};

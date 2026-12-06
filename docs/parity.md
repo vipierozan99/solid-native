@@ -24,7 +24,7 @@ debug and release). **iOS has never been built.** Read every "Same" below as "Sa
 |---|---|
 | Platform | Android only. iOS is the biggest gap and the riskiest one. |
 | Rendering | Fabric, through our own renderer. Even with React or faster (benchmark.md). |
-| Core components | The common ones exist. The long tail is missing: SectionList, ImageBackground, Touchables, horizontal lists. |
+| Core components | The common ones exist. The long tail is missing: SectionList, ImageBackground, horizontal lists. |
 | Imperative APIs | RN's own (`Alert`, `Linking`, `Share`, `AppState`, …) from core, checked on device. The environment (`windowDimensions()`, `colorScheme()`, `fontScale()`) is signals. |
 | Styling | RN's keys, types and CSS-like strings (shadows, filters, gradients), `StyleSheet`, `PlatformColor`. |
 | Touch and gestures | One gesture system (RNGH) for everything, by design. Pressable has focus but no ripple or hover. |
@@ -69,8 +69,8 @@ docs/components.md has the details.
 | `ImageBackground` | Missing | A `View` plus an absolute `Image` covers it. | S |
 | `TextInput` | Different | See "Text input" below. | |
 | `Pressable` | Partial | Press, long press, in and out, `hitSlop`, focus, blur, keyboard press. No `android_ripple`, no hover (`onHoverIn`/`Out`). | M |
-| `TouchableOpacity`, `TouchableHighlight`, `TouchableWithoutFeedback` | Missing | Use `Pressable` with a style function. Thin wrappers would help ports. | S |
-| `Button` | Missing | Use `Pressable`. | S |
+| `TouchableOpacity`, `TouchableHighlight`, `TouchableWithoutFeedback` | Same | On `Pressable`'s presses (`core/src/touchables.tsx`). TouchableOpacity's fade back runs in JS, where RN's runs on its native driver. No `TouchableNativeFeedback` (needs the ripple). | — |
+| `Button` | Same | Android's look; dims while pressed where RN's ripples. | — |
 | `Switch` | Same | | |
 | `ActivityIndicator` | Same | | |
 | `Modal` | Same | | |
@@ -256,8 +256,7 @@ In priority order.
    scrolling up.
 5. **Ecosystem wrappers** (per library). Bottom sheets.
 6. **Testing** (S). The CI emulator job (testing.md, "Order").
-7. **Pressable feedback** (M). `android_ripple` and hover; Touchable and Button wrappers for
-   ports.
+7. **Pressable feedback** (M). `android_ripple` and hover, then `TouchableNativeFeedback`.
 8. **DevTools' Solid tree** (L). devtools.md, "Plan".
 9. **Shipping** (M). A physical device, a store build, OTA updates, the dev client.
 

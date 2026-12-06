@@ -290,6 +290,16 @@ export { nativeComponent, type NativeComponentConfig } from "./native-component"
 export { List, type ListHandle, type ListProps } from "./list";
 export type { AccessibilityProps, AccessibilityState, AccessibilityValue, Role } from "./accessibility-props";
 export { Pressable, type PressableProps, type PressableState } from "./pressable";
+export {
+  Button,
+  TouchableHighlight,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  type ButtonProps,
+  type TouchableHighlightProps,
+  type TouchableOpacityProps,
+  type TouchableWithoutFeedbackProps,
+} from "./touchables";
 export { Text, type TextProps } from "./text";
 export { TextInput, type TextInputChangeEvent, type TextInputHandle, type TextInputProps } from "./text-input";
 export { createPress, type PressConfig, type Rect, type RectOrSize } from "./press";

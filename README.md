@@ -16,8 +16,12 @@ Network ([docs/devtools.md](docs/devtools.md)).
 | Package | What it is |
 |---|---|
 | `packages/renderer` (`@solid-native/renderer`) | Solid universal renderer over `nativeFabricUIManager`: JS host-node mirror, one batched commit per flush, event routing, surface start/stop, JSX types. `./testing` exports `FakeFabric`. |
-| `packages/core` (`@solid-native/core`) | `View`, `Text` (nested text becomes `RCTVirtualText`), `Pressable` (on a port of RN's `Pressability`), `ScrollView` (host structure only), `TextInput` (native-owned text, commands, UI-thread `format`), `List`, and the component kit: `Image`, `Switch`, `ActivityIndicator`, `Modal`, `SafeAreaView`, `KeyboardAvoidingView`, `StatusBar`, `RefreshControl`, `Keyboard` ([docs/components.md](docs/components.md)). |
-| `packages/animated` (`@solid-native/animated`) | UI-thread values: `createUIValue`, `createUIMemo`, `toUI`, `toJS`, UI values in style props (colors too), `withTiming`/`withSpring`/`withDecay`, `withDelay`/`withSequence`/`withRepeat`, `on<Event>UI` handlers and `pan`. Graph on the worklets UI runtime, C++ module over RN's AnimationBackend. `./babel` rejects JS signals in worklets; `./testing` runs the graph in Node. |
+| `packages/core` (`@solid-native/core`) | `View`, `Text` (nested text becomes `RCTVirtualText`), `Pressable` (RN's press behavior on an RNGH tap), `ScrollView` (an RNGH Native gesture, `keyboardShouldPersistTaps`, `keyboardDismissMode`), `TextInput` (native-owned text, commands, UI-thread `format`), `List`, and the component kit: `Image`, `Switch`, `ActivityIndicator`, `Modal`, `SafeAreaView`, `KeyboardAvoidingView`, `StatusBar`, `RefreshControl`, `Keyboard` ([docs/components.md](docs/components.md)). |
+| `packages/animated` (`@solid-native/animated`) | UI-thread values: `createUIValue`, `createUIMemo`, `toUI`, `toJS`, UI values in style props (colors too), `withTiming`/`withSpring`/`withDecay`, `withDelay`/`withSequence`/`withRepeat`, `on<Event>UI` handlers, and entering/exiting, layout and shared transitions ([docs/transitions.md](docs/transitions.md)). Its API next to Reanimated's: [docs/animated.md](docs/animated.md), "Compared with Reanimated". Graph on the worklets UI runtime, C++ module over RN's AnimationBackend. `./babel` rejects JS signals in worklets; `./testing` runs the graph in Node. |
+| `packages/gestures` (`@solid-native/gestures`) | Gestures on react-native-gesture-handler 3.5's native recognizers, driven from Solid: `create<Kind>Gesture`, relations and composition, `GestureDetector`, a root view and gesture host around every surface (no `GestureHandlerRootView` to write). Core's `Pressable`, `ScrollView`, `<Text onPress>` and `Switch` are gestures in it. Callbacks run in JS, or on the UI thread when they're worklets. `./testing` exports `FakeGestureHandler` ([docs/gestures.md](docs/gestures.md)). |
+| `packages/navigation` (`@solid-native/navigation`) | A native stack on react-native-screens ([docs/navigation.md](docs/navigation.md)). |
+| `packages/expo` (`@solid-native/expo`) | Expo's runtime without React, a config plugin for `expo prebuild`, and Expo modules' views as Solid components. |
+| `packages/metro-config`, `packages/babel-preset`, `packages/create-solid-native` | `withSolidNative(config)` for Metro, the Babel preset (Solid's JSX, worklets), and the app template's generator. |
 | `apps/example` | Bare RN 0.88.1 app (Android/iOS) on a React-free startup. Opens on a playground menu (`src/Playground.tsx`) with a demo of each feature (basics, components, the component kit, text input, UI values, scroll and pan, swipe rows, motion, bottom sheet, animation gallery, fetch with Solid 2's async, console logging for DevTools) and the checks and measurements (mount checks, the animation and renderer benchmarks, the UI-thread spike, the same-frame check, registry growth); Back or the "‹ Playground" button returns to it. `--es screen <id>` opens a screen directly, still with the way back; JSI call costs (`jsi`) opens only that way. `pnpm check:bundle` bundles it and fails if React gets in. |
 
 JSX is compiled by `@solidjs/babel-plugin` with `generate: "universal"` and
@@ -48,9 +52,10 @@ pnpm typecheck
   skips them.
 - Discrete events (taps) flush and commit synchronously. Continuous ones (move, scroll,
   layout) wait for the microtask commit.
-- Touches drive a JS gesture responder system (`responder.ts`, RN's `ResponderEventPlugin`
-  semantics: capture/bubble negotiation, termination requests, `setIsJSResponder`).
-  `Pressable` runs RN's `Pressability` state machine on top of it, ported unchanged.
+- Touch events (`onTouchStart` and the rest) bubble and capture like React's, but only
+  observe: there's no JS responder. Presses, scroll views, switches and text links are
+  react-native-gesture-handler gestures, arbitrated natively with the app's own gestures
+  ([docs/gestures.md](docs/gestures.md), which also compares it with RN + RNGH + Reanimated).
 - `registerApp(appKey, App)` installs `RN$AppRegistry` / `RN$stopSurface`, the globals native
   calls to start and stop surfaces (`AppRegistryBinding.cpp`), replacing React's `AppRegistry`.
 

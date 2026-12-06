@@ -88,6 +88,39 @@ const height = createUIMemo(() => {
 Colors that aren't strings (`PlatformColor`) aren't
 supported in UI values.
 
+## Compared with Reanimated
+
+Solid Native doesn't use Reanimated. This package is built on the same base
+(`react-native-worklets` for the UI runtime, and RN's C++ `AnimationBackend` to commit), and
+keeps Reanimated's names where it can.
+
+| Reanimated | Here |
+|---|---|
+| `useSharedValue(0)` | `createUIValue(0)` |
+| `sv.value` in a worklet; `sv.value = v` | `x()` (tracked); `x.set(v)` |
+| `sv.value` read from JS (synchronous) | Not possible: JS can't read a UI value. `toJS(x)` mirrors it into a JS signal, at most once per UI flush |
+| `sv.value = v` from JS (lands on the UI thread when it gets there) | `x.set(v)`: delivered with the JS commit of the same task, so it lands in the same frame as the JS changes made alongside it |
+| `useDerivedValue(() => ...)` | `createUIMemo(() => { "worklet"; ... })`, which depends on what it read last time, as a Solid memo |
+| `useAnimatedStyle(() => ({ opacity: sv.value }))` on an `Animated.View` | A UI value or memo directly in any component's style: `<View style={{ opacity: x }} />`. No `Animated.*` components |
+| `useAnimatedProps` | Style keys only |
+| JS state used in a worklet (captured as of the render) | `toUI(() => jsValue())`: a UI value that follows the JS expression. The Babel plugin fails the build when a worklet reads a JS signal |
+| `useAnimatedReaction`, `runOnJS` | `toJS` for values; `scheduleOnRN` to call JS from a worklet |
+| `useAnimatedScrollHandler`, `useEvent` | `on<Event>UI` props (`onScrollUI`, `onTouchMoveUI`): any Fabric event, on the UI thread |
+| `withTiming`, `withSpring`, `withDecay`, `withDelay`, `withSequence`, `withRepeat`, `Easing`, `interpolate`, `interpolateColor` | The same names, with their main options (API above); `interpolate` takes `"clamp"` or nothing, not Reanimated's per-side extrapolation. Springs and decay are solved in closed form |
+| `cancelAnimation(sv)` | Any `set` cancels the running animation (its callback gets `false`) |
+| `entering`, `exiting`, `layout`, `sharedTransitionTag`, `FadeIn`..., `Keyframe` | The same props and builders (docs/transitions.md), on a different mechanism |
+| Gesture callbacks as worklets (RNGH with Reanimated) | `@solid-native/gestures`: callbacks marked `"worklet"` run on the UI thread through this package's event listener (docs/gestures.md) |
+| Reanimated's Babel plugin makes hook callbacks worklets | `@solid-native/animated/babel` makes function literals given to `createUIMemo`, `on<Event>UI` and `TextInput`'s `format` worklets; elsewhere (gesture callbacks) write `"worklet"` |
+| `useAnimatedKeyboard`, `useScrollViewOffset`, `measure`, `scrollTo` from a worklet | Not provided |
+
+Under the hood it differs in two ways that show:
+
+- **Lifetimes follow Solid owners**, not hooks. A value, memo or binding made in a component
+  lives until that component's owner is disposed; there are no dependency arrays.
+- **Commits.** Like Reanimated's default, the UI thread's writes go through shadow tree
+  commits, one per flush, layout props included ("How it works"). JS's writes ride the
+  renderer's commit instead of a separate hop, which is what puts them in the same frame.
+
 ## Setup
 
 The app needs `react-native-worklets` 0.14 (its Babel plugin, after this package's) and two React Native feature

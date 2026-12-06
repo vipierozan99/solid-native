@@ -54,6 +54,9 @@ and a Solid app has none. See [the plan](#plan) for a Solid one.
   (handlers show as `ƒ`), its style is one `style` attribute, and `component` is the app
   component it was created in (`Inbox`, from Solid's owner names; Solid Native's primitives and
   Solid's control flow are skipped). Views added, removed and changed show up as they happen.
+  The gesture root view and gesture host around every surface (docs/gestures.md) are left out:
+  a surface shows the app. A `GestureDetector`'s or a `ScrollView`'s `RNGestureHandlerDetector`
+  shows, around its child; a `Pressable` or `<Text onPress>` is just its view.
 - **Hover** a node to outline its view on the device, as Chrome does a page's: content
   (blue), padding (green), border (yellow) and margin (orange).
 - **Pick a view by touch**: the arrow at the top left (or Ctrl+Shift+C), then touch the device.

@@ -54,8 +54,8 @@ React isn't in it.
 2. **The bundle loads.** Metro warns that `react-native/src/private/setup/setUpPerformance` isn't in
    RN's `exports`. That's expected and falls back to the file
    (`packages/renderer/src/setup.ts`). Logcat also shows one "Deep imports from the 'react-native'
-   package are deprecated" warning per RN module imported by `setup.ts` and `pressability.ts`;
-   also expected. LogBox is stubbed (React must never load, see README),
+   package are deprecated" warning per RN module the Metro config redirects to
+   (`packages/metro-config/react-native-without-react.js`); also expected. LogBox is stubbed (React must never load, see README),
    so JS errors show up in the Metro terminal and in
    `adb logcat ReactNativeJS:V ReactNative:V *:S`, not in an in-app LogBox. A native red box
    may or may not appear.

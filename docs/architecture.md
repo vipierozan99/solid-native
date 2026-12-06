@@ -359,10 +359,10 @@ function SwipeRow(props: { contact: Contact }) {
 
 ### Layer 5: Core component library (`@solid-native/core`)
 
-- `View`, `Image`, `Pressable` (port Pressability's state machine; its logic is mostly framework-agnostic).
+- `View`, `Image`, `Pressable` (RN's press state machine, driven by an RNGH tap instead of the JS responder: docs/gestures.md).
 - `Text` with nested virtual text and ancestor context.
 - `TextInput` with UI-thread `format` and native-owned text.
-- `ScrollView` with UI-thread scroll events.
+- `ScrollView` with UI-thread scroll events, a Native gesture in RNGH's arbitration, `keyboardShouldPersistTaps` and `keyboardDismissMode`.
 - Recycling list primitive.
 - `Modal`, `KeyboardAvoidingView`, `SafeAreaView`, `Switch`, `ActivityIndicator`, `StatusBar`, `RefreshControl` (docs/components.md).
 - Style system: StyleSheet-compatible object styles; UI values accepted in style props.

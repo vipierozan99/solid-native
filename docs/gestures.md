@@ -5,7 +5,9 @@ Solid through `@solid-native/gestures`. Every built-in interactive component (`P
 `ScrollView`, `<Text onPress>`, `Switch`) is a gesture in that system, so they all arbitrate
 with each other, and with your gestures, in one place: natively.
 
-This page is the design record; the status table at the end says what's done and checked.
+This page has how touch works now, how it differs from React Native with RNGH and Reanimated,
+then the design record: how it was built, what was checked on device, the decisions with their
+alternatives, and a status table.
 
 [react-native-gesture-handler]: https://docs.swmansion.com/react-native-gesture-handler/
 
@@ -33,9 +35,9 @@ responder. Everything else is undefined, which is where the familiar bugs come f
 
 In React Native these are hard to avoid because third-party JS components bring their own
 responder code. Solid Native has no such components: React components can't run under Solid,
-and every responder user in this repo is ours (`Pressable` through `Pressability`, `Switch`,
-`Modal`, and `@solid-native/animated`'s `pan`). So the conflict can be designed out instead of
-managed.
+and every responder user in this repo was ours (`Pressable` through `Pressability`, `Switch`,
+`Modal`, and `@solid-native/animated`'s `pan`). So the conflict was designed out instead of
+managed: all of them moved onto RNGH, and the responder was removed.
 
 ## Design rules
 
@@ -64,6 +66,60 @@ ignores `requestDisallowInterceptTouchEvent` still misbehaves; system gestures (
 swipe, Android predictive back) are only partly coordinated; two scroll views on the same
 axis need an explicit relation, because that ambiguity is real.
 
+## Compared with React Native, RNGH and Reanimated
+
+For someone coming from an RN app with RNGH and Reanimated. Animation values (shared values,
+animated styles) are compared in docs/animated.md, "Compared with Reanimated".
+
+### What you write
+
+| In RN + RNGH + Reanimated | In Solid Native |
+|---|---|
+| `<GestureHandlerRootView>` at the app root, and again inside each `Modal` (Android) | Nothing: every surface and every `Modal` has one |
+| RNGH 3 hooks (`usePanGesture({...})`) or RNGH 2's builder (`Gesture.Pan().onUpdate(...)`) | `createPanGesture({...})`, RNGH 3's config names and callbacks (`onBegin`, `onActivate`, `onUpdate`, `onDeactivate`, `onFinalize`); no builder |
+| `Gesture.Simultaneous`, `Gesture.Exclusive`, `Gesture.Race` / RNGH 3's composition hooks | `simultaneous(...)`, `exclusive(...)`, `competing(...)` |
+| `GestureDetector` from RNGH | `GestureDetector` from `@solid-native/gestures` (one gesture, one native child) |
+| Callbacks become worklets when Reanimated is installed | A callback runs on the UI thread only if it's marked `"worklet"`; all of a gesture's callbacks are worklets, or none (mixing throws) |
+| `runOnJS(fn)(...)` / `scheduleOnRN` | `scheduleOnRN(fn, ...)` from `react-native-worklets` |
+| Shared values in gesture config | Plain values or getters; a getter that changes sends the new config |
+| RN `Pressable`, `Touchable*`, RNGH's `Pressable`, `RectButton`, `BorderlessButton` | `Pressable` (core), which is already a gesture. No `Touchable*`, no RNGH buttons |
+| RNGH's `ScrollView` / `FlatList` (to relate a gesture to scrolling) | Core's `ScrollView` and `List`: already gestures. Pass `gesture={createScrollGesture()}` to name it in a relation |
+| `simultaneousHandlers={ref}` / `waitFor={ref}` on RNGH components | `simultaneousWith`, `requireToFail`, `block` on gestures and on `Pressable`, taking gestures |
+| RNGH's `Swipeable`, `DrawerLayout` | Not provided: build them from `createPanGesture` (the swipe-row and sheet demos) |
+| `PanResponder`, `onStartShouldSetResponder` and the other `onResponder*` props | Not supported: there's no responder. The props do nothing. Use a gesture |
+| `onTouchStart` / `Move` / `End` / `Cancel` | The same, observe-only. They can't claim a touch; a gesture activating cancels them |
+| `keyboardShouldPersistTaps`, `keyboardDismissMode` | The same props and modes |
+| RNGH's jest utilities (`fireGestureHandler`) | `FakeGestureHandler` from `@solid-native/gestures/testing`, installed for every test file |
+
+### How it behaves differently
+
+- **One arbitration.** In RN, a responder `Pressable` inside an RNGH pan can show pressed, or
+  even fire, before RNGH cancels it, and RNGH relations can't name it. Here every press, scroll
+  view, switch and text link is an RNGH handler, so relations name any of them, and a press
+  ends without `onPress` the moment anything else activates.
+- **A scroll view is always a gesture.** RN's plain `ScrollView` is outside RNGH's world unless
+  swapped for RNGH's; here it's the only kind.
+- **Nested presses:** the innermost presses, as with RN's responder, but decided among RNGH's
+  taps: an inner press that begins makes the outer one yield for that touch.
+- **A switch keeps its drag.** Its gesture activates on touch down and can't be interrupted, as
+  RNGH's own `Switch`; RN's plain `Switch` inside an RNGH swipe can lose it.
+- **Pressable text** is hit-tested natively per span, as in RN; its tap is an RNGH handler
+  rather than a responder.
+- **`keyboardShouldPersistTaps="never"`** blocks presses and `Switch` toggles inside, as RN does,
+  but not a third-party native control that has no gesture of ours (see "Keyboard taps").
+- **No Reanimated.** Worklet callbacks run on the UI thread through `@solid-native/animated`'s
+  event listener, not Reanimated's event handlers. Reanimated isn't installed, and its hooks
+  don't exist here.
+- **Not yet:** `Pressable`'s `android_ripple`, hover and focus props; iOS, which has never been
+  built.
+
+### What stays the same
+
+RNGH's native layer does the recognizing, unchanged: its recognizers, orchestrator, root view
+and detector view, and RNGH 3's gesture kinds, config options, states and event payloads. So
+RNGH's docs on what a config option does apply. The package pins RNGH `~3.5.1`; a test fails
+when the RNGH files it mirrors change.
+
 ## How it works
 
 RNGH 3 has three layers. We keep its native layer and replace its React layer:
@@ -75,6 +131,21 @@ RNGH 3 has three layers. We keep its native layer and replace its React layer:
 | Turbo module protocol (`RNGestureHandlerModule`) | codegen spec | called directly |
 | Gesture objects, config, relations, event → callback state machine | React hooks | Solid primitives (`createPanGesture`, ...) |
 | `GestureDetector`, root view, `Pressable`, `ScrollView` wrapper | React components | Solid components |
+
+Inside a surface, the host tree is:
+
+```
+RNGestureHandlerRootView        (Android; the surface wrapper)
+└─ RNGestureHandlerDetector     the window's gesture host: Pressable and <Text onPress> taps,
+   │                            as virtual children keyed by view tag
+   └─ the app
+      ├─ RNGestureHandlerDetector   a GestureDetector of yours, or a ScrollView's
+      │  └─ its one child view
+      └─ ...
+```
+
+A `Modal` has the same wrapper inside its window. DevTools' tree and `FakeFabric.root()` leave
+the wrapper out.
 
 ### The protocol (RNGH 3.5.1, read from its source)
 

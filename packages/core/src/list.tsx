@@ -1,6 +1,8 @@
 import { createMemo, createSignal, For, type Accessor } from "solid-js";
 import type { JSX, NativeSyntheticEvent } from "@solid-native/renderer";
+import type { NativeGesture } from "@solid-native/gestures";
 import { ScrollView, View, type Style } from "./index";
+import type { KeyboardShouldPersistTaps } from "./keyboard-taps";
 
 export interface ListProps<T> {
   /** The items. Only the rows near the visible part of the list are rendered. */
@@ -24,6 +26,12 @@ export interface ListProps<T> {
   /** Default 400. */
   onEndReachedThreshold?: number;
   onScroll?: (event: NativeSyntheticEvent) => void;
+  /** The scroll view's gesture, for your gestures to relate to (`ScrollView`'s `gesture`). */
+  gesture?: NativeGesture;
+  /** As `ScrollView`'s. */
+  keyboardShouldPersistTaps?: KeyboardShouldPersistTaps;
+  /** As `ScrollView`'s. */
+  keyboardDismissMode?: "none" | "on-drag" | "interactive";
   style?: Style;
   contentContainerStyle?: Style;
   testID?: string;
@@ -194,6 +202,9 @@ export function List<T>(props: ListProps<T>): JSX.Element {
   return (
     <ScrollView
       testID={props.testID}
+      gesture={props.gesture}
+      keyboardShouldPersistTaps={props.keyboardShouldPersistTaps}
+      keyboardDismissMode={props.keyboardDismissMode}
       style={props.style}
       contentContainerStyle={props.contentContainerStyle}
       ref={(node: { dispatchCommand(name: string, args: unknown[]): void }) => (scroller = node)}

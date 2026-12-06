@@ -7,11 +7,11 @@ below. The playground's "Component kit" screen (`--es screen kit`) shows all of 
 
 | Component | Native view (Android / iOS) | Notes |
 | --- | --- | --- |
-| `Switch` | `AndroidSwitch` / `Switch` | Controlled: a toggle the app doesn't take flips back. |
+| `Switch` | `AndroidSwitch` / `Switch` | Controlled: a toggle the app doesn't take flips back. A gesture that keeps its drag from a scroll or swipe around it. |
 | `ActivityIndicator` | `AndroidProgressBar` / `ActivityIndicatorView` | `size`: `small` (20), `large` (36) or a number. |
 | `Image` | `RCTImageView` | `source` as in RN (`require`, `{ uri, headers }`, several sizes), or `src`. |
 | `StatusBar` | `StatusBarManager` module | Renders nothing; a stack of mounted bars, last one wins. |
-| `Modal` | `RCTModalHostView` | Content in a window of its own; Back calls `onRequestClose`. |
+| `Modal` | `RCTModalHostView` | Content in a window of its own, with its own gesture root; Back calls `onRequestClose`. |
 | `SafeAreaView` | `RCTSafeAreaView` | Pads by the system bars and cutout, on Android too. |
 | `KeyboardAvoidingView` | `RCTView` | `padding`, `height` or `position` by what the keyboard covers. |
 | `RefreshControl` | `AndroidSwipeRefreshLayout` / `PullToRefreshView` | For `ScrollView`'s `refreshControl`. |
@@ -33,6 +33,10 @@ const [refreshing, setRefreshing] = createSignal(false);
 ```
 
 ## Differences from RN
+
+Touch is different throughout: `Pressable`, `ScrollView`, `Switch`, `<Text onPress>` and
+`Modal` are react-native-gesture-handler gestures, and there's no JS responder. docs/gestures.md,
+"Compared with React Native, RNGH and Reanimated", has what that changes.
 
 - **`StatusBar`, with nothing mounted, follows the color scheme.** RN goes back to `default`,
   which on Android means light icons: on a light app they vanish once the last `<StatusBar>`

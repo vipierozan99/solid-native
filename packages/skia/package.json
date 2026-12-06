@@ -1,0 +1,29 @@
+{
+  "name": "@solid-native/skia",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Skia for Solid Native: a Canvas and Solid components over @shopify/react-native-skia's native drawing, without its React code. Needs @shopify/react-native-skia 2.14 and @solid-native/animated in the app.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "peerDependencies": {
+    "@shopify/react-native-skia": "^2.14.0",
+    "@solid-native/animated": "workspace:*",
+    "@solid-native/core": "workspace:*",
+    "@solid-native/renderer": "workspace:*",
+    "react-native-worklets": "^0.14.1",
+    "solid-js": "^2.0.4"
+  },
+  "devDependencies": {
+    "@shopify/react-native-skia": "2.14.0",
+    "@solid-native/animated": "workspace:*",
+    "@solid-native/core": "workspace:*",
+    "@solid-native/renderer": "workspace:*",
+    "solid-js": "2.0.4"
+  }
+}

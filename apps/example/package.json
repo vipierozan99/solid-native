@@ -8,11 +8,13 @@
     "start": "react-native start"
   },
   "dependencies": {
+    "@shopify/react-native-skia": "^2.14.0",
     "@solid-native/animated": "workspace:*",
     "@solid-native/core": "workspace:*",
     "@solid-native/gestures": "workspace:*",
     "@solid-native/navigation": "workspace:*",
     "@solid-native/renderer": "workspace:*",
+    "@solid-native/skia": "workspace:*",
     "@solid-native/svg": "workspace:*",
     "react": "19.3.0",
     "react-native": "0.88.1",

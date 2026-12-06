@@ -19,6 +19,7 @@ import { RefsDemo } from "./RefsDemo";
 import { TextInputDemo } from "./TextInputDemo";
 import { KeyboardDemo } from "./KeyboardDemo";
 import { ListDemo } from "./ListDemo";
+import { SkiaDemo } from "./SkiaDemo";
 import { SvgDemo } from "./SvgDemo";
 import { StackDemo } from "./StackDemo";
 import { TabsDemo } from "./TabsDemo";
@@ -100,6 +101,12 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
         title: "SVG",
         detail: "shapes, a gradient and text on react-native-svg's native views; a ring that fills with a UI value",
         render: () => <SvgDemo />,
+      },
+      {
+        id: "skia",
+        title: "Skia",
+        detail: "Skia drawing on react-native-skia's native view: shapes, effects, text; a dot and a path animated on the UI thread",
+        render: () => <SkiaDemo />,
       },
     ],
   },

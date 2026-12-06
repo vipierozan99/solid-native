@@ -85,6 +85,8 @@ The plugin:
   `src/testing/react-native/`), and strips Flow from the RN style converters that run as they are.
 - Loads `@solid-native/animated` without its native bridge: react-native-worklets can't load in
   Node, so `render` runs the UI graph in the test (`installTestUIThread`).
+- Loads `@solid-native/skia` without its native setup: a test installs its fake,
+  `installFakeSkia()` from `@solid-native/skia/testing` (skia.md, "Testing").
 - Adds a setup file: a fake gesture handler module, and cleanup after each test.
 
 The API, after React Native Testing Library:

@@ -199,7 +199,8 @@ docs/dx.md, "Libraries" and "Expo", has the details.
 | TurboModules and autolinking | Same | | |
 | Libraries that import `react-native` for imperative APIs | Same | Through the shim. React APIs read as `undefined`. | |
 | Libraries whose API is React components or hooks | Missing | For example bottom sheets, `react-native-mmkv`'s hooks (its imperative API works). Each needs a Solid wrapper. | per library |
-| `react-native-svg` | Same | `@solid-native/svg` (svg.md): every element and filter react-native-svg draws, touch on shapes, `SvgXml` and `SvgUri`, UI values in number props. No `SvgCss` (`<style>` and classes), `LocalSvg`, or the elements' ref methods (`getBBox`, `toDataURL`). | |
+| `react-native-svg` | Same | `@solid-native/svg` (svg.md): every element and filter react-native-svg draws, touch on shapes, `SvgXml` and `SvgUri`, UI values in number props, `fill`, `stroke` and transforms. No `SvgCss` (`<style>` and classes), `LocalSvg`, or the elements' ref methods (`getBBox`, `toDataURL`). | |
+| `@shopify/react-native-skia` | Same | `@solid-native/skia` (skia.md): every element, its recorder and native view, UI values in any prop animating on the UI thread, loaders as accessors. No `onSize`, offscreen element helpers, or web. | |
 | Expo CLI: `expo start`, `prebuild`, config plugins, `export:embed` | Same | | |
 | Expo modules with an imperative API | Same | `expo-constants`, `expo-file-system` and `expo-keep-awake` were checked. | |
 | Expo modules' native views | Different | `requireNativeView`. `expo-image` and `expo-linear-gradient` were checked. | |
@@ -262,5 +263,5 @@ In priority order.
 Done since this list was first written: RN's imperative APIs, the environment as signals,
 `StyleSheet`, `PlatformColor` and RN's style types (styling.md); safe areas in core; refs in
 worklets, UI values in any prop and swipe to close the keyboard (animated.md); native bottom
-tabs and deep links (navigation.md); SVG (svg.md); testing for apps (testing.md, "Testing an
+tabs and deep links (navigation.md); SVG (svg.md); Skia (skia.md); testing for apps (testing.md, "Testing an
 app").

@@ -1,3 +1,4 @@
+/// <reference path="./react-native-svg.d.ts" />
 /**
  * SVG for Solid Native (docs/svg.md): react-native-svg's native views, with Solid components in
  * place of its React ones. The app needs react-native-svg 15.16 installed (for its native code);

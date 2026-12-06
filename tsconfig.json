@@ -11,10 +11,7 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "types": ["node"],
-    "customConditions": ["browser", "development"],
-    // @solid-native/svg imports react-native-svg's prop extraction from its sources; typed by
-    // our declarations, as its TypeScript isn't written for these settings.
-    "paths": { "react-native-svg/src/lib/extract/*": ["./packages/svg/src/vendor/*.d.ts"] }
+    "customConditions": ["browser", "development"]
   },
   "include": ["packages/*/src", "packages/*/test", "apps/*/src", "apps/*/test", "apps/*/e2e", "templates/*/src", "vitest.config.ts", "vitest.e2e.config.ts"]
 }

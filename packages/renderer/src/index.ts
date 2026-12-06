@@ -1,3 +1,6 @@
+/// <reference path="./react-native.d.ts" />
+/// <reference path="./react-native-style.d.ts" />
+/// <reference path="./normalize-colors.d.ts" />
 /**
  * The module `@solidjs/babel-plugin` compiles JSX against (`moduleName`, `generate: "universal"`).
  * Compiled code imports the renderer primitives and the control-flow built-ins from here.

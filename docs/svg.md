@@ -58,9 +58,10 @@ react-native-svg's, so its docs and examples apply.
 
 Each component ports its element's `render()` from react-native-svg 15.16: the same native
 component and the same native props. The prop conversion is react-native-svg's own code, imported
-from its sources (`react-native-svg/src/lib/extract/*`): fill and stroke become brushes, transform
-props become a matrix, a viewBox becomes its parts. Those files are plain TypeScript that only
-needs `processColor` from `react-native`, which the app's React-free `react-native` provides
+compiled (`react-native-svg/lib/module/lib/extract/*`, typed by our own declarations, as the
+package's TypeScript sources don't pass strict settings): fill and stroke become brushes, transform
+props become a matrix, a viewBox becomes its parts. Those modules only
+need `processColor` from `react-native`, which the app's React-free `react-native` provides
 (docs/dx.md, "Libraries"). The responder code (touch handling), the gradient and filter code and the
 markup parser use React, so the package has its own versions of them.
 

@@ -1,6 +1,6 @@
 import { children as resolveChildren } from "solid-js";
 import { extractOpacity, type Props } from "./extract";
-import extractBrush from "react-native-svg/src/lib/extract/extractBrush";
+import extractBrush from "react-native-svg/lib/module/lib/extract/extractBrush";
 import { processColor, type JSX } from "@solid-native/renderer";
 import { svgNode } from "./node";
 import type * as T from "./types";

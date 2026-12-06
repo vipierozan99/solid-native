@@ -1,5 +1,6 @@
-// RN publishes no types for deep imports (`"types": null` in its exports map). We deep-import
-// so Metro bundles only these modules: the `react-native` index would pull in React.
+// RN publishes no types for deep imports (`"types": null` in its exports map). Our packages deep-import
+// so Metro bundles only these modules: the `react-native` index would pull in React. The renderer's
+// index references this file, so these types come along wherever any package is imported.
 declare module "react-native/Libraries/Utilities/Platform" {
   const Platform: { OS: "android" | "ios" | (string & {}) };
   export default Platform;
@@ -70,4 +71,12 @@ declare module "react-native/Libraries/Utilities/Appearance" {
   export function getColorScheme(): "light" | "dark" | null | undefined;
   export function setColorScheme(scheme: "light" | "dark" | "auto" | "unspecified"): void;
   export function addChangeListener(listener: (preferences: { colorScheme: "light" | "dark" | null | undefined }) => void): { remove(): void };
+}
+
+declare module "react-native/Libraries/Utilities/BackHandler" {
+  const BackHandler: {
+    /** Return true to keep the press; false hands it to the next handler, then the activity. */
+    addEventListener(event: "hardwareBackPress", handler: () => boolean): { remove(): void };
+  };
+  export default BackHandler;
 }

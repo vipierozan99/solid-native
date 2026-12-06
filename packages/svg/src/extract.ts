@@ -1,13 +1,13 @@
 import { isUIValue } from "@solid-native/renderer";
-// react-native-svg's own prop extraction, in plain TypeScript (no React): its sources are what
-// its package ships for React Native, and Metro compiles them like ours. Typed by ./vendor/ (tsconfig.json "paths").
-import extractFill from "react-native-svg/src/lib/extract/extractFill";
-import extractStroke from "react-native-svg/src/lib/extract/extractStroke";
-import extractTransform from "react-native-svg/src/lib/extract/extractTransform";
-import extractOpacity from "react-native-svg/src/lib/extract/extractOpacity";
-import extractViewBox from "react-native-svg/src/lib/extract/extractViewBox";
-import extractPolyPoints from "react-native-svg/src/lib/extract/extractPolyPoints";
-import extractLengthList from "react-native-svg/src/lib/extract/extractLengthList";
+// react-native-svg's own prop extraction (no React), as its package ships it compiled
+// (lib/module). Typed by ./react-native-svg.d.ts.
+import extractFill from "react-native-svg/lib/module/lib/extract/extractFill";
+import extractStroke from "react-native-svg/lib/module/lib/extract/extractStroke";
+import extractTransform from "react-native-svg/lib/module/lib/extract/extractTransform";
+import extractOpacity from "react-native-svg/lib/module/lib/extract/extractOpacity";
+import extractViewBox from "react-native-svg/lib/module/lib/extract/extractViewBox";
+import extractPolyPoints from "react-native-svg/lib/module/lib/extract/extractPolyPoints";
+import extractLengthList from "react-native-svg/lib/module/lib/extract/extractLengthList";
 
 export { extractOpacity, extractViewBox, extractPolyPoints, extractLengthList, extractTransform };
 

@@ -1,0 +1,258 @@
+# Testing
+
+Status: design, nothing below "What exists" is built yet.
+
+Two test suites exist: JS against a fake Fabric, and the LayoutAnimator's rewrites in C++ on the
+device. Nothing runs the whole path (a commit from JS, Fabric's C++ core, the mount pipeline and
+LayoutAnimator, Android's views, pixels) and checks the result. Every recent transition bug lived
+on that path and was checked by eye or with throwaway scripts. This doc designs the missing layer:
+scenario tests that run the example app on an emulator, drive it over adb, and assert on the app's
+own state.
+
+## Layers
+
+```
+                    what it exercises                        where it runs        status
+ ┌──────────────────────────────────────────────────────┐
+ │ L4  Black-box flows (tap here, expect text there)    │   device/emulator    later, maybe
+ │     Maestro or UiAutomator; sees the a11y tree only  │   (+ iOS sim)
+ ├──────────────────────────────────────────────────────┤
+ │ L3  Scenario tests                                   │   emulator           this doc
+ │     real app, real Fabric, real LayoutAnimator;      │   CI: emulator job
+ │     asserts on renderer and animator state, logs,    │
+ │     screenshots                                      │
+ ├──────────────────────────────────────────────────────┤
+ │ L2  C++ units: mount rewrites                        │   device, NDK + adb  exists
+ │     (rewrites_test.cpp, randomized seeds, UBSan)     │   pnpm test:cpp
+ ├──────────────────────────────────────────────────────┤
+ │ L1  JS units: renderer, core, animated, gestures,    │   Node, FakeFabric   exists
+ │     navigation (Vitest)                              │   pnpm test, CI
+ └──────────────────────────────────────────────────────┘
+```
+
+## What exists
+
+- **L1, `pnpm test`.** Vitest (`vitest.config.ts`) compiles JSX as Metro does (Solid's universal
+  transform onto `@solid-native/renderer`) and runs RN's real style converters. Native is
+  `packages/renderer/src/testing/fake-fabric.ts`: an in-memory `nativeFabricUIManager` that
+  enforces Fabric's rules (committed nodes are sealed, clones merge props, `completeRoot`
+  replaces the tree) and counts calls. RN modules that can't load in Node are stubs in
+  `packages/renderer/src/testing/react-native/`. Runs in CI.
+- **L2, `pnpm test:cpp`.** `scripts/test-cpp.sh` builds `packages/*/cpp/test/*_test.cpp` with the
+  NDK for the device's ABI, pushes each binary and runs it under UBSan with a seed count. Needs a
+  device, so CI doesn't run it.
+- **On-device tooling that isn't tests.** `pnpm bench` and friends launch screens with
+  `am start --es screen … --es scenario …` (`apps/example/src/Root.tsx`), and read frame
+  timings and thread CPU from `dumpsys gfxinfo` and `/proc` (`apps/example/scripts/frames.mjs`).
+  `docs/running.md` lists the manual checks.
+- **Hooks L3 can use.** The dev build installs `__SOLID_NATIVE_DEVTOOLS__`
+  (`packages/renderer/src/devtools.ts`): the host tree, each node's props, box and `testID`. The
+  dev server's inspector proxy reaches it with CDP `Runtime.evaluate` and gets events back
+  through `Runtime.addBinding` (docs/devtools.md). `SolidUIModule::layoutTransitionStats` gives JS
+  the mount pipeline's and LayoutAnimator's counters, `animating` among them.
+
+## L3: scenario tests
+
+### Shape
+
+```
+  HOST (node)                                       EMULATOR (debug build, Metro attached)
+ ┌───────────────────────────────┐                 ┌─────────────────────────────────────────┐
+ │ apps/example/e2e/*.e2e.ts     │                 │  example app                            │
+ │   await app.open("stack")     │   CDP over      │  ┌───────────────────────────────────┐  │
+ │   await app.tap("msg-1")      │   the inspector │  │ test agent (JS, dev builds only)  │  │
+ │   await app.idle()            │ ──────────────► │  │  query(testID) → props, box       │  │
+ │   expect(await app.query(     │   proxy         │  │  idle() → resolves when settled   │  │
+ │     "ball")).toMatchObject()  │ ◄────────────── │  │  events: commits, flights,        │  │
+ │   await app.screenshot()      │   results,      │  │  frames                           │  │
+ └──────┬────────────────────────┘   events        │  └──────────────┬────────────────────┘  │
+        │                                          │                 │ reads                 │
+        │ adb: install, am start, input            │  Solid ─ renderer ─ Fabric (C++)        │
+        │ tap/swipe/motionevent, screencap,        │                  └─ mount pipeline,     │
+        │ screenrecord, logcat, gfxinfo            │                     LayoutAnimator      │
+        └─────────────────────────────────────────►│  Android views ── pixels                │
+                                                   └─────────────────────────────────────────┘
+```
+
+Three parts:
+
+1. **The agent**, in the app. A module installed in dev builds next to
+   `__SOLID_NATIVE_DEVTOOLS__`, exposing `__SOLID_NATIVE_TEST__`. It answers queries and reports
+   events. Release builds don't include it.
+2. **The driver**, on the host. A small library: `adb` for the device, a CDP client for the agent.
+   Tests use its `app` object.
+3. **The runner.** Vitest with a separate config (`vitest.e2e.config.ts`), so the e2e tests get
+   `expect`, filtering and reporters without being picked up by `pnpm test`. Script:
+   `pnpm test:e2e`. Tests run one at a time: there's one emulator.
+
+### Channel
+
+Host and agent talk CDP through the dev server's inspector proxy: the driver connects as a
+debugger, calls the agent with `Runtime.evaluate` (`awaitPromise` for `idle()`), and gets events
+through a binding it adds with `Runtime.addBinding`. The devtools work already uses this path, so
+nothing new is needed in native or in the dev server.
+
+Alternatives, kept in reserve:
+- **Logcat in, `am start` extras out.** One-way, no queries. Enough for "run this scenario, check
+  what it logged", and it's what the throwaway scripts did. The fallback if CDP gets in the way.
+- **A WebSocket of our own** over `adb reverse`. Works in release builds, which matters only if we
+  want L3 to measure performance. Not needed for correctness tests.
+
+The agent's API doesn't depend on the channel, so switching later touches only the driver.
+
+To verify before building: whether the inspector proxy allows a second debugger next to an open
+Chrome DevTools, or the newer one disconnects the older. If it's one at a time, a test run takes
+over the debugger, and the doc for running tests says so.
+
+### Waiting: `idle()`
+
+Black-box tools guess when the screen is still. We know: the app is idle when all of these hold
+for two frames in a row:
+
+- the renderer has no commit scheduled (one commit per task, docs/architecture.md §9.2),
+- `layoutTransitionStats().animating` is 0 and no shared flight waits for its screen,
+- no animated value is running (`@solid-native/animated`),
+- no react-native-screens transition is in progress.
+
+`idle()` resolves then, or rejects after a timeout naming the condition that never held. Every
+`tap` and `open` in the driver waits for idle afterwards unless told not to: a test checking a
+transition mid-flight passes `{ wait: false }` and waits on an event instead.
+
+The animator's conditions come from its counters, not its containers, because its internals are
+being refactored (docs/refactor-plan.md). If the counters can't express "waiting for its screen",
+add one counter; don't expose the state itself.
+
+### Queries
+
+`app.query(testID)` returns what `__SOLID_NATIVE_DEVTOOLS__.info` already gives (name, style,
+box, testID) plus the props the renderer last committed. `app.queryAll(testID)` returns every
+match: views kept alive in the overlay during a flight count, and tests about them need to see
+both copies.
+
+This is the committed state on the JS side, not what native draws. For what native draws, two
+sources:
+- **Animator events.** The agent subscribes to flight start and land (the animator already calls
+  `setOnSharedEnd`). A per-frame log of a flight's rect and opacity, enabled only while a test asks
+  for it, is the precise way to check a transition frame by frame.
+- **Pixels**, below.
+
+### Input
+
+Through adb, so native touch handling and our gestures run for real:
+`input tap`, `input swipe` (long press: a swipe that doesn't move), `input motionevent
+DOWN|MOVE|UP` for press and slide off, `input keyevent 4` for Back. `app.tap(testID)` reads the
+view's box from the agent and taps its center, converting dp to pixels with the device's density.
+
+A JS-side shortcut (calling a handler directly) is left out: it would skip what we most need to
+test.
+
+### Pixels
+
+`app.screenshot()` is `adb exec-out screencap -p`. It's slow (on the order of 100 ms), so it's
+for the settled state: colors at points, a region compared to a stored image with a tolerance.
+For frames during a transition, `adb shell screenrecord` and extracting frames with ffmpeg, as
+the orange-ball investigation did. Prefer the animator's frame log where it can answer the
+question: it's exact and doesn't depend on the emulator's speed.
+
+Stored images live next to the test. A mismatch writes the actual image and a diff to the run's
+output folder.
+
+### Scenarios
+
+Tests open the app's existing screens with `--es screen` and `--es scenario`, as the bench and
+the transition checks do. A test that needs a setup no demo has adds a scenario to the example
+app (`TransitionsDemo`, `StackDemo` already take one) rather than building views from the test:
+scenarios stay something a person can open by hand.
+
+An example of what the first test would look like:
+
+```ts
+test("pop: the kept copy stays under the lifted screen", async () => {
+  await app.open("stack", "shared");
+  await app.tap("message-1");
+  await app.back({ wait: false });
+  const flight = await app.event("flight:start");
+  expect(flight.keptCopy.zIndex).toBeLessThan(flight.screen.zIndex);
+  await app.idle();
+  expect(await app.queryAll("ball")).toHaveLength(1);
+});
+```
+
+### Files
+
+```
+apps/example/e2e/              tests (*.e2e.ts) and stored images
+apps/example/e2e/driver/       adb, CDP client, the app object
+packages/renderer/src/testing/agent.ts   the agent (dev builds only)
+vitest.e2e.config.ts
+```
+
+The driver lives in the example app, not a package, until a second app needs it.
+
+### Devices
+
+The driver uses `ANDROID_SERIAL` when set, else the only device `adb devices` lists, else it
+fails. Two runs on one emulator interfere (both launch the app and tap), so a run takes a lock
+file under the scratch folder for the serial and fails fast if it's held. That also covers an
+agent or a person testing by hand on the same emulator, if their tools take the same lock.
+
+### CI
+
+A second job on `ubuntu-latest` (KVM is available): an x86_64 emulator through
+`reactivecircus/android-emulator-runner`, a debug build, Metro started in the background, then
+`pnpm test:cpp` and `pnpm test:e2e`. L2 gets run in CI for the first time as a side effect.
+Cache the Gradle build and the emulator snapshot; expect the job to take several minutes, so it
+can run on pull requests and pushes to main rather than every push.
+
+## L4: black-box flows
+
+Not now. Maestro is the candidate if we want them: YAML flows over the accessibility tree, the
+same files on Android and iOS. It can't see the app's state and has to guess when the screen has
+settled, which is the wrong fit for transitions, but it's cheap for "the app starts, each demo
+opens, Back works" smoke tests.
+
+Before adopting it, check that `testID` reaches the accessibility tree on our views (Maestro's
+`id:` matches the Android resource id, which RN sets from `testID` in its view managers; our
+components pass `testID` through as a prop, so it should, but it's unverified).
+
+Alternatives considered:
+
+| Tool | How it sees the app | Why not (now) |
+|---|---|---|
+| Detox | Gray box: syncs with RN's JS thread, timers, network | Its idle detection assumes React Native's internals; ours are different. Heavy setup. |
+| Espresso / UiAutomator (`androidTest`) | Native instrumentation | Android only, tests in Kotlin, idling needs custom resources. L3 gives the same with less. |
+| Appium | WebDriver over UiAutomator / XCUITest | Heaviest setup, black box. |
+
+## iOS
+
+Not built (CLAUDE.md). What carries over and what doesn't:
+
+- **The agent and the CDP channel**: platform-neutral. Hermes and the inspector proxy are the same.
+- **Launching, screenshots, logs**: `xcrun simctl launch` (launch arguments instead of `--es`
+  extras; the app's root needs to read both), `xcrun simctl io booted screenshot`, `xcrun simctl
+  spawn booted log stream`, `xcrun simctl io booted recordVideo`.
+- **Input is the gap.** The simulator has no `adb shell input`. Real touches need XCUITest, `idb`
+  or Maestro (which drives XCUITest). So the driver's input part needs an iOS backend from one of
+  those; injecting touches from inside the app would skip UIKit's touch delivery, the thing worth
+  testing. This is the strongest reason to keep Maestro in view: as an input backend, not as the
+  test format.
+- **The animator's counters and events**: C++, so the same on iOS.
+- **CI**: needs a macOS runner.
+
+## Order
+
+1. Agent: `idle()` and `query` over CDP, with the driver's `open`, `tap`, `back` and the
+   runner. One test: the stack demo's shared pop (above).
+2. Animator events and the per-frame flight log, through the agent. Move the throwaway transition
+   checks (z-order of kept copies, props restored on landing, crossfade order) into tests.
+3. Screenshots and stored images.
+4. CI emulator job running L2 and L3.
+5. L4 smoke flows, if wanted.
+
+## Open questions
+
+- Inspector proxy and a second debugger (above).
+- Does `idle()` need react-native-screens' transition state from native, or does the stack's own
+  JS state cover it?
+- How stable are emulator screenshots across emulator images and GPU modes (host GPU versus
+  SwiftShader in CI)? Decides whether stored images compare exactly or with a tolerance.

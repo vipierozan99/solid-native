@@ -4,6 +4,7 @@ import { relationsOf } from "./compose";
 import { routeGestureEvent, type Route } from "./events";
 import { flatten, internals, routeOf, type AnyGesture } from "./gesture";
 import { getModuleId, schedule } from "./native";
+import { checkRootView } from "./root";
 
 export interface GestureDetectorProps {
   gesture: AnyGesture;
@@ -96,6 +97,7 @@ function resolveHost(value: unknown): HostNode | undefined {
 }
 
 function detectorNode(): HostNode {
+  checkRootView();
   const node = createElement("RNGestureHandlerDetector");
   setProp(node, "moduleId", getModuleId());
   setProp(node, "pointerEvents", "box-none");

@@ -43,6 +43,11 @@ export {
 export { competing, exclusive, simultaneous } from "./compose";
 export { GestureDetector, InterceptingGestureDetector, VirtualGestureDetector, type GestureDetectorProps, type VirtualChild } from "./detector";
 export { GestureHandlerRootView } from "./root";
+
+import { installRootView } from "./root";
+
+// What the renderer loads this package for: every surface in a root view.
+installRootView();
 export { GestureStateManager } from "./state";
 export { State, TouchEventType, type GestureCallbacks, type GestureEndEvent, type GestureEvent, type GestureTouchEvent, type TouchData } from "./events";
 export type { AnyGesture, CommonGestureConfig, ComposedGesture, HitSlop, SingleGesture } from "./gesture";

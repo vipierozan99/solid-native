@@ -78,8 +78,8 @@ export function setSurfaceWrapper(wrapper: (app: () => JSX.Element) => JSX.Eleme
 function loadWrapper(): ((app: () => JSX.Element) => JSX.Element) | undefined {
   try {
     if (typeof require === "function") require("@solid-native/gestures");
-  } catch {
-    // Not installed.
+  } catch (error) {
+    if (!missing(error)) throw error;
   }
   return surfaceWrapper;
 }
@@ -89,10 +89,16 @@ function loadOverlay(): (() => JSX.Element) | undefined {
   try {
     // Metro's allowOptionalDependencies (on in RN's config): a require in a try may be missing.
     if (typeof require === "function") require("@solid-native/core");
-  } catch {
-    // Not installed.
+  } catch (error) {
+    if (!missing(error)) throw error;
   }
   return devOverlay();
+}
+
+/** An optional package that isn't installed (Metro's stub for it, or Node's error), not one that threw. */
+function missing(error: unknown): boolean {
+  const { code, message } = (error ?? {}) as { code?: string; message?: string };
+  return code === "MODULE_NOT_FOUND" || (typeof message === "string" && message.startsWith("Cannot find module"));
 }
 
 function stopSurface(rootTag: number): void {

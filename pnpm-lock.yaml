@@ -131,11 +131,10 @@ importers:
         version: 0.14.1(@babel/core@7.29.17)(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(react-native@0.88.1(@babel/core@7.29.17)(@react-native-community/cli@20.2.0(typescript@7.0.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
 
   packages/core:
-    dependencies:
+    devDependencies:
       '@solid-native/gestures':
         specifier: workspace:*
         version: link:../gestures
-    devDependencies:
       '@solid-native/renderer':
         specifier: workspace:*
         version: link:../renderer
@@ -217,6 +216,9 @@ importers:
       '@solid-native/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@solid-native/gestures':
+        specifier: workspace:*
+        version: link:../../packages/gestures
       '@solid-native/renderer':
         specifier: workspace:*
         version: link:../../packages/renderer
@@ -226,6 +228,9 @@ importers:
       react-native:
         specifier: 0.88.1
         version: 0.88.1(@babel/core@7.29.17)(@react-native-community/cli@20.2.0(typescript@5.9.3))(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(@types/react@19.3.3)(react@19.3.0)
+      react-native-gesture-handler:
+        specifier: 3.5.1
+        version: 3.5.1(react-native@0.88.1(@babel/core@7.29.17)(@react-native-community/cli@20.2.0(typescript@5.9.3))(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       react-native-worklets:
         specifier: 0.14.1
         version: 0.14.1(@babel/core@7.29.17)(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(react-native@0.88.1(@babel/core@7.29.17)(@react-native-community/cli@20.2.0(typescript@5.9.3))(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
@@ -5423,6 +5428,13 @@ snapshots:
       react: 19.3.0
 
   react-is@18.3.1: {}
+
+  react-native-gesture-handler@3.5.1(react-native@0.88.1(@babel/core@7.29.17)(@react-native-community/cli@20.2.0(typescript@5.9.3))(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
+    dependencies:
+      '@types/react-test-renderer': 19.3.1
+      invariant: 2.2.4
+      react: 19.3.0
+      react-native: 0.88.1(@babel/core@7.29.17)(@react-native-community/cli@20.2.0(typescript@5.9.3))(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(@types/react@19.3.3)(react@19.3.0)
 
   react-native-gesture-handler@3.5.1(react-native@0.88.1(@babel/core@7.29.17)(@react-native-community/cli@20.2.0(typescript@7.0.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
     dependencies:

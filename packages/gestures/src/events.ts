@@ -95,6 +95,39 @@ interface RawEvent {
 
 type Callback = ((event: unknown) => void) | undefined;
 
+// The worklets plugin makes each worklet a factory called at module load with what it
+// closes over: worklets used by another must be declared before it, or it gets undefined.
+
+/** Adds the `change*` fields of an update: the difference from the previous update, if any. */
+function addChange(change: Change, data: Record<string, unknown>, previous: Record<string, number> | undefined): void {
+  "worklet";
+  const at = data as Record<string, number>;
+  if (change === Change.Translation) {
+    data.changeX = previous ? at.translationX! - previous.translationX! : at.translationX;
+    data.changeY = previous ? at.translationY! - previous.translationY! : at.translationY;
+  } else if (change === Change.Scale) {
+    data.scaleChange = previous ? at.scale! / previous.scale! : at.scale;
+  } else if (change === Change.Rotation) {
+    data.rotationChange = previous ? at.rotation! - previous.rotation! : at.rotation;
+  } else if (change === Change.Position) {
+    data.changeX = previous ? at.x! - previous.x! : 0;
+    data.changeY = previous ? at.y! - previous.y! : 0;
+  }
+}
+
+/** The `change*` fields of activation and deactivation events: no change. */
+function fillChange(change: Change, data: Record<string, unknown>): void {
+  "worklet";
+  if (change === Change.Translation || change === Change.Position) {
+    data.changeX = 0;
+    data.changeY = 0;
+  } else if (change === Change.Scale) {
+    data.scaleChange = 1;
+  } else if (change === Change.Rotation) {
+    data.rotationChange = 0;
+  }
+}
+
 /**
  * Runs an event's callbacks, as RNGH 3's `eventHandler` (src/v3/hooks/callbacks/eventHandler.ts):
  * the same in JS and, as a worklet, on the UI runtime. The previous update per handler (for
@@ -152,35 +185,5 @@ export function routeGestureEvent(routes: readonly Route[], raw: unknown): void 
     }
     callbacks.onFinalize?.(data);
     last[event.handlerTag] = undefined;
-  }
-}
-
-/** Adds the `change*` fields of an update: the difference from the previous update, if any. */
-function addChange(change: Change, data: Record<string, unknown>, previous: Record<string, number> | undefined): void {
-  "worklet";
-  const at = data as Record<string, number>;
-  if (change === Change.Translation) {
-    data.changeX = previous ? at.translationX! - previous.translationX! : at.translationX;
-    data.changeY = previous ? at.translationY! - previous.translationY! : at.translationY;
-  } else if (change === Change.Scale) {
-    data.scaleChange = previous ? at.scale! / previous.scale! : at.scale;
-  } else if (change === Change.Rotation) {
-    data.rotationChange = previous ? at.rotation! - previous.rotation! : at.rotation;
-  } else if (change === Change.Position) {
-    data.changeX = previous ? at.x! - previous.x! : 0;
-    data.changeY = previous ? at.y! - previous.y! : 0;
-  }
-}
-
-/** The `change*` fields of activation and deactivation events: no change. */
-function fillChange(change: Change, data: Record<string, unknown>): void {
-  "worklet";
-  if (change === Change.Translation || change === Change.Position) {
-    data.changeX = 0;
-    data.changeY = 0;
-  } else if (change === Change.Scale) {
-    data.scaleChange = 1;
-  } else if (change === Change.Rotation) {
-    data.rotationChange = 0;
   }
 }

@@ -26,6 +26,11 @@ const path = require('path');
  * In a monorepo, pass `root` (the workspace root) to watch it and resolve from its
  * node_modules.
  *
+ * - Resolves from the app's node_modules too, from anywhere: the renderer optionally requires
+ *   @solid-native/gestures (RNGH's root view around every surface) and @solid-native/core (the
+ *   dev overlay), which it doesn't depend on. Where the renderer's real path isn't under the app
+ *   (a workspace link, pnpm's store), they'd be missing without it.
+ *
  * @param {import('metro-config').InputConfigT} config
  * @param {{ root?: string, devtools?: boolean }} [options] `devtools: false` leaves RN DevTools as RN ships it (no Elements tab).
  */
@@ -54,9 +59,11 @@ function withSolidNative(config, options = {}) {
     ...(options.root ? { watchFolders: [...(config.watchFolders ?? []), options.root] } : {}),
     resolver: {
       ...resolver,
-      ...(options.root
-        ? { nodeModulesPaths: [...(resolver.nodeModulesPaths ?? []), path.join(options.root, 'node_modules')] }
-        : {}),
+      nodeModulesPaths: [
+        ...(resolver.nodeModulesPaths ?? []),
+        ...(config.projectRoot ? [path.join(config.projectRoot, 'node_modules')] : []),
+        ...(options.root ? [path.join(options.root, 'node_modules')] : []),
+      ],
       resolveRequest(context, moduleName, platform) {
         if (!context.originModulePath.includes(reactNative)) {
           if (moduleName === 'react-native' || moduleName === 'react-native/unstable-internals-do-not-use') {

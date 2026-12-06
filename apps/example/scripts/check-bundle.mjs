@@ -2,7 +2,7 @@
 // React must never load (docs/architecture.md §14): ReactFabric would take over Fabric's single
 // event handler, and AppRegistry/LogBox would render through React.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -20,16 +20,20 @@ const FORBIDDEN = {
 };
 
 let failed = false;
-for (const dev of ["true", "false"]) {
-  const bundle = join(outDir, `android-dev-${dev}.js`);
-  execFileSync(
-    process.execPath,
-    [cli, "bundle", "--entry-file", "index.js", "--platform", "android", "--dev", dev, "--minify", "false", "--bundle-output", bundle],
-    { cwd: appDir, stdio: ["ignore", "ignore", "inherit"] },
-  );
-  const code = readFileSync(bundle, "utf8");
-  const found = Object.entries(FORBIDDEN).filter(([, marker]) => code.includes(marker));
-  console.log(`dev=${dev}: ${(code.length / 1024).toFixed(0)} KiB, ${found.length ? "FOUND " + found.map(([n]) => n).join(", ") : "React-free"}`);
-  failed ||= found.length > 0;
+try {
+  for (const dev of ["true", "false"]) {
+    const bundle = join(outDir, `android-dev-${dev}.js`);
+    execFileSync(
+      process.execPath,
+      [cli, "bundle", "--entry-file", "index.js", "--platform", "android", "--dev", dev, "--minify", "false", "--bundle-output", bundle],
+      { cwd: appDir, stdio: ["ignore", "ignore", "inherit"] },
+    );
+    const code = readFileSync(bundle, "utf8");
+    const found = Object.entries(FORBIDDEN).filter(([, marker]) => code.includes(marker));
+    console.log(`dev=${dev}: ${(code.length / 1024).toFixed(0)} KiB, ${found.length ? "FOUND " + found.map(([n]) => n).join(", ") : "React-free"}`);
+    failed ||= found.length > 0;
+  }
+} finally {
+  rmSync(outDir, { recursive: true, force: true });
 }
 process.exit(failed ? 1 : 0);

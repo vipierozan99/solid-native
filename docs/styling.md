@@ -95,16 +95,36 @@ as RN recommends, costs one effect per element; for a 1,000-row list, that's 1,0
    - As in RN, a style object kept in a variable widens `"row"` to `string`, which the types
      then reject. `StyleSheet.create` (a `const` type parameter) or `as const` keeps the
      literals; the example's shared styles use `create` now.
-6. **The environment as signals**, in core:
-   - `windowDimensions()`, `screenDimensions()`, `colorScheme()`, `fontScale()`, following
-     `Dimensions` and `Appearance` change events.
-   - `useWindowDimensions` and `useColorScheme` as aliases, for ports.
-   - Safe-area insets need `react-native-safe-area-context`'s native module; that's left for
+6. **The environment as signals.** *Done* (`core/src/environment.ts`): `windowDimensions()`,
+   `screenDimensions()`, `fontScale()` and `colorScheme()`, with `useWindowDimensions` and
+   `useColorScheme` as aliases. They subscribe to RN's `Dimensions` and `Appearance` change
+   events on first read, so Metro's inline requires can't make them miss one (as happened to
+   `Keyboard`), and they skip changes that leave the values as they were. On the emulator
+   (the example's "APIs" screen, `--es screen apis`):
+   - `Appearance.setColorScheme("dark")` and the system's night mode (`cmd uimode night yes`)
+     both switched `colorScheme()`, and the screen restyled in place.
+   - `font_scale 1.3` set `fontScale()` to 1.3, and rotating swapped the window's width and
+     height.
+   - Safe-area insets need `react-native-safe-area-context`'s native module; they're left for
      the ecosystem wrappers.
-7. **The imperative APIs from core.** Re-export `Platform`, `Dimensions`, `Appearance`,
-   `PixelRatio`, `Alert`, `Linking`, `Share`, `Vibration`, `AppState`, `ToastAndroid`,
-   `PermissionsAndroid`, `I18nManager` and `BackHandler` from `@solid-native/core`, with
-   types. Run each on the emulator from a demo screen.
+7. **The imperative APIs from core.** *Done* (`core/src/apis.ts`): `Platform`, `PixelRatio`,
+   `Dimensions`, `Appearance`, `I18nManager`, `AppState`, `BackHandler`, `Linking`, `Alert`,
+   `Vibration`, `Share`, `ToastAndroid`, `PermissionsAndroid`, with RN's types. Each is a proxy
+   that loads RN's module on first use, as RN's index does: core doesn't run native module
+   lookups at load, and the Node tests never load them. On the emulator, in debug and release:
+   - `Alert.alert` with two buttons showed the dialog, and OK's `onPress` ran.
+   - `ToastAndroid.show` showed the toast.
+   - `Vibration.vibrate(80)` played 80 ms (Android's vibrator log), once the manifest declared
+     `android.permission.VIBRATE`. Without it, Android throws, as in any RN app.
+   - `Share.share` opened Android's chooser and resolved `sharedAction` after Back (RN's
+     Android behavior).
+   - `Linking.canOpenURL("https://…")` was false until the manifest declared a `<queries>`
+     intent for `https` (Android 11's package visibility, as in any RN app), then true.
+     `Linking.openSettings` opened Settings.
+   - `AppState` went `active → background → active` around Settings. Right after launch, the
+     release build also reported `active` twice: RN's `AppState` forwards native's events
+     without dropping repeats.
+   - `PermissionsAndroid.check(CAMERA)` resolved `false`.
 8. **No effect for a prop that reads nothing.** In `applyProps`, if the first run of the
    dynamic props reads no signal, keep the values and drop the effect. Measure with the
    1,000-row benchmark (`list-create-1k`, `list-clear-1k`); keep it only if it helps.

@@ -252,6 +252,31 @@ export {
   type ViewStyle,
   type WithUIValues,
 } from "./style";
+export {
+  Alert,
+  Appearance,
+  AppState,
+  BackHandler,
+  Dimensions,
+  I18nManager,
+  Linking,
+  PermissionsAndroid,
+  PixelRatio,
+  Platform,
+  Share,
+  ToastAndroid,
+  Vibration,
+} from "./apis";
+export {
+  colorScheme,
+  fontScale,
+  screenDimensions,
+  useColorScheme,
+  useWindowDimensions,
+  windowDimensions,
+  type ColorSchemeName,
+  type DisplayMetrics,
+} from "./environment";
 export { nativeComponent, type NativeComponentConfig } from "./native-component";
 export { List, type ListHandle, type ListProps } from "./list";
 export { Pressable, type PressableProps, type PressableState } from "./pressable";

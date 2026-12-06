@@ -6,6 +6,7 @@ import { App, Button, Row, styles } from "./App";
 import { ComponentsDemo } from "./ComponentsDemo";
 import { KitDemo } from "./KitDemo";
 import { StylesDemo } from "./StylesDemo";
+import { ApisDemo } from "./ApisDemo";
 import { AnimatedDemo } from "./AnimatedDemo";
 import { GesturesDemo } from "./GesturesDemo";
 import { SwipeDemo } from "./SwipeDemo";
@@ -57,6 +58,12 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
         title: "Styles",
         detail: "The style keys RN converts in JS: boxShadow, filter, gradients, transform strings, transformOrigin, aspectRatio, fontVariant",
         render: () => <StylesDemo />,
+      },
+      {
+        id: "apis",
+        title: "APIs",
+        detail: "Alert, Linking, Share, Vibration, ToastAndroid, PermissionsAndroid, AppState from core; windowDimensions, fontScale and colorScheme as signals",
+        render: () => <ApisDemo />,
       },
       {
         id: "kit",

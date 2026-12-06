@@ -43,7 +43,11 @@ declare module "react-native/Libraries/Utilities/NativeAppearance" {
 }
 
 declare module "react-native/Libraries/Utilities/Dimensions" {
-  const Dimensions: { get(dim: "window" | "screen"): { width: number; height: number; scale: number; fontScale: number } };
+  type Metrics = { width: number; height: number; scale: number; fontScale: number };
+  const Dimensions: {
+    get(dim: "window" | "screen"): Metrics;
+    addEventListener(event: "change", handler: (dims: { window: Metrics; screen: Metrics }) => void): { remove(): void };
+  };
   export default Dimensions;
 }
 
@@ -60,4 +64,10 @@ declare module "react-native/Libraries/StyleSheet/PlatformColorValueTypes" {
 declare module "react-native/Libraries/StyleSheet/PlatformColorValueTypesIOS" {
   import type { ColorValue } from "react-native";
   export function DynamicColorIOS(tuple: { light: ColorValue; dark: ColorValue; highContrastLight?: ColorValue; highContrastDark?: ColorValue }): ColorValue;
+}
+
+declare module "react-native/Libraries/Utilities/Appearance" {
+  export function getColorScheme(): "light" | "dark" | null | undefined;
+  export function setColorScheme(scheme: "light" | "dark" | "auto" | "unspecified"): void;
+  export function addChangeListener(listener: (preferences: { colorScheme: "light" | "dark" | null | undefined }) => void): { remove(): void };
 }

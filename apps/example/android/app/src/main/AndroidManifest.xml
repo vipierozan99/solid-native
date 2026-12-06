@@ -1,6 +1,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Vibration (the APIs demo); RN apps declare it themselves too. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- Linking.canOpenURL("https://…") (the APIs demo): Android 11+ hides other apps' intents
+         unless the manifest asks, as in any RN app. -->
+    <queries>
+      <intent>
+        <action android:name="android.intent.action.VIEW" />
+        <data android:scheme="https" />
+      </intent>
+    </queries>
 
     <application
       android:name=".MainApplication"

@@ -59,7 +59,8 @@ Touch is different throughout: `Pressable`, `ScrollView`, `Switch`, `<Text onPre
 ## Not here yet
 
 `ImageBackground`, `Image.getSize`/`prefetch`, `TouchableOpacity`-style wrappers (use
-`Pressable`), `SectionList`, `Linking`, `Share`, `Alert`, `Vibration`, `Dimensions`/
-`useWindowDimensions`, `Appearance` change events. iOS is unbuilt, so the iOS halves above
+`Pressable`), `SectionList`. The imperative APIs (`Alert`, `Linking`, `Share`, `Vibration`,
+`Dimensions`, `Appearance`, …), `StyleSheet`, `PlatformColor` and the environment signals
+(`windowDimensions()`, `colorScheme()`) are in docs/styling.md. iOS is unbuilt, so the iOS halves above
 (`PullToRefreshView`, `UISwitch` commands, `KeyboardObserver`) are written from RN's code and
 not run.

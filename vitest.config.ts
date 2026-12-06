@@ -103,6 +103,7 @@ export default defineConfig({
       "react-native/Libraries/Components/StatusBar/NativeStatusBarManagerIOS": rnStub("StatusBarManager"),
       "react-native/Libraries/Components/Keyboard/NativeKeyboardObserver": rnStub("KeyboardObserver"),
       "react-native/Libraries/Utilities/NativeAppearance": rnStub("Appearance"),
+      "react-native/Libraries/Utilities/Appearance": rnStub("AppearanceModule"),
     },
   },
   // RN's sources read it (dev-only checks); Metro defines it in the app.

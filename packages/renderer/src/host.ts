@@ -26,12 +26,17 @@ export class HostNode {
   shadow: ShadowNode | null = null;
   /** The surface (root tag) its ShadowNode was created in, which Fabric fixes for its lifetime. */
   surface = -1;
-  /** The effective style (flattened): `userStyle` with `animStyle` over it. */
+  /** The effective style (flattened): `userStyle` with the transition layers over it. */
   style: Record<string, unknown> = {};
   /** The `style` prop, flattened. */
   userStyle: Record<string, unknown> = {};
-  /** An entering or exiting animation's style, laid over `userStyle` while it runs (docs/transitions.md). */
-  animStyle: Record<string, unknown> | null = null;
+  /**
+   * Styles transitions lay over `userStyle` (docs/transitions.md), each changed only by its
+   * writer: `enter` and `exit` by the node's entering and exiting animations, `hide` by a
+   * transition that hides a view another flies in place of (`setTransitionStyle`). Later layers
+   * win; `null` when there are none.
+   */
+  layers: TransitionLayers | null = null;
   /**
    * Style keys owned by the UI thread (see {@link setUIPropsHandler}): once a key has held a
    * UI value, its later values go to the handler too, never to the JS commit.
@@ -43,6 +48,12 @@ export class HostNode {
   uiEvents: Set<string> | null = null;
   /** The reactive owner the node was created under: its lifetime, for UI-thread bindings. */
   owner: Owner | null = null;
+  // Presence (docs/transitions.md, Presence). A node is, in order:
+  //   unbuilt (`shadow` null) → held (`held`: its parent waits for exits, presenceMode "wait")
+  //   → built (`shadow` set; `entered` once its entering ran) → exiting (`ghost`: removed by
+  //   Solid, mounted until its exit calls `done`) → detached (no `parent`).
+  // A node removed while unbuilt, or with no exit, goes straight to detached. Solid never sees a
+  // ghost: the sibling walks skip it.
   /** Runs when Solid removes the node, which stays mounted until it calls `done` (docs/transitions.md). */
   exiting: ExitHandler | null = null;
   /** Runs when the node is first inserted, before its first commit (docs/transitions.md). */
@@ -117,6 +128,20 @@ export class HostNode {
     return rect;
   }
 
+  /**
+   * Whether Solid has removed it: it isn't in a surface's tree, or it's in an exiting ghost.
+   * Native may still have its view (a popped screen's, kept for its exit; a ghost), but it gets
+   * no events: its owner is disposed, as a React host view's is once unmounted.
+   */
+  get removed(): boolean {
+    let node: HostNode = this;
+    for (;;) {
+      if (node.ghost) return true;
+      if (!node.parent) return node.viewName !== ROOT;
+      node = node.parent;
+    }
+  }
+
   /** Whether the node is in a surface's tree (it may not be committed yet). */
   get isAttached(): boolean {
     let node: HostNode = this;
@@ -126,6 +151,13 @@ export class HostNode {
 }
 
 export type PresenceMode = "popLayout" | "sync" | "wait";
+
+/** See {@link HostNode.layers}. */
+export interface TransitionLayers {
+  enter?: Record<string, unknown>;
+  exit?: Record<string, unknown>;
+  hide?: Record<string, unknown>;
+}
 
 /**
  * Each surface's transition overlay, made on first use: a view over the whole surface, always
@@ -455,16 +487,14 @@ function startEnter(node: HostNode): void {
     node,
     style: node.userStyle,
     setStyle(style) {
-      if (finished) return;
-      node.animStyle = flattenStyle(style);
-      applyStyle(node);
+      // An exit takes over from it: the node's own style is where the exit starts.
+      if (finished || node.ghost) return;
+      setLayer(node, "enter", flattenStyle(style));
     },
     done() {
       if (finished) return;
       finished = true;
-      if (node.ghost) return; // its exit owns the style now
-      node.animStyle = null;
-      applyStyle(node);
+      if (!node.ghost) setLayer(node, "enter", null);
     },
   };
   const run = () => node.entering!(enter);
@@ -499,7 +529,7 @@ function startExit(parent: HostNode, node: HostNode): boolean {
     }
   }
   // An entering animation still running stops with its owner; the exit starts from the node's own style.
-  node.animStyle = null;
+  if (node.layers) node.layers.enter = undefined;
   applyStyle(node);
   // The node's owner is disposed (or about to be, in this flush): UI-thread bindings the exit
   // makes on the ghost live under an owner of their own, made with the handler's run below
@@ -512,8 +542,7 @@ function startExit(parent: HostNode, node: HostNode): boolean {
     style,
     setStyle: (next) => {
       if (finished) return;
-      node.animStyle = flattenStyle(next);
-      applyStyle(node);
+      setLayer(node, "exit", flattenStyle(next));
     },
     done: () => {
       if (finished) return;
@@ -560,22 +589,39 @@ function release(parent: HostNode): void {
 }
 
 /**
- * Lays `style` over the node's own, as an entering or exiting transition does (`null` takes it
- * off). For transitions that change a view that isn't the one entering or exiting, such as
- * hiding a shared view whose counterpart flies in its place.
+ * Lays `style` over the node's own and over any entering or exiting style, in a layer of its own
+ * (`null` takes it off). For transitions that change a view that isn't the one entering or
+ * exiting, such as hiding a shared view whose counterpart flies in its place.
  */
 export function setTransitionStyle(node: HostNode, style: Record<string, unknown> | null): void {
-  node.animStyle = style ? flattenStyle(style) : null;
+  setLayer(node, "hide", style ? flattenStyle(style) : null);
+}
+
+function setLayer(node: HostNode, layer: keyof TransitionLayers, style: Record<string, unknown> | null): void {
+  if (style) (node.layers ??= {})[layer] = style;
+  else if (node.layers) node.layers[layer] = undefined;
   applyStyle(node);
 }
 
-/** Sends the node's effective style: its own, with an entering or exiting style over it. */
+const LAYERS = ["enter", "exit", "hide"] as const;
+
+/**
+ * Sends the node's effective style: its own, with the transition layers over it in order. A
+ * layer's `transform` goes before the node's own (and a later layer's before an earlier one's).
+ */
 function applyStyle(node: HostNode): void {
-  const anim = node.animStyle;
-  if (!anim) return setStyle(node, node.userStyle);
-  const style = { ...node.userStyle, ...anim };
-  const own = node.userStyle.transform;
-  if (Array.isArray(anim.transform) && Array.isArray(own)) style.transform = [...anim.transform, ...own];
+  const layers = node.layers;
+  if (!layers || (!layers.enter && !layers.exit && !layers.hide)) return setStyle(node, node.userStyle);
+  const style = { ...node.userStyle };
+  let transform = Array.isArray(node.userStyle.transform) ? (node.userStyle.transform as unknown[]) : undefined;
+  for (const name of LAYERS) {
+    const layer = layers[name];
+    if (!layer) continue;
+    Object.assign(style, layer);
+    if (Array.isArray(layer.transform)) transform = transform ? [...layer.transform, ...transform] : layer.transform;
+    else if ("transform" in layer) transform = undefined; // not a list: it replaces what's under it
+  }
+  if (transform) style.transform = transform;
   setStyle(node, style);
 }
 

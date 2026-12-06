@@ -54,7 +54,7 @@ export function dispatchEvent(
   type: string,
   payload: Record<string, unknown>,
 ): void {
-  if (!(instanceHandle instanceof HostNode)) return;
+  if (!(instanceHandle instanceof HostNode) || instanceHandle.removed) return;
   const event = createEvent(type, payload, instanceHandle);
   const phased = bubblingEventTypes.get(type);
   if (phased) {

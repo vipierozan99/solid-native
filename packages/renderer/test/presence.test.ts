@@ -1,6 +1,6 @@
 import { createSignal, Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createComponent, createElement, insert, render, setProp, type EnterContext, type ExitContext } from "../src";
+import { createComponent, createElement, insert, render, setProp, setTransitionStyle, type EnterContext, type ExitContext, type HostNode } from "../src";
 import { FakeFabric, nextCommit } from "../src/testing";
 
 // The `presenceMode` prop (docs/transitions.md, Presence): how a parent's exiting and entering
@@ -112,5 +112,64 @@ describe("presenceMode", () => {
     exits[0]!.done();
     await nextCommit();
     expect(ids()).toEqual(["b"]);
+  });
+});
+
+// Transition styles are layers: an entering or exiting animation's, and a shared transition's
+// hiding (`setTransitionStyle`). Each writer changes only its own.
+describe("transition styles", () => {
+  function mountOne(handlers: { entering?: (enter: EnterContext) => void; exiting?: (exit: ExitContext) => void }) {
+    const [shown, setShown] = createSignal(true);
+    let node!: HostNode;
+    cleanup.push(
+      render(() => {
+        const parent = createElement("RCTView");
+        insert(parent, () =>
+          createComponent(Show as never, {
+            get when() {
+              return shown();
+            },
+            get children() {
+              node = createElement("RCTView");
+              setProp(node, "testID", "child");
+              setProp(node, "style", { height: 40, opacity: 0.8 });
+              if (handlers.entering) setProp(node, "entering", handlers.entering);
+              if (handlers.exiting) setProp(node, "exiting", handlers.exiting);
+              return node;
+            },
+          }),
+        );
+        return parent as never;
+      }, 1),
+    );
+    return { node: () => node, setShown, props: () => fabric.findByTestID(1, "child").props };
+  }
+
+  it("showing a hidden node again keeps its entering style", async () => {
+    const m = mountOne({ entering: (enter) => enter.setStyle({ opacity: 0.5 }) });
+    await nextCommit();
+    expect(m.props().opacity).toBe(0.5);
+    setTransitionStyle(m.node(), { opacity: 0 });
+    await nextCommit();
+    expect(m.props().opacity).toBe(0);
+    setTransitionStyle(m.node(), null);
+    await nextCommit();
+    expect(m.props().opacity).toBe(0.5);
+  });
+
+  it("an exit's style doesn't show a hidden node", async () => {
+    let exit!: ExitContext;
+    const m = mountOne({ exiting: (e) => (exit = e) });
+    await nextCommit();
+    fabric.setLayout(fabric.findByTestID(1, "child"), { x: 0, y: 0, width: 300, height: 40, pageX: 0, pageY: 0 });
+    setTransitionStyle(m.node(), { opacity: 0 });
+    m.setShown(false);
+    await nextCommit();
+    await flushMicrotasks();
+    exit.setStyle({ opacity: 0.3, transform: [{ translateX: 10 }] });
+    await nextCommit();
+    expect(m.props().opacity).toBe(0);
+    expect(m.props().transform).toEqual([{ translateX: 10 }]);
+    exit.done();
   });
 });

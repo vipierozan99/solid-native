@@ -489,9 +489,13 @@ void SolidUIModule::setTransition(jsi::Runtime &rt, jsi::Object shadowNode, std:
   LayoutAnimator::forRuntime(rt)->setTransition(node->getFamilyShared(), value);
 }
 
-void SolidUIModule::setSharedStart(jsi::Runtime &rt, jsi::Object shadowNode, jsi::Object start) {
+void SolidUIModule::setSharedStart(jsi::Runtime &rt, jsi::Object shadowNode, jsi::Object start, std::optional<jsi::Object> source) {
   auto node = Bridging<std::shared_ptr<const ShadowNode>>::fromJs(rt, jsi::Value(rt, shadowNode));
-  LayoutAnimator::forRuntime(rt)->setSharedStart(node->getFamilyShared(), jsi::dynamicFromValue(rt, jsi::Value(rt, start)));
+  std::shared_ptr<const ShadowNodeFamily> sourceFamily;
+  if (source) {
+    sourceFamily = Bridging<std::shared_ptr<const ShadowNode>>::fromJs(rt, jsi::Value(rt, *source))->getFamilyShared();
+  }
+  LayoutAnimator::forRuntime(rt)->setSharedStart(node->getFamilyShared(), jsi::dynamicFromValue(rt, jsi::Value(rt, start)), sourceFamily);
 }
 
 jsi::Object SolidUIModule::layoutTransitionStats(jsi::Runtime &rt) {

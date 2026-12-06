@@ -1,7 +1,9 @@
 #include "LayoutAnimator.h"
 
 #include <react/renderer/components/root/RootShadowNode.h>
+#include <react/renderer/components/view/BaseViewProps.h>
 #include <react/renderer/components/view/YogaStylableProps.h>
+#include <react/renderer/graphics/Color.h>
 #include <react/renderer/core/LayoutableShadowNode.h>
 #include <react/renderer/core/PropsParserContext.h>
 #include <react/renderer/mounting/ShadowTree.h>
@@ -398,13 +400,70 @@ void LayoutAnimator::setTransition(const std::shared_ptr<const ShadowNodeFamily>
   sweep();
 }
 
-void LayoutAnimator::setSharedStart(const std::shared_ptr<const ShadowNodeFamily> &family, const folly::dynamic &start) {
+std::optional<LayoutAnimator::Visual> LayoutAnimator::visualOf(const ShadowView &view) {
+  if (!view.props || !view.traits.check(ShadowNodeTraits::Trait::ViewKind)) {
+    return std::nullopt;
+  }
+  // static_cast, as RN does for views: RTTI doesn't match across the libraries.
+  const auto &props = static_cast<const BaseViewProps &>(*view.props);
+  Visual visual;
+  visual.opacity = props.opacity;
+  if (props.backgroundColor) {
+    visual.color = colorComponentsFromColor(props.backgroundColor);
+  }
+  auto radii = props.resolveBorderMetrics(view.layoutMetrics).borderRadii;
+  visual.radii[0] = radii.topLeft.horizontal;
+  visual.radii[1] = radii.topRight.horizontal;
+  visual.radii[2] = radii.bottomRight.horizontal;
+  visual.radii[3] = radii.bottomLeft.horizontal;
+  return visual;
+}
+
+ShadowView LayoutAnimator::withVisual(
+    const ShadowView &view, const Visual &from, const Visual &to, double t, const ComponentDescriptor &descriptor) const {
+  t = std::clamp(t, 0.0, 1.0);
+  auto lerp = [&](double a, double b) { return a + (b - a) * t; };
+  folly::dynamic raw = folly::dynamic::object();
+  if (from.opacity != to.opacity) {
+    raw["opacity"] = lerp(from.opacity, to.opacity);
+  }
+  static const char *corners[4] = {"borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius"};
+  for (int i = 0; i < 4; i++) {
+    if (from.radii[i] != to.radii[i]) {
+      raw[corners[i]] = lerp(from.radii[i], to.radii[i]);
+    }
+  }
+  if (from.color || to.color) {
+    // No background on one side: the other's color, transparent.
+    auto a = from.color.value_or(ColorComponents{to.color->red, to.color->green, to.color->blue, 0});
+    auto b = to.color.value_or(ColorComponents{a.red, a.green, a.blue, 0});
+    if (a.red != b.red || a.green != b.green || a.blue != b.blue || a.alpha != b.alpha) {
+      auto byte = [](double v) { return static_cast<uint32_t>(std::lround(std::clamp(v, 0.0, 1.0) * 255)); };
+      uint32_t argb = byte(lerp(a.alpha, b.alpha)) << 24 | byte(lerp(a.red, b.red)) << 16 | byte(lerp(a.green, b.green)) << 8 |
+          byte(lerp(a.blue, b.blue));
+      raw["backgroundColor"] = static_cast<int64_t>(static_cast<int32_t>(argb));
+    }
+  }
+  if (raw.empty() || uiManager_ == nullptr) {
+    return view;
+  }
+  PropsParserContext context{view.surfaceId, *uiManager_->getContextContainer()};
+  ShadowView out = view;
+  out.props = descriptor.cloneProps(context, view.props, RawProps(std::move(raw)));
+  return out;
+}
+
+void LayoutAnimator::setSharedStart(
+    const std::shared_ptr<const ShadowNodeFamily> &family,
+    const folly::dynamic &start,
+    const std::shared_ptr<const ShadowNodeFamily> &source) {
   std::lock_guard lock(mutex_);
   auto tag = family->getTag();
   auto number = [&](const char *key) { return static_cast<Float>(start.getDefault(key, 0).asDouble()); };
   Rect rect{.origin = {.x = number("x"), .y = number("y")}, .size = {.width = number("width"), .height = number("height")}};
   const auto *config = start.get_ptr("config");
-  sharedStarts_[tag] = {rect, config != nullptr && config->isObject() ? Config::parse(*config) : Config{}};
+  sharedStarts_[tag] = SharedStart{
+      .rect = rect, .config = config != nullptr && config->isObject() ? Config::parse(*config) : Config{}, .source = source};
   families_[tag] = family;
   sweep();
 }
@@ -448,6 +507,47 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
   auto now = nowMs();
   auto relevant = [&](Tag tag) { return configs_.contains(tag) || animations_.contains(tag); };
 
+  // A shared counterpart as it was before this transaction: from its Update's or Delete's old
+  // view (JS may hide it in this commit), else from the tree. `deleted`: it goes in this one.
+  struct Source {
+    ShadowView view;
+    bool deleted = false;
+  };
+  auto sourceView = [&](Tag tag) -> std::optional<Source> {
+    std::optional<Source> found;
+    for (const auto &m : mutations) {
+      if (m.type == ShadowViewMutation::Update && m.oldChildShadowView.tag == tag && !found) {
+        found = Source{m.oldChildShadowView};
+      } else if (m.type == ShadowViewMutation::Delete && m.oldChildShadowView.tag == tag) {
+        return Source{found ? found->view : m.oldChildShadowView, true};
+      }
+    }
+    if (found || uiManager_ == nullptr) {
+      return found;
+    }
+    uiManager_->getShadowTreeRegistry().visit(surfaceId, [&](const ShadowTree &tree) {
+      if (auto node = findNode(tree.getCurrentRevision().rootShadowNode, tag)) {
+        found = Source{ShadowView(*node)};
+      }
+    });
+    return found;
+  };
+  // A shared flight morphs from its counterpart's props to its own (opacity, background color,
+  // corner radii), on channel 4.
+  auto setMorph = [&](Animation &anim, Tag tag, const std::shared_ptr<const ShadowNodeFamily> &source) {
+    anim.morph.reset();
+    auto family = families_.contains(tag) ? families_.at(tag).lock() : nullptr;
+    auto from = source ? sourceView(source->getTag()) : std::nullopt;
+    auto fromVisual = from ? visualOf(from->view) : std::nullopt;
+    auto toVisual = visualOf(anim.final);
+    if (!family || !fromVisual || !toVisual) {
+      return;
+    }
+    anim.morph = std::pair<Visual, Visual>{*fromVisual, *toVisual};
+    anim.descriptor = &family->getComponentDescriptor();
+    anim.channels[4].start(0, 1, 0);
+  };
+
   if (!mutations.empty()) {
     // A moved view's Update carries its old frame; its Remove already carries the new one.
     std::unordered_map<Tag, Rect> updatedFrom;
@@ -484,6 +584,7 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
       Rect frame;
       std::optional<Config> config; // a shared transition's own
       bool across = false; // from another parent, or a shared counterpart: may fly in the overlay
+      std::shared_ptr<const ShadowNodeFamily> source; // a shared counterpart, for the morph
     };
     std::unordered_map<Tag, Start> starts;
     for (const auto &m : mutations) {
@@ -507,10 +608,10 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
       } else if (auto s = sharedStarts_.find(tag); s != sharedStarts_.end()) {
         auto newOrigin = originOf(surfaceId, m.parentTag);
         if (newOrigin) {
-          auto from = s->second.first;
+          auto from = s->second.rect;
           from.origin.x -= newOrigin->x;
           from.origin.y -= newOrigin->y;
-          starts[tag] = Start{from, s->second.second, true};
+          starts[tag] = Start{from, s->second.config, true, s->second.source.lock()};
           stats_.shared++;
           sharedFlights_.insert(tag);
         }
@@ -613,6 +714,11 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
         }
         m.newChildShadowView = withFrame(m.newChildShadowView, s->second.frame);
         a->second.current = m.newChildShadowView;
+        setMorph(a->second, tag, s->second.source);
+        if (a->second.morph) {
+          m.newChildShadowView = withVisual(m.newChildShadowView, a->second.morph->first, a->second.morph->second, 0, *a->second.descriptor);
+          a->second.current = m.newChildShadowView;
+        }
         if (s->second.across && config.overlay) {
           requests.lift.insert(tag);
           flying_.insert(tag);
@@ -632,6 +738,7 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
 
   // Shared starts for views already mounted (a counterpart that went away; they fly back from
   // where it was). A view still to be inserted isn't in the tree yet: its start waits.
+  ShadowViewMutationList hides;
   for (auto it = sharedStarts_.begin(); it != sharedStarts_.end();) {
     auto tag = it->first;
     std::shared_ptr<const ShadowNode> node, parent;
@@ -656,22 +763,40 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
     }
     ShadowView view(*node);
     view.layoutMetrics.frame.origin = {.x = at->x - parentAt->x, .y = at->y - parentAt->y};
-    auto from = it->second.first;
+    auto from = it->second.rect;
     from.origin.x -= origin->x;
     from.origin.y -= origin->y;
     auto a = animations_.find(tag);
     auto onScreen = a != animations_.end() ? a->second.current : view;
     if (a == animations_.end()) {
-      Animation anim{.surfaceId = surfaceId, .parentTag = *parentTag, .final = view, .config = it->second.second};
+      Animation anim{.surfaceId = surfaceId, .parentTag = *parentTag, .final = view, .config = it->second.config};
       a = animations_.emplace(tag, std::move(anim)).first;
       begin(a->second, from, view.layoutMetrics.frame, now, true);
       stats_.started++;
     } else {
       a->second.final = view;
-      a->second.config = it->second.second;
+      a->second.config = it->second.config;
       begin(a->second, from, view.layoutMetrics.frame, now, false);
     }
     a->second.current = withFrame(view, from);
+    auto source = it->second.source.lock();
+    setMorph(a->second, tag, source);
+    if (a->second.morph) {
+      a->second.current = withVisual(a->second.current, a->second.morph->first, a->second.morph->second, 0, *a->second.descriptor);
+    }
+    // The counterpart it flies from, deleted in this transaction (a screen popped): native keeps
+    // drawing it while the screen goes (react-native-screens keeps its views for the exit), and
+    // JS can't change its props any more, so it's hidden here, before its Delete.
+    if (auto gone = source ? sourceView(source->getTag()) : std::nullopt; gone && gone->deleted) {
+      auto goneParent = requests.nativeParent ? requests.nativeParent(gone->view.tag) : std::nullopt;
+      auto goneVisual = visualOf(gone->view);
+      if (goneParent && goneVisual) {
+        auto hidden = *goneVisual;
+        hidden.opacity = 0;
+        hides.push_back(ShadowViewMutation::UpdateMutation(
+            gone->view, withVisual(gone->view, *goneVisual, hidden, 1, source->getComponentDescriptor()), *goneParent));
+      }
+    }
     // It flies over everything, as an arriving view does: lifted from where it's mounted, before
     // this Update (which then goes to the overlay too).
     if (a->second.config.overlay) {
@@ -683,6 +808,7 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
     sharedFlights_.insert(tag);
     it = sharedStarts_.erase(it);
   }
+  mutations.insert(mutations.begin(), hides.begin(), hides.end());
 
   // The frame: every animation on this surface moves on.
   for (auto it = animations_.begin(); it != animations_.end();) {
@@ -692,15 +818,21 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
       continue;
     }
     auto frame = frameAt(a, now);
-    if (frame != a.current.layoutMetrics.frame) {
+    bool done = true;
+    for (const auto &channel : a.channels) {
+      done = done && channel.done;
+    }
+    if (a.morph) {
+      // Its own props once it's there.
+      auto next = done ? a.final : withVisual(withFrame(a.final, frame), a.morph->first, a.morph->second, a.channels[4].value, *a.descriptor);
+      mutations.push_back(ShadowViewMutation::UpdateMutation(a.current, next, a.parentTag));
+      a.current = next;
+      stats_.frames++;
+    } else if (frame != a.current.layoutMetrics.frame) {
       auto next = withFrame(a.final, frame);
       mutations.push_back(ShadowViewMutation::UpdateMutation(a.current, next, a.parentTag));
       a.current = next;
       stats_.frames++;
-    }
-    bool done = true;
-    for (const auto &channel : a.channels) {
-      done = done && channel.done;
     }
     if (done) {
       stats_.finished++;

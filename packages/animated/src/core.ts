@@ -48,7 +48,8 @@ export interface UIBridge {
    */
   setTransition(node: HostNode, shadow: object, config: object | null): void;
   /** Where `node` starts a shared transition from (`{x, y, width, height, config}`): taken once. */
-  setSharedStart(node: HostNode, shadow: object, start: object): void;
+  /** `source`: the counterpart `node` flies from (a morph starts from its props), with its shadow node. */
+  setSharedStart(node: HostNode, shadow: object, start: object, source: { node: HostNode; shadow: object } | null): void;
   /** Calls `listener` with a view's tag when its shared transition ends (it landed, or went). */
   onSharedEnd(listener: (tag: number) => void): void;
   /**

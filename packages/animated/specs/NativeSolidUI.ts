@@ -31,7 +31,8 @@ export interface Spec extends TurboModule {
    * A shared transition's start for a node: `{x, y, width, height, config}`, page coordinates.
    * Taken once, by the node's next Insert (or the next mount, if it's mounted).
    */
-  setSharedStart(shadowNode: Object, start: Object): void;
+  /** `source`: the counterpart it flies from (its props are where a morph starts), if mounted or just removed. */
+  setSharedStart(shadowNode: Object, start: Object, source: Object | null): void;
   /** Counters, for tests and benchmarks. */
   layoutTransitionStats(): Object;
   /**

@@ -2,6 +2,7 @@
 
 #include <folly/dynamic.h>
 #include <jsi/jsi.h>
+#include <react/renderer/graphics/ColorComponents.h>
 #include <react/renderer/animationbackend/AnimationBackend.h>
 #include <MountPipeline.h>
 #include <react/renderer/uimanager/UIManagerCommitHook.h>
@@ -124,7 +125,10 @@ class LayoutAnimator : public MountStage,
    */
   void setTransition(const std::shared_ptr<const ShadowNodeFamily> &family, const folly::dynamic &config);
   /** A shared transition's start for `family`'s view: `{x, y, width, height, config}`. Taken once. */
-  void setSharedStart(const std::shared_ptr<const ShadowNodeFamily> &family, const folly::dynamic &start);
+  void setSharedStart(
+      const std::shared_ptr<const ShadowNodeFamily> &family,
+      const folly::dynamic &start,
+      const std::shared_ptr<const ShadowNodeFamily> &source = nullptr);
   /**
    * Called with a view's tag when the shared transition it started from `setSharedStart` ends:
    * it landed, or its view was deleted. On the thread that pulls; it mustn't block.
@@ -150,6 +154,26 @@ class LayoutAnimator : public MountStage,
   static std::shared_ptr<LayoutAnimator> current();
 
  private:
+  /**
+   * What a shared flight morphs besides the frame, resolved: opacity, background color and
+   * corner radii in points (top left, top right, bottom right, bottom left).
+   */
+  struct Visual {
+    Float opacity = 1;
+    std::optional<ColorComponents> color;
+    Float radii[4] = {0, 0, 0, 0};
+  };
+  /** `view`'s Visual; nullopt if it isn't a view. */
+  static std::optional<Visual> visualOf(const ShadowView &view);
+  /** `view` with the props of `from` and `to` that differ, at `t` (0 to 1) of the way. */
+  ShadowView withVisual(const ShadowView &view, const Visual &from, const Visual &to, double t, const ComponentDescriptor &descriptor) const;
+
+  struct SharedStart {
+    Rect rect; // page coordinates
+    Config config;
+    std::weak_ptr<const ShadowNodeFamily> source;
+  };
+
   struct Animation {
     SurfaceId surfaceId;
     Tag parentTag;
@@ -157,7 +181,10 @@ class LayoutAnimator : public MountStage,
     ShadowView final; // the latest committed view
     Config config;
     double start;
-    Channel channels[4]; // x, y, width, height
+    Channel channels[5]; // x, y, width, height, and progress (0 to 1) for a morph
+    /** A shared flight's props besides the frame, from its counterpart's to its own. */
+    std::optional<std::pair<Visual, Visual>> morph;
+    const ComponentDescriptor *descriptor = nullptr; // for `morph`'s props
     /** Progress-driven: the progress update it started at (see `progressOf`). */
     uint64_t armedAt = 0;
   };
@@ -212,7 +239,7 @@ class LayoutAnimator : public MountStage,
   /** From `setTransition`, by tag (a family's tag never changes). */
   mutable std::unordered_map<Tag, Config> configs_;
   /** From `setSharedStart`, until the view's Insert (or the next pull, if it's mounted). */
-  mutable std::unordered_map<Tag, std::pair<Rect, Config>> sharedStarts_;
+  mutable std::unordered_map<Tag, SharedStart> sharedStarts_;
   /** The families of the views in `configs_` and `sharedStarts_`: entries go when they do. */
   std::unordered_map<Tag, std::weak_ptr<const ShadowNodeFamily>> families_;
   size_t sweepAt_ = 64;

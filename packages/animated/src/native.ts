@@ -27,7 +27,7 @@ interface SolidUIModule {
   createApplier(uiRuntimeHolder: object, dispatcher: object): UIApplier;
   installTransitions(): void;
   setTransition(shadowNode: object, config: object | null): void;
-  setSharedStart(shadowNode: object, start: object): void;
+  setSharedStart(shadowNode: object, start: object, source: object | null): void;
   /** A TurboModule event emitter: subscribes `listener` to shared transitions' ends (a view's tag). */
   onSharedEnd(listener: (tag: number) => void): { remove(): void };
 }
@@ -121,9 +121,9 @@ const nativeBridge: UIBridge = {
     setUp();
     targetModule.setTransition(shadow, config);
   },
-  setSharedStart(_node, shadow, start) {
+  setSharedStart(_node, shadow, start, source) {
     setUp();
-    targetModule.setSharedStart(shadow, start);
+    targetModule.setSharedStart(shadow, start, source?.shadow ?? null);
   },
   onSharedEnd(listener) {
     setUp();

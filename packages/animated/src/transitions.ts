@@ -684,15 +684,17 @@ function arrive(node: HostNode, shared: Shared): void {
   }
   from ??= departed.get(shared.name)?.rect;
   if (!from) return;
-  sharedFrom(node, from, shared.style);
+  sharedFrom(node, from, shared.style, source ?? departed.get(shared.name)?.node);
   // The counterpart stays mounted (the screen below): hidden until this flight lands.
   if (source) hide(source, node);
 }
 
 /** `node` animates from `rect` (page coordinates) when this commit mounts. */
-function sharedFrom(node: HostNode, rect: Rect, config: LayoutTransitionConfig): void {
+function sharedFrom(node: HostNode, rect: Rect, config: LayoutTransitionConfig, source?: HostNode): void {
   installTransitions();
-  whenCreated(node, (shadow) => getBridge().setSharedStart(node, shadow, { ...rect, config }));
+  // The source's shadow node now: it may be gone from the node by the time `node` is created.
+  const from = source?.shadow ? { node: source, shadow: source.shadow } : null;
+  whenCreated(node, (shadow) => getBridge().setSharedStart(node, shadow, { ...rect, config }, from));
 }
 
 /**
@@ -722,7 +724,7 @@ function depart(node: HostNode): void {
     let flies = false;
     for (const other of live.get(shared.name) ?? []) {
       if (other.shadow && other.isAttached) {
-        sharedFrom(other, rect, shared.style);
+        sharedFrom(other, rect, shared.style, node);
         flies = true;
       }
     }

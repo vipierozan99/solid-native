@@ -51,6 +51,16 @@ Notes for docs/transitions.md once the plan is done.
   JS hides it (opacity 0) in the commit that removes the screen, so the change never reaches
   native, and react-native-screens keeps the screen's views for the exit. Needs native props:
   step 3.
+- **Step 3, morph: done.** JS passes the counterpart's shadow node with each shared start
+  (`setSharedStart(node, start, source)`). The animator resolves both views' opacity,
+  background color and corner radii (`resolveBorderMetrics`), and a fifth channel (progress 0
+  to 1) interpolates the ones that differ; each frame's Update carries props cloned through the
+  component's `cloneProps` with `RawProps`, which reach Android through both its props paths.
+  The counterpart's props are read from its Update's or Delete's old view in the transaction
+  (JS may hide it in the same commit), else from the tree. A counterpart deleted in the
+  transaction (the popped screen's) gets an Update to opacity 0 before its Delete: native keeps
+  drawing it while the screen slides out. Checked on the emulator (stack scenario): the avatar
+  stays round, and only one shows on pop.
 
 ## Not possible for now
 

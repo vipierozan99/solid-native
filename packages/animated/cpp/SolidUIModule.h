@@ -27,7 +27,7 @@ class SolidUIModule : public NativeSolidUICxxSpec<SolidUIModule> {
   /** Makes the runtime's layout transitions animator (a mount pipeline stage). */
   void installTransitions(jsi::Runtime &rt);
   void setTransition(jsi::Runtime &rt, jsi::Object shadowNode, std::optional<jsi::Object> config);
-  void setSharedStart(jsi::Runtime &rt, jsi::Object shadowNode, jsi::Object start);
+  void setSharedStart(jsi::Runtime &rt, jsi::Object shadowNode, jsi::Object start, std::optional<jsi::Object> source);
   jsi::Object layoutTransitionStats(jsi::Runtime &rt);
 };
 

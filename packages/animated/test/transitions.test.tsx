@@ -386,6 +386,29 @@ describe("sharedTransitionTag", () => {
     expect(fabric.findByTestID(ROOT, "thumb").props.opacity ?? 1).toBe(1);
   });
 
+  it("tells native the view each flight flies from, for the morph", async () => {
+    const [detail, setDetail] = createSignal(false);
+    await mount(() => (
+      <View>
+        <View testID="thumb" sharedTransitionTag="photo" />
+        <Show when={detail()}>
+          <View testID="hero" sharedTransitionTag="photo" />
+        </Show>
+      </View>
+    ));
+    const thumb = fabric.findByTestID(ROOT, "thumb");
+    fabric.setLayout(thumb, { x: 0, y: 0, width: 50, height: 50, pageX: 5, pageY: 6 });
+    setDetail(true);
+    await nextCommit();
+    const hero = fabric.findByTestID(ROOT, "hero");
+    expect(ui.sharedSources.get(hero.tag)).toBe(thumb.tag);
+    // Going back: the thumb flies from the hero.
+    fabric.setLayout(hero, { x: 0, y: 0, width: 400, height: 300, pageX: 0, pageY: 60 });
+    setDetail(false);
+    await nextCommit();
+    expect(ui.sharedSources.get(thumb.tag)).toBe(hero.tag);
+  });
+
   it("shows the view it flew from at once when it goes before landing: that one flies back", async () => {
     const [detail, setDetail] = createSignal(false);
     await mount(() => (

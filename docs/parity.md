@@ -98,7 +98,8 @@ serves `import { Alert } from "react-native"`, in the app's code as in libraries
 | `Dimensions`, `useWindowDimensions` | Same | Plus `windowDimensions()`, `screenDimensions()` and `fontScale()` as signals; `useWindowDimensions` is the first. Rotation and font scale checked. | |
 | `Appearance`, `useColorScheme` | Same | Plus `colorScheme()` as a signal; `useColorScheme` is the same. App override and system night mode checked. | |
 | `Alert`, `Linking`, `Share`, `Vibration`, `ToastAndroid`, `PermissionsAndroid`, `AppState`, `I18nManager` | Same | Checked on device, debug and release. `Vibration` and `Linking.canOpenURL` need the manifest entries any RN app needs. | |
-| `AccessibilityInfo`, `Clipboard`, `Settings`, `ActionSheetIOS`, `LayoutAnimation`, `UIManager`, `findNodeHandle` | Missing | Not in the shim. `LayoutAnimation` is covered by `layout` transitions. `findNodeHandle` is a `ref` to a host node. | S each |
+| `AccessibilityInfo`, `Clipboard` | Same | In core (styling.md, "Imperative APIs"); `AccessibilityInfo` Android only for now, plus `screenReaderEnabled()`/`reduceMotionEnabled()` signals. | — |
+| `Settings`, `ActionSheetIOS`, `LayoutAnimation`, `UIManager`, `findNodeHandle` | Missing | Not in the shim. `LayoutAnimation` is covered by `layout` transitions. `findNodeHandle` is a `ref` to a host node. | S each |
 | `Animated`, `PanResponder`, `Easing` (RN's) | Different | `@solid-native/animated` and `@solid-native/gestures` replace them. | |
 
 ## Styling and layout

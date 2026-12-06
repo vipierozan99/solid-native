@@ -14,3 +14,5 @@ export { default as StatusBarManager, calls as statusBarCalls } from "./react-na
 export { setDimensions } from "./react-native/Dimensions";
 /** Changes the color scheme and tells listeners, as native's `appearanceChanged` does. */
 export { setColorScheme } from "./react-native/AppearanceModule";
+/** The stub of Android's AccessibilityInfo module: set its `state`, read its `announcements`. */
+export { state as accessibilityState, announcements as accessibilityAnnouncements } from "./react-native/AccessibilityInfoModule";

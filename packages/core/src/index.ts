@@ -268,6 +268,14 @@ export {
   ToastAndroid,
   Vibration,
 } from "./apis";
+export { Clipboard } from "./clipboard";
+export {
+  AccessibilityInfo,
+  reduceMotionEnabled,
+  screenReaderEnabled,
+  type AccessibilityChangeEventName,
+  type AccessibilityEventType,
+} from "./accessibility-info";
 export {
   colorScheme,
   fontScale,

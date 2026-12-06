@@ -118,6 +118,16 @@ export class HostNode {
   }
 
   /**
+   * Sends an accessibility event from its view (RN's `AccessibilityInfo.sendAccessibilityEvent`):
+   * `focus` moves the screen reader's focus to it. Commits pending changes first, as `dispatchCommand`.
+   */
+  sendAccessibilityEvent(eventType: "click" | "focus" | "viewHoverEnter" | "windowStateChange"): void {
+    flush();
+    if (scheduled) commit();
+    if (this.shadow && this.isAttached) getFabric().sendAccessibilityEvent(this.shadow, eventType);
+  }
+
+  /**
    * Its last committed layout, now, without committing: `null` if it has none. For reading
    * where a node was before the pending changes (shared transitions).
    */

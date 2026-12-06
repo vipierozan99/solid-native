@@ -80,3 +80,14 @@ declare module "react-native/Libraries/Utilities/BackHandler" {
   };
   export default BackHandler;
 }
+
+declare module "react-native/Libraries/Components/AccessibilityInfo/NativeAccessibilityInfo" {
+  /** Android's AccessibilityInfo module (null on iOS); its methods are typed where they're used. */
+  const NativeAccessibilityInfo: object | null;
+  export default NativeAccessibilityInfo;
+}
+
+declare module "react-native/Libraries/Components/Clipboard/Clipboard" {
+  const Clipboard: { getString(): Promise<string>; setString(content: string): void };
+  export default Clipboard;
+}

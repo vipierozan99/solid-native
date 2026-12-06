@@ -10,6 +10,8 @@ export class FakeFabric implements FabricUIManager {
   readonly calls: Record<CallName, number> = emptyCalls();
   /** Every `dispatchCommand` call, as `[tag, commandName, args]`. */
   readonly commands: [number, string, unknown[]][] = [];
+  /** Every `sendAccessibilityEvent` call, as `[tag, eventType]`. */
+  readonly accessibilityEvents: [number, string][] = [];
   private readonly layouts = new Map<number, Layout>();
   private readonly surfaces = new Map<number, FakeNode[]>();
   private eventHandler: FabricEventHandler | null = null;
@@ -187,6 +189,10 @@ export class FakeFabric implements FabricUIManager {
   dispatchCommand(node: ShadowNode, commandName: string, args: unknown[]): void {
     this.commands.push([unwrap(node).tag, commandName, args]);
   }
+
+  sendAccessibilityEvent(node: ShadowNode, eventType: string): void {
+    this.accessibilityEvents.push([unwrap(node).tag, eventType]);
+  }
 }
 
 export class FakeNode {
@@ -240,7 +246,7 @@ function mergeProps(base: Readonly<RawProps>, update: RawProps): RawProps {
 const wrap = (node: FakeNode) => node as unknown as ShadowNode;
 const unwrap = (node: ShadowNode) => node as unknown as FakeNode;
 
-type CallName = Exclude<keyof FabricUIManager, "registerEventHandler" | "measure" | "dispatchCommand">;
+type CallName = Exclude<keyof FabricUIManager, "registerEventHandler" | "measure" | "dispatchCommand" | "sendAccessibilityEvent">;
 
 function emptyCalls(): Record<CallName, number> {
   return {

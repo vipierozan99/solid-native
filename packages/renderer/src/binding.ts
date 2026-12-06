@@ -31,6 +31,8 @@ export interface FabricUIManager {
   measure(node: ShadowNode, callback: MeasureCallback): void;
   /** A view command (`focus`, `setTextAndSelection`, ...); native runs it at its next mount. */
   dispatchCommand(node: ShadowNode, commandName: string, args: unknown[]): void;
+  /** Sends an accessibility event (`focus`, `click`, `viewHoverEnter`, `windowStateChange`) from the node's view. */
+  sendAccessibilityEvent(node: ShadowNode, eventType: string): void;
 }
 
 export type MeasureCallback = (
@@ -64,6 +66,7 @@ const METHODS = [
   "registerEventHandler",
   "measure",
   "dispatchCommand",
+  "sendAccessibilityEvent",
 ] as const satisfies readonly (keyof FabricUIManager)[];
 
 let source: FabricUIManager | undefined;

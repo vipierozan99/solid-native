@@ -40,6 +40,8 @@ const STUBS = {
   "react-native/Libraries/Components/Keyboard/NativeKeyboardObserver": "KeyboardObserver",
   "react-native/Libraries/Utilities/NativeAppearance": "Appearance",
   "react-native/Libraries/Utilities/Appearance": "AppearanceModule",
+  "react-native/Libraries/Components/AccessibilityInfo/NativeAccessibilityInfo": "AccessibilityInfoModule",
+  "react-native/Libraries/Components/Clipboard/Clipboard": "Clipboard",
 };
 
 // Without "browser", Node resolves solid-js to its server build, which has no reactivity.

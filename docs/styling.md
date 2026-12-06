@@ -144,6 +144,22 @@ the manifest, and `Linking.canOpenURL("https://…")` a `<queries>` intent for `
 11's package visibility). RN's `AppState` forwards native's events without dropping repeats, so
 the release build reported `active` twice right after launch.
 
+`Clipboard` (`getString`, `setString`) is RN's, which RN deprecates for
+@react-native-clipboard/clipboard; its native module is still in RN. `AccessibilityInfo`
+(`core/src/accessibility-info.ts`) has RN's API on Android's module, written again because RN's
+imports its React renderer; its `sendAccessibilityEvent(node, "focus")` takes a host node (a
+`ref`). `screenReaderEnabled()` and `reduceMotionEnabled()` are the same settings as signals,
+kept current by native's change events.
+
+Accessibility props: RN's (`accessibilityLabel`, `accessibilityState`, …) go to native as they
+are; the web-style ones (`aria-*`, `role`, `id`, `tabIndex`) are mapped to them as RN maps them,
+once in the renderer for every component (`renderer/src/aria.ts`). An `aria-*` prop wins over
+the prop it stands for, which comes back when the aria one goes.
+
+iOS: RN's iOS `AccessibilityInfo` is a different module (`AccessibilityManager`, with bold
+text, reduce transparency and announcement-finished); the iOS-only queries here resolve `false`.
+That module works without React, so iOS needs only its branch written.
+
 ## Safe areas
 
 Core depends on react-native-safe-area-context (a peer dependency, as RNGH is: the app installs

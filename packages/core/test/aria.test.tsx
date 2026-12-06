@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createSignal } from "solid-js";
-import { render } from "@solid-native/renderer";
-import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
-import { Text, View } from "@solid-native/core";
+import { createSignal, flush } from "solid-js";
+import { render, type HostNode } from "@solid-native/renderer";
+import { accessibilityAnnouncements, accessibilityState, DeviceEventEmitter, FakeFabric, nextCommit } from "@solid-native/renderer/testing";
+import { AccessibilityInfo, Clipboard, screenReaderEnabled, Text, View } from "@solid-native/core";
 
 const ROOT = 41;
 let fabric: FakeFabric;
@@ -97,5 +97,44 @@ describe("aria props", () => {
     setOwn({ disabled: true });
     await nextCommit();
     expect(fabric.findByTestID(ROOT, "v").props.accessibilityState).toEqual({ disabled: true, expanded: true });
+  });
+});
+
+describe("AccessibilityInfo", () => {
+  it("queries Android's module, announces, and sends events from a node", async () => {
+    accessibilityState.reduceMotion = true;
+    expect(await AccessibilityInfo.isReduceMotionEnabled()).toBe(true);
+    expect(await AccessibilityInfo.isScreenReaderEnabled()).toBe(false);
+    expect(await AccessibilityInfo.isBoldTextEnabled()).toBe(false);
+    expect(await AccessibilityInfo.getRecommendedTimeoutMillis(3000)).toBe(3000);
+    AccessibilityInfo.announceForAccessibility("Saved");
+    expect(accessibilityAnnouncements).toContain("Saved");
+
+    let node!: HostNode;
+    await mount(() => <View ref={(n: HostNode) => (node = n)} testID="v" />);
+    AccessibilityInfo.sendAccessibilityEvent(node, "focus");
+    expect(fabric.accessibilityEvents).toEqual([[fabric.findByTestID(ROOT, "v").tag, "focus"]]);
+    accessibilityState.reduceMotion = false;
+  });
+
+  it("has settings as signals, kept current by native's events", async () => {
+    accessibilityState.touchExploration = true;
+    let enabled!: () => boolean;
+    await mount(() => {
+      enabled = screenReaderEnabled();
+      return <View />;
+    });
+    expect(enabled()).toBe(true);
+    DeviceEventEmitter.emit("touchExplorationDidChange", false);
+    flush();
+    expect(enabled()).toBe(false);
+    accessibilityState.touchExploration = false;
+  });
+});
+
+describe("Clipboard", () => {
+  it("sets and gets a string", async () => {
+    Clipboard.setString("copied");
+    expect(await Clipboard.getString()).toBe("copied");
   });
 });

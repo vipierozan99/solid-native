@@ -67,6 +67,7 @@ function driveShared(route: () => [name: "message", params: { id: number }] | [n
 function Avatar(props: { id: number; size: number }) {
   return (
     <View
+      testID={`avatar-${props.id}`}
       sharedTransitionTag={`avatar-${props.id}`}
       style={{ width: props.size, height: props.size, borderRadius: props.size / 2, backgroundColor: AVATAR_COLORS[props.id % AVATAR_COLORS.length] }}
     />

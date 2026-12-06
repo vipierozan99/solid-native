@@ -7,7 +7,7 @@ import {
   scheduleOnRN,
   setSerializableMapping,
 } from "react-native-worklets";
-import type { HostNode } from "@solid-native/renderer";
+import { addIdleCheck, addTestProbe, type HostNode } from "@solid-native/renderer";
 import { receiveFromUI, setUIBridge, type UIBridge } from "./core";
 import { installUIGraph, type UIApplier, type UIOp, type UIRefData } from "./graph";
 // Registers the `layout`, `entering`, `exiting` and `sharedTransitionTag` prop handlers when the
@@ -30,6 +30,8 @@ interface SolidUIModule {
   setSharedStart(shadowNode: object, start: object, source: object | null): void;
   /** A TurboModule event emitter: subscribes `listener` to shared transitions' ends (a view's tag). */
   onSharedEnd(listener: (tag: number) => void): { remove(): void };
+  /** The mount pipeline's and LayoutAnimator's counters; `animating` is the animations running. */
+  layoutTransitionStats(): Record<string, number>;
 }
 
 /**
@@ -133,3 +135,16 @@ const nativeBridge: UIBridge = {
 };
 
 setUIBridge(nativeBridge);
+
+// The end-to-end tests' idle() (docs/testing.md): busy while a UI value animates or a layout
+// transition runs (shared flights waiting for their screen included). Nothing to wait for
+// before the graph is set up.
+addIdleCheck("animations", () => {
+  if (!ready) return false;
+  return runOnUISync(() => {
+    "worklet";
+    return (globalThis as unknown as { __solidUI: { size: { animating: number } } }).__solidUI.size.animating > 0;
+  });
+});
+addIdleCheck("layout transitions", () => ready && (targetModule.layoutTransitionStats().animating ?? 0) > 0);
+addTestProbe("layoutTransitions", () => (ready ? targetModule.layoutTransitionStats() : null));

@@ -1,0 +1,172 @@
+import type { TestNode } from "@solid-native/renderer";
+import { Adb } from "./adb";
+import { Cdp, targets } from "./cdp";
+
+export type { TestNode };
+
+const PACKAGE = "com.solidexample";
+const ACTIVITY = `${PACKAGE}/.MainActivity`;
+const AGENT = "__SOLID_NATIVE_TEST__";
+/** packages/renderer/src/test-agent.ts's TEST_BINDING. */
+const BINDING = "__solidNativeTestEmit";
+const KEY_BACK = 4;
+
+export interface ActionOptions {
+  /** Wait for the app to be idle afterwards (default). False returns as soon as it's sent. */
+  wait?: boolean;
+  /** How long `idle()` may take, ms. Default 10 s. */
+  timeout?: number;
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * The example app on a device, for a scenario test (docs/testing.md, L3): launches it over adb,
+ * drives it with adb input, and reads its state from the test agent in the app over CDP. Needs
+ * the debug build installed and Metro running.
+ */
+export class App {
+  private cdp: Cdp | undefined;
+  private nextIdle = 1;
+  private readonly idles = new Map<number, (result: { ok: boolean; error?: string }) => void>();
+
+  private constructor(
+    readonly adb: Adb,
+    /** Pixels per dp. */
+    readonly density: number,
+  ) {}
+
+  static async launch(): Promise<App> {
+    const adb = await Adb.connect();
+    return new App(adb, await adb.density());
+  }
+
+  /**
+   * Starts the app afresh on a screen: a playground demo by id (Playground.tsx), or one of
+   * Root.tsx's screens with a scenario. Resolves once the app's JS is up and idle.
+   */
+  async open(screen: string, scenario?: string, { timeout = 60_000 }: { timeout?: number } = {}): Promise<void> {
+    this.cdp?.close();
+    this.cdp = undefined;
+    await this.adb.adb("reverse", "tcp:8081", "tcp:8081");
+    await this.adb.shell("am", "force-stop", PACKAGE);
+    // The old runtime's page goes with the process: wait, so we don't connect to it.
+    const deadline = Date.now() + timeout;
+    while ((await targets(PACKAGE)).length > 0 && Date.now() < deadline) await sleep(100);
+    const extras = ["--es", "screen", screen, ...(scenario ? ["--es", "scenario", scenario] : [])];
+    await this.adb.shell("am", "start", "-n", ACTIVITY, ...extras);
+    let lastError = "no debuggable runtime listed by the dev server (is the debug build installed?)";
+    while (Date.now() < deadline) {
+      const [target] = await targets(PACKAGE);
+      if (target) {
+        try {
+          const cdp = await Cdp.connect(target);
+          if (await cdp.evaluate<boolean>(`typeof ${AGENT} === "object"`)) {
+            await cdp.addBinding(BINDING, (payload) => this.received(payload));
+            this.cdp = cdp;
+            await this.idle({ timeout: Math.max(1000, deadline - Date.now()) });
+            return;
+          }
+          lastError = `the app has no ${AGENT} (a release build, or the bundle hasn't run yet)`;
+          cdp.close();
+        } catch (error) {
+          lastError = String(error);
+        }
+      }
+      await sleep(250);
+    }
+    throw new Error(`open("${screen}"): the app didn't come up in ${timeout} ms: ${lastError}.`);
+  }
+
+  private agent(): Cdp {
+    if (!this.cdp || this.cdp.isClosed) throw new Error("Not connected to the app: call open() first (or the app exited).");
+    return this.cdp;
+  }
+
+  private call<T>(fn: string, ...args: unknown[]): Promise<T> {
+    return this.agent().evaluate<T>(`${AGENT}.${fn}(${args.map((a) => JSON.stringify(a)).join(", ")})`);
+  }
+
+  private received(payload: string): void {
+    const message = JSON.parse(payload) as { id: number; ok: boolean; error?: string };
+    this.idles.get(message.id)?.(message);
+    this.idles.delete(message.id);
+  }
+
+  /**
+   * Resolves when the app is idle: no commit pending, no animation or layout transition
+   * running, no screen transition unfinished, for two frames. With `afterInput` (an `inputs()`
+   * count), an input must have arrived after it first.
+   */
+  async idle({ timeout = 10_000, afterInput }: { timeout?: number; afterInput?: number } = {}): Promise<void> {
+    const id = this.nextIdle++;
+    const result = new Promise<{ ok: boolean; error?: string }>((resolve) => this.idles.set(id, resolve));
+    await this.call("idle", id, timeout, afterInput ?? null);
+    // The agent answers by its own clock; this is for a runtime that died meanwhile.
+    const { ok, error } = await Promise.race([
+      result,
+      sleep(timeout + 5000).then(() => ({ ok: false, error: `no answer from the app in ${timeout + 5000} ms` })),
+    ]);
+    this.idles.delete(id);
+    if (!ok) throw new Error(`idle(): ${error}`);
+  }
+
+  /** Every host node with this testID, in tree order (views kept for an exit included). */
+  queryAll(testID: string): Promise<TestNode[]> {
+    return this.call("queryAll", testID);
+  }
+
+  /** The one node with this testID; throws if there are none or several. */
+  async query(testID: string): Promise<TestNode> {
+    const nodes = await this.queryAll(testID);
+    if (nodes.length !== 1) throw new Error(`query("${testID}"): ${nodes.length} nodes have it, expected 1.`);
+    return nodes[0]!;
+  }
+
+  /** Waits until a node with this testID exists (and passes `until`), polling. */
+  async waitFor(testID: string, until: (node: TestNode) => boolean = () => true, { timeout = 10_000 } = {}): Promise<TestNode> {
+    const deadline = Date.now() + timeout;
+    let seen: TestNode[] = [];
+    while (Date.now() < deadline) {
+      seen = await this.queryAll(testID);
+      const match = seen.find(until);
+      if (match) return match;
+      await sleep(100);
+    }
+    throw new Error(`waitFor("${testID}"): ${seen.length === 0 ? "no node has it" : `${seen.length} nodes have it, none matched`} after ${timeout} ms.`);
+  }
+
+  /** A probe's value (`addTestProbe` in the app), e.g. `layoutTransitions`. */
+  probe<T = Record<string, number>>(name: string): Promise<T> {
+    return this.call("probe", name);
+  }
+
+  /** What keeps the app from idle right now, by name. */
+  busy(): Promise<string[]> {
+    return this.call("busy");
+  }
+
+  /** Taps the center of the view with this testID, with a real touch (adb input). */
+  async tap(testID: string, options: ActionOptions = {}): Promise<void> {
+    const node = await this.query(testID);
+    if (!node.rect) throw new Error(`tap("${testID}"): it has no layout yet.`);
+    const [x, y, width, height] = node.rect;
+    await this.input(() => this.adb.tap((x + width / 2) * this.density, (y + height / 2) * this.density), options);
+  }
+
+  /** Android's Back. */
+  back(options: ActionOptions = {}): Promise<void> {
+    return this.input(() => this.adb.key(KEY_BACK), options);
+  }
+
+  private async input(send: () => Promise<unknown>, { wait = true, timeout }: ActionOptions): Promise<void> {
+    const before = await this.call<number>("inputs");
+    await send();
+    if (wait) await this.idle({ timeout, afterInput: before });
+  }
+
+  close(): void {
+    this.cdp?.close();
+    this.cdp = undefined;
+  }
+}

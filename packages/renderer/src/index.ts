@@ -33,6 +33,7 @@ export { flattenStyle, processColor, registerViewProps, type ViewPropsConfig } f
 export type { JSX } from "./jsx-runtime";
 export { setStyleProcessor } from "./style";
 export { cleanupWithOwner, evaluatingModule } from "./module-scope";
+export { addIdleCheck, addTestProbe, type TestNode } from "./test-agent";
 export { registerApp } from "./surface";
 export { setSurfaceWrapper } from "./wrapper";
 export { devErrors, subscribeDevErrors, clearDevErrors, setDevOverlay, setSymbolicator, type DevError, type StackFrame, type CodeFrame, type Symbolicator } from "./dev-errors";

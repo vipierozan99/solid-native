@@ -850,6 +850,11 @@ const beforeCommitCallbacks: (() => void)[] = [];
 const propHandlers = new Map<string, PropHandler>();
 const roots = new Set<HostNode>();
 
+/** Whether a commit is scheduled and hasn't run yet (the tests' `idle()`). */
+export function commitPending(): boolean {
+  return scheduled;
+}
+
 /** The surfaces' roots, for the devtools (./devtools.ts). */
 export function liveRoots(): ReadonlySet<HostNode> {
   return roots;

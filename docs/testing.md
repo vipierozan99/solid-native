@@ -1,6 +1,7 @@
 # Testing
 
-Status: design, nothing below "What exists" is built yet.
+Status: L3's first step is built (the agent, the driver, the runner, one test: see "Running").
+The rest of L3 below is design.
 
 Two test suites exist: JS against a fake Fabric, and the LayoutAnimator's rewrites in C++ on the
 device. Nothing runs the whole path (a commit from JS, Fabric's C++ core, the mount pipeline and
@@ -53,6 +54,30 @@ own state.
 
 ## L3: scenario tests
 
+### Running
+
+```bash
+pnpm --filter solid-native-example start            # Metro; keep it running
+pnpm --filter solid-native-example android          # the debug build, installed once
+pnpm test:e2e                                       # vitest.e2e.config.ts
+```
+
+One emulator or device attached, or `ANDROID_SERIAL` set. The run takes a lock for the device
+(in the OS temp folder) and fails at once if another run holds it. Each `app.open()` restarts the
+app, so tests don't share state; a test takes about 5 s, most of it the app starting.
+
+What's built:
+- **Agent**: `packages/renderer/src/test-agent.ts`, installed in dev builds as
+  `__SOLID_NATIVE_TEST__`: `queryAll`, `busy`, `inputs`, `idle`, `probe`. Packages register what
+  makes the app busy with `addIdleCheck` (animated: UI animations and layout transitions;
+  navigation: a screen transition) and what tests can read with `addTestProbe` (animated:
+  `layoutTransitions`, the animator's counters).
+- **Driver**: `apps/example/e2e/driver/` (`app.ts`, `adb.ts`, `cdp.ts`, `global-setup.ts`).
+  `open`, `idle`, `queryAll`/`query`/`waitFor`, `tap`, `back`, `probe`, `busy`.
+- **Test**: `apps/example/e2e/stack.e2e.ts`, the stack demo's push and pop of message 1. It fails
+  if the inbox's avatar stays hidden after the flight (checked by breaking `show` in
+  transitions.ts).
+
 ### Shape
 
 ```
@@ -88,9 +113,12 @@ Three parts:
 ### Channel
 
 Host and agent talk CDP through the dev server's inspector proxy: the driver connects as a
-debugger, calls the agent with `Runtime.evaluate` (`awaitPromise` for `idle()`), and gets events
-through a binding it adds with `Runtime.addBinding`. The devtools work already uses this path, so
-nothing new is needed in native or in the dev server.
+debugger, calls the agent with `Runtime.evaluate`, and gets answers that take time (`idle()`)
+through a binding it adds with `Runtime.addBinding`: Hermes ignores `evaluate`'s `awaitPromise`
+and returns the promise object. Bindings work without `Runtime.enable`. The devtools work
+already uses this path, so nothing new is needed in native or in the dev server. The proxy
+refuses a debugger without an `Origin` header naming the dev server (401), so the driver sends
+one.
 
 Alternatives, kept in reserve:
 - **Logcat in, `am start` extras out.** One-way, no queries. Enough for "run this scenario, check
@@ -100,9 +128,8 @@ Alternatives, kept in reserve:
 
 The agent's API doesn't depend on the channel, so switching later touches only the driver.
 
-To verify before building: whether the inspector proxy allows a second debugger next to an open
-Chrome DevTools, or the newer one disconnects the older. If it's one at a time, a test run takes
-over the debugger, and the doc for running tests says so.
+Several debuggers can connect at once: the proxy lists the app's page with
+`supportsMultipleDebuggers: true`, so a run doesn't disconnect an open Chrome DevTools.
 
 ### Waiting: `idle()`
 
@@ -112,11 +139,18 @@ for two frames in a row:
 - the renderer has no commit scheduled (one commit per task, docs/architecture.md §9.2),
 - `layoutTransitionStats().animating` is 0 and no shared flight waits for its screen,
 - no animated value is running (`@solid-native/animated`),
-- no react-native-screens transition is in progress.
+- no react-native-screens transition is in progress: the stack marks the screen a push or pop
+  brought to the top until its `onAppear`, which react-native-screens sends when the fragment's
+  transition ends (both for push and for the screen a pop uncovers).
 
 `idle()` resolves then, or rejects after a timeout naming the condition that never held. Every
-`tap` and `open` in the driver waits for idle afterwards unless told not to: a test checking a
+`tap` and `back` in the driver waits for idle afterwards unless told not to: a test checking a
 transition mid-flight passes `{ wait: false }` and waits on an event instead.
+
+An input sent over adb takes a few frames to reach JS, and until it does the app looks idle. So
+the agent counts inputs (touches and gesture state changes through the renderer's events, and
+`hardwareBackPress`); the driver reads the count before sending one, and `idle` first waits for
+the count to pass it.
 
 The animator's conditions come from its counters, not its containers, because its internals are
 being refactored (docs/refactor-plan.md). If the counters can't express "waiting for its screen",
@@ -183,7 +217,7 @@ test("pop: the kept copy stays under the lifted screen", async () => {
 ```
 apps/example/e2e/              tests (*.e2e.ts) and stored images
 apps/example/e2e/driver/       adb, CDP client, the app object
-packages/renderer/src/testing/agent.ts   the agent (dev builds only)
+packages/renderer/src/test-agent.ts      the agent (installed in dev builds only)
 vitest.e2e.config.ts
 ```
 
@@ -241,8 +275,8 @@ Not built (CLAUDE.md). What carries over and what doesn't:
 
 ## Order
 
-1. Agent: `idle()` and `query` over CDP, with the driver's `open`, `tap`, `back` and the
-   runner. One test: the stack demo's shared pop (above).
+1. **Done.** Agent: `idle()` and `query` over CDP, with the driver's `open`, `tap`, `back` and the
+   runner. One test: the stack demo's push and pop.
 2. Animator events and the per-frame flight log, through the agent. Move the throwaway transition
    checks (z-order of kept copies, props restored on landing, crossfade order) into tests.
 3. Screenshots and stored images.
@@ -251,8 +285,7 @@ Not built (CLAUDE.md). What carries over and what doesn't:
 
 ## Open questions
 
-- Inspector proxy and a second debugger (above).
-- Does `idle()` need react-native-screens' transition state from native, or does the stack's own
-  JS state cover it?
+- Timers aren't a busy condition: a screen that loads after a delay (Basics' 800 ms) is idle
+  meanwhile. Tests wait for what they expect with `waitFor`.
 - How stable are emulator screenshots across emulator images and GPU modes (host GPU versus
   SwiftShader in CI)? Decides whether stored images compare exactly or with a tolerance.

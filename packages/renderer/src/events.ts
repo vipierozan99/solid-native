@@ -1,4 +1,5 @@
 import { flush } from "solid-js";
+import { noteInput } from "./test-agent";
 import { getFabric, type FabricUIManager } from "./binding";
 import { commit, HostNode } from "./host";
 
@@ -49,11 +50,15 @@ export function installEventHandler(): void {
   fabric.registerEventHandler(dispatchEvent);
 }
 
+/** Touches and gesture state changes: what tells the tests' `idle()` an input arrived. */
+const INPUT = /^top(Touch(Start|End|Cancel)|GestureHandler(Reanimated)?StateChange)$/;
+
 export function dispatchEvent(
   instanceHandle: object | null,
   type: string,
   payload: Record<string, unknown>,
 ): void {
+  if (INPUT.test(type)) noteInput();
   if (!(instanceHandle instanceof HostNode) || instanceHandle.removed) return;
   const event = createEvent(type, payload, instanceHandle);
   const phased = bubblingEventTypes.get(type);

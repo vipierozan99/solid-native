@@ -1,7 +1,7 @@
 import { createContext, createSignal, For, onCleanup, useContext, type Accessor } from "solid-js";
 import BackHandler from "react-native/Libraries/Utilities/BackHandler";
 import { nativeComponent, SharedTransitionScopeContext, type SharedTransitionGroup, type Style } from "@solid-native/core";
-import type { JSX, NativeSyntheticEvent } from "@solid-native/renderer";
+import { addIdleCheck, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
 
 /**
  * A native stack: each screen is a native screen in react-native-screens' stack (a fragment
@@ -140,12 +140,19 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
   // The latest push or pop, by screen key: a shared transition tag matches only in one screen or
   // between these two (SharedTransitionScopeContext), not in a screen further down.
   let transition: { from: string; to: string } | undefined;
+  // The screen a push or pop brought to the top, until native says it appeared (its transition
+  // ended): the end-to-end tests' idle() waits for it.
+  let appearing: string | undefined;
+  onCleanup(addIdleCheck("screen transition", () => appearing !== undefined));
   const setEntries = (change: (list: Entry[]) => Entry[]) =>
     setList((list) => {
       const next = change(list);
       const from = list.at(-1)!.key;
       const to = next.at(-1)!.key;
-      if (from !== to) transition = { from, to };
+      if (from !== to) {
+        transition = { from, to };
+        appearing = to;
+      }
       return next;
     });
   const group: SharedTransitionGroup = {
@@ -203,6 +210,9 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
               gestureResponseDistance={NO_GESTURE_DISTANCE}
               onDismissed={() => dismissed(e.key)}
               onHeaderBackButtonClicked={() => dismissed(e.key)}
+              onAppear={() => {
+                if (appearing === e.key) appearing = undefined;
+              }}
               // react-native-screens always passes these to a native stack's screens.
               onTransitionProgress={noop}
               onGestureCancel={noop}

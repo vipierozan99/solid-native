@@ -246,7 +246,8 @@ In priority order.
 2. **npm packages and `create-solid-native --expo`** (M). This makes the first run as short as
    `create-expo-app`'s, with no `vendor/` tarballs.
 3. **Navigation breadth** (M each). Header buttons, tabs, deep links; then a file-based layer.
-   Shared transitions across screens: docs/transitions-plan.md.
+   Shared transitions across screens are done (docs/transitions.md, decisions 28 to 31);
+   Android predictive back can't scrub them until react-native-screens supports it.
 4. **List breadth** (M). Horizontal lists, sections, sticky headers, `inverted`, anchoring when
    scrolling up.
 5. **Ecosystem wrappers** (per library). SVG, bottom sheets.

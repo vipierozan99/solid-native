@@ -31,7 +31,6 @@ and modules, fast refresh, an error overlay, and RN DevTools with an Elements ta
 | [dx.md](docs/dx.md) | Fast refresh, error overlay, owners, new apps, libraries, Expo |
 | [devtools.md](docs/devtools.md) | Debugging with RN DevTools |
 | [benchmark.md](docs/benchmark.md) | How performance is measured, and the current numbers |
-| [transitions-plan.md](docs/transitions-plan.md) | Plan: shared transitions across navigation |
 
 ## Layout
 

@@ -109,14 +109,19 @@ export function useNavigation<R extends Routes = Routes>(): Navigation<R> {
 
 export interface StackProps<R extends Routes> {
   screens: { [K in keyof R]: ScreenDefinition<R[K]> };
-  /** The first screen: its name, or its name and params. */
-  initial: (keyof R & string) | { name: keyof R & string; params?: unknown };
+  /**
+   * The first screen: its name, or its name and params. Or several, bottom first, for a stack
+   * that opens deep (a link to a detail, with its list under it for Back).
+   */
+  initial: InitialRoute<R> | InitialRoute<R>[];
   /** Every screen's defaults; a screen's own options override them. */
   screenOptions?: ScreenOptions;
   style?: Style;
   /** Android's system Back pops this stack while it can (default true). */
   handleBack?: boolean;
 }
+
+type InitialRoute<R extends Routes> = (keyof R & string) | { name: keyof R & string; params?: unknown };
 
 let nextKey = 0;
 
@@ -135,8 +140,9 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
       setOptions: (options) => setOwn((prev) => ({ ...prev, ...options })),
     };
   };
-  const initial = typeof props.initial === "string" ? { name: props.initial, params: undefined } : props.initial;
-  const [entries, setList] = createSignal<Entry[]>([entry(initial.name, initial.params)]);
+  const initial = (Array.isArray(props.initial) ? props.initial : [props.initial]).map((r) => (typeof r === "string" ? { name: r, params: undefined } : r));
+  if (initial.length === 0) throw new Error("<Stack>: `initial` needs a screen.");
+  const [entries, setList] = createSignal<Entry[]>(initial.map((r) => entry(r.name, r.params)));
   // The latest push or pop, by screen key: a shared transition tag matches only in one screen or
   // between these two (SharedTransitionScopeContext), not in a screen further down.
   let transition: { from: string; to: string } | undefined;

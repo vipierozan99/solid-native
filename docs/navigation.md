@@ -26,6 +26,16 @@ function Message(props: { params: { id: number } }) {
 }
 ```
 
+`initial` also takes a list, bottom first, for a stack that opens deep:
+`initial={["inbox", { name: "message", params: { id: 3 } }]}` opens message 3 with the inbox
+under it, so Back leads there.
+
+A `<Stack>` inside another's screen works: Back (system and header) pops the inner stack first.
+On Android the inner stack's first screen shows a back arrow while the outer stack can go back,
+and it pops the outer screen, so the outer screen can hide its own header
+(`headerShown: false`) and leave one header. On iOS the inner first screen gets no back
+button from UIKit: keep the outer header there, or give the inner one a left item.
+
 Options follow React Navigation's native stack where they overlap: `title`, `headerShown`,
 `headerStyle.backgroundColor`, `headerTintColor`, `headerTitleStyle`, `headerShadowVisible`,
 `headerBackVisible`, `headerBackTitle`, `headerTransparent`, `presentation` (`push`, `modal`,

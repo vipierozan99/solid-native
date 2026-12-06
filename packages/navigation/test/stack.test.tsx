@@ -122,6 +122,22 @@ describe("Stack", () => {
     expect(screens()).toHaveLength(1);
   });
 
+  it("opens deep with a list of initial screens, bottom first", async () => {
+    await mount(() => (
+      <Stack<AppRoutes>
+        initial={["home", { name: "detail", params: { id: 7 } }]}
+        screens={{ home: { component: Home }, detail: { component: Detail, options: (p) => ({ title: `Item ${p.id}` }) } }}
+      />
+    ));
+    expect(screens()).toHaveLength(2);
+    expect(header(screens()[1]!).props.title).toBe("Item 7");
+    expect(nav.routes().map((r) => r.name)).toEqual(["home", "detail"]);
+    expect(BackHandler.press()).toBe(true);
+    await settle();
+    expect(screens()).toHaveLength(1);
+    expect(fabric.findByTestID(ROOT, "home")).toBeTruthy();
+  });
+
   it("pops on Android's Back while it can, then lets it through", async () => {
     await mount(app);
     nav.push("detail", { id: 1 });

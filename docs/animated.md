@@ -100,7 +100,7 @@ import { KeyboardProvider, keyboardHeight, keyboardProgress, createUIMemo } from
   <App />
 </KeyboardProvider>
 
-const height = keyboardHeight();                     // in a component below it
+const height = keyboardHeight();                     // anywhere: one value for the app
 const progress = keyboardProgress();
 <View style={{ transform: [{ translateY: createUIMemo(() => -height()) }] }} />   // rides the keyboard
 <View style={{ opacity: progress }} />                                            // fades in with it
@@ -109,7 +109,12 @@ const progress = keyboardProgress();
 
 - `keyboardHeight()` (dp, 0 when hidden) and `keyboardProgress()` (0 to 1) are UI memos: they go
   in styles and other memos, and JS doesn't run as they change. `toJS` mirrors a coarse view
-  of them to JS (`createUIMemo(() => progress() > 0)`). Outside a provider they throw.
+  of them to JS (`createUIMemo(() => progress() > 0)`). They're one pair of values for the
+  app, made on first use and never disposed, since there's one keyboard: they work anywhere,
+  with no owner too (a handler, after an `await`). A mounted provider feeds them; with none,
+  they stay 0, and dev warns once. They used to come from a context and threw outside a
+  provider, and after an `await` (no owner, so no context): a provider per subtree models
+  nothing, since every provider would see the same keyboard.
 - Core's `KeyboardAvoidingView` below a provider moves with the keyboard: the part of it the
   keyboard covers is a UI memo. `padding` animates `paddingBottom`, `height` animates
   `marginBottom` (it shrinks the view in its parent's layout without measuring it each frame),

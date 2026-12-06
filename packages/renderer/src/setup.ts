@@ -27,6 +27,9 @@ require("react-native/Libraries/Core/setUpSegmentFetcher");
 // Android's Back press goes to JS ("hardwareBackPress"); BackHandler is what hands it back to
 // the activity when no handler takes it. Without it, Back is swallowed. React-free.
 require("react-native/Libraries/Utilities/BackHandler");
+// Modules' top-level code runs outside any owner (./module-scope.ts), with
+// @solid-native/metro-config's module-owner.js.
+require("./module-scope").installModuleScope();
 if (__DEV__) {
   require("react-native/Libraries/Core/checkNativeVersion");
   // HMR client and dev menu wiring; React-free.

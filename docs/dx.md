@@ -113,6 +113,52 @@ errors, and Dismiss.
   `CrashScreen` catches render errors (see "New app"). Uncaught errors (event handlers, timers,
   promises) go to RN's native handler, which closes the app, as in any React Native app.
 
+## Owners
+
+Solid ties what a component creates (memos, effects, cleanups, context lookups) to an owner,
+the component, and disposes it with the component. JavaScript can't carry the owner across an
+`await`, so code after one runs with none. Checked with Solid 2.0.4:
+
+| After an `await`, or in a handler or timer | What happens | Whose |
+|---|---|---|
+| `useContext` | Throws "Context can only be accessed under a reactive root" | Solid |
+| `onCleanup` | Never runs; dev warns (`NO_OWNER_CLEANUP`) | Solid |
+| `createMemo`, `createEffect` | Work, and are never disposed; no warning | Solid |
+| `createUIValue`, `createUIMemo`, `toUI` | Kept on the UI thread until the app exits | Ours, see below |
+| `safeAreaInsets()` | The root provider's live insets (it threw, from `useContext`) | Ours, changed |
+| `keyboardHeight()`, `keyboardProgress()` | Work (they threw, from `useContext`) | Ours, changed |
+| A module's top-level code, first loaded during a render | Ran under that component's owner | Metro, fixed below |
+
+The pattern: create things while the component is created, read what you need before the
+`await`, and let Solid 2's async memos do the awaiting. `runWithOwner(getOwner(), ...)`, with
+the owner taken before the `await`, restores it for code that must create things after one.
+
+**Module scope.** With Metro's inline requires (on by default in React Native), a module runs
+the first time one of its exports is used, often inside a component's body. Its top-level code
+then ran under that component's owner: a module-level `createMemo` or UI value was disposed when
+that component went away, and stopped updating with no error. On the web, ES modules run before
+the app renders, so Solid has no such case. The fix runs every module's factory with no owner:
+- `@solid-native/metro-config` adds a polyfill, `module-owner.js`, that wraps Metro's define
+  (`__d`), so each factory runs through `global.__solidNativeRunModule` once it exists.
+- The renderer's setup installs that function (`module-scope.ts`): `runWithOwner(null, ...)`,
+  which also stops tracking. It holds Solid's `runWithOwner` from the start: loaded lazily, Solid
+  would have loaded through the runner and read it from its own half-loaded module (it did: the
+  app failed to start with "undefined is not a function").
+- `evaluatingModule()` (renderer) says whether a module's top-level code is running.
+- Checked on the emulator, release and debug: a module first imported from a component's body
+  saw no owner; every playground screen opened without errors; fast refresh applied an edit.
+  `packages/renderer/test/module-scope.test.ts` runs the polyfill over a fake define.
+- Alternatives: inline requires off (slower startup, and libraries' modules too); a Babel plugin
+  wrapping top-level calls of reactive primitives (misses helpers that create them inside).
+
+**UI values with no owner.** A signal with no owner is garbage collected when nothing refers to
+it. A UI value lives on the UI thread, in a registry by id, so it needs disposing: with its
+owner. Created with no owner, it stays until the app exits. At a module's top level that's what
+a global value wants; elsewhere it's a leak, and dev warns once (`disposeWithOwner` in
+animated's `core.ts`). A JS-side `FinalizationRegistry` could dispose a value when its handle is
+collected, but the UI side would need reference counts first: a UI memo keeps its sources alive
+there after JS drops their handles. Not done.
+
 ## New app
 
 `templates/app` is a starter app: a counter and a box sprung on the UI thread, with an Android

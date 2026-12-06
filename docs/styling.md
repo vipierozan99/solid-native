@@ -241,7 +241,11 @@ const insets = safeAreaInsets();          // below a provider
 - A provider starts from its parent's metrics, or at the root from the native module's
   `initialWindowMetrics()`, and renders its children at once. The library's provider renders
   nothing until native reports, unless given `initialMetrics`.
-- Outside a provider, `safeAreaInsets()` gives the window's insets at launch, which don't
+- Called with no owner (in a handler, a timer, after an `await`), `safeAreaInsets()` has no
+  context to find its nearest provider in, and gives the root provider's live insets. Solid's
+  `useContext` would throw there. Inside a `Modal`'s own provider those can differ: read them
+  when the component is created.
+- Outside any provider, `safeAreaInsets()` gives the window's insets at launch, which don't
   update, and warns in dev. The library throws.
 - `SafeAreaView` replaces RN's (`RCTSafeAreaView`, deprecated in RN 0.81). Without `edges` it
   insets all four, as RN's did. It measures natively in the layout pass, so it doesn't jump a

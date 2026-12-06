@@ -70,8 +70,12 @@ describe("KeyboardProvider", () => {
     expect(lastApplied(bar.tag, "transform")).toEqual([{ translateY: -300 }]);
   });
 
-  it("throws for keyboardHeight() outside a provider", () => {
-    expect(() => createRoot(() => keyboardHeight())).toThrow(/KeyboardProvider/);
+  it("is one value for the app: the same below a provider, and with no owner at all (after an await)", async () => {
+    let inside: unknown;
+    await mount(() => <KeyboardProvider>{(() => ((inside = keyboardHeight()), <View />))()}</KeyboardProvider>);
+    await Promise.resolve();
+    expect(keyboardHeight()).toBe(inside);
+    expect(createRoot(() => keyboardProgress())).toBe(keyboardProgress());
   });
 });
 

@@ -1,7 +1,7 @@
 // Safe areas, from react-native-safe-area-context's native side (docs/styling.md, "Safe areas"):
 // its provider view, which reports the insets of the area it covers, and its SafeAreaView, which
 // pads by them natively. The JS is ours: signals instead of React contexts and state.
-import { createContext, createSignal, useContext, type Accessor } from "solid-js";
+import { createContext, createSignal, getOwner, onCleanup, useContext, type Accessor } from "solid-js";
 import { createElement, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
 import { forward } from "./forward";
 import { applyProps, type Style, type ViewProps } from "./index";
@@ -36,6 +36,12 @@ interface SafeArea {
 }
 
 const SafeAreaContext = createContext<SafeArea | null>(null);
+
+/**
+ * The outermost provider's area: what a read with no owner gets (in a handler, a timer, after an
+ * `await`), where there is no nearest provider to find.
+ */
+let rootArea: SafeArea | null = null;
 
 declare const require: (id: string) => { default?: unknown } & Record<string, unknown>;
 let initial: Metrics | null | undefined;
@@ -84,6 +90,12 @@ export function SafeAreaProvider(props: SafeAreaProviderProps): JSX.Element {
   const [insets, setInsets] = createSignal<EdgeInsets>(start?.insets ?? ZERO, { equals: sameInsets });
   const [frame, setFrame] = createSignal<Rect>(start?.frame ?? { x: 0, y: 0, width: 0, height: 0 }, { equals: sameRect });
   const area: SafeArea = { insets, frame };
+  if (!parent && !rootArea) {
+    rootArea = area;
+    onCleanup(() => {
+      if (rootArea === area) rootArea = null;
+    });
+  }
 
   const node = createElement("RNCSafeAreaProvider");
   applyProps(
@@ -110,7 +122,8 @@ const PROVIDER_OWN = new Set(["initialMetrics", "style", "children"]);
 let warned = false;
 
 function nearest(): SafeArea | null {
-  const area = useContext(SafeAreaContext);
+  // No owner, no context to look up (Solid throws): the root provider's, if one is mounted.
+  const area = getOwner() ? useContext(SafeAreaContext) : rootArea;
   if (!area && !warned && typeof __DEV__ !== "undefined" && __DEV__) {
     warned = true;
     console.warn("@solid-native/core: safe-area insets read outside a SafeAreaProvider; they're the window's at launch and won't update. Put a SafeAreaProvider at the root.");
@@ -123,8 +136,9 @@ declare const __DEV__: boolean | undefined;
 /**
  * The nearest `SafeAreaProvider`'s insets, as a signal: `paddingTop: safeAreaInsets().top` in a
  * style updates that view when they change (rotation, the keyboard on some devices). Call it
- * when the component is created, below a provider; outside one it gives the window's insets
- * at launch, with a warning in dev.
+ * when the component is created, below a provider. With no owner (in a handler, a timer, after
+ * an `await`) it gives the root provider's. Outside any provider it gives the window's insets at
+ * launch, with a warning in dev.
  */
 export function safeAreaInsets(): Accessor<EdgeInsets> {
   const area = nearest();

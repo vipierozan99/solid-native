@@ -8,7 +8,8 @@
     "index.cjs",
     "react-native-without-react.js",
     "devtools.cjs",
-    "devtools-page.js"
+    "devtools-page.js",
+    "module-owner.js"
   ],
   "peerDependencies": {
     "@solid-native/renderer": "workspace:*",

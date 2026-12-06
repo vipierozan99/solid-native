@@ -1,5 +1,5 @@
 import { createRoot, createSignal, flush, Show } from "solid-js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "@solid-native/renderer";
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
 import { View } from "@solid-native/core";
@@ -82,6 +82,29 @@ describe("worklet check", () => {
       expect(() => createRoot(() => createUIMemo(worklet))).not.toThrow();
     } finally {
       setUIBridge(test);
+    }
+  });
+});
+
+describe("UI values with no owner", () => {
+  it("warns once in dev: after an await, nothing disposes them", async () => {
+    // A fresh module: the warning is once per app, and earlier tests may have had it.
+    vi.resetModules();
+    const fresh = await import("../src/core");
+    const solid = await import("solid-js");
+    const { installTestUIThread: install } = await import("../src/testing");
+    install();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      solid.createRoot(() => fresh.createUIValue(0));
+      expect(warn).not.toHaveBeenCalled();
+      await Promise.resolve();
+      fresh.createUIValue(0);
+      fresh.createUIValue(1);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]![0]).toMatch(/createUIValue was called with no owner/);
+    } finally {
+      warn.mockRestore();
     }
   });
 });

@@ -16,6 +16,8 @@ const path = require('path');
  *   modules), to its React-free APIs (react-native-without-react.js): the package index would
  *   pull React's renderers and components into the bundle.
  *
+ * - Runs each module's top-level code outside any Solid owner (module-owner.js): with inline
+ *   requires, it would run under the owner of the component that first used the module.
  * - Resolves Solid to its development build in dev bundles.
  * - Collapses framework frames (node_modules, the @solid-native packages) in the stacks Metro
  *   symbolicates for the dev overlay, so it shows the app's own code first.
@@ -93,6 +95,10 @@ function withSolidNative(config, options = {}) {
     serializer: {
       ...serializer,
       getModulesRunBeforeMainModule: () => [setup],
+      getPolyfills: (/** @type {{ platform: string | null }} */ options) => [
+        ...(serializer.getPolyfills?.(options) ?? []),
+        path.join(__dirname, 'module-owner.js'),
+      ],
     },
     symbolicator: {
       ...symbolicator,

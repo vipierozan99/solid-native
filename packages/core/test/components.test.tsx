@@ -226,6 +226,22 @@ describe("SafeAreaProvider", () => {
     ));
     expect(top).toBe(24);
   });
+
+  it("gives the root provider's live insets to a read with no owner (after an await)", async () => {
+    await mount(() => (
+      <SafeAreaProvider initialMetrics={{ insets: { top: 24, right: 0, bottom: 0, left: 0 }, frame: { x: 0, y: 0, width: 1, height: 1 } }}>
+        <SafeAreaProvider initialMetrics={{ insets: { top: 0, right: 0, bottom: 0, left: 0 }, frame: { x: 0, y: 0, width: 1, height: 1 } }}>
+          <View />
+        </SafeAreaProvider>
+      </SafeAreaProvider>
+    ));
+    await Promise.resolve();
+    const insets = safeAreaInsets();
+    expect(insets().top).toBe(24);
+    fabric.dispatchEvent(byView("RNCSafeAreaProvider")[0]!, "topInsetsChange", { insets: { top: 30, right: 0, bottom: 0, left: 0 }, frame: { x: 0, y: 0, width: 1, height: 1 } });
+    await nextCommit();
+    expect(insets().top).toBe(30);
+  });
 });
 
 describe("StatusBar", () => {

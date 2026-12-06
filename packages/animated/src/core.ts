@@ -1,4 +1,4 @@
-import { afterCommit, setUIPropsHandler, uiEventType, type HostNode } from "@solid-native/renderer";
+import { afterCommit, evaluatingModule, setUIPropsHandler, uiEventType, type HostNode } from "@solid-native/renderer";
 import { createRenderEffect, createSignal, getOwner, onCleanup, runWithOwner, untrack, type Accessor } from "solid-js";
 import type { UIAnimation } from "./animations";
 import type { UIGraph, UIOp, UIRefData } from "./graph";
@@ -84,7 +84,7 @@ export function createUIValue<T>(initial: T): UIValue<T> {
     if (graph) graph.reader(data).set!(value);
     else queue(["set", handle as never, value]);
   };
-  disposeWithOwner(data.id);
+  disposeWithOwner(data.id, "createUIValue");
   return handle;
 }
 
@@ -96,7 +96,7 @@ export function createUIMemo<T>(fn: () => T): UIMemo<T> {
   assertWorklet(fn, "createUIMemo");
   const data: UIRefData = { id: ++nextId, fn };
   const handle = makeHandle<T>(data);
-  disposeWithOwner(data.id);
+  disposeWithOwner(data.id, "createUIMemo");
   return handle;
 }
 
@@ -186,8 +186,26 @@ function makeHandle<T>(data: UIRefData): UIValue<T> {
   return handle;
 }
 
-function disposeWithOwner(id: number): void {
-  if (getOwner()) onCleanup(() => queue(["dispose", id]));
+declare const __DEV__: boolean | undefined;
+let warnedUnowned = false;
+
+/**
+ * UI values live on the UI thread until disposed, with their owner. Created with no owner, one
+ * is kept until the app exits: right at a module's top level (the app's own global values), a
+ * leak anywhere else (after an `await`, in a handler or a timer). Dev warns once for those.
+ */
+function disposeWithOwner(id: number, what: string): void {
+  if (getOwner()) {
+    onCleanup(() => queue(["dispose", id]));
+    return;
+  }
+  if (warnedUnowned || evaluatingModule() || typeof __DEV__ === "undefined" || !__DEV__) return;
+  warnedUnowned = true;
+  console.warn(
+    `@solid-native/animated: ${what} was called with no owner (after an await, or in an event handler or timer), so ` +
+      `the value is never disposed and stays on the UI thread. Create it while the component is created, or inside ` +
+      `createRoot. At a module's top level it's fine: it lives with the app. (Warned once.)`,
+  );
 }
 
 export function getBridge(): UIBridge {

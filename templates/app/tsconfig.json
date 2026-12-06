@@ -13,5 +13,5 @@
     "noEmit": true,
     "customConditions": ["browser", "development"]
   },
-  "include": ["src"]
+  "include": ["src", "test", "vitest.config.mts"]
 }

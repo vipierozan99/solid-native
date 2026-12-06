@@ -1,0 +1,45 @@
+{
+  "name": "@solid-native/testing",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Testing Solid Native components in Vitest: a plugin that sets Vitest up (JSX, React Native stubs, a fake native side), and a Testing Library API (render, screen, fireEvent, waitFor).",
+  "exports": {
+    ".": "./src/index.ts",
+    "./vitest": {
+      "types": "./vitest.d.ts",
+      "default": "./vitest.js"
+    }
+  },
+  "files": [
+    "src",
+    "vitest.js",
+    "vitest.d.ts"
+  ],
+  "dependencies": {
+    "@babel/core": "^7.29.0",
+    "@babel/plugin-transform-flow-strip-types": "^7.29.0",
+    "@babel/preset-typescript": "^7.29.0",
+    "flow-parser": "^0.327.0"
+  },
+  "peerDependencies": {
+    "@solid-native/animated": "workspace:*",
+    "@solid-native/babel-preset": "workspace:*",
+    "@solid-native/gestures": "workspace:*",
+    "@solid-native/renderer": "workspace:*",
+    "@solidjs/babel-plugin": "2.0.3",
+    "solid-js": "^2.0.4",
+    "vitest": "^5.1.2"
+  },
+  "peerDependenciesMeta": {
+    "@solid-native/animated": { "optional": true }
+  },
+  "devDependencies": {
+    "@solid-native/animated": "workspace:*",
+    "@solid-native/babel-preset": "workspace:*",
+    "@solid-native/core": "workspace:*",
+    "@solid-native/gestures": "workspace:*",
+    "@solid-native/renderer": "workspace:*",
+    "solid-js": "2.0.4"
+  }
+}

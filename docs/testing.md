@@ -33,8 +33,9 @@ own state.
 
 ## What exists
 
-- **L1, `pnpm test`.** Vitest (`vitest.config.ts`) compiles JSX as Metro does (Solid's universal
-  transform onto `@solid-native/renderer`) and runs RN's real style converters. Native is
+- **L1, `pnpm test`.** Vitest, with `@solid-native/testing`'s plugin (the one apps use, "Testing
+  an app"), compiles JSX as Metro does (Solid's universal transform onto
+  `@solid-native/renderer`) and runs RN's real style converters. Native is
   `packages/renderer/src/testing/fake-fabric.ts`: an in-memory `nativeFabricUIManager` that
   enforces Fabric's rules (committed nodes are sealed, clones merge props, `completeRoot`
   replaces the tree) and counts calls. RN modules that can't load in Node are stubs in
@@ -51,6 +52,67 @@ own state.
   dev server's inspector proxy reaches it with CDP `Runtime.evaluate` and gets events back
   through `Runtime.addBinding` (docs/devtools.md). `SolidUIModule::layoutTransitionStats` gives JS
   the mount pipeline's and LayoutAnimator's counters, `animating` among them.
+
+## Testing an app
+
+`@solid-native/testing` packages L1 for apps: a Vitest plugin and a Testing Library API. New apps
+from `create-solid-native` have it set up, with one test (`test/App.test.tsx`) and `pnpm test`.
+
+```ts
+// vitest.config.mts
+import { defineConfig } from "vitest/config";
+import { solidNative } from "@solid-native/testing/vitest";
+
+export default defineConfig({ plugins: [solidNative()], test: { include: ["test/**/*.test.{ts,tsx}"] } });
+```
+
+```tsx
+import { expect, it } from "vitest";
+import { fireEvent, render, screen } from "@solid-native/testing";
+
+it("counts taps", () => {
+  render(() => <App />);
+  fireEvent.press(screen.getByText("Tapped 0 times"));
+  expect(screen.getByTestId("count").text).toBe("Tapped 1 times");
+});
+```
+
+The plugin:
+
+- Compiles JSX as Metro does, for the app's files and the `@solid-native` packages wherever
+  they're installed (the packages ship TypeScript sources).
+- Stubs React Native's modules that can't load in Node (the renderer's
+  `src/testing/react-native/`), and strips Flow from the RN style converters that run as they are.
+- Loads `@solid-native/animated` without its native bridge: react-native-worklets can't load in
+  Node, so `render` runs the UI graph in the test (`installTestUIThread`).
+- Adds a setup file: a fake gesture handler module, and cleanup after each test.
+
+The API, after React Native Testing Library:
+
+| | |
+| --- | --- |
+| `render(() => <App />, { layout? })` | Renders on a fresh fake Fabric and commits. Every view gets a layout (100 × 40 by default): a press checks the finger is inside the view. Returns the queries, `unmount`, `toJSON`, `debug`. |
+| `screen` | The queries, over the last render. |
+| `getBy…`, `getAllBy…`, `queryBy…`, `queryAllBy…`, `findBy…` | By `TestId`, `Text` (a text's whole content, nested texts included; a string or a RegExp), `PlaceholderText`, `LabelText` (`accessibilityLabel`). `getBy` throws on none or several; `queryBy` returns null; `findBy` waits. |
+| `TestElement` | What queries return: `type` (`RCTView`, `RCTText`, …), `props` (as native has them: style flattened in), `text`, `children`, `parent`, `mounted`. Read when asked, so an element stays current as the app updates. |
+| `fireEvent.press(el)` | A tap on the element or the pressable around it (a Text in a Pressable): through the gesture handler, as on device. `longPress(el, ms)` too. |
+| `fireEvent.changeText(el, text)`, `submitEditing(el)` | A TextInput's events. |
+| `fireEvent.scroll(el, y)`, `layout(el, { width, height })` | `onScroll`, `onLayout`. |
+| `fireEvent(el, "focus", payload)` | Any native event, by name (`topFocus`). |
+| `waitFor(check, { timeout, interval })` | Retries until `check` stops throwing. With Vitest's fake timers on, it advances them instead of sleeping. |
+| `act(work)` | Runs `work` and commits: for changes made from the test itself (setting a signal). Events already do it. |
+| `getUIThread()` | Animated's test UI thread for the render: `frames()` runs animations, `applied` has what they set on each view. |
+
+What it doesn't do: layout (views don't size themselves; give sizes with `fireEvent.layout`),
+native views' own behavior (a ScrollView doesn't scroll by itself), and pixels. Those need the
+emulator: L3 in this repo, or Maestro in an app (below).
+
+### Maestro
+
+Apps also get a Maestro flow, `.maestro/smoke.yaml` (`maestro test .maestro`): it launches the app,
+taps the counter by its `testID` and checks the text. A `testID` reaches Android's accessibility
+tree as the view's resource id, which is what Maestro's `id:` matches (checked with `uiautomator
+dump` on the example app). Maestro itself hasn't been run on it yet.
 
 ## L3: scenario tests
 
@@ -311,9 +373,9 @@ same files on Android and iOS. It can't see the app's state and has to guess whe
 settled, which is the wrong fit for transitions, but it's cheap for "the app starts, each demo
 opens, Back works" smoke tests.
 
-Before adopting it, check that `testID` reaches the accessibility tree on our views (Maestro's
-`id:` matches the Android resource id, which RN sets from `testID` in its view managers; our
-components pass `testID` through as a prop, so it should, but it's unverified).
+`testID` reaches the accessibility tree on our views as the Android resource id, which Maestro's
+`id:` matches (checked with `uiautomator dump`). Apps get a flow from the template ("Testing an
+app", Maestro); this repo has none.
 
 Alternatives considered:
 

@@ -1,0 +1,437 @@
+import { flush } from "solid-js";
+import { render as renderRoot, type JSX } from "@solid-native/renderer";
+import { FakeFabric, type FakeNode, type JSONNode, type Layout } from "@solid-native/renderer/testing";
+import { FakeGestureHandler, State } from "@solid-native/gestures/testing";
+import type { TestUIThread } from "@solid-native/animated/testing";
+
+/**
+ * A Testing Library for Solid Native (docs/testing.md, "Testing an app"): render a component on
+ * a fake native side, find its views as a user would (by text, testID, placeholder, label), fire
+ * the events native would send, and check what's on the screen.
+ *
+ *   render(() => <Counter />);
+ *   fireEvent.press(screen.getByText("Tap"));
+ *   expect(screen.getByTestId("count").text).toBe("1");
+ */
+
+const ROOT = 1;
+
+/**
+ * A view on the screen, by its native tag. Its props, children and text are read when asked, so
+ * they stay current as the app updates it.
+ */
+export class TestElement {
+  constructor(
+    /** The view's native tag. */
+    readonly tag: number,
+  ) {}
+
+  private get node(): FakeNode {
+    const node = current().find(this.tag);
+    if (!node) throw new Error(`The view (tag ${this.tag}) is no longer on the screen.`);
+    return node;
+  }
+
+  /** Whether it's still on the screen. */
+  get mounted(): boolean {
+    return current().find(this.tag) !== undefined;
+  }
+
+  /** The native component: `RCTView`, `RCTText`, `AndroidTextInput`, … */
+  get type(): string {
+    return this.node.viewName;
+  }
+
+  /** The props native has: style flattened into them, colors as numbers, handlers as `true`. */
+  get props(): Readonly<Record<string, unknown>> {
+    return this.node.props;
+  }
+
+  get children(): TestElement[] {
+    return this.node.children.filter((child) => child.viewName !== "RCTRawText").map((child) => new TestElement(child.tag));
+  }
+
+  get parent(): TestElement | null {
+    const parent = current().parentOf(this.tag);
+    return parent ? new TestElement(parent.tag) : null;
+  }
+
+  /** All the text in it, nested texts included. */
+  get text(): string {
+    return textOf(this.node);
+  }
+
+  /** The view and what's in it, as plain objects: `{ type, props, children }` (text as strings). */
+  toJSON(): JSONNode {
+    return toJSON(this.node);
+  }
+}
+
+function textOf(node: FakeNode): string {
+  if (node.viewName === "RCTRawText") return String(node.props.text ?? "");
+  // A text input's text is its value, not its children.
+  if (node.viewName === "AndroidTextInput") return String(node.props.text ?? node.props.value ?? "");
+  return node.children.map(textOf).join("");
+}
+
+function toJSON(node: FakeNode): JSONNode {
+  if (node.viewName === "RCTRawText") return String(node.props.text);
+  return { type: node.viewName, props: { ...node.props }, children: node.children.map(toJSON) };
+}
+
+// --- The rendered app -------------------------------------------------------------------------
+
+interface Rendered {
+  fabric: FakeFabric;
+  gestures: FakeGestureHandler;
+  dispose: () => void;
+  find(tag: number): FakeNode | undefined;
+  parentOf(tag: number): FakeNode | undefined;
+  all(): FakeNode[];
+}
+
+let rendered: Rendered | null = null;
+
+function current(): Rendered {
+  if (!rendered) throw new Error("Nothing is rendered: call render() first.");
+  return rendered;
+}
+
+function walk(nodes: readonly FakeNode[] | undefined, visit: (node: FakeNode, parent: FakeNode | undefined) => boolean | void, parent?: FakeNode): boolean {
+  for (const node of nodes ?? []) {
+    if (visit(node, parent) === true) return true;
+    if (walk(node.children, visit, node)) return true;
+  }
+  return false;
+}
+
+export interface RenderOptions {
+  /**
+   * The size every view reports for its layout (`onLayout`, `measure`), in dp. Default 100 × 40:
+   * a press checks that the finger is inside the view, so views need a size.
+   */
+  layout?: { width: number; height: number };
+}
+
+export interface RenderResult extends Queries {
+  /** Unmounts the app and clears the screen. `cleanup` does it after each test. */
+  unmount(): void;
+  /** The screen as plain objects (see `TestElement.toJSON`). */
+  toJSON(): JSONNode[];
+  /** Prints the screen's tree. */
+  debug(): void;
+}
+
+let uiThread: TestUIThread | null = null;
+let animated: { installTestUIThread(): TestUIThread } | null | undefined;
+
+/**
+ * Renders `app` on a fresh fake native side, and commits it. Unmounts what the last `render`
+ * rendered. `screen` queries the result.
+ */
+export function render(app: () => JSX.Element, options: RenderOptions = {}): RenderResult {
+  cleanup();
+  const fabric = new FakeFabric().install();
+  const gestures = new FakeGestureHandler(fabric).install();
+  // @solid-native/animated, when the app uses it: its UI graph runs in the test.
+  if (animated) uiThread = animated.installTestUIThread();
+  const size = options.layout ?? { width: 100, height: 40 };
+  let dispose!: () => void;
+  const state: Rendered = {
+    fabric,
+    gestures,
+    dispose: () => dispose(),
+    find(tag) {
+      let found: FakeNode | undefined;
+      walk(fabric.root(ROOT), (node) => (node.tag === tag ? ((found = node), true) : false));
+      return found;
+    },
+    parentOf(tag) {
+      let found: FakeNode | undefined;
+      walk(fabric.root(ROOT), (node, parent) => (node.tag === tag ? ((found = parent), true) : false));
+      return found;
+    },
+    all() {
+      const out: FakeNode[] = [];
+      walk(fabric.root(ROOT), (node) => void out.push(node));
+      return out;
+    },
+  };
+  rendered = state;
+  fabric.runTask(() => {
+    dispose = renderRoot(app, ROOT);
+  });
+  settle();
+  for (const node of state.all()) {
+    if (node.viewName !== "RCTRawText") fabric.setLayout(node, { x: 0, y: 0, pageX: 0, pageY: 0, ...size } as Layout);
+  }
+  return {
+    ...bind(() => state.all()),
+    unmount: cleanup,
+    toJSON: () => fabric.toJSON(ROOT),
+    debug: () => console.log(JSON.stringify(fabric.toJSON(ROOT), null, 2)),
+  };
+}
+
+/** Called by the setup file (`@solid-native/testing/vitest`) once animated is known to load. */
+export function _setAnimated(module: { installTestUIThread(): TestUIThread } | null): void {
+  animated = module;
+}
+
+/**
+ * @solid-native/animated's test UI thread for this render: run frames (`frames()`), read what
+ * the graph applied to each view (`applied`). Null when the app doesn't use animated.
+ */
+export function getUIThread(): TestUIThread | null {
+  return uiThread;
+}
+
+/** Unmounts what `render` rendered. The setup file calls it after each test. */
+export function cleanup(): void {
+  if (!rendered) return;
+  const state = rendered;
+  rendered = null;
+  state.fabric.runTask(() => state.dispose());
+}
+
+/** Runs pending Solid updates and the commit they schedule. */
+function settle(): void {
+  current().fabric.runTask(() => flush());
+}
+
+/**
+ * Runs `work` as one event-loop task (an event handler, a timer), then commits what it
+ * changed. `fireEvent` does this already; use it for changes made from the test itself.
+ */
+export function act<T>(work: () => T): T {
+  let result!: T;
+  current().fabric.runTask(() => {
+    result = work();
+    flush();
+  });
+  return result;
+}
+
+// --- Queries ----------------------------------------------------------------------------------
+
+export type TextMatch = string | RegExp;
+
+function matches(value: unknown, match: TextMatch): boolean {
+  if (typeof value !== "string") return false;
+  return typeof match === "string" ? value === match : match.test(value);
+}
+
+type Finder = (nodes: FakeNode[]) => FakeNode[];
+
+const byTestId = (id: TextMatch): Finder => (nodes) => nodes.filter((n) => matches(n.props.testID, id));
+const byPlaceholder = (text: TextMatch): Finder => (nodes) => nodes.filter((n) => matches(n.props.placeholder, text));
+const byLabel = (text: TextMatch): Finder => (nodes) => nodes.filter((n) => matches(n.props.accessibilityLabel ?? n.props["aria-label"], text));
+/** Text views whose whole text matches, outermost only (a nested Text is part of its parent's). */
+const byText = (text: TextMatch): Finder => (nodes) => {
+  const found = nodes.filter((n) => (n.viewName === "RCTText" || n.viewName === "RCTVirtualText" || n.viewName === "AndroidTextInput") && matches(textOf(n), text));
+  const inside = new Set<number>();
+  for (const n of found) walk(n.children, (child) => void inside.add(child.tag));
+  return found.filter((n) => !inside.has(n.tag));
+};
+
+function describeQuery(kind: string, match: TextMatch): string {
+  return `${kind} ${typeof match === "string" ? JSON.stringify(match) : String(match)}`;
+}
+
+export interface Queries {
+  getByTestId(id: TextMatch): TestElement;
+  getAllByTestId(id: TextMatch): TestElement[];
+  queryByTestId(id: TextMatch): TestElement | null;
+  queryAllByTestId(id: TextMatch): TestElement[];
+  findByTestId(id: TextMatch, options?: WaitForOptions): Promise<TestElement>;
+  getByText(text: TextMatch): TestElement;
+  getAllByText(text: TextMatch): TestElement[];
+  queryByText(text: TextMatch): TestElement | null;
+  queryAllByText(text: TextMatch): TestElement[];
+  findByText(text: TextMatch, options?: WaitForOptions): Promise<TestElement>;
+  getByPlaceholderText(text: TextMatch): TestElement;
+  queryByPlaceholderText(text: TextMatch): TestElement | null;
+  getByLabelText(text: TextMatch): TestElement;
+  queryByLabelText(text: TextMatch): TestElement | null;
+}
+
+function bind(nodes: () => FakeNode[]): Queries {
+  const all = (find: Finder) => find(nodes()).map((n) => new TestElement(n.tag));
+  const query = (kind: string, find: Finder, match: TextMatch) => {
+    const found = all(find);
+    if (found.length > 1) throw new Error(`Found ${found.length} views by ${describeQuery(kind, match)}; use getAllBy… for several.`);
+    return found[0] ?? null;
+  };
+  const get = (kind: string, find: Finder, match: TextMatch) => {
+    const found = query(kind, find, match);
+    if (!found) throw new Error(`No view found by ${describeQuery(kind, match)}.\n\n${JSON.stringify(current().fabric.toJSON(ROOT), null, 2)}`);
+    return found;
+  };
+  const getAll = (kind: string, find: Finder, match: TextMatch) => {
+    const found = all(find);
+    if (found.length === 0) throw new Error(`No view found by ${describeQuery(kind, match)}.`);
+    return found;
+  };
+  return {
+    getByTestId: (id) => get("testID", byTestId(id), id),
+    getAllByTestId: (id) => getAll("testID", byTestId(id), id),
+    queryByTestId: (id) => query("testID", byTestId(id), id),
+    queryAllByTestId: (id) => all(byTestId(id)),
+    findByTestId: (id, options) => waitFor(() => get("testID", byTestId(id), id), options),
+    getByText: (text) => get("text", byText(text), text),
+    getAllByText: (text) => getAll("text", byText(text), text),
+    queryByText: (text) => query("text", byText(text), text),
+    queryAllByText: (text) => all(byText(text)),
+    findByText: (text, options) => waitFor(() => get("text", byText(text), text), options),
+    getByPlaceholderText: (text) => get("placeholder", byPlaceholder(text), text),
+    queryByPlaceholderText: (text) => query("placeholder", byPlaceholder(text), text),
+    getByLabelText: (text) => get("label", byLabel(text), text),
+    queryByLabelText: (text) => query("label", byLabel(text), text),
+  };
+}
+
+/** The queries, over what the last `render` rendered. */
+export const screen: Queries & { toJSON(): JSONNode[]; debug(): void } = {
+  ...bind(() => current().all()),
+  toJSON: () => current().fabric.toJSON(ROOT),
+  debug: () => console.log(JSON.stringify(current().fabric.toJSON(ROOT), null, 2)),
+};
+
+// --- Waiting ----------------------------------------------------------------------------------
+
+export interface WaitForOptions {
+  /** How long to keep trying, in ms. Default 1000. */
+  timeout?: number;
+  /** How long between tries, in ms. Default 50. */
+  interval?: number;
+}
+
+interface FakeClock {
+  isFakeTimers(): boolean;
+  advanceTimersByTimeAsync(ms: number): Promise<unknown>;
+}
+
+/** Vitest's `vi`, when tests use fake timers: waiting advances them instead of sleeping. */
+function fakeClock(): FakeClock | null {
+  const vi = (globalThis as { __solidNativeVi?: FakeClock }).__solidNativeVi;
+  return vi?.isFakeTimers() ? vi : null;
+}
+
+/**
+ * Calls `check` until it stops throwing, and returns what it returned: for what shows up after
+ * a promise or a timer. With fake timers, it advances them instead of waiting.
+ */
+export async function waitFor<T>(check: () => T, { timeout = 1000, interval = 50 }: WaitForOptions = {}): Promise<T> {
+  let waited = 0;
+  for (;;) {
+    try {
+      settle();
+      return check();
+    } catch (error) {
+      if (waited >= timeout) throw error;
+    }
+    const clock = fakeClock();
+    if (clock) await clock.advanceTimersByTimeAsync(interval);
+    else await new Promise((resolve) => setTimeout(resolve, interval));
+    waited += interval;
+  }
+}
+
+// --- Events -----------------------------------------------------------------------------------
+
+/** The element, or the nearest one around it, that a gesture is attached to (a Pressable's view). */
+function pressable(element: TestElement): number[] {
+  const { gestures } = current();
+  for (let at: TestElement | null = element; at; at = at.parent) {
+    try {
+      return [at.tag, ...gestures.tagsOn(current().find(at.tag)!)];
+    } catch {
+      // No gesture on this one: try its parent.
+    }
+  }
+  throw new Error(`fireEvent.press: nothing pressable at or around the ${element.type} (tag ${element.tag}).`);
+}
+
+const INSIDE = { x: 1, y: 1, absoluteX: 1, absoluteY: 1 };
+
+function dispatch(element: TestElement, type: string, payload: Record<string, unknown>): void {
+  const { fabric } = current();
+  const node = current().find(element.tag);
+  if (!node) throw new Error(`fireEvent: the view (tag ${element.tag}) is no longer on the screen.`);
+  fabric.runTask(() => {
+    fabric.dispatchEvent(node, type, payload);
+    flush();
+  });
+}
+
+let eventCount = 0;
+
+/**
+ * Sends `element` a native event: `fireEvent(input, "submitEditing", { text })` sends
+ * `topSubmitEditing`, which reaches `onSubmitEditing`. The helpers below cover the usual ones.
+ */
+export const fireEvent = Object.assign(
+  (element: TestElement, event: string, payload: Record<string, unknown> = {}): void => {
+    const name = event.replace(/^on/, "").replace(/^top/, "");
+    dispatch(element, `top${name[0]!.toUpperCase()}${name.slice(1)}`, payload);
+  },
+  {
+    /**
+     * A tap: the finger goes down and lifts on the element, or on the pressable around it (a
+     * Text in a Pressable). `onPressIn`, `onPress`, then `onPressOut` once its minimum
+     * duration has passed.
+     */
+    press(element: TestElement): void {
+      const { fabric, gestures } = current();
+      const [, handler] = pressable(element);
+      fabric.runTask(() => {
+        gestures.setState(handler!, State.BEGAN, INSIDE);
+        gestures.setState(handler!, State.ACTIVE, INSIDE);
+        gestures.setState(handler!, State.END, INSIDE);
+        flush();
+      });
+    },
+    /** A long press: down, held past `delayLongPress`, then up. Needs fake timers to wait. */
+    async longPress(element: TestElement, ms = 600): Promise<void> {
+      const { fabric, gestures } = current();
+      const [, handler] = pressable(element);
+      fabric.runTask(() => gestures.setState(handler!, State.BEGAN, INSIDE));
+      const clock = fakeClock();
+      if (clock) await clock.advanceTimersByTimeAsync(ms);
+      else await new Promise((resolve) => setTimeout(resolve, ms));
+      fabric.runTask(() => {
+        gestures.setState(handler!, State.ACTIVE, INSIDE);
+        gestures.setState(handler!, State.END, INSIDE);
+        flush();
+      });
+    },
+    /** Typing in a TextInput: native reports its whole new text (`onChangeText`, `onChange`). */
+    changeText(element: TestElement, text: string): void {
+      dispatch(element, "topChange", { text, eventCount: ++eventCount, selection: { start: text.length, end: text.length } });
+    },
+    /** The keyboard's submit key in a TextInput (`onSubmitEditing`). */
+    submitEditing(element: TestElement): void {
+      dispatch(element, "topSubmitEditing", { text: element.text });
+    },
+    /** A scroll to `y` (or `{ x, y }`) in a ScrollView or a list (`onScroll`). */
+    scroll(element: TestElement, offset: number | { x?: number; y?: number }, size: { content?: { width: number; height: number }; layout?: { width: number; height: number } } = {}): void {
+      const { x = 0, y = 0 } = typeof offset === "number" ? { y: offset } : offset;
+      dispatch(element, "topScroll", {
+        contentOffset: { x, y },
+        contentSize: size.content ?? { width: 0, height: 0 },
+        layoutMeasurement: size.layout ?? { width: 0, height: 0 },
+        contentInset: { top: 0, left: 0, bottom: 0, right: 0 },
+        zoomScale: 1,
+      });
+    },
+    /** A new layout for the element (`onLayout`, and what `measure` returns). */
+    layout(element: TestElement, layout: { x?: number; y?: number; width: number; height: number }): void {
+      const { fabric } = current();
+      const full = { x: 0, y: 0, ...layout };
+      fabric.setLayout(current().find(element.tag)!, { ...full, pageX: full.x, pageY: full.y });
+      dispatch(element, "topLayout", { layout: full });
+    },
+  },
+);
+
+export type { JSONNode, TestUIThread };

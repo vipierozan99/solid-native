@@ -5,7 +5,8 @@
   "scripts": {
     "android": "react-native run-android",
     "start": "react-native start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "vitest run"
   },
   "dependencies": {
     "@solid-native/animated": "workspace:*",
@@ -29,11 +30,13 @@
     "@react-native/metro-config": "0.88.1",
     "@solid-native/babel-preset": "workspace:*",
     "@solid-native/metro-config": "workspace:*",
+    "@solid-native/testing": "workspace:*",
     "@solidjs/babel-plugin": "2.0.3",
     "eslint": "^10.16.0",
     "eslint-plugin-solid": "^0.20.1",
     "typescript": "^5.9.0",
-    "typescript-eslint": "^8.74.0"
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">= 22.11.0"

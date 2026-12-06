@@ -55,7 +55,7 @@ removeEmptyDirs(join(javaRoot, "com"));
 
 const kebab = name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 for (const file of walk(target)) {
-  if (!/\.(json|js|mjs|ts|tsx|kt|gradle|xml|properties|md)$|gitignore$/.test(file)) continue;
+  if (!/\.(json|js|mjs|mts|ts|tsx|kt|gradle|xml|properties|md|yaml)$|gitignore$/.test(file)) continue;
   let text = readFileSync(file, "utf8");
   const before = text;
   text = text.replaceAll("com.hellosolid", pkg).replaceAll("HelloSolid", name).replaceAll("hello-solid", kebab);

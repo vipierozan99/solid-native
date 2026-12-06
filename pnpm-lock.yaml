@@ -14,6 +14,9 @@ importers:
       '@babel/preset-typescript':
         specifier: ^7.29.0
         version: 7.29.17(@babel/core@7.29.17)
+      '@solid-native/testing':
+        specifier: workspace:*
+        version: link:packages/testing
       '@solidjs/babel-plugin':
         specifier: 2.0.3
         version: 2.0.3(@babel/core@7.29.17)
@@ -244,6 +247,46 @@ importers:
         specifier: 2.0.4
         version: 2.0.4
 
+  packages/testing:
+    dependencies:
+      '@babel/core':
+        specifier: ^7.29.0
+        version: 7.29.17
+      '@babel/plugin-transform-flow-strip-types':
+        specifier: ^7.29.0
+        version: 7.29.17(@babel/core@7.29.17)
+      '@babel/preset-typescript':
+        specifier: ^7.29.0
+        version: 7.29.17(@babel/core@7.29.17)
+      '@solidjs/babel-plugin':
+        specifier: 2.0.3
+        version: 2.0.3(@babel/core@7.29.17)
+      flow-parser:
+        specifier: ^0.327.0
+        version: 0.327.0
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(terser@5.51.4)(yaml@2.9.1))
+    devDependencies:
+      '@solid-native/animated':
+        specifier: workspace:*
+        version: link:../animated
+      '@solid-native/babel-preset':
+        specifier: workspace:*
+        version: link:../babel-preset
+      '@solid-native/core':
+        specifier: workspace:*
+        version: link:../core
+      '@solid-native/gestures':
+        specifier: workspace:*
+        version: link:../gestures
+      '@solid-native/renderer':
+        specifier: workspace:*
+        version: link:../renderer
+      solid-js:
+        specifier: 2.0.4
+        version: 2.0.4
+
   templates/app:
     dependencies:
       '@solid-native/animated':
@@ -304,6 +347,9 @@ importers:
       '@solid-native/metro-config':
         specifier: workspace:*
         version: link:../../packages/metro-config
+      '@solid-native/testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@solidjs/babel-plugin':
         specifier: 2.0.3
         version: 2.0.3(@babel/core@7.29.17)
@@ -319,6 +365,9 @@ importers:
       typescript-eslint:
         specifier: ^8.74.0
         version: 8.74.0(eslint@10.16.0)(typescript@5.9.3)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(terser@5.51.4)(yaml@2.9.1))
 
 packages:
 

@@ -172,6 +172,8 @@ class LayoutAnimator : public MountStage,
   /** `view`'s Visual; nullopt if it isn't a view. */
   static std::optional<Visual> visualOf(const ShadowView &view);
   /** `view` with the props of `from` and `to` that differ, at `t` (0 to 1) of the way. */
+  /** `view` with every prop a flight may set put back to its own value (or its default). */
+  ShadowView settled(const ShadowView &view, const ComponentDescriptor &descriptor) const;
   ShadowView withRaw(const ShadowView &view, folly::dynamic raw, const ComponentDescriptor &descriptor) const;
   ShadowView withVisual(const ShadowView &view, const Visual &from, const Visual &to, double t, const ComponentDescriptor &descriptor) const;
   /** `view`, at its own frame, scaled to `rect`'s width and placed at its origin, at `opacity`. */

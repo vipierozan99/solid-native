@@ -68,7 +68,7 @@ describe("Stack", () => {
     const [stack] = fabric.root(ROOT)!;
     expect(stack!.viewName).toBe("RNSScreenStack");
     const [screen] = screens();
-    expect(screen!.props).toMatchObject({ activityState: 2, stackPresentation: "push", screenId: expect.stringMatching(/^home-/), onDismissed: true, onHeaderBackButtonClicked: true });
+    expect(screen!.props).toMatchObject({ activityState: 2, stackPresentation: "push", screenId: expect.stringMatching(/^home-/), onDismissed: true, onHeaderBackButtonClicked: true, nativeBackButtonDismissalEnabled: false });
     expect(screen!.children.map((n) => n.viewName)).toEqual(["RNSScreenContentWrapper", "RNSScreenStackHeaderConfig"]);
     // Colors of the header's own props go to native as ints, like style colors.
     expect(header(screen!).props).toMatchObject({ title: "Home", hidden: false, color: 0xffff0000 | 0, titleColor: 0xffff0000 | 0 });

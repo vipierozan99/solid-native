@@ -423,6 +423,48 @@ std::optional<LayoutAnimator::Visual> LayoutAnimator::visualOf(const ShadowView 
   return visual;
 }
 
+ShadowView LayoutAnimator::settled(const ShadowView &view, const ComponentDescriptor &descriptor) const {
+  // Android applies a view's raw props as an update (unless React Native accumulates them), and a
+  // JS update's raw props are only what changed: a prop a flight set would stay as its last frame
+  // left it. Each is set again from the view's typed props (its own value, or null: the default).
+  if (uiManager_ == nullptr || !view.props || !view.traits.check(ShadowNodeTraits::Trait::ViewKind)) {
+    return view;
+  }
+  const auto &props = static_cast<const BaseViewProps &>(*view.props);
+  folly::dynamic raw = folly::dynamic::object();
+  raw["opacity"] = props.opacity;
+  if (props.backgroundColor) {
+    auto c = colorComponentsFromColor(props.backgroundColor);
+    auto byte = [](double v) { return static_cast<uint32_t>(std::lround(std::clamp(v, 0.0, 1.0) * 255)); };
+    uint32_t argb = byte(c.alpha) << 24 | byte(c.red) << 16 | byte(c.green) << 8 | byte(c.blue);
+    raw["backgroundColor"] = static_cast<int64_t>(static_cast<int32_t>(argb));
+  } else {
+    raw["backgroundColor"] = nullptr;
+  }
+  auto corner = [](const std::optional<ValueUnit> &v) -> folly::dynamic {
+    if (!v || v->unit == UnitType::Undefined) {
+      return nullptr;
+    }
+    if (v->unit == UnitType::Percent) {
+      return std::to_string(v->value) + "%";
+    }
+    return v->value;
+  };
+  raw["borderTopLeftRadius"] = corner(props.borderRadii.topLeft);
+  raw["borderTopRightRadius"] = corner(props.borderRadii.topRight);
+  raw["borderBottomRightRadius"] = corner(props.borderRadii.bottomRight);
+  raw["borderBottomLeftRadius"] = corner(props.borderRadii.bottomLeft);
+  // A transform of its own is in its raw props if JS set it in the latest update; else it has
+  // none (identity), or one this can't write back, left as it is.
+  const auto *own = view.props->rawProps.isObject() ? view.props->rawProps.get_ptr("transform") : nullptr;
+  if (own != nullptr) {
+    raw["transform"] = *own;
+  } else if (props.transform == Transform::Identity()) {
+    raw["transform"] = nullptr;
+  }
+  return withRaw(view, std::move(raw), descriptor);
+}
+
 ShadowView LayoutAnimator::withRaw(const ShadowView &view, folly::dynamic raw, const ComponentDescriptor &descriptor) const {
   // Over the view's own raw props: unless React Native accumulates them
   // (enableAccumulatedUpdatesInRawPropsAndroid), a clone's raw props are only the ones given,
@@ -617,8 +659,9 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
     if (p.kept) {
       requests.release.push_back(p.tag);
     } else {
-      mutations.push_back(ShadowViewMutation::UpdateMutation(p.current, p.final, p.parentTag));
-      requests.land.emplace_back(p.tag, p.final);
+      auto back = settled(p.final, *p.descriptor);
+      mutations.push_back(ShadowViewMutation::UpdateMutation(p.current, back, p.parentTag));
+      requests.land.emplace_back(p.tag, back);
     }
     anim.partner.reset();
   };
@@ -1029,7 +1072,7 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
     }
     if (a.crossfade && a.descriptor) {
       auto t = a.channels[4].value;
-      auto next = done ? a.final : scaledTo(a.final, frame, a.opacity * t, *a.descriptor);
+      auto next = done ? settled(a.final, *a.descriptor) : scaledTo(a.final, frame, a.opacity * t, *a.descriptor);
       mutations.push_back(ShadowViewMutation::UpdateMutation(a.current, next, a.parentTag));
       a.current = next;
       stats_.frames++;
@@ -1044,17 +1087,18 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
           // it lifts): it stays as it is, so an identical view doesn't show through, and goes
           // in the last fifth (by then this one covers about 95% of it).
           auto under = std::clamp((1 - t) / 0.2, 0.0, 1.0);
-          auto pn = done ? p->final : scaledTo(p->final, r, p->opacity * under, *p->descriptor);
+          auto pn = done ? settled(p->final, *p->descriptor) : scaledTo(p->final, r, p->opacity * under, *p->descriptor);
           mutations.push_back(ShadowViewMutation::UpdateMutation(p->current, pn, p->parentTag));
           p->current = pn;
           if (done) {
-            requests.land.emplace_back(p->tag, p->final);
+            requests.land.emplace_back(p->tag, pn);
           }
         }
       }
     } else if (a.morph) {
       // Its own props once it's there.
-      auto next = done ? a.final : withVisual(withFrame(a.final, frame), a.morph->first, a.morph->second, a.channels[4].value, *a.descriptor);
+      auto next = done ? settled(a.final, *a.descriptor)
+                       : withVisual(withFrame(a.final, frame), a.morph->first, a.morph->second, a.channels[4].value, *a.descriptor);
       mutations.push_back(ShadowViewMutation::UpdateMutation(a.current, next, a.parentTag));
       a.current = next;
       stats_.frames++;
@@ -1067,7 +1111,7 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
     if (done) {
       stats_.finished++;
       if (flying_.erase(it->first) > 0) {
-        requests.land.emplace_back(it->first, a.final);
+        requests.land.emplace_back(it->first, a.crossfade || a.morph ? a.current : a.final);
       }
       it = animations_.erase(it);
     } else {

@@ -65,10 +65,12 @@ screen slid out empty.
 
 JS owns the stack. A push or pop changes the entries (a signal), `<For>` adds or removes one
 screen, and native animates the change; the screens below stay mounted. What native pops on its
-own comes back as events: iOS's back button, swipe back and modal swipe-down as `onDismissed`,
-Android's toolbar arrow as `onHeaderBackButtonClicked` (native dismissal is off), and Android's
-system Back through `BackHandler`, which pops while the stack can and then lets Back through. A
-stack inside a screen of another registers later, so it gets Back first.
+own comes back as events: iOS's back button, swipe back and modal swipe-down as `onDismissed`.
+Android's toolbar arrow comes as `onHeaderBackButtonClicked`: native dismissal is off
+(`nativeBackButtonDismissalEnabled={false}`), so JS pops first, and shared transitions start
+before the slide. Android's system Back goes through `BackHandler`, which pops while the stack
+can and then lets Back through. A stack inside a screen of another registers later, so it gets
+Back first.
 
 Each screen's content gets a `SharedTransitionScopeContext` (from core): `sharedTransitionTag`s
 match only within a screen and between the two screens of the latest push or pop, and a flight

@@ -498,7 +498,11 @@ Each entry gives what was chosen, why, and the alternative.
     Native accumulates raw props (`enableAccumulatedUpdatesInRawPropsAndroid`, off by default),
     a clone's raw props are only the ones given, and Android creates a view from them: a view
     created by a flight came up without a background. The animator merges the view's raw props
-    first.
+    first. For the same reason a landing sets every prop a flight may have set (opacity,
+    background color, corner radii, transform) from the view's typed props, or to null: Android
+    applies raw props as an update, and a JS update's raw props are only what changed, so the
+    view's own props would leave the last frame's transform in place. With no screen animation
+    (progress 0 then 1 at once), the avatar stayed scaled up in its slot.
     - *Alternative:* animate in JS (the morph as a UI-graph style): JS can't reach a popped
       screen's views, which react-native-screens keeps drawing after Fabric deletes them.
 
@@ -584,6 +588,10 @@ Each entry gives what was chosen, why, and the alternative.
   - Android's predictive back can't scrub a flight: react-native-screens 4.31's stack has no
     in-app predictive back, so Back is an animated pop (which flights follow). It needs
     react-native-screens to support it, or a stack animation of our own.
+  - A pop that native starts itself reaches JS only after its animation (`onDismissed`), so
+    the flight starts late, from a screen already gone. The stack turns that off for Android's
+    toolbar arrow (`nativeBackButtonDismissalEnabled={false}`: it asks JS, as system Back does);
+    iOS's swipe-back and modal swipe-down are native (see iOS).
   - A flight lands at its view's final position: it doesn't follow its screen while the screen
     slides, it arrives as the slide ends.
 

@@ -196,6 +196,10 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
               stackPresentation={options().presentation ?? "push"}
               stackAnimation={options().animation ?? "default"}
               gestureEnabled={options().gestureEnabled ?? true}
+              // Android's toolbar arrow asks JS (onHeaderBackButtonClicked) instead of popping
+              // natively, so JS pops first, as for system Back: shared transitions start in the
+              // commit that removes the screen, before its exit animation.
+              nativeBackButtonDismissalEnabled={false}
               gestureResponseDistance={NO_GESTURE_DISTANCE}
               onDismissed={() => dismissed(e.key)}
               onHeaderBackButtonClicked={() => dismissed(e.key)}

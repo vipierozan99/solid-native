@@ -1040,7 +1040,11 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
           Rect r = frame;
           r.origin.x += p->toPartner.x;
           r.origin.y += p->toPartner.y;
-          auto pn = done ? p->final : scaledTo(p->final, r, p->opacity * (1 - t), *p->descriptor);
+          // Under this view, which fades in over it (the pipeline puts kept copies under what
+          // it lifts): it stays as it is, so an identical view doesn't show through, and goes
+          // in the last fifth (by then this one covers about 95% of it).
+          auto under = std::clamp((1 - t) / 0.2, 0.0, 1.0);
+          auto pn = done ? p->final : scaledTo(p->final, r, p->opacity * under, *p->descriptor);
           mutations.push_back(ShadowViewMutation::UpdateMutation(p->current, pn, p->parentTag));
           p->current = pn;
           if (done) {

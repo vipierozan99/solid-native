@@ -583,6 +583,15 @@ void testKeepFromLiveParent() {
   check(f.native.errors.empty() && f.native.nodes[OVERLAY].children.empty(), "keep from a live parent, released");
 }
 
+void testKeepUnderLifted() {
+  LiftFixture f;
+  f.run({FT::create(v(5)), FT::insert(100, v(5), 0), FT::create(v(8)), FT::insert(200, v(8), 0)});
+  // A pop: 100's 5 is kept, and 8 (the screen below) is lifted to fly back over it.
+  f.run({FT::remove(ROOT, v(100), 0), FT::erase(v(100)), FT::erase(v(5))}, {}, {}, {{8, FView{.tag = 8}}}, {{5, FView{.tag = 5}}});
+  auto &overlay = f.native.nodes[OVERLAY].children;
+  check(f.native.errors.empty() && overlay.size() == 2 && overlay[1] == 8, "keep: the copy goes under the view lifted with it");
+}
+
 void testOverlayCreatedInTheSameTransaction() {
   Native native;
   native.add(ROOT, -1);
@@ -822,6 +831,7 @@ int main(int argc, char **argv) {
   testLiftMounted();
   testKeep();
   testKeepFromLiveParent();
+  testKeepUnderLifted();
   for (int s = 0; s < seeds && failures < 3; s++) randomMoves(static_cast<unsigned>(s));
   for (int s = 0; s < seeds && failures < 6; s++) randomLifts(static_cast<unsigned>(s));
   std::printf("%d checks, %d failures\n", checks, failures);

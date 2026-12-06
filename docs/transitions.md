@@ -183,7 +183,8 @@ newer one was. `sharedTransitionStyle` takes a `LayoutTransition`. The default,
 
 The flying view morphs from its counterpart: its opacity, background color and corner radii go
 from the counterpart's to its own. With `.crossfade()`, both views fly instead, each scaled to
-the flight's rect (its content scales, as on the web), the counterpart fading out as the view
+the flight's rect (its content scales, as on the web). The view fades in over its counterpart,
+which stays as it is until the last fifth of the flight, as Material's container transform
 fades in.
 
 In a navigation stack (`@solid-native/navigation`):
@@ -512,6 +513,12 @@ Each entry gives what was chosen, why, and the alternative.
       Reaches into react-native-screens' views.
     - *Alternative:* no crossfade for a popped counterpart: the pop would morph and the push
       crossfade.
+    - The fade: the view fades in over its counterpart, which stays opaque until the last
+      fifth (kept copies go under what the same transaction lifts, so the view is on top on
+      push and pop alike). A symmetric crossfade (one out as the other comes in) showed through
+      halfway: two identical views at half opacity cover about 75%, and the pop looked like
+      one ball fading out and another appearing. The web avoids that with `plus-lighter`
+      blending, which Android Views don't have across siblings.
 
 30. **A flight between screens follows the screen's transition progress.** The animator listens
     to events natively (`UIManager::addEventListener`, returning false so JS gets them too) and
@@ -577,9 +584,6 @@ Each entry gives what was chosen, why, and the alternative.
   - Android's predictive back can't scrub a flight: react-native-screens 4.31's stack has no
     in-app predictive back, so Back is an animated pop (which flights follow). It needs
     react-native-screens to support it, or a stack animation of our own.
-  - Crossfade: halfway, two identical views at half opacity each show through (about 75%
-    coverage). The web blends with `plus-lighter`; Android Views have no such blend mode across
-    siblings.
   - A flight lands at its view's final position: it doesn't follow its screen while the screen
     slides, it arrives as the slide ends.
 

@@ -368,32 +368,9 @@ class OverlayLifts {
     std::vector<Mutation> late;
     std::vector<Mutation> out;
     out.reserve(mutations.size() + 4 * (lift.size() + land.size() + liftMounted.size()));
-    // Views already mounted: out of their parent, before the transaction's own mutations, whose
-    // indices in that parent count the view where the placeholder now is.
-    for (const auto &[tag, view] : liftMounted) {
-      if (lifted_.contains(tag)) {
-        continue;
-      }
-      auto where = locate(tag);
-      if (!where) {
-        continue;
-      }
-      auto [parentTag, index] = *where;
-      auto d = offset(parentTag);
-      if (!d) {
-        continue;
-      }
-      auto placeholder = T::placeholder(view, nextPlaceholder());
-      out.push_back(T::remove(parentTag, view, index));
-      out.push_back(T::create(placeholder));
-      out.push_back(T::insert(parentTag, placeholder, index));
-      (overlayNew ? late : out).push_back(T::insert(overlay, T::shifted(view, d->first, d->second), static_cast<int>(children_.size())));
-      children_.push_back(tag);
-      lifted_[tag] = Lift{parentTag, index, placeholder};
-      count_++;
-    }
     // Views Fabric deletes in this transaction, kept: a copy of each, with its subtree, in the
-    // overlay. The views as they were come from the transaction's Deletes. This transaction's
+    // overlay, under what this transaction lifts (a shared flight's own view goes above the
+    // counterpart it crossfades from). The views as they were come from the transaction's Deletes. This transaction's
     // Updates of them still go to them (hiding the original).
     std::unordered_set<Tag> keptNow;
     if (!keep.empty()) {
@@ -440,6 +417,30 @@ class OverlayLifts {
         keptNow.insert(tag);
         count_++;
       }
+    }
+    // Views already mounted: out of their parent, before the transaction's own mutations, whose
+    // indices in that parent count the view where the placeholder now is.
+    for (const auto &[tag, view] : liftMounted) {
+      if (lifted_.contains(tag)) {
+        continue;
+      }
+      auto where = locate(tag);
+      if (!where) {
+        continue;
+      }
+      auto [parentTag, index] = *where;
+      auto d = offset(parentTag);
+      if (!d) {
+        continue;
+      }
+      auto placeholder = T::placeholder(view, nextPlaceholder());
+      out.push_back(T::remove(parentTag, view, index));
+      out.push_back(T::create(placeholder));
+      out.push_back(T::insert(parentTag, placeholder, index));
+      (overlayNew ? late : out).push_back(T::insert(overlay, T::shifted(view, d->first, d->second), static_cast<int>(children_.size())));
+      children_.push_back(tag);
+      lifted_[tag] = Lift{parentTag, index, placeholder};
+      count_++;
     }
     for (auto &m : mutations) {
       switch (T::kind(m)) {

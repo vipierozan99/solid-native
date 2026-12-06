@@ -189,6 +189,42 @@ describe("Pressable", () => {
     expect(log).toEqual(["outer:pressIn", "outer:press"]);
   });
 
+  it("drops a quick tap's pending press out when the next press begins, as RN's Pressability does", async () => {
+    await mount(() => <Pressable testID="btn" {...logged("btn")} />);
+
+    touch("btn", "Start");
+    touch("btn", "End");
+    await vi.advanceTimersByTimeAsync(50);
+    touch("btn", "Start");
+    await vi.advanceTimersByTimeAsync(200);
+    // Still held: no press out from the first tap in the middle of it.
+    expect(log).toEqual(["btn:pressIn", "btn:press", "btn:pressIn"]);
+    touch("btn", "End");
+    expect(log).toEqual(["btn:pressIn", "btn:press", "btn:pressIn", "btn:press", "btn:pressOut"]);
+  });
+
+  it("releases a disabled outer pressable when the inner one presses", async () => {
+    const [disabled, setDisabled] = createSignal(true);
+    await mount(() => (
+      <Pressable testID="outer" disabled={disabled()} {...logged("outer")}>
+        <Pressable testID="inner" {...logged("inner")} />
+      </Pressable>
+    ));
+
+    // The outer tap is disabled, so it never begins or ends.
+    touch("inner", "Start");
+    touch("inner", "End");
+    await vi.advanceTimersByTimeAsync(130);
+    expect(log).toEqual(["inner:pressIn", "inner:press", "inner:pressOut"]);
+
+    log.length = 0;
+    setDisabled(false);
+    await vi.advanceTimersByTimeAsync(0);
+    touch("outer", "Start");
+    touch("outer", "End");
+    expect(log).toEqual(["outer:pressIn", "outer:press"]);
+  });
+
   it("stops calling handlers once unmounted mid-press", async () => {
     await mount(() => <Pressable testID="btn" {...logged("btn")} />);
 

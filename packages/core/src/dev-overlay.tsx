@@ -12,19 +12,19 @@ import { ScrollView, Text, View } from "./index";
  */
 export function DevOverlay() {
   const [errors, setErrors] = createSignal<readonly DevError[]>(devErrors());
-  // How many errors were showing when Dismiss was pressed: a new one shows the overlay again.
-  const [dismissedAt, setDismissedAt] = createSignal(0);
+  // The newest error's id when Dismiss was pressed: one reported after it (ids only grow) shows
+  // the overlay again, even if older ones were cleared meanwhile.
+  const [dismissedThrough, setDismissedThrough] = createSignal(-1);
   const [index, setIndex] = createSignal(0);
   // Framework frames (Solid, the renderer, node_modules) shown too.
   const [allFrames, setAllFrames] = createSignal(false);
   onCleanup(
     subscribeDevErrors((next) => {
       setErrors(next);
-      if (next.length === 0) setDismissedAt(0);
       setIndex(Math.max(0, next.length - 1));
     }),
   );
-  const shown = () => errors().length > dismissedAt();
+  const shown = () => errors().some((e) => e.id > dismissedThrough());
   const current = () => errors()[Math.min(index(), errors().length - 1)];
 
   return (
@@ -75,7 +75,7 @@ export function DevOverlay() {
               <OverlayButton label="›" onPress={() => setIndex((i) => (i + 1) % errors().length)} />
             </Show>
             <View style={{ flex: 1 }} />
-            <OverlayButton testID="devOverlayDismiss" label="Dismiss" onPress={() => setDismissedAt(errors().length)} />
+            <OverlayButton testID="devOverlayDismiss" label="Dismiss" onPress={() => setDismissedThrough(Math.max(-1, ...errors().map((e) => e.id)))} />
             <OverlayButton testID="devOverlayReload" label="Reload" onPress={reload} />
           </View>
         </View>

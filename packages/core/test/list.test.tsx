@@ -140,6 +140,24 @@ describe("List", () => {
     expect(spacers()).toEqual([0, 94 * 40]);
   });
 
+  it("forgets the heights of items that leave it", async () => {
+    const [list, setList] = createSignal(items(100));
+    await mount(() => (
+      <List testID="list" each={list()} estimatedItemHeight={20} overscan={0}>
+        {(item) => <Row item={item} />}
+      </List>
+    ));
+    await layout(100);
+    const slots = fabric.findByTestID(ROOT, "list").children[0]!.children.slice(1, -1);
+    for (const slot of slots.slice(0, 6)) fabric.dispatchEvent(slot, "topLayout", { layout: { x: 0, y: 0, width: 400, height: 40 } });
+    await nextCommit();
+    expect(spacers()).toEqual([0, 94 * 40]);
+    // New items: none measured, so back to the 20 dp estimate, not the departed rows' 40.
+    setList(Array.from({ length: 100 }, (_, i) => `new ${i}`));
+    await nextCommit();
+    expect(spacers()).toEqual([0, 94 * 20]);
+  });
+
   it("follows changes to its items, and calls onEndReached once per length", async () => {
     const [list, setList] = createSignal(items(20));
     let reached = 0;

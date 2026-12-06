@@ -130,6 +130,24 @@ describe("dev overlay", () => {
     expect(has("screen")).toBe(true);
   });
 
+  it("shows an error reported after Dismiss, though errors were cleared meanwhile", async () => {
+    registerApp("Overlay", () => <View testID="screen" />);
+    native.RN$AppRegistry.runApplication("Overlay", { rootTag: ROOT });
+    await nextCommit();
+    LogBox.addException({ message: "Error: first", isFatal: false });
+    LogBox.addException({ message: "Error: TransformError SyntaxError: broken (1:1)", isFatal: true });
+    await nextCommit();
+    gh.press(fabric.findByTestID(ROOT, "devOverlayDismiss"));
+    await nextCommit();
+    expect(has("devOverlay")).toBe(false);
+    // Two showed when dismissed; the compile one goes, and a new one makes two again.
+    (LogBox as unknown as { clearCompileErrors(): void }).clearCompileErrors();
+    LogBox.addException({ message: "Error: second", isFatal: false });
+    await nextCommit();
+    expect(has("devOverlay")).toBe(true);
+    expect(text()).toContain("second");
+  });
+
   it("shows Expo's build errors as compile errors", async () => {
     registerApp("Overlay", () => <View testID="screen" />);
     native.RN$AppRegistry.runApplication("Overlay", { rootTag: ROOT });

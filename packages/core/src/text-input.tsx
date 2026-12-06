@@ -2,6 +2,7 @@ import { onCleanup, untrack } from "solid-js";
 import Platform from "react-native/Libraries/Utilities/Platform";
 import { afterCommit, createElement, effect, type HostNode, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
 import { applyProps, type Style, type ViewProps } from "./index";
+import { forward } from "./forward";
 import type { ImageStyle, StyleProp, TextStyle } from "./style";
 
 declare const __DEV__: boolean | undefined;
@@ -149,10 +150,7 @@ export function TextInput(props: TextInputProps): JSX.Element {
     blur: () => node.dispatchCommand("blur", []),
   };
 
-  const host: Record<string, unknown> = {};
-  for (const key of Object.keys(props)) {
-    if (!OWN.has(key)) Object.defineProperty(host, key, Object.getOwnPropertyDescriptor(props, key)!);
-  }
+  const host = forward(props, OWN);
   host.text = text;
   host.mostRecentEventCount = 0;
   host.onFocus = (event: NativeSyntheticEvent) => {

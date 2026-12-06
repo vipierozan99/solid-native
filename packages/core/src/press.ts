@@ -54,29 +54,36 @@ type Timeout = ReturnType<typeof setTimeout>;
 export function createPress(node: () => HostNode | undefined, config: PressConfig): Press {
   const parent = useContext(PressScopeContext);
   const keyboardTaps = useContext(KeyboardTapsContext);
-  let yielded = false; // a press inside it has the touch
-  let pressing = false; // a touch is down on it
-  let inside = false; // within the press rect
-  let active = false; // pressed in (onPressIn called, onPressOut not yet)
+  /**
+   * Where it is with the current touch: `pressing` from its tap's begin to its end, unless a
+   * press inside began (`yielded` until that one's touch ends). While `pressing`, `inside` says
+   * whether the finger is within the press rect, `active` whether it's pressed in (onPressIn
+   * called, onPressOut not yet), `longPressed` whether onLongPress ran.
+   */
+  let phase: "idle" | "pressing" | "yielded" = "idle";
+  /** It made the press around it yield when its touch began: it releases it when that touch ends, however. */
+  let claimed = false;
+  let inside = false;
+  let active = false;
   let longPressed = false;
   let size: { width: number; height: number } | undefined;
   let start: { x: number; y: number } | undefined;
   let activatedAt = 0;
-  let pressInTimer: Timeout | undefined;
-  let longPressTimer: Timeout | undefined;
   let last: GestureResponderEvent | undefined;
-
-  const clearTimers = () => {
-    clearTimeout(pressInTimer);
-    clearTimeout(longPressTimer);
-    pressInTimer = longPressTimer = undefined;
+  /** Press in after `delayPressIn`, long press, and a press out held for `minPressDuration`. */
+  const timers: { pressIn?: Timeout; longPress?: Timeout; pressOut?: Timeout } = {};
+  const clear = (timer: keyof typeof timers) => {
+    clearTimeout(timers[timer]);
+    timers[timer] = undefined;
   };
 
   // Unmounted: timers that race with it must not call back.
   let disposed = false;
   onCleanup(() => {
     disposed = true;
-    clearTimers();
+    clear("pressIn");
+    clear("longPress");
+    clear("pressOut");
   });
 
   const activate = (event: GestureResponderEvent) => {
@@ -92,26 +99,32 @@ export function createPress(node: () => HostNode | undefined, config: PressConfi
     if (!onPressOut) return;
     const minimum = Math.max(0, config.minPressDuration ?? DEFAULT_MIN_PRESS_DURATION);
     const wait = Math.max(minimum - (Date.now() - activatedAt), Math.max(0, config.delayPressOut ?? 0));
-    if (wait > 0) setTimeout(() => disposed || onPressOut(event), wait);
-    else if (!disposed) onPressOut(event);
+    if (wait > 0) {
+      timers.pressOut = setTimeout(() => {
+        timers.pressOut = undefined;
+        if (!disposed) onPressOut(event);
+      }, wait);
+    } else if (!disposed) onPressOut(event);
   };
   const end = (event: GestureResponderEvent | undefined) => {
-    clearTimers();
+    clear("pressIn");
+    clear("longPress");
     if (event) deactivate(event);
-    pressing = inside = longPressed = false;
-    start = size = undefined;
+    if (phase === "pressing") phase = "idle";
+    inside = longPressed = false;
+    start = size = last = undefined;
   };
 
   // Like RN's responder, only the innermost press presses: one that begins makes the presses
   // around it yield for that touch, in whichever order their gestures began.
   const scope: PressScope = {
     yield() {
-      yielded = true;
-      if (pressing) end(last);
+      if (phase === "pressing") end(last);
+      phase = "yielded";
       parent?.yield();
     },
     release() {
-      yielded = false;
+      if (phase === "yielded") phase = "idle";
       parent?.release();
     },
   };
@@ -138,29 +151,34 @@ export function createPress(node: () => HostNode | undefined, config: PressConfi
       // The scroll view around keeps this touch to hide the keyboard (`keyboardShouldPersistTaps`).
       if (keyboardTaps?.consumes()) return GestureStateManager.fail(e.handlerTag);
       keyboardTaps?.handled();
-      if (yielded) return;
+      if (phase === "yielded") return;
       parent?.yield();
+      claimed = parent != null;
+      // A quick tap's press out still waiting: dropped, as RN's Pressability does, so it can't
+      // land in the middle of this press.
+      clear("pressOut");
       const view = node();
       const event = pressEvent(view, e);
       last = event;
-      pressing = inside = true;
+      phase = "pressing";
+      inside = true;
       longPressed = false;
       start = { x: e.absoluteX, y: e.absoluteY };
       size = undefined;
       if (config.measure !== false) view?.measure((_x, _y, width, height) => width + height > 0 && (size = { width, height }));
       const delayPressIn = Math.max(0, config.delayPressIn ?? 0);
       if (delayPressIn > 0) {
-        pressInTimer = setTimeout(() => {
-          pressInTimer = undefined;
+        timers.pressIn = setTimeout(() => {
+          timers.pressIn = undefined;
           if (inside) activate(last ?? event);
         }, delayPressIn);
       }
       else activate(event);
       if (config.onLongPress) {
         const delay = Math.max(10, config.delayLongPress ?? DEFAULT_LONG_PRESS_DELAY - delayPressIn);
-        longPressTimer = setTimeout(() => {
-          longPressTimer = undefined;
-          if (!pressing || !inside || disposed) return;
+        timers.longPress = setTimeout(() => {
+          timers.longPress = undefined;
+          if (phase !== "pressing" || !inside || disposed) return;
           activate(last ?? event);
           longPressed = true;
           config.onLongPress?.(last ?? event);
@@ -168,31 +186,29 @@ export function createPress(node: () => HostNode | undefined, config: PressConfi
       }
     },
     onTouchesMove: (e) => {
-      if (!pressing) return;
+      if (phase !== "pressing") return;
       const touch = e.allTouches[0];
       if (!touch) return;
       const event = pressEvent(node(), touch);
       last = event;
       if (start && Math.hypot(touch.absoluteX - start.x, touch.absoluteY - start.y) > LONG_PRESS_DEACTIVATION_DISTANCE) {
-        clearTimeout(longPressTimer);
-        longPressTimer = undefined;
+        clear("longPress");
       }
       const nowInside = withinPressRect(touch, size, config);
       if (nowInside === inside) return;
       inside = nowInside;
       if (inside) {
         // Back in: pressed again, unless the press in delay is still running (it presses then).
-        if (!pressInTimer) activate(event);
+        if (!timers.pressIn) activate(event);
       } else {
-        clearTimeout(longPressTimer);
-        longPressTimer = undefined;
+        clear("longPress");
         deactivate(event);
       }
     },
     // Released with nothing else having taken the touch.
     onActivate: (e) => {
       const event = pressEvent(node(), e);
-      if (!pressing || !inside) return end(event);
+      if (phase !== "pressing" || !inside) return end(event);
       // Released before the press in delay: show the press anyway.
       activate(event);
       const canceledByLongPress = longPressed && config.onLongPress != null;
@@ -204,11 +220,12 @@ export function createPress(node: () => HostNode | undefined, config: PressConfi
     },
     // Ended either way; cancelled when another gesture took the touch.
     onFinalize: (e) => {
-      if (pressing) {
-        end(pressEvent(node(), e));
+      if (phase === "pressing") end(pressEvent(node(), e));
+      if (claimed) {
+        claimed = false;
         parent?.release();
       }
-      yielded = false;
+      phase = "idle";
     },
   });
   return { gesture: tap, scope };

@@ -69,11 +69,28 @@ export function List<T>(props: ListProps<T>): JSX.Element {
   const [version, setVersion] = createSignal(0);
   const keyOf = (i: number) => (props.key ? props.key(props.each[i]!, i) : props.each[i]);
 
+  // Heights of items no longer in `each` go when it changes: they'd skew the estimate, and keep
+  // a removed item's key alive.
+  let prunedFor: readonly T[] | undefined;
+  const prune = (items: readonly T[]) => {
+    if (items === prunedFor) return;
+    prunedFor = items;
+    if (heights.size === 0) return;
+    const live = new Set<unknown>();
+    for (let i = 0; i < items.length; i++) live.add(keyOf(i));
+    for (const [key, height] of heights) {
+      if (live.has(key)) continue;
+      heights.delete(key);
+      measuredSum -= height;
+    }
+  };
+
   /** offsets[i]: the top of row i; offsets[n]: the content's height. */
   const offsets = createMemo(() => {
     version();
     const items = props.each;
     const fixed = props.itemHeight;
+    if (fixed === undefined) prune(items);
     const estimate = fixed ?? (heights.size > 0 ? measuredSum / heights.size : (props.estimatedItemHeight ?? 48));
     const out = new Float64Array(items.length + 1);
     for (let i = 0; i < items.length; i++) {

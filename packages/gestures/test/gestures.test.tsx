@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSignal } from "solid-js";
+import { createSignal, For } from "solid-js";
 import { createElement, render, spread, type JSX } from "@solid-native/renderer";
 import { FakeFabric } from "@solid-native/renderer/testing";
 import {
@@ -305,6 +305,47 @@ describe("gestures", () => {
     expect(detector.props.virtualChildren).toEqual([{ viewTag: span.tag, handlerTags: [link.handlerTag] }]);
     gh.tap(link);
     expect(log).toEqual(["link"]);
+  });
+
+  it("sends relations only for handlers whose relations changed", async () => {
+    const calls = vi.spyOn(gh, "configureRelations");
+    const [count, setCount] = createSignal(1);
+    await mount(() => (
+      <InterceptingGestureDetector>
+        <Text>
+          <For each={Array.from({ length: count() }, (_, i) => i)}>
+            {() => (
+              <VirtualGestureDetector gesture={createTapGesture()}>
+                <Text>link</Text>
+              </VirtualGestureDetector>
+            )}
+          </For>
+        </Text>
+      </InterceptingGestureDetector>
+    ));
+    expect(calls).toHaveBeenCalledTimes(1);
+    setCount(2);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    setCount(3);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // One per new span, not every span again on each mount.
+    expect(calls).toHaveBeenCalledTimes(3);
+  });
+
+  it("warns once about a gesture made with no owner, whose handler is never dropped", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    (globalThis as { __DEV__?: boolean }).__DEV__ = true;
+    try {
+      createTapGesture();
+      createTapGesture();
+      // Solid warns about the config effect too; ours says what leaks.
+      const ours = warn.mock.calls.filter((call) => String(call[0]).startsWith("@solid-native/gestures"));
+      expect(ours).toHaveLength(1);
+      expect(String(ours[0]![0])).toContain("no owner");
+    } finally {
+      delete (globalThis as { __DEV__?: boolean }).__DEV__;
+      warn.mockRestore();
+    }
   });
 
   it("drives manual activation through RNGH's state binding", () => {

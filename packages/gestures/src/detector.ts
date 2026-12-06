@@ -150,7 +150,10 @@ function bindGestures(node: HostNode, own: Accessor<AnyGesture | undefined>, vir
       for (const name of UI_EVENTS) setProp(node, name, ui);
     },
   );
-  // Relations go after the handlers they name exist: the queue sends calls in order.
+  // Relations go after the handlers they name exist: the queue sends calls in order. Only the
+  // handlers whose relations changed: a window-wide detector gains virtual children one at a
+  // time (every `<Text onPress>`), and resending them all would make n mounts O(n²) calls.
+  const sent = new Map<number, string>();
   effect(
     () => {
       const gesture = own();
@@ -159,7 +162,14 @@ function bindGestures(node: HostNode, own: Accessor<AnyGesture | undefined>, vir
       return relations;
     },
     (relations: ReturnType<typeof relationsOf>) => {
-      for (const [tag, value] of relations) schedule((module) => module.configureRelations(tag, value));
+      for (const [tag, value] of relations) {
+        const key = JSON.stringify(value);
+        if (sent.get(tag) === key) continue;
+        sent.set(tag, key);
+        schedule((module) => module.configureRelations(tag, value));
+      }
+      // A handler that left: it's dropped with its gesture, or configured by its next detector.
+      for (const tag of sent.keys()) if (!relations.has(tag)) sent.delete(tag);
     },
   );
 }

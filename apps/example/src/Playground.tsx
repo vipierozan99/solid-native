@@ -13,6 +13,7 @@ import { SwipeDemo } from "./SwipeDemo";
 import { ArbitrationDemo } from "./ArbitrationDemo";
 import { MotionDemo } from "./MotionDemo";
 import { SheetDemo } from "./SheetDemo";
+import { ListsDemo } from "./ListsDemo";
 import { GalleryDemo } from "./GalleryDemo";
 import { TransitionsDemo } from "./TransitionsDemo";
 import { RefsDemo } from "./RefsDemo";
@@ -180,6 +181,12 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
         title: "Motion",
         detail: "Loaders from withRepeat, withSequence and withDelay; a card flung with withDecay, clamped to its box",
         render: () => <MotionDemo />,
+      },
+      {
+        id: "lists",
+        title: "List layouts",
+        detail: "SectionList with sticky headers, a grid, a horizontal list, an inverted chat, and a feed that keeps its place with viewable items",
+        render: () => <ListsDemo />,
       },
       {
         id: "sheet",

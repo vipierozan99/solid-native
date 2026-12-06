@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createSignal } from "solid-js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createSignal, untrack } from "solid-js";
 import { render } from "@solid-native/renderer";
 import { FakeFabric, nextCommit, type FakeNode } from "@solid-native/renderer/testing";
-import { List, View, type ListHandle } from "@solid-native/core";
+import { List, SectionList, Text, View, type ListHandle, type ViewToken } from "@solid-native/core";
 
 const ROOT = 41;
 let fabric: FakeFabric;
@@ -200,3 +200,269 @@ describe("List", () => {
     ]);
   });
 });
+
+async function scrollX(x: number) {
+  fabric.dispatchEvent(fabric.findByTestID(ROOT, "list"), "topScroll", { contentOffset: { x, y: 0 } });
+  await nextCommit();
+}
+
+const parentOf = (node: FakeNode) => fabric.findAll(ROOT, (n) => n.children.includes(node))[0];
+const contentOf = () => fabric.findByTestID(ROOT, "list").children[0]!;
+
+describe("List layouts", () => {
+  it("scrolls sideways when horizontal, with widths for spacers", async () => {
+    let handle!: ListHandle;
+    await mount(() => (
+      <List testID="list" horizontal each={items(100)} itemHeight={100} overscan={0} ref={(h) => (handle = h)}>
+        {(item) => <Row item={item} />}
+      </List>
+    ));
+    expect(fabric.findByTestID(ROOT, "list").viewName).toBe("AndroidHorizontalScrollView");
+    fabric.dispatchEvent(fabric.findByTestID(ROOT, "list"), "topLayout", { layout: { x: 0, y: 0, width: 300, height: 50 } });
+    await nextCommit();
+    // 0..300: rows 0..3 (row 3 starts at its edge).
+    expect(rows()).toEqual(items(4));
+    await scrollX(1000);
+    expect(rows()).toEqual(items(14).slice(10));
+    const content = contentOf();
+    expect(content.children[0]!.props.width).toBe(1000);
+    handle.scrollToIndex(20);
+    expect(fabric.commands.at(-1)![2]).toEqual([2000, 0, false]);
+  });
+
+  it("lays items out in columns, a line per row", async () => {
+    await mount(() => (
+      <List testID="list" each={items(10)} numColumns={3} itemHeight={100} overscan={0}>
+        {(item) => <Row item={item} />}
+      </List>
+    ));
+    await layout(250);
+    // Lines 0..2: items 0..8.
+    expect(rows()).toEqual(items(9));
+    await scroll(300);
+    // Line 3 holds item 9 and two empty cells, transparent and untouchable.
+    expect(rows()).toContain("item 9");
+    const shown = (n: FakeNode | undefined): boolean => !n || (n.props.display !== "none" && shown(parentOf(n)));
+    const empty = fabric.findAll(ROOT, (n) => n.props.opacity === 0 && n.props.pointerEvents === "none" && shown(n));
+    expect(empty).toHaveLength(2);
+  });
+
+  it("is flipped when inverted", async () => {
+    await mount(() => (
+      <List testID="list" inverted each={items(5)} itemHeight={50}>
+        {(item) => <Row item={item} />}
+      </List>
+    ));
+    expect(fabric.findByTestID(ROOT, "list").props.transform).toEqual([{ scaleY: -1 }]);
+    const row = fabric.findByTestID(ROOT, "row:item 0");
+    expect(parentOf(row)!.props.transform).toEqual([{ scaleY: -1 }]);
+  });
+
+  it("has a header, a footer, separators, and an empty view, and its rows start after the header", async () => {
+    const [list, setList] = createSignal(items(3));
+    let handle!: ListHandle;
+    await mount(() => (
+      <List
+        testID="list"
+        each={list()}
+        itemHeight={50}
+        header={<View testID="header" />}
+        footer={<View testID="footer" />}
+        empty={<View testID="empty" />}
+        separator={(i) => <View testID={`sep:${i()}`} />}
+        ref={(h) => (handle = h)}
+      >
+        {(item) => <Row item={item} />}
+      </List>
+    ));
+    await layout(500);
+    const ids = () => fabric.findAll(ROOT, (n) => typeof n.props.testID === "string").map((n) => n.props.testID);
+    expect(ids()).toEqual(["list", "header", "row:item 0", "sep:0", "row:item 1", "sep:1", "row:item 2", "footer"]);
+    fabric.dispatchEvent(parentOf(fabric.findByTestID(ROOT, "header"))!, "topLayout", { layout: { x: 0, y: 0, width: 400, height: 120 } });
+    await nextCommit();
+    handle.scrollToIndex(2);
+    expect(fabric.commands.at(-1)![2]).toEqual([0, 220, false]);
+    setList([]);
+    await nextCommit();
+    expect(ids().filter((id) => !String(id).startsWith("row:") && !String(id).startsWith("sep:"))).toEqual(["list", "header", "empty", "footer"]);
+    expect(rows()).toEqual([]);
+  });
+});
+
+describe("List row types", () => {
+  it("recycles rows only into rows of their type, and estimates each type by its own", async () => {
+    const each = Array.from({ length: 200 }, (_, i) => (i % 5 === 0 ? `head ${i}` : `item ${i}`));
+    const made = { head: 0, item: 0 };
+    await mount(() => (
+      <List testID="list" each={each} overscan={0} itemType={(x) => x.split(" ")[0]}>
+        {(item) => {
+          // A slot keeps its kind: read it once.
+          const kind = untrack(item).split(" ")[0] as "head" | "item";
+          made[kind]++;
+          return <View testID={`row:${kind}`} accessibilityLabel={item()} />;
+        }}
+      </List>
+    ));
+    await layout(500);
+    // Heads measure 20, items 60.
+    const measureAll = async () => {
+      for (const node of rowNodes()) {
+        const height = node.props.testID === "row:head" ? 20 : 60;
+        fabric.dispatchEvent(parentOf(node)!, "topLayout", { layout: { x: 0, y: 0, width: 400, height } });
+      }
+      await nextCommit();
+    };
+    await measureAll();
+    const before = { ...made };
+    for (let y = 0; y < 3000; y += 200) {
+      await scroll(y);
+      await measureAll();
+    }
+    // Scrolling through 3000 dp of rows made at most a few more of each kind.
+    expect(made.head - before.head).toBeLessThan(4);
+    expect(made.item - before.item).toBeLessThan(6);
+    // Each row holds an item of its kind.
+    for (const node of rowNodes()) {
+      const slot = parentOf(node)!;
+      if (slot.props.display === "none") continue;
+      expect(String(node.props.accessibilityLabel).split(" ")[0]).toBe(String(node.props.testID).slice(4));
+    }
+  });
+});
+
+describe("List sticky headers", () => {
+  it("draws the current sticky row over the list, pushed out by the next", async () => {
+    await mount(() => (
+      <List testID="list" each={items(100)} itemHeight={50} stickyHeaderIndices={[0, 10, 20]} style={{ flex: 1 }}>
+        {(item) => <Row item={item} />}
+      </List>
+    ));
+    await layout(500);
+    const overlay = () => fabric.findAll(ROOT, (n) => n.props.position === "absolute")[0]!;
+    fabric.dispatchEvent(overlay(), "topLayout", { layout: { x: 0, y: 0, width: 400, height: 50 } });
+    await scroll(100);
+    expect(overlay().props.display).toBe("flex");
+    expect(overlay().children[0]!.props.testID).toBe("row:item 0");
+    // Row 10 starts at 500: from 450 on it pushes row 0 up.
+    await scroll(470);
+    expect(overlay().props.transform).toEqual([{ translateY: -20 }]);
+    await scroll(520);
+    expect(overlay().children[0]!.props.testID).toBe("row:item 10");
+    expect(overlay().props.transform).toEqual([{ translateY: 0 }]);
+  });
+});
+
+describe("List maintainVisibleContentPosition", () => {
+  it("keeps the first visible row in place when rows are added before it", async () => {
+    const [list, setList] = createSignal(items(50));
+    await mount(() => (
+      <List testID="list" each={list()} itemHeight={50} maintainVisibleContentPosition>
+        {(item) => <Row item={item} />}
+      </List>
+    ));
+    await layout(500);
+    await scroll(1000);
+    // Row 20 is at the top. Ten rows come before it: it's now at 1500.
+    setList(["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", ...items(50)]);
+    await nextCommit();
+    const tag = fabric.findByTestID(ROOT, "list").tag;
+    expect(fabric.commands.at(-1)).toEqual([tag, "scrollTo", [0, 1500, false]]);
+    expect(rows()[0]).toBe(rows().find((r) => r.startsWith("item"))!);
+  });
+
+  it("goes to the start instead, within autoscrollToTopThreshold of it", async () => {
+    const [list, setList] = createSignal(items(50));
+    await mount(() => (
+      <List testID="list" each={list()} itemHeight={50} maintainVisibleContentPosition={{ autoscrollToTopThreshold: 30 }}>
+        {(item) => <Row item={item} />}
+      </List>
+    ));
+    await layout(500);
+    await scroll(10);
+    setList(["new", ...items(50)]);
+    await nextCommit();
+    expect(fabric.commands.at(-1)![2]).toEqual([0, 0, false]);
+  });
+});
+
+describe("List viewability", () => {
+  it("reports items that stay viewable for the minimum time, and those that stop being", async () => {
+    vi.useFakeTimers();
+    const calls: { viewable: number[]; changed: [number, boolean][] }[] = [];
+    const onChange = ({ viewableItems, changed }: { viewableItems: ViewToken<string>[]; changed: ViewToken<string>[] }) =>
+      calls.push({ viewable: viewableItems.map((t) => t.index), changed: changed.map((t) => [t.index, t.isViewable]) });
+    dispose = render(
+      () => (
+        <List testID="list" each={items(100)} itemHeight={100} viewabilityConfig={{ itemVisiblePercentThreshold: 50 }} onViewableItemsChanged={onChange}>
+          {(item) => <Row item={item} />}
+        </List>
+      ),
+      ROOT,
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    fabric.dispatchEvent(fabric.findByTestID(ROOT, "list"), "topLayout", { layout: { x: 0, y: 0, width: 400, height: 300 } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toEqual([]);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(calls).toEqual([{ viewable: [0, 1, 2], changed: [[0, true], [1, true], [2, true]] }]);
+    // 160..460: row 1 is 40 % on screen, rows 2 and 3 fully, row 4 60 %.
+    fabric.dispatchEvent(fabric.findByTestID(ROOT, "list"), "topScroll", { contentOffset: { x: 0, y: 160 } });
+    await vi.advanceTimersByTimeAsync(300);
+    // At once: 0 and 1 stopped being viewable. Once 3 and 4 have been for 250 ms: those.
+    expect(calls.slice(1)).toEqual([
+      { viewable: [2], changed: [[0, false], [1, false]] },
+      { viewable: [2, 3, 4], changed: [[3, true], [4, true]] },
+    ]);
+    vi.useRealTimers();
+  });
+});
+
+describe("SectionList", () => {
+  const sections = [
+    { key: "a", title: "A", data: ["a1", "a2"] },
+    { key: "b", title: "B", data: ["b1"] },
+  ];
+
+  it("renders each section's header, items and footer, with separators between items", async () => {
+    await mount(() => (
+      <SectionList
+        testID="list"
+        sections={sections}
+        itemHeight={40}
+        sectionHeader={(s) => <Text testID={`h:${s().title}`}>{s().title}</Text>}
+        sectionFooter={(s) => <View testID={`f:${s().title}`} />}
+        separator={(i, s) => <View testID={`sep:${s().title}${i()}`} />}
+      >
+        {(item, index, section) => <View testID={`row:${section().title}:${index()}:${item()}`} />}
+      </SectionList>
+    ));
+    await layout(500);
+    const ids = fabric.findAll(ROOT, (n) => typeof n.props.testID === "string").map((n) => n.props.testID);
+    expect(ids).toEqual(["list", "h:A", "row:A:0:a1", "sep:A0", "row:A:1:a2", "f:A", "h:B", "row:B:0:b1", "f:B"]);
+  });
+
+  it("scrolls to a location, and sticks headers when asked", async () => {
+    let handle!: import("@solid-native/core").SectionListHandle;
+    await mount(() => (
+      <SectionList
+        testID="list"
+        sections={sections}
+        itemHeight={40}
+        stickySectionHeaders
+        sectionHeader={(s) => <Text testID={`sticky:${s().title}`}>{s().title}</Text>}
+        ref={(h) => (handle = h)}
+      >
+        {(item) => <View testID={`row:${item()}`} />}
+      </SectionList>
+    ));
+    await layout(500);
+    handle.scrollToLocation({ sectionIndex: 1, itemIndex: 0 });
+    // h:A, a1, a2, h:B, then b1: index 4, at 160.
+    expect(fabric.commands.at(-1)![2]).toEqual([0, 160, false]);
+    await scroll(130);
+    const overlay = fabric.findAll(ROOT, (n) => n.props.position === "absolute")[0]!;
+    expect(JSON.stringify(fabric.toJSON(ROOT))).toContain("sticky:B");
+    expect(overlay.props.display).toBe("flex");
+  });
+});
+

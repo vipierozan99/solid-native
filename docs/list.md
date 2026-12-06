@@ -35,8 +35,52 @@ list.scrollToIndex(500);
 - `overscan`: how far beyond the screen to render, dp, on each side. Defaults to one screen.
 - `onEndReached` is called once per length of `each`, when the end comes within
   `onEndReachedThreshold` dp (default 400).
-- `ListHandle`: `scrollToIndex(index, animated?)` and `scrollToOffset(offset, animated?)`.
-  The ScrollView's `scrollTo` command does the scrolling.
+- `ListHandle`: `scrollToIndex(index, animated?)`, `scrollToOffset(offset, animated?)` and
+  `scrollToEnd(animated?)`. The ScrollView's `scrollTo` and `scrollToEnd` commands do the scrolling.
+
+FlatList's other props, under Solid names where they take JSX:
+
+| FlatList | List |
+| --- | --- |
+| `horizontal` | `horizontal`: the list scrolls sideways, sizes are widths (`itemHeight` is then the width) |
+| `numColumns`, `columnWrapperStyle` | The same. A row is a line of items; an incomplete last line has transparent cells |
+| `inverted` | The same: the list and each row are flipped (`scaleY: -1`), as FlatList does |
+| `ListHeaderComponent`, `ListFooterComponent`, `ListEmptyComponent` | `header`, `footer`, `empty` (JSX) |
+| `ItemSeparatorComponent` | `separator={(index) => …}`, rendered inside the row before it |
+| `stickyHeaderIndices` | The same (vertical, one column, not inverted) |
+| `maintainVisibleContentPosition` | The same, or `true` for `{ minIndexForVisible: 0 }` |
+| `viewabilityConfig`, `onViewableItemsChanged` | The same; tokens are `{ item, key, index, isViewable }` |
+| FlashList's `getItemType` | `itemType` |
+| `SectionList` | `SectionList` (below) |
+
+`horizontal`, `numColumns`, `inverted`, `itemType` and whether there are sticky rows are read
+once, when the list is made.
+
+### SectionList
+
+```tsx
+<SectionList
+  sections={[{ key: "a", title: "A", data: ["a1", "a2"] }, …]}
+  sectionHeader={(section) => <Text>{section().title}</Text>}
+  sectionFooter={(section) => …}
+  separator={(index, section) => <Divider />}
+  stickySectionHeaders
+  ref={(h) => h.scrollToLocation({ sectionIndex: 1, itemIndex: 0 })}
+>
+  {(item, index, section) => <Row item={item()} />}
+</SectionList>
+```
+
+It's a `List` of the sections flattened into rows of three kinds (header, item, footer), with
+`itemType` set to the kind. `stickySectionHeaders` defaults to false, as RN's on Android. The
+separator goes between items of a section only. `onViewableItemsChanged` reports items, not
+headers or footers.
+
+### Row types
+
+With `itemType`, a row is only recycled into rows of its own kind, and sizes are estimated per
+kind. `children` is then called once per row with an item of that kind: it can read the kind
+once, untracked (`untrack(item)`), and build that kind's views. That's what SectionList does.
 
 ## How it works
 
@@ -70,13 +114,48 @@ now. With varying heights, the jump to row 5,000 in the demo lands exactly on it
 - `--es screen listbench --es scenario <n>` and `pnpm bench:list`: the benchmark against
   FlatList (docs/benchmark.md, "Lists against FlatList").
 
+**Sticky rows** are drawn a second time over the list, outside the scroll view: the current
+sticky row (the last one that has scrolled past the top), positioned with JS. Since it's outside
+the scroll view, it doesn't move while the list scrolls; only switching to the next row and the
+push-out (the next sticky row reaching it) follow the scroll events, a frame behind the UI
+thread. RN draws them inside the scroll view, moved by a native-driver animation.
+
+**maintainVisibleContentPosition** is done in JS, not by native's: the rows' views are
+recycled, so native's anchor (the first visible view) would show another item after a change.
+On each scroll the list keeps the first visible row's key and its distance from the top. When
+the offsets change (rows added or removed before it, or measured), it scrolls by the
+difference, in the commit that moves the rows (`afterCommit`), so the screen doesn't jump.
+
+**Viewability** is computed from the offsets and the scroll position, without measuring views.
+An item is reported once it has been viewable for `minimumViewTime` (default 250 ms); one that
+stops being is reported then too.
+
+## Demos and tests
+
+- `--es screen list` (playground: "Recycling list"): 10,000 rows of 1–4 lines; 2,000 more
+  load when the end comes near; Top, Row 5000 and End (animated) buttons.
+- `--es screen lists` (playground: "List layouts"): SectionList with sticky headers and
+  separators, a 3-column grid, a horizontal list, an inverted chat, and a feed that keeps its
+  place when posts come in above, with the viewable posts shown. `e2e/lists.e2e.ts`.
+- `packages/core/test/list.test.tsx`: the window and spacers, hysteresis, recycling (scrolling
+  through 400 rows creates no views), measurement and estimates, `onEndReached` per length,
+  changes to `each`, `scrollToIndex` with its correction; and each of the props above.
+- `--es screen listbench --es scenario <n>` and `pnpm bench:list`: the benchmark against
+  FlatList (docs/benchmark.md, "Lists against FlatList").
+
 ## Not done
 
 - **Scrolling up into rows not measured yet** can shift what's on screen when their real
-  heights differ from the estimate: the top spacer changes height. `maintainVisibleContentPosition`
-  or an offset correction on measure would anchor the first visible row. With `itemHeight`
-  this can't happen.
-- Horizontal lists, sticky headers, separators, multiple columns, and row types (pools per
-  kind of row) aren't built.
-- Recomputing offsets is O(n) per batch of measurements: about 10,000 map reads. A Fenwick
-  tree would make it O(log n) if long lists show it.
+  heights differ from the estimate, unless `maintainVisibleContentPosition` is on (it anchors
+  the first visible row). With `itemHeight` this can't happen.
+- Sticky rows with `inverted`, `horizontal` or `numColumns`; `scrollToIndex`'s `viewOffset` and
+  `viewPosition`; `viewabilityConfigCallbackPairs`; `SectionList`'s `SectionSeparatorComponent`.
+- The benchmark hasn't been run again since these were added. They cost nothing when unused
+  (viewability and anchoring do no work without their props), but the rows' wrapper is now
+  shared by all of them.
+
+## iOS
+
+Unbuilt, as the rest of iOS (CLAUDE.md). Nothing here is Android-only: it's JS over
+`ScrollView` and `View`. `horizontal` uses RN's `RCTScrollView` with `horizontal` on iOS, where
+Android has a separate `AndroidHorizontalScrollView`; core's ScrollView already picks it.

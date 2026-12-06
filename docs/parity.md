@@ -24,13 +24,13 @@ debug and release). **iOS has never been built.** Read every "Same" below as "Sa
 |---|---|
 | Platform | Android only. iOS is the biggest gap and the riskiest one. |
 | Rendering | Fabric, through our own renderer. Even with React or faster (benchmark.md). |
-| Core components | The common ones exist. The long tail is missing: SectionList, ImageBackground, horizontal lists. |
+| Core components | The common ones exist. The long tail is missing: ImageBackground. |
 | Imperative APIs | RN's own (`Alert`, `Linking`, `Share`, `AppState`, …) from core, checked on device. The environment (`windowDimensions()`, `colorScheme()`, `fontScale()`) is signals. |
 | Styling | RN's keys, types and CSS-like strings (shadows, filters, gradients), `StyleSheet`, `PlatformColor`. |
 | Touch and gestures | One gesture system (RNGH) for everything, by design. Pressable has focus but no ripple or hover. |
 | Animation | Reanimated's model and names on a Solid API. Transitions, refs in worklets (`measure`, `scrollTo`) and UI values in any prop included. |
 | Text input | Native-owned text, formatted on the UI thread. Ahead of RN for masks. No `value` prop. |
-| Lists | A recycling `List` that uses less CPU than FlatList. No sections, columns, horizontal lists, or sticky headers. |
+| Lists | A recycling `List` that uses less CPU than FlatList, with FlatList's layouts (horizontal, columns, inverted, sticky rows, sections). |
 | Navigation | A native stack and native bottom tabs, with deep links. No drawer, header buttons, or file-based routing. |
 | Native modules and Expo | Expo's tooling and imperative modules work. Native views go through `nativeComponent` and `requireNativeView`. React wrappers can't be used; SVG has a Solid one. |
 | Dev tools | Fast refresh, error overlay, DevTools' JS tabs and an Elements tab. No Solid component tree. |
@@ -79,7 +79,7 @@ docs/components.md has the details.
 | `KeyboardAvoidingView` | Same | Below `KeyboardProvider` (@solid-native/animated, on react-native-keyboard-controller), it follows the keyboard frame by frame, which RN's doesn't on Android (checked on the emulator). `keyboardHeight()` and `keyboardProgress()` as UI values. No interactive dismiss on Android yet. | |
 | `RefreshControl` | Same | Android checked. iOS half written, not run. | |
 | `FlatList`, `VirtualizedList` | Different | `List` (see "Lists"). | |
-| `SectionList` | Missing | | M |
+| `SectionList` | Same | On `List`, with row types (list.md). | |
 | `DrawerLayoutAndroid` | Missing | | S |
 | `InputAccessoryView` | Missing | iOS only. | S |
 | Third-party native views | Different | `nativeComponent(name, …)` for a Fabric component, `requireNativeView` for an Expo module's. The library's React wrapper can't be used; its JS logic has to be redone (dx.md, "Native views from libraries"). | per library |
@@ -167,13 +167,13 @@ docs/list.md has the details.
 | FlatList | Status | Notes | Effort |
 |---|---|---|---|
 | Virtualized vertical list, `onEndReached`, `scrollToIndex`, `scrollToOffset` | Same | `List` recycles slots and creates no views while scrolling. It uses less JS and UI CPU than FlatList (benchmark.md, "Lists against FlatList"), but has a longer p99 tail on the main thread. | |
-| `horizontal`, `numColumns` | Missing | | M |
-| `ItemSeparatorComponent`, `ListHeaderComponent`, `ListFooterComponent`, `ListEmptyComponent` | Missing | Can be built in rows; there are no props for them. | S |
-| `stickyHeaderIndices` | Missing | | M |
-| `inverted` (chat) | Missing | | M |
-| `maintainVisibleContentPosition` | Missing | Scrolling up into rows not yet measured can shift the screen. | M |
-| `viewabilityConfig`, `onViewableItemsChanged` | Missing | | S |
-| Row types (pools per kind) | Missing | FlashList's `getItemType`. | M |
+| `horizontal`, `numColumns` | Same | | |
+| `ItemSeparatorComponent`, `ListHeaderComponent`, `ListFooterComponent`, `ListEmptyComponent` | Same | `separator`, `header`, `footer`, `empty`. | |
+| `stickyHeaderIndices` | Same | Drawn over the list; the push-out follows scroll events in JS. Vertical, one column, not inverted. | |
+| `inverted` (chat) | Same | | |
+| `maintainVisibleContentPosition` | Same | In JS, by the first visible row's key; also anchors on measurement. | |
+| `viewabilityConfig`, `onViewableItemsChanged` | Same | No `viewabilityConfigCallbackPairs`. | |
+| Row types (pools per kind) | Same | `itemType`, as FlashList's `getItemType`. | |
 
 ## Navigation
 
@@ -253,8 +253,7 @@ In priority order.
 3. **Navigation breadth** (M each). Header buttons, drawer; then a file-based layer.
    Shared transitions across screens are done (docs/transitions.md, decisions 28 to 31);
    Android predictive back can't scrub them until react-native-screens supports it.
-4. **List breadth** (M). Horizontal lists, sections, sticky headers, `inverted`, anchoring when
-   scrolling up.
+4. **List breadth**: done (list.md). The list benchmark to run again.
 5. **Ecosystem wrappers** (per library). The bottom sheet's scrollable contents.
 6. **Testing** (S). The CI emulator job (testing.md, "Order").
 7. **Pressable feedback** (M). `android_ripple` and hover.

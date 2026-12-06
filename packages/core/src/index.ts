@@ -287,7 +287,8 @@ export {
   type DisplayMetrics,
 } from "./environment";
 export { nativeComponent, type NativeComponentConfig } from "./native-component";
-export { List, type ListHandle, type ListProps } from "./list";
+export { List, type ListHandle, type ListProps, type ViewabilityConfig, type ViewToken } from "./list";
+export { SectionList, type Section, type SectionListHandle, type SectionListProps } from "./section-list";
 export type { AccessibilityProps, AccessibilityState, AccessibilityValue, Role } from "./accessibility-props";
 export { Pressable, type PressableProps, type PressableState } from "./pressable";
 export { Button, type ButtonProps } from "./button";

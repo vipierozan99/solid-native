@@ -1,7 +1,7 @@
 import { createSignal, For, onCleanup } from "solid-js";
 // The animated package handles `sharedTransitionTag`: loaded for its prop handlers.
 import "@solid-native/animated";
-import { ScrollView, Text, TextInput, View } from "@solid-native/core";
+import { Pressable, ScrollView, Text, TextInput, View } from "@solid-native/core";
 import { Stack, useNavigation } from "@solid-native/navigation";
 import { Button, Row, styles } from "./App";
 
@@ -79,15 +79,40 @@ function Avatar(props: { id: number; size: number }) {
 
 const AVATAR_COLORS = ["#e53e3e", "#dd6b20", "#38a169", "#3182ce", "#805ad5"];
 
+/** A header button: text in the header's tint color. */
+function HeaderButton(props: { testID: string; label: string; color?: string; onPress: () => void }) {
+  return (
+    <Pressable testID={props.testID} onPress={props.onPress} hitSlop={8} style={({ pressed }) => ({ paddingHorizontal: 12, opacity: pressed ? 0.5 : 1 })}>
+      <Text style={{ color: props.color, fontSize: 18, fontWeight: "600" }}>{props.label}</Text>
+    </Pressable>
+  );
+}
+
 function Inbox() {
   const nav = useNavigation<Routes>();
   driver?.(nav);
+  const [query, setQuery] = createSignal("");
+  // Header views: a compose button, and a search bar that filters the inbox.
+  nav.setOptions({
+    headerRight: ({ tintColor }) => <HeaderButton testID="header-compose" label="+" color={tintColor} onPress={() => nav.push("compose")} />,
+    headerSearchBarOptions: {
+      placeholder: "Search messages",
+      textColor: "white",
+      hintTextColor: "#cbd5e0",
+      headerIconColor: "white",
+      onChangeText: (event) => setQuery((event.nativeEvent as { text?: string }).text ?? ""),
+    },
+  });
+  const shown = () => MESSAGES.filter((m) => `${m.subject} ${m.from}`.toLowerCase().includes(query().toLowerCase()));
   return (
     <ScrollView testID="inbox" style={{ flex: 1, backgroundColor: "#f6f7f9" }} contentContainerStyle={{ padding: 16, gap: 8, paddingBottom: 80 }}>
       <Row>
         <Button testID="compose" label="Compose (modal)" onPress={() => nav.push("compose")} />
       </Row>
-      <For each={MESSAGES}>
+      <Text testID="inbox-count" style={styles.muted}>
+        {shown().length} messages{query() ? ` matching "${query()}"` : ""}
+      </Text>
+      <For each={shown()}>
         {(m) => (
           <View testID={`message-row-${m.id}`} style={styles.section}>
             <View style={{ flexDirection: "row", gap: 12, alignItems: "center", marginBottom: 8 }}>
@@ -108,6 +133,11 @@ function Inbox() {
 function Message(props: { params: { id: number } }) {
   const nav = useNavigation<Routes>();
   const [starred, setStarred] = createSignal(false);
+  nav.setOptions({
+    headerRight: ({ tintColor }) => (
+      <HeaderButton testID="header-star" label={starred() ? "★" : "☆"} color={tintColor} onPress={() => setStarred(!starred())} />
+    ),
+  });
   return (
     <View testID={`message-${props.params.id}`} style={screen}>
       <View style={{ alignItems: "center", marginBottom: 16 }}>

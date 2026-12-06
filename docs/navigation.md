@@ -43,6 +43,37 @@ Options follow React Navigation's native stack where they overlap: `title`, `hea
 `formSheet`, …), `animation`, `gestureEnabled`, `contentStyle`, and `headerConfig` for any other
 prop of the header's native component.
 
+### Header views
+
+`headerLeft`, `headerRight` and `headerTitle` (a function) put your own views in the header;
+`headerSearchBarOptions` puts react-native-screens' search bar there. They're the header's
+subviews (`RNSScreenStackHeaderSubview` of type `left`, `center`, `right`, `searchBar`), laid
+out by the native toolbar, as in React Navigation's native stack:
+
+```tsx
+nav.setOptions({
+  headerRight: ({ tintColor }) => (
+    <Pressable onPress={() => nav.push("compose")} hitSlop={8}>
+      <Text style={{ color: tintColor, fontSize: 18 }}>+</Text>
+    </Pressable>
+  ),
+  headerSearchBarOptions: {
+    placeholder: "Search messages",
+    onChangeText: (event) => setQuery(event.nativeEvent.text),
+    ref: (bar) => (search = bar), // focus, blur, clearText, setText, cancelSearch
+  },
+});
+```
+
+A header view is made again only when its function changes (another option changing leaves it
+alone); it can read signals for its state. `setOptions` can be called in the screen's body. A
+string `headerTitle` is the title. On Android the search bar is an icon in the toolbar that
+opens a search field over it; Back closes it before popping, unless
+`disableBackButtonOverride`. Its options are react-native-screens' (`placeholder`,
+`autoCapitalize`, `inputType`, colors, `onChangeText`, `onSearchButtonPress`, `onFocus`,
+`onBlur`, `onOpen`, `onClose`, …). The example's stack has a `+` button, a search bar that
+filters the inbox, and a star toggle in the message's header (e2e/header.e2e.ts).
+
 ## Tabs
 
 `Tabs` are native bottom tabs: react-native-screens' tabs host, a Material 3
@@ -139,6 +170,11 @@ Not built (CLAUDE.md). What would need work:
   (`application:openURL:options:`, and `continueUserActivity` for universal links), and the
   scheme in `Info.plist`.
 - Back is iOS's own (no `BackHandler`); a tab's Back behavior doesn't apply.
+- **Header views** are the same subviews on iOS (UINavigationBar items), but RN Screens there
+  centers them vertically itself; its header config style adds `alignItems: "center"` on iOS
+  only, which `Stack` doesn't set yet. The search bar on iOS is a `UISearchController` (with
+  `placement`, `hideWhenScrolling`, `obscureBackground`, a cancel button), set on the
+  navigation item rather than shown as a toolbar icon.
 
 ## Setup
 
@@ -184,5 +220,5 @@ Each screen's content gets a `SharedTransitionScopeContext` (from core): `shared
 match only within a screen and between the two screens of the latest push or pop, and a flight
 between them follows the screen's transition (docs/transitions.md, decisions 30 and 31).
 
-Not there yet: header buttons and custom header views (`RNSScreenStackHeaderSubview`), search
-bars, a drawer, freezing hidden screens, transition progress in JS, and state persistence.
+Not there yet: iOS's bar button items (`headerRightBarButtonItems`, native menus), freezing
+hidden screens, transition progress in JS, and state persistence.

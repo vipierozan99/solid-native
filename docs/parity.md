@@ -31,7 +31,7 @@ debug and release). **iOS has never been built.** Read every "Same" below as "Sa
 | Animation | Reanimated's model and names on a Solid API. Transitions, refs in worklets (`measure`, `scrollTo`) and UI values in any prop included. |
 | Text input | Native-owned text, formatted on the UI thread. Ahead of RN for masks. No `value` prop. |
 | Lists | A recycling `List` that uses less CPU than FlatList, with FlatList's layouts (horizontal, columns, inverted, sticky rows, sections). |
-| Navigation | A native stack and native bottom tabs, with deep links. No drawer, header buttons, or file-based routing. |
+| Navigation | A native stack (with header views and a search bar) and native bottom tabs, with deep links. No drawer or file-based routing. |
 | Native modules and Expo | Expo's tooling and imperative modules work. Native views go through `nativeComponent` and `requireNativeView`. React wrappers can't be used; SVG has a Solid one. |
 | Dev tools | Fast refresh, error overlay, DevTools' JS tabs and an Elements tab. No Solid component tree. |
 | Testing | Apps get unit tests (`@solid-native/testing`: a Vitest plugin and a Testing Library API). The repo also runs emulator scenario tests. |
@@ -182,7 +182,7 @@ docs/navigation.md has the details.
 | React Navigation / Expo Router | Status | Notes | Effort |
 |---|---|---|---|
 | Native stack (react-native-screens): push, pop, replace, options, Back, swipe back, modal presentations | Same | Options follow React Navigation's names. | |
-| Header buttons, custom header views, search bar | Missing | `RNSScreenStackHeaderSubview`. | M |
+| Header buttons, custom header views, search bar | Same | `headerLeft`, `headerRight`, `headerTitle`, `headerSearchBarOptions` (navigation.md, "Header views"). | |
 | Tabs (bottom, native) | Partial | `Tabs` on react-native-screens' native tabs (a Material bar on Android): icons, badges, colors, lazy tabs, Back to the first tab, reselect pops the stack inside. No JS tab bar or top tabs. | M |
 | Drawer | Missing | | M |
 | Deep links, linking config | Partial | `linking` on `Stack` and `Tabs`: prefixes, path patterns with params and `parse`, query strings, nested navigators, the URL the app opened with. No custom `getStateFromPath`. | S |

@@ -1,7 +1,7 @@
-import { createContext, createRenderEffect, createSignal, For, onCleanup, untrack, useContext, type Accessor } from "solid-js";
+import { createContext, createMemo, createRenderEffect, createSignal, For, onCleanup, Show, untrack, useContext, type Accessor } from "solid-js";
 import BackHandler from "react-native/Libraries/Utilities/BackHandler";
 import { nativeComponent, SharedTransitionScopeContext, type SharedTransitionGroup, type Style } from "@solid-native/core";
-import { addIdleCheck, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
+import { addIdleCheck, type HostNode, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
 import { TabReselectContext } from "./contexts";
 import { LinkContext, matchPath, useLinks, type Link, type LinkingConfig } from "./linking";
 
@@ -33,6 +33,63 @@ const ScreenContentWrapper = nativeComponent("RNSScreenContentWrapper");
 const HeaderConfig = nativeComponent("RNSScreenStackHeaderConfig", {
   colors: ["color", "titleColor", "largeTitleColor", "largeTitleBackgroundColor"],
 });
+/** A view in the header: `type` says where (`left`, `center`, `right`, `searchBar`, `back`). */
+const HeaderSubview = nativeComponent("RNSScreenStackHeaderSubview");
+const SearchBar = nativeComponent("RNSSearchBar", {
+  colors: ["barTintColor", "tintColor", "textColor", "hintTextColor", "headerIconColor"],
+});
+
+/** What a header view's function gets. */
+export interface HeaderItemProps {
+  /** `headerTintColor`. */
+  readonly tintColor?: string;
+}
+
+/** The search bar in the header (react-native-screens' SearchBar), as React Navigation's `headerSearchBarOptions`. */
+export interface SearchBarOptions {
+  placeholder?: string;
+  autoCapitalize?: "none" | "words" | "sentences" | "characters" | "systemDefault";
+  autoFocus?: boolean;
+  /** Android: the keyboard (`text`, `number`, `phone`, `email`). */
+  inputType?: "text" | "number" | "phone" | "email";
+  textColor?: string;
+  tintColor?: string;
+  barTintColor?: string;
+  /** Android: the placeholder's color. */
+  hintTextColor?: string;
+  /** Android: the search and close icons' color. */
+  headerIconColor?: string;
+  /** Android: the search icon in the placeholder (default true). */
+  shouldShowHintSearchIcon?: boolean;
+  /** Android: Back closes the search bar first (default), unless this is true. */
+  disableBackButtonOverride?: boolean;
+  /** iOS: the cancel button's text; whether it hides when scrolling; and more (react-native-screens' props). */
+  cancelButtonText?: string;
+  hideWhenScrolling?: boolean;
+  obscureBackground?: boolean;
+  hideNavigationBar?: boolean;
+  placement?: "automatic" | "inline" | "stacked" | "integrated" | "integratedButton" | "integratedCentered";
+  onChangeText?: (event: NativeSyntheticEvent) => void;
+  onSearchButtonPress?: (event: NativeSyntheticEvent) => void;
+  onFocus?: (event: NativeSyntheticEvent) => void;
+  onBlur?: (event: NativeSyntheticEvent) => void;
+  onCancelButtonPress?: (event: NativeSyntheticEvent) => void;
+  /** Android: the search bar opened (its icon tapped). */
+  onOpen?: (event: NativeSyntheticEvent) => void;
+  /** Android: it closed. */
+  onClose?: (event: NativeSyntheticEvent) => void;
+  ref?: (handle: SearchBarHandle) => void;
+}
+
+export interface SearchBarHandle {
+  focus(): void;
+  blur(): void;
+  clearText(): void;
+  setText(text: string): void;
+  /** iOS. */
+  toggleCancelButton(show: boolean): void;
+  cancelSearch(): void;
+}
 
 /** Each route's params, by name: `{ home: undefined; profile: { id: string } }`. */
 export type Routes = Record<string, object | undefined>;
@@ -63,6 +120,14 @@ export interface ScreenOptions {
   contentStyle?: Style;
   /** Any other RNSScreenStackHeaderConfig prop, as it is (its spec in react-native-screens). */
   headerConfig?: Record<string, unknown>;
+  /** Views at the header's start (in place of the back button on Android, unless `headerBackVisible`). */
+  headerLeft?: (props: HeaderItemProps) => JSX.Element;
+  /** Views at the header's end: buttons, a menu. */
+  headerRight?: (props: HeaderItemProps) => JSX.Element;
+  /** The title as text (over `title`), or a view in its place. */
+  headerTitle?: string | ((props: HeaderItemProps & { children: string }) => JSX.Element);
+  /** A search bar in the header: on Android, a search icon that opens it over the toolbar. */
+  headerSearchBarOptions?: SearchBarOptions;
 }
 
 export interface ScreenProps<P> {
@@ -144,7 +209,7 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
   const entry = (name: string, params: unknown): Entry => {
     const definition = screens[name];
     if (!definition) throw new Error(`<Stack>: no screen named "${name}".`);
-    const [own, setOwn] = createSignal<ScreenOptions>({});
+    const [own, setOwn] = createSignal<ScreenOptions>({}, { ownedWrite: true });
     const [link, setLink] = createSignal<Link | null>(null, { ownedWrite: true });
     const [instant, setInstant] = createSignal(false, { ownedWrite: true });
     const fixed = typeof definition.options === "function" ? definition.options(params) : definition.options;
@@ -286,7 +351,9 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
                   </LinkContext>
                 </NavigationContext>
               </ScreenContentWrapper>
-              <HeaderConfig {...headerConfig(options())} />
+              <HeaderConfig style={HEADER_CONFIG} pointerEvents="box-none" {...headerConfig(options())}>
+                <HeaderViews options={options} />
+              </HeaderConfig>
             </Screen>
           );
         }}
@@ -295,10 +362,95 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
   );
 }
 
+/**
+ * The header's own views, as react-native-screens' ScreenStackHeaderLeftView, CenterView,
+ * RightView and SearchBarView render them. Each is made again only when its function changes.
+ */
+function HeaderViews(props: { options: Accessor<ScreenOptions> }): JSX.Element {
+  const item: HeaderItemProps = {
+    get tintColor() {
+      return props.options().headerTintColor;
+    },
+  };
+  const left = createMemo(() => props.options().headerLeft);
+  const right = createMemo(() => props.options().headerRight);
+  const center = createMemo(() => {
+    const title = props.options().headerTitle;
+    return typeof title === "function" ? title : undefined;
+  });
+  const search = createMemo(() => props.options().headerSearchBarOptions);
+  return (
+    <>
+      <Show when={left()} keyed>
+        {(render) => (
+          <HeaderSubview type="left" style={SUBVIEW}>
+            {untrack(() => render(item))}
+          </HeaderSubview>
+        )}
+      </Show>
+      <Show when={center()} keyed>
+        {(render) => (
+          <HeaderSubview type="center" style={[SUBVIEW, { flexShrink: 1 }]}>
+            {untrack(() =>
+              render({
+                get tintColor() {
+                  return item.tintColor;
+                },
+                get children() {
+                  return props.options().title ?? "";
+                },
+              }),
+            )}
+          </HeaderSubview>
+        )}
+      </Show>
+      <Show when={right()} keyed>
+        {(render) => (
+          <HeaderSubview type="right" style={SUBVIEW}>
+            {untrack(() => render(item))}
+          </HeaderSubview>
+        )}
+      </Show>
+      <Show when={search()}>
+        {(options) => (
+          <HeaderSubview type="searchBar" style={SUBVIEW}>
+            <SearchBar {...searchBarProps(options())} />
+          </HeaderSubview>
+        )}
+      </Show>
+    </>
+  );
+}
+
+function searchBarProps(o: SearchBarOptions): Record<string, unknown> {
+  const { onFocus, onBlur, ref, obscureBackground, hideNavigationBar, ...rest } = o;
+  return {
+    ...rest,
+    obscureBackground: optional(obscureBackground),
+    hideNavigationBar: optional(hideNavigationBar),
+    onSearchFocus: onFocus,
+    onSearchBlur: onBlur,
+    ref:
+      ref &&
+      ((node: HostNode) =>
+        ref({
+          focus: () => node.dispatchCommand("focus", []),
+          blur: () => node.dispatchCommand("blur", []),
+          clearText: () => node.dispatchCommand("clearText", []),
+          setText: (text) => node.dispatchCommand("setText", [text]),
+          toggleCancelButton: (show) => node.dispatchCommand("toggleCancelButton", [show]),
+          cancelSearch: () => node.dispatchCommand("cancelSearch", []),
+        })),
+  };
+}
+
+/** react-native-screens' OptionalBoolean. */
+const optional = (value: boolean | undefined) => (value === undefined ? "undefined" : value ? "true" : "false");
+
 function headerConfig(o: ScreenOptions): Record<string, unknown> {
   const title = o.headerTitleStyle;
   return {
-    title: o.title ?? "",
+    title: (typeof o.headerTitle === "string" ? o.headerTitle : o.title) ?? "",
     hidden: o.headerShown === false,
     backgroundColor: o.headerStyle?.backgroundColor,
     color: o.headerTintColor,
@@ -329,6 +481,9 @@ export function sameParams(a: unknown, b: unknown): boolean {
 }
 
 const noop = (_: NativeSyntheticEvent) => {};
+// react-native-screens' own: the header's subviews lay out in a row, each at its content's size.
+const HEADER_CONFIG = { position: "absolute", width: "100%", flexDirection: "row", justifyContent: "space-between" } as const;
+const SUBVIEW = { flexDirection: "row", alignItems: "center", justifyContent: "center" } as const;
 const ABSOLUTE_FILL = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 } as const;
 const CONTENT = { flex: 1, backgroundColor: "white" } as const;
 // The spec's default for each edge: the platform's distance.

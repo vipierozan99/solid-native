@@ -5,6 +5,9 @@
 export {
   Stack,
   useNavigation,
+  type HeaderItemProps,
+  type SearchBarHandle,
+  type SearchBarOptions,
   type Navigation,
   type Presentation,
   type Routes,

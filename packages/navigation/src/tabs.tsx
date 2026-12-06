@@ -130,7 +130,7 @@ export function Tabs<R extends TabRoutes>(props: TabsProps<R>): JSX.Element {
   if (!definitions[first]) throw new Error(`<Tabs>: no tab named "${first}".`);
 
   const tabs: Tab[] = names.map((name) => {
-    const [own, setOwn] = createSignal<TabOptions>({});
+    const [own, setOwn] = createSignal<TabOptions>({}, { ownedWrite: true });
     const [link, setLink] = createSignal<Link | null>(null, { ownedWrite: true });
     return {
       name,

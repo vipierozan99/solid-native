@@ -161,6 +161,88 @@ describe("Stack", () => {
   });
 });
 
+describe("Stack header views", () => {
+  it("puts headerLeft, headerTitle and headerRight in the header as its subviews, tinted, and swaps one when its function changes", async () => {
+    let made = 0;
+    const tints: (string | undefined)[] = [];
+    await mount(() => (
+      <Stack<{ home: undefined }>
+        initial="home"
+        screenOptions={{ headerTintColor: "red" }}
+        screens={{
+          home: {
+            component: Home,
+            options: {
+              title: "Inbox",
+              headerLeft: () => <View testID="menu" />,
+              headerTitle: (p) => <Text testID="custom-title">{p.children}</Text>,
+              headerRight: (p) => {
+                made++;
+                tints.push(p.tintColor);
+                return <View testID="add" />;
+              },
+            },
+          },
+        }}
+      />
+    ));
+    const config = header(screens()[0]!);
+    expect(config.children.map((n) => [n.viewName, n.props.type])).toEqual([
+      ["RNSScreenStackHeaderSubview", "left"],
+      ["RNSScreenStackHeaderSubview", "center"],
+      ["RNSScreenStackHeaderSubview", "right"],
+    ]);
+    expect(config.children[2]!.children[0]!.props.testID).toBe("add");
+    expect(JSON.stringify(fabric.toJSON(ROOT))).toContain("Inbox");
+    expect(tints).toEqual(["red"]);
+    // Another option changing leaves the views alone; a new headerRight makes it again.
+    nav.setOptions({ title: "Mail" });
+    await settle();
+    expect(made).toBe(1);
+    nav.setOptions({ headerRight: () => <View testID="edit" /> });
+    await settle();
+    expect(header(screens()[0]!).children[2]!.children[0]!.props.testID).toBe("edit");
+  });
+
+  it("takes a string headerTitle as the title", async () => {
+    await mount(() => <Stack<{ home: undefined }> initial="home" screens={{ home: { component: Home, options: { title: "A", headerTitle: "B" } } }} />);
+    expect(header(screens()[0]!).props.title).toBe("B");
+    expect(header(screens()[0]!).children).toEqual([]);
+  });
+
+  it("has a search bar, with its events and commands", async () => {
+    const typed: string[] = [];
+    let search!: import("@solid-native/navigation").SearchBarHandle;
+    await mount(() => (
+      <Stack<{ home: undefined }>
+        initial="home"
+        screens={{
+          home: {
+            component: Home,
+            options: {
+              headerSearchBarOptions: {
+                placeholder: "Search",
+                textColor: "blue",
+                onChangeText: (e) => typed.push((e.nativeEvent as { text: string }).text),
+                ref: (h) => (search = h),
+              },
+            },
+          },
+        }}
+      />
+    ));
+    const subview = header(screens()[0]!).children[0]!;
+    expect(subview.props.type).toBe("searchBar");
+    const bar = subview.children[0]!;
+    expect(bar.viewName).toBe("RNSSearchBar");
+    expect(bar.props).toMatchObject({ placeholder: "Search", textColor: 0xff0000ff | 0, obscureBackground: "undefined" });
+    fabric.dispatchEvent(bar, "topChangeText", { text: "sol" });
+    expect(typed).toEqual(["sol"]);
+    search.setText("solid");
+    expect(fabric.commands.at(-1)).toEqual([bar.tag, "setText", ["solid"]]);
+  });
+});
+
 describe("nativeComponent", () => {
   it("scopes shared transition tags to a screen and the other screen of the latest push or pop", async () => {
     const scopes: Record<string, SharedTransitionScope> = {};

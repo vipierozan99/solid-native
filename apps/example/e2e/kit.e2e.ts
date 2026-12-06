@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { App } from "./driver/app";
 import { hex } from "./driver/image";
 
-// RN's Touchables and Button in core (ComponentsDemo.tsx), and @solid-native/bottom-sheet
+// RN's Button in core (ComponentsDemo.tsx), and @solid-native/bottom-sheet
 // (SheetDemo.tsx, docs/bottom-sheet.md).
 
 let app: App;
@@ -15,12 +15,9 @@ afterAll(() => app?.close());
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-test("Touchables and Button press", async () => {
+test("Button presses", async () => {
   await app.open("components");
   for (const [id, event] of [
-    ["touchOpacity", "opacity"],
-    ["touchHighlight", "highlight"],
-    ["touchPlain", "plain"],
     ["rnButton", "button"],
   ] as const) {
     await app.reveal(id);

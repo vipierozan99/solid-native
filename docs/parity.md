@@ -69,8 +69,8 @@ docs/components.md has the details.
 | `ImageBackground` | Missing | A `View` plus an absolute `Image` covers it. | S |
 | `TextInput` | Different | See "Text input" below. | |
 | `Pressable` | Partial | Press, long press, in and out, `hitSlop`, focus, blur, keyboard press. No `android_ripple`, no hover (`onHoverIn`/`Out`). | M |
-| `TouchableOpacity`, `TouchableHighlight`, `TouchableWithoutFeedback` | Same | On `Pressable`'s presses (`core/src/touchables.tsx`). TouchableOpacity's fade back runs in JS, where RN's runs on its native driver. No `TouchableNativeFeedback` (needs the ripple). | — |
-| `Button` | Same | Android's look; dims while pressed where RN's ripples. | — |
+| `TouchableOpacity`, `TouchableHighlight`, `TouchableWithoutFeedback`, `TouchableNativeFeedback` | Not planned | RN's docs point new code to `Pressable`, which covers them with a style function. |
+| `Button` | Same | Android's look, on `Pressable`; dims while pressed where RN's ripples. | — |
 | `Switch` | Same | | |
 | `ActivityIndicator` | Same | | |
 | `Modal` | Same | | |
@@ -257,7 +257,7 @@ In priority order.
    scrolling up.
 5. **Ecosystem wrappers** (per library). The bottom sheet's scrollable contents.
 6. **Testing** (S). The CI emulator job (testing.md, "Order").
-7. **Pressable feedback** (M). `android_ripple` and hover, then `TouchableNativeFeedback`.
+7. **Pressable feedback** (M). `android_ripple` and hover.
 8. **DevTools' Solid tree** (L). devtools.md, "Plan".
 9. **Shipping** (M). A physical device, a store build, OTA updates, the dev client.
 

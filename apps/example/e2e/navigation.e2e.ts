@@ -27,6 +27,9 @@ const DEMO_IDS = [
 const ignore = ["commit", "animations", "layout transitions"];
 const options = { ignore, timeout: 20_000 };
 
+/** Demos that hide the playground's header (they have their own bars): Back only. */
+const HEADERLESS = new Set(["tabs"]);
+
 /** The header arrow's anchor: a view at the top of the screen's content. */
 const anchor = (id: string) => (id === "stack" ? "inbox" : `screen-${id}`);
 
@@ -50,7 +53,7 @@ test("every demo opens from the menu, and its header arrow or Back leads back to
     await app.tap(`open-${id}`, options);
     expect(await app.queryAll(`screen-${id}`), id).toHaveLength(1);
     // Alternating, so both ways are covered across the demos (the next test does both on one).
-    if (i % 2 === 0) await app.headerBack(anchor(id), options);
+    if (i % 2 === 0 && !HEADERLESS.has(id)) await app.headerBack(anchor(id), options);
     else await app.back(options);
     expect(await app.queryAll(`screen-${id}`), id).toEqual([]);
     await expectMenu();

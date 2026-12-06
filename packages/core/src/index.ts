@@ -287,7 +287,7 @@ export { ActivityIndicator, type ActivityIndicatorProps } from "./activity-indic
 export { Image, type ImageProps, type ImageSource, type ImageURISource, type ResizeMode } from "./image";
 export { Keyboard, type KeyboardEvent, type KeyboardEventName, type KeyboardMetrics } from "./keyboard";
 export type { KeyboardShouldPersistTaps } from "./keyboard-taps";
-export { KeyboardAvoidingView, type KeyboardAvoidingViewProps } from "./keyboard-avoiding-view";
+export { KeyboardAvoidingContext, KeyboardAvoidingView, type KeyboardAvoidingViewProps } from "./keyboard-avoiding-view";
 export { Modal, type ModalProps } from "./modal";
 export { RefreshControl, type RefreshControlProps } from "./refresh-control";
 export {

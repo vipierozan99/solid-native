@@ -88,6 +88,45 @@ const height = createUIMemo(() => {
 Colors that aren't strings (`PlatformColor`) aren't
 supported in UI values.
 
+## Keyboard
+
+The soft keyboard as UI values, frame by frame (`src/keyboard.tsx`):
+
+```tsx
+import { KeyboardProvider, keyboardHeight, keyboardProgress, createUIMemo } from "@solid-native/animated";
+
+<KeyboardProvider>                                   {/* once, at the root */}
+  <App />
+</KeyboardProvider>
+
+const height = keyboardHeight();                     // in a component below it
+const progress = keyboardProgress();
+<View style={{ transform: [{ translateY: createUIMemo(() => -height()) }] }} />   // rides the keyboard
+<View style={{ opacity: progress }} />                                            // fades in with it
+<KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>…</KeyboardAvoidingView>
+```
+
+- `keyboardHeight()` (dp, 0 when hidden) and `keyboardProgress()` (0 to 1) are UI memos: they go
+  in styles and other memos, and JS doesn't run as they change. `toJS` mirrors a coarse view
+  of them to JS (`createUIMemo(() => progress() > 0)`). Outside a provider they throw.
+- Core's `KeyboardAvoidingView` below a provider moves with the keyboard: the part of it the
+  keyboard covers is a UI memo. `padding` animates `paddingBottom`, `height` animates
+  `marginBottom` (it shrinks the view in its parent's layout without measuring it each frame),
+  and `position` animates its content's `translateY` (no layout). Padding and margin are layout
+  props: a layout pass per frame, on the UI thread. Without a provider it jumps once the
+  keyboard has moved, as before. Core can't make UI values, so the provider hands core the
+  animated version through a context (`KeyboardAvoidingContext`).
+- The source is react-native-keyboard-controller's native view (`KeyboardControllerView`), an
+  optional peer of this package. Only its native side is used: it sends a Fabric event per
+  keyboard frame (Android 11+'s inset animation callback, iOS's keyboard frame), and
+  `on<Event>UI` handlers set the two UI values. As the library does, Android listens to
+  `topKeyboardMove`, `topKeyboardMoveEnd` and `topKeyboardMoveInteractive` (a drag, with
+  `keyboardDismissMode="interactive"`), iOS to `topKeyboardMoveStart` and the drag.
+- Why not the keyboard events JS already gets: Android sends `keyboardDidShow` only once the
+  keyboard has finished moving, with no duration, so anything timed from it trails the keyboard.
+- Not yet run on a device: the package isn't installed in the example app. The tests drive
+  the native events through the test UI thread.
+
 ## Compared with Reanimated
 
 Solid Native doesn't use Reanimated. This package is built on the same base
@@ -111,7 +150,8 @@ keeps Reanimated's names where it can.
 | `entering`, `exiting`, `layout`, `sharedTransitionTag`, `FadeIn`..., `Keyframe` | The same props and builders (docs/transitions.md), on a different mechanism |
 | Gesture callbacks as worklets (RNGH with Reanimated) | `@solid-native/gestures`: callbacks marked `"worklet"` run on the UI thread through this package's event listener (docs/gestures.md) |
 | Reanimated's Babel plugin makes hook callbacks worklets | `@solid-native/animated/babel` makes function literals given to `createUIMemo`, `on<Event>UI` and `TextInput`'s `format` worklets; elsewhere (gesture callbacks) write `"worklet"` |
-| `useAnimatedKeyboard`, `useScrollViewOffset`, `measure`, `scrollTo` from a worklet | Not provided |
+| `useAnimatedKeyboard` | `keyboardHeight()`, `keyboardProgress()` below a `KeyboardProvider` ("Keyboard") |
+| `useScrollViewOffset`, `measure`, `scrollTo` from a worklet | Not provided |
 
 Under the hood it differs in two ways that show:
 

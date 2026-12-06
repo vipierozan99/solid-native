@@ -19,8 +19,15 @@
     "babel.cjs"
   ],
   "peerDependencies": {
+    "@solid-native/core": "workspace:*",
     "@solid-native/renderer": "workspace:*",
+    "react-native-keyboard-controller": "^1.25.0",
     "solid-js": "^2.0.4"
+  },
+  "peerDependenciesMeta": {
+    "react-native-keyboard-controller": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@solid-native/core": "workspace:*",

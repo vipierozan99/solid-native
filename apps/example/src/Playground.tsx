@@ -1,7 +1,11 @@
 import { createSignal, For, Show } from "solid-js";
 import { Pressable, ScrollView, Text, View } from "@solid-native/core";
 import type { JSX } from "@solid-native/renderer";
-import { Stack, useNavigation, type ScreenOptions } from "@solid-native/navigation";
+import {
+  Stack,
+  useNavigation,
+  type ScreenOptions,
+} from "@solid-native/navigation";
 import { App, Button, Row, ScreenTop, styles, useScreenTop } from "./App";
 import { ComponentsDemo } from "./ComponentsDemo";
 import { KitDemo } from "./KitDemo";
@@ -14,6 +18,7 @@ import { ArbitrationDemo } from "./ArbitrationDemo";
 import { MotionDemo } from "./MotionDemo";
 import { SheetDemo } from "./SheetDemo";
 import { ListsDemo } from "./ListsDemo";
+import { DrawerDemo } from "./DrawerDemo";
 import { GalleryDemo } from "./GalleryDemo";
 import { TransitionsDemo } from "./TransitionsDemo";
 import { RefsDemo } from "./RefsDemo";
@@ -52,61 +57,71 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
       {
         id: "basics",
         title: "Basics",
-        detail: "Counter with taps and long press, a keyed list (For), async data (Loading, isPending)",
+        detail:
+          "Counter with taps and long press, a keyed list (For), async data (Loading, isPending)",
         render: () => <App />,
       },
       {
         id: "components",
         title: "Components",
-        detail: "Nested text spans, Pressable's pressed state and events, horizontal ScrollView",
+        detail:
+          "Nested text spans, Pressable's pressed state and events, horizontal ScrollView",
         render: () => <ComponentsDemo />,
       },
       {
         id: "styles",
         title: "Styles",
-        detail: "The style keys RN converts in JS: boxShadow, filter, gradients, transform strings, transformOrigin, aspectRatio, fontVariant",
+        detail:
+          "The style keys RN converts in JS: boxShadow, filter, gradients, transform strings, transformOrigin, aspectRatio, fontVariant",
         render: () => <StylesDemo />,
       },
       {
         id: "apis",
         title: "APIs",
-        detail: "Alert, Linking, Share, Vibration, ToastAndroid, PermissionsAndroid, AppState from core; windowDimensions, fontScale and colorScheme as signals",
+        detail:
+          "Alert, Linking, Share, Vibration, ToastAndroid, PermissionsAndroid, AppState from core; windowDimensions, fontScale and colorScheme as signals",
         render: () => <ApisDemo />,
       },
       {
         id: "kit",
         title: "Component kit",
-        detail: "Switch, ActivityIndicator, Image, StatusBar, Modal, SafeAreaView, KeyboardAvoidingView, pull to refresh",
+        detail:
+          "Switch, ActivityIndicator, Image, StatusBar, Modal, SafeAreaView, KeyboardAvoidingView, pull to refresh",
         render: () => <KitDemo />,
       },
       {
         id: "textinput",
         title: "Text input",
-        detail: "Native-owned text; format on the UI thread (uppercase code, phone mask); commands; a growing multiline with key presses and a selection prop",
+        detail:
+          "Native-owned text; format on the UI thread (uppercase code, phone mask); commands; a growing multiline with key presses and a selection prop",
         render: () => <TextInputDemo />,
       },
       {
         id: "keyboard",
         title: "Keyboard",
-        detail: "The keyboard as UI values: a chat input that moves with it frame by frame (KeyboardAvoidingView below a KeyboardProvider), a button riding its height, a scrim behind the composer fading in with its progress",
+        detail:
+          "The keyboard as UI values: a chat input that moves with it frame by frame (KeyboardAvoidingView below a KeyboardProvider), a button riding its height, a scrim behind the composer fading in with its progress",
         render: () => <KeyboardDemo />,
       },
       {
         id: "list",
         title: "Recycling list",
-        detail: "List: 10,000 rows of measured heights, views reused as they scroll; onEndReached loads more, scrollToIndex",
+        detail:
+          "List: 10,000 rows of measured heights, views reused as they scroll; onEndReached loads more, scrollToIndex",
         render: () => <ListDemo />,
       },
       {
         id: "svg",
         title: "SVG",
-        detail: "shapes, a gradient and text on react-native-svg's native views; a ring that fills with a UI value",
+        detail:
+          "shapes, a gradient and text on react-native-svg's native views; a ring that fills with a UI value",
         render: () => <SvgDemo />,
       },
       {
         id: "skia",
         title: "Skia",
-        detail: "Skia drawing on react-native-skia's native view: shapes, effects, text; a dot and a path animated on the UI thread",
+        detail:
+          "Skia drawing on react-native-skia's native view: shapes, effects, text; a dot and a path animated on the UI thread",
         render: () => <SkiaDemo />,
       },
     ],
@@ -117,7 +132,8 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
       {
         id: "stack",
         title: "Native stack",
-        detail: "react-native-screens' native stack: push, pop, a modal, the native header and its colors, setOptions; Android's Back pops",
+        detail:
+          "react-native-screens' native stack: push, pop, a modal, the native header and its colors, setOptions; Android's Back pops",
         render: () => <StackDemo />,
         // Its own stack's header has the back arrow out (Android shows it on a nested stack's
         // first screen while the outer one can go back).
@@ -126,7 +142,8 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
       {
         id: "tabs",
         title: "Native tabs",
-        detail: "Material bottom tabs with icons and a badge; the inbox stack inside a tab; Back and reselect; deep links into a tab's stack",
+        detail:
+          "Material bottom tabs with icons and a badge; the inbox stack inside a tab; Back and reselect; deep links into a tab's stack",
         render: () => <TabsDemo />,
         options: { headerShown: false },
       },
@@ -138,13 +155,15 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
       {
         id: "fetch",
         title: "Fetch",
-        detail: "Network requests with Solid 2's async: search as you type (isPending, latest), errors (Errored, reset, refresh), an optimistic like (action, createOptimistic); all in DevTools' Network tab",
+        detail:
+          "Network requests with Solid 2's async: search as you type (isPending, latest), errors (Errored, reset, refresh), an optimistic like (action, createOptimistic); all in DevTools' Network tab",
         render: () => <FetchDemo />,
       },
       {
         id: "console",
         title: "Console",
-        detail: "Logs for DevTools' Console: objects, warn/error, table, group, time, count; a debugger pause, a thrown error, a Solid dev warning",
+        detail:
+          "Logs for DevTools' Console: objects, warn/error, table, group, time, count; a debugger pause, a thrown error, a Solid dev warning",
         render: () => <ConsoleDemo />,
       },
     ],
@@ -155,61 +174,79 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
       {
         id: "animated",
         title: "UI values",
-        detail: "createUIValue, createUIMemo, toUI, toJS, colors, withSpring, withTiming; keeps running while JS is blocked",
+        detail:
+          "createUIValue, createUIMemo, toUI, toJS, colors, withSpring, withTiming; keeps running while JS is blocked",
         render: () => <AnimatedDemo />,
       },
       {
         id: "gestures",
         title: "Scroll and pan",
-        detail: "onScrollUI collapsing header, a pan gesture that springs back with its velocity, and one inside the list that wins over its scroll",
+        detail:
+          "onScrollUI collapsing header, a pan gesture that springs back with its velocity, and one inside the list that wins over its scroll",
         render: () => <GesturesDemo />,
       },
       {
         id: "swipe",
         title: "Swipe rows",
-        detail: "A horizontal pan gesture (failOffsetY) in a vertical list: open on Delete, or swipe out and remove the row from JS",
+        detail:
+          "A horizontal pan gesture (failOffsetY) in a vertical list: open on Delete, or swipe out and remove the row from JS",
         render: () => <SwipeDemo />,
       },
       {
         id: "arbitration",
         title: "Arbitration",
-        detail: "Presses, a switch and swipes in a scrolling list, pressable text spans, a pan in a modal: one gesture system",
+        detail:
+          "Presses, a switch and swipes in a scrolling list, pressable text spans, a pan in a modal: one gesture system",
         render: () => <ArbitrationDemo />,
       },
       {
         id: "motion",
         title: "Motion",
-        detail: "Loaders from withRepeat, withSequence and withDelay; a card flung with withDecay, clamped to its box",
+        detail:
+          "Loaders from withRepeat, withSequence and withDelay; a card flung with withDecay, clamped to its box",
         render: () => <MotionDemo />,
+      },
+      {
+        id: "drawer",
+        title: "Drawer",
+        detail:
+          "A drawer navigator on gestures and UI values, with a native stack in each screen and a menu button in its header",
+        render: () => <DrawerDemo />,
+        options: { headerShown: false },
       },
       {
         id: "lists",
         title: "List layouts",
-        detail: "SectionList with sticky headers, a grid, a horizontal list, an inverted chat, and a feed that keeps its place with viewable items",
+        detail:
+          "SectionList with sticky headers, a grid, a horizontal list, an inverted chat, and a feed that keeps its place with viewable items",
         render: () => <ListsDemo />,
       },
       {
         id: "sheet",
         title: "Bottom sheet",
-        detail: "A pan gesture with snap points and springs, a backdrop dimmed by a UI memo, and the snap index sent to JS with toJS",
+        detail:
+          "A pan gesture with snap points and springs, a backdrop dimmed by a UI memo, and the snap index sent to JS with toJS",
         render: () => <SheetDemo />,
       },
       {
         id: "gallery",
         title: "Animation gallery",
-        detail: "Easing curves side by side, spring presets, colors through withTiming and interpolateColor; all keep going with JS blocked",
+        detail:
+          "Easing curves side by side, spring presets, colors through withTiming and interpolateColor; all keep going with JS blocked",
         render: () => <GalleryDemo />,
       },
       {
         id: "transitions",
         title: "Transitions",
-        detail: "layout, entering and exiting props on a list and an accordion; tiles that open with sharedTransitionTag",
+        detail:
+          "layout, entering and exiting props on a list and an accordion; tiles that open with sharedTransitionTag",
         render: () => <TransitionsDemo />,
       },
       {
         id: "refs",
         title: "Refs on the UI thread",
-        detail: "createScrollOffset fades a bar; a tap gesture's worklet calls scrollTo and measure, with no JS in between",
+        detail:
+          "createScrollOffset fades a bar; a tap gesture's worklet calls scrollTo and measure, with no JS in between",
         render: () => <RefsDemo />,
       },
     ],
@@ -220,37 +257,43 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
       {
         id: "mounts",
         title: "Mount checks",
-        detail: "One commit and one mount per task (architecture §9.2); read with commit logging on",
+        detail:
+          "One commit and one mount per task (architecture §9.2); read with commit logging on",
         render: () => <MountChecks />,
       },
       {
         id: "boxes",
         title: "Animation benchmark",
-        detail: "N boxes, each with its own UI-thread animation; pick N. The Reanimated version is in the React app (pnpm bench:boxes)",
+        detail:
+          "N boxes, each with its own UI-thread animation; pick N. The Reanimated version is in the React app (pnpm bench:boxes)",
         render: () => <BoxesPicker />,
       },
       {
         id: "bench",
         title: "Renderer benchmark",
-        detail: "Creates, updates and clears 1,000 rows and more, 30 runs each; timings go to logcat (pnpm bench reads them)",
+        detail:
+          "Creates, updates and clears 1,000 rows and more, 30 runs each; timings go to logcat (pnpm bench reads them)",
         render: () => <Bench />,
       },
       {
         id: "ui",
         title: "UI-thread spike",
-        detail: "M3's first check: a box moved from the UI thread while JS is busy",
+        detail:
+          "M3's first check: a box moved from the UI thread while JS is busy",
         render: () => <UISpike />,
       },
       {
         id: "frame",
         title: "Same-frame check",
-        detail: "A JS change and the UI value derived from it land in one frame; the native sampler that checks it only runs when launched with --es screen frame",
+        detail:
+          "A JS change and the UI value derived from it land in one frame; the native sampler that checks it only runs when launched with --es screen frame",
         render: () => <SameFrame />,
       },
       {
         id: "leak",
         title: "Registry growth",
-        detail: "Mounts and removes 1,000 boxes with UI values per round, timing a JS commit as it goes",
+        detail:
+          "Mounts and removes 1,000 boxes with UI values per round, timing a JS commit as it goes",
         render: () => <RegistryLeak />,
       },
     ],
@@ -258,7 +301,8 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
 ];
 
 export function findDemo(id: string | undefined): Demo | undefined {
-  for (const { demos } of DEMOS) for (const demo of demos) if (demo.id === id) return demo;
+  for (const { demos } of DEMOS)
+    for (const demo of demos) if (demo.id === id) return demo;
   return undefined;
 }
 
@@ -275,9 +319,19 @@ export function Playground(props: { initial?: Demo }) {
     <Stack<PlaygroundRoutes>
       // Deep links (docs/navigation.md): solidexample://demo/<id>, and the rest goes to the demo's
       // own navigators (solidexample://demo/tabs/inbox/message/3).
-      linking={{ prefixes: ["solidexample://"], screens: { menu: "", demo: "demo/:id" } }}
-      initial={props.initial ? ["menu", { name: "demo", params: { id: props.initial.id } }] : "menu"}
-      screenOptions={{ headerStyle: { backgroundColor: "#2c4f7c" }, headerTintColor: "white" }}
+      linking={{
+        prefixes: ["solidexample://"],
+        screens: { menu: "", demo: "demo/:id" },
+      }}
+      initial={
+        props.initial
+          ? ["menu", { name: "demo", params: { id: props.initial.id } }]
+          : "menu"
+      }
+      screenOptions={{
+        headerStyle: { backgroundColor: "#2c4f7c" },
+        headerTintColor: "white",
+      }}
       screens={{
         menu: { component: Menu, options: { title: "Solid Native" } },
         demo: {
@@ -291,7 +345,11 @@ export function Playground(props: { initial?: Demo }) {
           ),
           options: ({ id }) => {
             const demo = findDemo(id)!;
-            return { title: demo.title, animation: "slide_from_right", ...demo.options };
+            return {
+              title: demo.title,
+              animation: "slide_from_right",
+              ...demo.options,
+            };
           },
         },
       }}
@@ -307,12 +365,28 @@ function Menu() {
   const built = () => (shown ||= nav.isFocused());
   return (
     <Show when={built()}>
-      <ScrollView testID="playground" style={{ flex: 1, backgroundColor: "#f6f7f9" }} contentContainerStyle={{ paddingTop: 16, paddingHorizontal: 16, paddingBottom: 32 }}>
+      <ScrollView
+        testID="playground"
+        style={{ flex: 1, backgroundColor: "#f6f7f9" }}
+        contentContainerStyle={{
+          paddingTop: 16,
+          paddingHorizontal: 16,
+          paddingBottom: 32,
+        }}
+      >
         <For each={DEMOS}>
           {(group) => (
             <View style={{ marginBottom: 16 }}>
-              <Text style={[styles.sectionTitle, { marginLeft: 4 }]}>{group.group}</Text>
-              <View style={{ backgroundColor: "white", borderRadius: 12, overflow: "hidden" }}>
+              <Text style={[styles.sectionTitle, { marginLeft: 4 }]}>
+                {group.group}
+              </Text>
+              <View
+                style={{
+                  backgroundColor: "white",
+                  borderRadius: 12,
+                  overflow: "hidden",
+                }}
+              >
                 <For each={group.demos}>
                   {(demo) => (
                     <Pressable
@@ -325,7 +399,16 @@ function Menu() {
                         backgroundColor: pressed ? "#eef1f5" : "white",
                       })}
                     >
-                      <Text style={{ fontSize: 17, fontWeight: "600", color: "#111", marginBottom: 4 }}>{demo.title}</Text>
+                      <Text
+                        style={{
+                          fontSize: 17,
+                          fontWeight: "600",
+                          color: "#111",
+                          marginBottom: 4,
+                        }}
+                      >
+                        {demo.title}
+                      </Text>
                       <Text style={styles.muted}>{demo.detail}</Text>
                     </Pressable>
                   )}
@@ -335,8 +418,11 @@ function Menu() {
           )}
         </For>
         <Text style={[styles.muted, { fontSize: 12 }]}>
-          {"Each screen also opens directly with --es screen <id>: "}{DEMOS.flatMap((g) => g.demos.map((d) => d.id)).join(", ")}.
-          {" JSI call costs only opens that way (--es screen jsi): it leaves tens of thousands of preallocated native views behind, too many for the rest of a session."}
+          {"Each screen also opens directly with --es screen <id>: "}
+          {DEMOS.flatMap((g) => g.demos.map((d) => d.id)).join(", ")}.
+          {
+            " JSI call costs only opens that way (--es screen jsi): it leaves tens of thousands of preallocated native views behind, too many for the rest of a session."
+          }
         </Text>
       </ScrollView>
     </Show>
@@ -353,13 +439,29 @@ function BoxesPicker() {
         const n = count();
         if (n) return <BoxesBench n={String(n)} />;
         return (
-          <View style={{ flex: 1, paddingTop: top, paddingHorizontal: 16, backgroundColor: "#f6f7f9" }}>
+          <View
+            style={{
+              flex: 1,
+              paddingTop: top,
+              paddingHorizontal: 16,
+              backgroundColor: "#f6f7f9",
+            }}
+          >
             <Text style={styles.title}>Animation benchmark</Text>
             <Text style={[styles.muted, { marginBottom: 12 }]}>
-              How many boxes? On the emulator, 400 still holds 60 fps; 1,600 runs at about 25.
+              How many boxes? On the emulator, 400 still holds 60 fps; 1,600
+              runs at about 25.
             </Text>
             <Row>
-              <For each={[50, 200, 400, 800, 1600]}>{(n) => <Button testID={`boxes-${n}`} label={String(n)} onPress={() => setCount(n)} />}</For>
+              <For each={[50, 200, 400, 800, 1600]}>
+                {(n) => (
+                  <Button
+                    testID={`boxes-${n}`}
+                    label={String(n)}
+                    onPress={() => setCount(n)}
+                  />
+                )}
+              </For>
             </Row>
           </View>
         );

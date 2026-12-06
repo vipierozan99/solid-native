@@ -1,7 +1,7 @@
 # Navigation
 
-`@solid-native/navigation` is a native stack and native bottom tabs ("Tabs"), with deep links
-for both ("Deep links"). In the stack, each screen is a native screen of
+`@solid-native/navigation` is a native stack, native bottom tabs ("Tabs") and a drawer
+("Drawer"), with deep links for all three ("Deep links"). In the stack, each screen is a native screen of
 react-native-screens (a fragment under a Material toolbar on Android, a `UINavigationController`
 entry on iOS), so transitions, the header and Back are the platform's. The demo is the example's
 "Native stack" (`--es screen stack`).
@@ -67,7 +67,9 @@ nav.setOptions({
 
 A header view is made again only when its function changes (another option changing leaves it
 alone); it can read signals for its state. `setOptions` can be called in the screen's body. A
-string `headerTitle` is the title. On Android the search bar is an icon in the toolbar that
+string `headerTitle` is the title. On Android a `headerLeft` hides the toolbar's title (RN
+Screens: the left view takes the navigation icon's place and the title's); give a
+`headerTitle` function to show one beside it. On Android the search bar is an icon in the toolbar that
 opens a search field over it; Back closes it before popping, unless
 `disableBackButtonOverride`. Its options are react-native-screens' (`placeholder`,
 `autoCapitalize`, `inputType`, colors, `onChangeText`, `onSearchButtonPress`, `onFocus`,
@@ -122,6 +124,58 @@ const tabs = useTabs<TabNames>(); // tabs.selected(), tabs.select("settings"), t
   the tests' `idle()`: the header's back arrow and `topTabSelected`.
 - Not there: iOS (below), a bottom accessory, `tabBarHidden` animation, per-tab colors on iOS.
 
+## Drawer
+
+`Drawer` (`@solid-native/navigation/drawer`) is React Navigation's drawer: a panel that slides in
+from the side over the screens (or pushes them), opened by a swipe from the edge, `open()` or
+`toggle()`. It is JS, on @solid-native/gestures and @solid-native/animated (optional peers of the
+package, needed only for this entry point): the panel follows the finger and springs on the UI
+thread, so it keeps up while JS is busy. The demo is the example's "Drawer" (`--es screen drawer`).
+
+```tsx
+import { Drawer, useDrawer } from "@solid-native/navigation/drawer";
+
+type Routes = { inbox: undefined; starred: undefined; settings: undefined };
+
+<Drawer<Routes>
+  screens={{
+    inbox: { component: Inbox, options: { title: "Inbox" } },
+    starred: { component: Starred, options: { title: "Starred" } },
+    settings: { component: Settings, options: { title: "Settings" } },
+  }}
+/>;
+
+function Inbox() {
+  const drawer = useDrawer<Routes>();
+  return <Button label="Settings" onPress={() => drawer.navigate("settings")} />;
+}
+```
+
+- `useDrawer()` gives `open`, `close`, `toggle`, `isOpen()`, `selected()`, `navigate(name)` (shows
+  the screen and closes the drawer), `setOptions` and `isFocused()`.
+- Props: `drawerPosition` (`left` or `right`), `drawerType` (`front` over the screens, `slide`
+  pushing them, `permanent` always shown beside them), `drawerStyle` (its `width` defaults to
+  min(320, screen width - 56)), `overlayColor`, `overlayOpacity`, `swipeEnabled`,
+  `swipeEdgeWidth` (32 dp), `animationConfig` (a spring), `handleBack`, `lazy`, `onOpenChange`,
+  `drawerContent` (replaces the default list of screens; it gets the navigation and the screens
+  with their options).
+- Closed, a swipe opens it only from the edge; open, a swipe anywhere drags it. A tap on the
+  overlay and Android's Back close it.
+- A screen that wants a header puts a `Stack` in it, with a menu button as `headerLeft` (the
+  demo). On Android RN Screens drops the toolbar's title when there's a left view, so the demo
+  shows its title through `headerTitle` too.
+- **The system's back gesture.** With Android's gesture navigation, a swipe from the screen's
+  edge is the system's Back, over about 24 to 30 dp (it was 30 dp on the emulator), and
+  injected swipes too. A drawer whose edge is narrower than that can't be swiped open; the
+  default 32 dp leaves a thin strip. The demo uses 48. React Navigation's drawer has the same
+  conflict. Android lets an app take up to 200 dp of each edge back from the system
+  (`View.setSystemGestureExclusionRects`); that needs a native view and isn't done.
+- Checked on the emulator (`apps/example/e2e/drawer.e2e.ts`): the menu button opens it and an item
+  navigates and closes it; a swipe from the edge opens it, and the overlay and Back close it;
+  `navigate()` from a screen switches screens.
+- Not there: params for drawer screens, `keyboardDismissMode`,
+  gestures in `drawerContent` that conflict with the drawer's own (they aren't coordinated).
+
 ## Deep links
 
 A navigator with `linking` maps a path to its screens. The outermost one gives `prefixes` and
@@ -169,7 +223,11 @@ Not built (CLAUDE.md). What would need work:
 - **Deep links** need the app's `AppDelegate` to forward URLs to `RCTLinkingManager`
   (`application:openURL:options:`, and `continueUserActivity` for universal links), and the
   scheme in `Info.plist`.
-- Back is iOS's own (no `BackHandler`); a tab's Back behavior doesn't apply.
+- Back is iOS's own (no `BackHandler`); a tab's Back behavior doesn't apply, nor the drawer's.
+- **The drawer** is JS on gestures and UI values, so it works the same on iOS, where nothing
+  native would do (UIKit has no drawer). iOS's own edge swipe is the stack's swipe back, inside a
+  screen's stack: a left drawer's edge swipe and a nested stack's swipe back compete there, as
+  they do in React Navigation.
 - **Header views** are the same subviews on iOS (UINavigationBar items), but RN Screens there
   centers them vertically itself; its header config style adds `alignItems: "center"` on iOS
   only, which `Stack` doesn't set yet. The search bar on iOS is a `UISearchController` (with

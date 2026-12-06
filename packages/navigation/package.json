@@ -3,22 +3,34 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "A native stack and native bottom tabs for Solid Native, on react-native-screens' native views, with deep links. Needs react-native-screens 4.31 in the app.",
+  "description": "A native stack, native bottom tabs and a drawer for Solid Native, on react-native-screens' native views, with deep links. Needs react-native-screens 4.31 in the app; the drawer (@solid-native/navigation/drawer) needs @solid-native/animated and @solid-native/gestures.",
   "exports": {
-    ".": "./src/index.tsx"
+    ".": "./src/index.tsx",
+    "./drawer": "./src/drawer.tsx"
   },
   "files": [
     "src"
   ],
   "peerDependencies": {
+    "@solid-native/animated": "workspace:*",
     "@solid-native/core": "workspace:*",
+    "@solid-native/gestures": "workspace:*",
     "@solid-native/renderer": "workspace:*",
     "solid-js": "^2.0.4"
   },
   "devDependencies": {
+    "@solid-native/animated": "workspace:*",
     "@solid-native/core": "workspace:*",
     "@solid-native/gestures": "workspace:*",
     "@solid-native/renderer": "workspace:*",
     "solid-js": "2.0.4"
+  },
+  "peerDependenciesMeta": {
+    "@solid-native/animated": {
+      "optional": true
+    },
+    "@solid-native/gestures": {
+      "optional": true
+    }
   }
 }

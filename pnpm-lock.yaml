@@ -230,6 +230,9 @@ importers:
 
   packages/navigation:
     devDependencies:
+      '@solid-native/animated':
+        specifier: workspace:*
+        version: link:../animated
       '@solid-native/core':
         specifier: workspace:*
         version: link:../core

@@ -31,7 +31,7 @@ debug and release). **iOS has never been built.** Read every "Same" below as "Sa
 | Animation | Reanimated's model and names on a Solid API. Transitions, refs in worklets (`measure`, `scrollTo`) and UI values in any prop included. |
 | Text input | Native-owned text, formatted on the UI thread. Ahead of RN for masks. No `value` prop. |
 | Lists | A recycling `List` that uses less CPU than FlatList, with FlatList's layouts (horizontal, columns, inverted, sticky rows, sections). |
-| Navigation | A native stack (with header views and a search bar) and native bottom tabs, with deep links. No drawer or file-based routing. |
+| Navigation | A native stack (with header views and a search bar), native bottom tabs and a drawer, with deep links. No file-based routing. |
 | Native modules and Expo | Expo's tooling and imperative modules work. Native views go through `nativeComponent` and `requireNativeView`. React wrappers can't be used; SVG has a Solid one. |
 | Dev tools | Fast refresh, error overlay, DevTools' JS tabs and an Elements tab. No Solid component tree. |
 | Testing | Apps get unit tests (`@solid-native/testing`: a Vitest plugin and a Testing Library API). The repo also runs emulator scenario tests. |
@@ -80,7 +80,7 @@ docs/components.md has the details.
 | `RefreshControl` | Same | Android checked. iOS half written, not run. | |
 | `FlatList`, `VirtualizedList` | Different | `List` (see "Lists"). | |
 | `SectionList` | Same | On `List`, with row types (list.md). | |
-| `DrawerLayoutAndroid` | Missing | | S |
+| `DrawerLayoutAndroid` | Missing | The navigation package's `Drawer` does the job on both platforms. | S |
 | `InputAccessoryView` | Missing | iOS only. | S |
 | Third-party native views | Different | `nativeComponent(name, …)` for a Fabric component, `requireNativeView` for an Expo module's. The library's React wrapper can't be used; its JS logic has to be redone (dx.md, "Native views from libraries"). | per library |
 
@@ -184,7 +184,7 @@ docs/navigation.md has the details.
 | Native stack (react-native-screens): push, pop, replace, options, Back, swipe back, modal presentations | Same | Options follow React Navigation's names. | |
 | Header buttons, custom header views, search bar | Same | `headerLeft`, `headerRight`, `headerTitle`, `headerSearchBarOptions` (navigation.md, "Header views"). | |
 | Tabs (bottom, native) | Partial | `Tabs` on react-native-screens' native tabs (a Material bar on Android): icons, badges, colors, lazy tabs, Back to the first tab, reselect pops the stack inside. No JS tab bar or top tabs. | M |
-| Drawer | Missing | | M |
+| Drawer | Same | JS on gestures and UI values (navigation.md, "Drawer"). The system's back gesture takes the edge (no exclusion rects). | |
 | Deep links, linking config | Partial | `linking` on `Stack` and `Tabs`: prefixes, path patterns with params and `parse`, query strings, nested navigators, the URL the app opened with. No custom `getStateFromPath`. | S |
 | State persistence | Missing | | S |
 | Freezing hidden screens | Missing | | S |
@@ -250,7 +250,7 @@ In priority order.
    scheduler, the UI graph and the transitions were made on Android only.
 2. **npm packages and `create-solid-native --expo`** (M). This makes the first run as short as
    `create-expo-app`'s, with no `vendor/` tarballs.
-3. **Navigation breadth** (M each). Header buttons, drawer; then a file-based layer.
+3. **Navigation breadth**. Header views and the drawer are done; a file-based layer (L) is left.
    Shared transitions across screens are done (docs/transitions.md, decisions 28 to 31);
    Android predictive back can't scrub them until react-native-screens supports it.
 4. **List breadth**: done (list.md). The list benchmark to run again.

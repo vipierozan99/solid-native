@@ -35,6 +35,23 @@ timing. Matching is by tag across the whole app.
 5. **Modals (Android).** A modal in the stack is a fragment in the same hierarchy, so the
    overlay should already draw above it: check.
 
+## Progress
+
+Notes for docs/transitions.md once the plan is done.
+
+- **Step 1, done.** The cause wasn't the header height. Fabric flattens views that only lay out
+  (the inbox row, a `View` with no background), so a view's native parent can be an ancestor of
+  its shadow parent, and native frames are relative to it. Arrivals use the frames in Fabric's
+  mutations, which account for that; a mounted view flying back took its parent and frame from
+  the shadow tree, so it flew to its offset in the row, placed in the screen's content: 75 dp
+  too high. The pipeline now gives stages each view's native parent (`Requests::nativeParent`,
+  from its copy of the native tree), and the animator places a mounted view by its page origin
+  less that parent's. The overlay offset was already recomputed on every Update.
+- Found with step 1: on a pop, the departing view stays visible while the screen slides out.
+  JS hides it (opacity 0) in the commit that removes the screen, so the change never reaches
+  native, and react-native-screens keeps the screen's views for the exit. Needs native props:
+  step 3.
+
 ## Not possible for now
 
 - Android has no in-app predictive back in react-native-screens 4.31's stack, so a back

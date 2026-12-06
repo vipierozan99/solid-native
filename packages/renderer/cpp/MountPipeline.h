@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include <jsi/jsi.h>
 #include <react/renderer/components/view/ViewShadowNode.h>
 #include <react/renderer/mounting/MountingOverrideDelegate.h>
@@ -113,6 +115,12 @@ class MountStage {
     std::vector<std::pair<Tag, ShadowView>> liftMounted;
     /** Views to land back in their parent, with the view to mount there; not-lifted ones are ignored. */
     std::vector<std::pair<Tag, ShadowView>> land;
+    /**
+     * A mounted view's parent in the native tree, before this transaction; nullopt if it isn't
+     * mounted. Fabric flattens views that only lay out, so this can be an ancestor of its
+     * parent in the shadow tree, and native frames are relative to it.
+     */
+    std::function<std::optional<Tag>(Tag)> nativeParent;
   };
 
   virtual ~MountStage() = default;

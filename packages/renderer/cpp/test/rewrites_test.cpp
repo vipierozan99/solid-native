@@ -512,11 +512,13 @@ void testLiftMounted() {
   LiftFixture f;
   f.run({FT::create(v(5)), FT::insert(100, v(5), 0), FT::create(v(6)), FT::insert(100, v(6), 1), FT::create(v(7)), FT::insert(100, v(7), 2)});
   check(f.lifts.locate(6) == std::make_pair(100, 1), "mounted lift: the copy of the native tree knows where 6 is");
+  check(f.lifts.nativeParent(6) == 100 && !f.lifts.nativeParent(42), "mounted lift: 6's native parent is 100; 42 has none");
   // 6 flies from where it is: lifted with no Insert of its own, and its Update in the same
   // transaction goes to the overlay.
   f.run({FT::update(v(6), FView{.tag = 6, .x = 4}, 100)}, {}, {}, {{6, v(6)}});
   check(f.native.errors.empty(), "mounted lift: no native errors\n" + (f.native.errors.empty() ? "" : f.native.errors[0]));
   check(f.native.nodes[6].parent == OVERLAY && f.native.nodes[6].view.x == 104, "mounted lift: 6 is in the overlay, its Update shifted");
+  check(f.lifts.nativeParent(6) == 100, "mounted lift: a lifted view's native parent is where it lands");
   auto kids = f.native.nodes[100].children;
   check(kids.size() == 3 && kids[0] == 5 && f.native.nodes[kids[1]].view.placeholder && kids[2] == 7, "mounted lift: a placeholder holds 6's index");
   // Fabric still counts 6 at index 1: removing 7 at 2 and inserting 8 at 0 work around it.

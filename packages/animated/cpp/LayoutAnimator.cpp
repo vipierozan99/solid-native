@@ -335,7 +335,7 @@ std::optional<Point> LayoutAnimator::pageOrigin(SurfaceId surfaceId, Tag tag) co
   return originOf(surfaceId, tag);
 }
 
-std::optional<Point> LayoutAnimator::originOf(SurfaceId surfaceId, Tag tag) const {
+std::optional<Point> LayoutAnimator::originOf(SurfaceId surfaceId, Tag tag, bool onScreen) const {
   std::optional<Point> origin;
   if (uiManager_ == nullptr) {
     return origin;
@@ -353,6 +353,10 @@ std::optional<Point> LayoutAnimator::originOf(SurfaceId surfaceId, Tag tag) cons
       return;
     }
     Point point = metrics.frame.origin;
+    if (!onScreen) {
+      origin = point;
+      return;
+    }
     // Where animating ancestors (and the node) are on screen, not where they're going.
     auto shift = [&](Tag t) {
       if (auto it = animations_.find(t); it != animations_.end()) {
@@ -636,19 +640,29 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
         std::tie(node, parent) = findWithParent(tree.getCurrentRevision().rootShadowNode, tag);
       });
     }
-    auto origin = parent ? originOf(surfaceId, parent->getTag()) : std::nullopt;
-    if (!node || !origin) {
+    // Native frames are relative to the native parent, which is an ancestor of the shadow
+    // parent when Fabric flattens views that only lay out (a row with no background): the
+    // view's frame there is its page origin less that parent's.
+    auto parentTag = node && requests.nativeParent ? requests.nativeParent(tag) : std::nullopt;
+    if (!parentTag && parent) {
+      parentTag = parent->getTag();
+    }
+    auto origin = parentTag ? originOf(surfaceId, *parentTag) : std::nullopt;
+    auto at = node ? originOf(surfaceId, tag, false) : std::nullopt;
+    auto parentAt = parentTag ? originOf(surfaceId, *parentTag, false) : std::nullopt;
+    if (!node || !origin || !at || !parentAt) {
       ++it;
       continue;
     }
     ShadowView view(*node);
+    view.layoutMetrics.frame.origin = {.x = at->x - parentAt->x, .y = at->y - parentAt->y};
     auto from = it->second.first;
     from.origin.x -= origin->x;
     from.origin.y -= origin->y;
     auto a = animations_.find(tag);
     auto onScreen = a != animations_.end() ? a->second.current : view;
     if (a == animations_.end()) {
-      Animation anim{.surfaceId = surfaceId, .parentTag = parent->getTag(), .final = view, .config = it->second.second};
+      Animation anim{.surfaceId = surfaceId, .parentTag = *parentTag, .final = view, .config = it->second.second};
       a = animations_.emplace(tag, std::move(anim)).first;
       begin(a->second, from, view.layoutMetrics.frame, now, true);
       stats_.started++;
@@ -664,7 +678,7 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
       requests.liftMounted.emplace_back(tag, onScreen);
       flying_.insert(tag);
     }
-    mutations.push_back(ShadowViewMutation::UpdateMutation(onScreen, a->second.current, parent->getTag()));
+    mutations.push_back(ShadowViewMutation::UpdateMutation(onScreen, a->second.current, *parentTag));
     stats_.shared++;
     sharedFlights_.insert(tag);
     it = sharedStarts_.erase(it);

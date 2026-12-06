@@ -55,6 +55,7 @@ std::optional<MountingTransaction> MountPipeline::pullTransaction(
 
   // 2. The stages.
   MountStage::Requests requests;
+  requests.nativeParent = [&lifts = lifts_[surfaceId]](Tag tag) { return lifts.nativeParent(tag); };
   std::vector<std::shared_ptr<const MountStage>> live;
   live.reserve(stages_.size());
   for (const auto &[_, weak] : stages_) {

@@ -197,8 +197,11 @@ class LayoutAnimator : public MountStage,
 
   void begin(Animation &animation, const Rect &from, const Rect &to, double now, bool fresh) const;
   Rect frameAt(Animation &animation, double now) const;
-  /** `pageOrigin`, with the lock held. */
-  std::optional<Point> originOf(SurfaceId surfaceId, Tag tag) const;
+  /**
+   * `pageOrigin`, with the lock held. `onScreen`: where animating ancestors (and the view) are
+   * now; else where the last commit put them.
+   */
+  std::optional<Point> originOf(SurfaceId surfaceId, Tag tag, bool onScreen = true) const;
   void ensureTicking() const;
   void tick();
 

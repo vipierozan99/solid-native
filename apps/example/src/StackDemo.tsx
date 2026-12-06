@@ -1,4 +1,5 @@
-import { createSignal, For } from "solid-js";
+import { createSignal, For, onCleanup } from "solid-js";
+import { LinearTransition } from "@solid-native/animated";
 import { ScrollView, Text, TextInput, View } from "@solid-native/core";
 import { Stack, useNavigation } from "@solid-native/navigation";
 import { Button, Row, styles } from "./App";
@@ -14,8 +15,14 @@ const screen = { ...styles.screen, paddingTop: 16 };
 
 const MESSAGES = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, from: ["Ada", "Grace", "Linus", "Barbara"][i % 4]!, subject: `Message ${i + 1}` }));
 
-/** A native stack (@solid-native/navigation on react-native-screens): native header, transitions and Back. */
-export function StackDemo() {
+/**
+ * A native stack (@solid-native/navigation on react-native-screens): native header, transitions
+ * and Back. Each message's avatar has a `sharedTransitionTag`, so it flies between the inbox and
+ * the message screen. `scenario="shared"` (`--es screen stack --es scenario shared`) pushes and
+ * pops message 1 from a timer and logs the transition stats.
+ */
+export function StackDemo(props: { scenario?: string }) {
+  if (props.scenario === "shared") driveShared();
   return (
     <Stack<Routes>
       initial="inbox"
@@ -29,8 +36,46 @@ export function StackDemo() {
   );
 }
 
+let driver: ((nav: ReturnType<typeof useNavigation<Routes>>) => void) | undefined;
+
+const solidUI = (globalThis as { nativeModuleProxy?: Record<string, any> }).nativeModuleProxy?.SolidUI as
+  | { layoutTransitionStats(): Record<string, number> }
+  | undefined;
+
+function driveShared() {
+  driver = (nav) => {
+    let i = 0;
+    const timer = setInterval(() => {
+      i++;
+      if (i > 6) {
+        clearInterval(timer);
+        console.log(`[Stack] stats=${JSON.stringify(solidUI?.layoutTransitionStats())}`);
+        console.log("[Stack] done");
+        return;
+      }
+      console.log(`[Stack] step ${i} ${i % 2 ? "push" : "pop"}`);
+      if (i % 2) nav.push("message", { id: 1 });
+      else nav.pop();
+    }, 2000);
+    onCleanup(() => clearInterval(timer));
+  };
+}
+
+function Avatar(props: { id: number; size: number }) {
+  return (
+    <View
+      sharedTransitionTag={`avatar-${props.id}`}
+      sharedTransitionStyle={LinearTransition.duration(350)}
+      style={{ width: props.size, height: props.size, borderRadius: props.size / 2, backgroundColor: AVATAR_COLORS[props.id % AVATAR_COLORS.length] }}
+    />
+  );
+}
+
+const AVATAR_COLORS = ["#e53e3e", "#dd6b20", "#38a169", "#3182ce", "#805ad5"];
+
 function Inbox() {
   const nav = useNavigation<Routes>();
+  driver?.(nav);
   return (
     <ScrollView testID="inbox" style={{ flex: 1, backgroundColor: "#f6f7f9" }} contentContainerStyle={{ padding: 16, gap: 8, paddingBottom: 80 }}>
       <Row>
@@ -39,8 +84,13 @@ function Inbox() {
       <For each={MESSAGES}>
         {(m) => (
           <View style={styles.section}>
-            <Text style={{ fontSize: 17, fontWeight: "600", color: "#111" }}>{m.subject}</Text>
-            <Text style={[styles.muted, { marginBottom: 8 }]}>From {m.from}</Text>
+            <View style={{ flexDirection: "row", gap: 12, alignItems: "center", marginBottom: 8 }}>
+              <Avatar id={m.id} size={40} />
+              <View>
+                <Text style={{ fontSize: 17, fontWeight: "600", color: "#111" }}>{m.subject}</Text>
+                <Text style={styles.muted}>From {m.from}</Text>
+              </View>
+            </View>
             <Button testID={`open-message-${m.id}`} label="Open" onPress={() => nav.push("message", { id: m.id })} />
           </View>
         )}
@@ -54,6 +104,9 @@ function Message(props: { params: { id: number } }) {
   const [starred, setStarred] = createSignal(false);
   return (
     <View testID={`message-${props.params.id}`} style={screen}>
+      <View style={{ alignItems: "center", marginBottom: 16 }}>
+        <Avatar id={props.params.id} size={160} />
+      </View>
       <Text style={styles.big}>Message {props.params.id}</Text>
       <Text style={[styles.muted, { marginBottom: 16 }]}>
         Depth {nav.routes().length}. The header's arrow, Android's Back and Pop all pop this screen.

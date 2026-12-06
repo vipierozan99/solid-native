@@ -276,6 +276,19 @@ class OverlayLifts {
   bool empty() const {
     return lifted_.empty();
   }
+  /**
+   * `tag`'s parent in the native tree: where a lifted view lands, else its parent as sent. Not
+   * always its parent in the shadow tree: Fabric flattens views that only lay out.
+   */
+  std::optional<Tag> nativeParent(Tag tag) const {
+    if (auto l = lifted_.find(tag); l != lifted_.end()) {
+      return l->second.parentTag;
+    }
+    if (auto p = parentOf_.find(tag); p != parentOf_.end()) {
+      return p->second;
+    }
+    return std::nullopt;
+  }
   /** `tag`'s parent and index in the native tree, as sent; nullopt if it isn't in one. */
   std::optional<std::pair<Tag, int>> locate(Tag tag) const {
     auto p = parentOf_.find(tag);

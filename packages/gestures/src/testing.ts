@@ -104,16 +104,22 @@ export class FakeGestureHandler implements GestureHandlerModule {
     return detector.props.handlerTags as number[];
   }
 
-  /** The handler tags of the detector directly around `node`. */
+  /**
+   * The handler tags on `node`: the detector's directly around it, or its own as a detector's
+   * virtual child (a pressable text's, on the gesture host).
+   */
   tagsOn(node: FakeNode): number[] {
     for (const rootTag of this.roots()) {
-      const [detector] = this.fabric.findAll(
-        rootTag,
-        (n) => n.viewName === "RNGestureHandlerDetector" && n.children.some((child) => child.tag === node.tag),
-      );
-      if (detector) return detector.props.handlerTags as number[];
+      for (const detector of this.fabric.findAll(rootTag, (n) => n.viewName === "RNGestureHandlerDetector")) {
+        const virtual = ((detector.props.virtualChildren as { viewTag: number; handlerTags: number[] }[] | undefined) ?? []).find(
+          (child) => child.viewTag === node.tag,
+        );
+        if (virtual) return virtual.handlerTags;
+        const tags = (detector.props.handlerTags as number[] | undefined) ?? [];
+        if (tags.length && detector.children.some((child) => child.tag === node.tag)) return tags;
+      }
     }
-    throw new Error(`No detector around node ${node.tag} (${node.viewName})`);
+    throw new Error(`No gesture on node ${node.tag} (${node.viewName})`);
   }
 
   /** A finger down on a pressable (or any view with a tap around it): its tap begins. */

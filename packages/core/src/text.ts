@@ -1,5 +1,4 @@
-import { createContext, createMemo, createSignal, onCleanup, untrack, useContext } from "solid-js";
-import { InterceptingGestureDetector, type VirtualChild } from "@solid-native/gestures";
+import { attachVirtualGesture } from "@solid-native/gestures";
 import { createComponent, createElement, type GestureResponderEvent, type JSX } from "@solid-native/renderer";
 import { forward } from "./forward";
 import { applyProps, type ViewProps } from "./index";
@@ -16,100 +15,61 @@ export interface TextProps extends ViewProps {
   disabled?: boolean;
 }
 
-interface Spans {
-  add(span: VirtualChild): void;
-  remove(span: VirtualChild): void;
-}
-
-/** The outermost `<Text>`'s: where nested pressable spans register their gestures. */
-const SpansContext = createContext<Spans | null>(null);
-
 const PRESS_KEYS = new Set(["onPress", "onLongPress", "onPressIn", "onPressOut", "disabled"]);
+
+declare const __DEV__: boolean | undefined;
+let warned = false;
 
 /**
  * Nested `<Text>` must be `RCTVirtualText` (a span inside the outer paragraph), like RN's
  * `TextAncestorContext`. The host tree decides that when the node is inserted under a text
  * container (`insertNode` in @solid-native/renderer). Raw strings are only legal under either.
  *
- * Presses are gestures (docs/gestures.md). The outer text's press is a gesture on its view; a
- * nested span has no view of its own, so its gesture is a virtual child of a detector around
- * the outer text, which RNGH hit-tests natively. The detector is only there while the text or
- * one of its spans is pressable.
+ * Presses are gestures (docs/gestures.md): a pressable text's tap, outer text or span, attaches
+ * to its node as a virtual child of the window's gesture host (`attachVirtualGesture`). RNGH
+ * hit-tests spans natively. A text that doesn't press is its node and nothing else: text is
+ * most of a screen's nodes.
  */
 export function Text(props: TextProps): JSX.Element {
   const node = createElement("RCTText");
-  const parent = useContext(SpansContext);
-  const pressable = ["onPress", "onLongPress", "onPressIn", "onPressOut"].some((key) => key in props);
-  const press = pressable
-    ? createPress(() => node, {
-        // A span has no frame of its own to measure for the press rect.
-        measure: !parent,
-        get disabled() {
-          return props.disabled;
-        },
-        get onPress() {
-          return props.onPress;
-        },
-        get onLongPress() {
-          return props.onLongPress;
-        },
-        get onPressIn() {
-          return props.onPressIn;
-        },
-        get onPressOut() {
-          return props.onPressOut;
-        },
-      })
-    : undefined;
-  const gesture = press?.gesture;
-
-  if (parent) {
-    applyProps(node, (pressable ? forward(props, PRESS_KEYS) : props) as ViewProps);
-    if (gesture) {
-      const span: VirtualChild = { viewTag: node.tag, gesture };
-      parent.add(span);
-      onCleanup(() => parent.remove(span));
-    }
-    return node as unknown as JSX.Element;
-  }
-
-  // A plain string can't hold spans: no context to provide (most text in a list row).
-  const children = Object.getOwnPropertyDescriptor(props, "children");
-  if (!gesture && children && !children.get && typeof children.value !== "object" && typeof children.value !== "function") {
+  if (!("onPress" in props || "onLongPress" in props || "onPressIn" in props || "onPressOut" in props)) {
     applyProps(node, props);
     return node as unknown as JSX.Element;
   }
-
-  const [spans, setSpans] = createSignal<readonly VirtualChild[]>([], { equals: false, ownedWrite: true });
-  const context: Spans = {
-    add: (span) => setSpans((list) => [...list, span]),
-    remove: (span) => setSpans((list) => list.filter((entry) => entry !== span)),
-  };
+  const press = createPress(() => node, {
+    get disabled() {
+      return props.disabled;
+    },
+    get onPress() {
+      return props.onPress;
+    },
+    get onLongPress() {
+      return props.onLongPress;
+    },
+    get onPressIn() {
+      return props.onPressIn;
+    },
+    get onPressOut() {
+      return props.onPressOut;
+    },
+  });
   applyProps(
     node,
     forward(props, PRESS_KEYS, {
       get children() {
-        return createComponent(SpansContext as never, {
-          value: context,
+        // Spans inside press instead of this text (as RN's responder picks the innermost).
+        return createComponent(PressScopeContext as never, {
+          value: press.scope,
           get children() {
-            return press ? createComponent(PressScopeContext as never, { value: press.scope, get children() { return props.children; } }) : props.children;
+            return props.children;
           },
         });
       },
     }) as ViewProps,
   );
-  const intercepting = createMemo(() => gesture !== undefined || spans().length > 0);
-  return createMemo(() =>
-    intercepting()
-      ? untrack(() =>
-          InterceptingGestureDetector({
-            gesture,
-            get virtualChildren() {
-              return spans();
-            },
-            children: node as unknown as JSX.Element,
-          }),
-        )
-      : node,
-  ) as unknown as JSX.Element;
+  if (!attachVirtualGesture(node.tag, press.gesture) && !warned && typeof __DEV__ !== "undefined" && __DEV__) {
+    warned = true;
+    console.warn("@solid-native/core: a <Text onPress> rendered outside a gesture root view (@solid-native/gestures): it won't press.");
+  }
+  return node as unknown as JSX.Element;
 }

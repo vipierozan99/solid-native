@@ -1,7 +1,6 @@
 import { flush } from "solid-js";
 import { getFabric, type FabricUIManager } from "./binding";
 import { commit, HostNode } from "./host";
-import { handleTouch } from "./responder";
 
 export interface NativeSyntheticEvent<T = Record<string, unknown>> {
   type: string;
@@ -33,7 +32,10 @@ export interface TouchPoint {
   timestamp: number;
 }
 
-/** What responder handlers (`onResponderGrant`, ...) receive, as in RN. */
+/**
+ * RN's press event type, kept for `onPress` and friends (built from gesture data in core's
+ * press.ts). There's no responder system: gestures are @solid-native/gestures (docs/gestures.md).
+ */
 export type GestureResponderEvent = NativeSyntheticEvent<TouchEventPayload>;
 
 /**
@@ -66,7 +68,6 @@ export function dispatchEvent(
     // Fabric normalizes names to `top<Name>`; an event no config names is direct, `on<Name>`.
     callHandler(instanceHandle, directEventTypes.get(type) ?? "on" + type.slice(3), event);
   }
-  if (type.startsWith("topTouch")) handleTouch(instanceHandle, type, payload as unknown as TouchEventPayload);
   // Discrete events run Solid's pending work now (docs/architecture.md §8), so a handler's
   // writes and their effects land before the next event in the same batch is dispatched.
   // The commit stays at the end of the task: the mount waits for that step anyway, and down

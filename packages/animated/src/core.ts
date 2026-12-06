@@ -233,7 +233,7 @@ const handler = {
 /**
  * Listens for a node's UI handler `name` (`onScrollUI`), or stops. Without a JS handler for the
  * same event (`onScroll`), native keeps the event from JS, so JS doesn't wake for every
- * scroll; touches always go on, for JS's responder system.
+ * scroll; touches always go on, for `onTouch*` handlers in JS.
  */
 function queueListen(node: HostNode, name: string): void {
   const handler = uiEventHandlers(node).get(name) ?? null;

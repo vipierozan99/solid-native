@@ -100,18 +100,26 @@ describe("ScrollView", () => {
 });
 
 describe("Text", () => {
-  it("presses: the outer text's tap is on a detector around it", async () => {
+  // A pressable text's tap is a virtual child of the window's gesture host (the surface
+  // wrapper's detector), attached to its node: no detector of its own, outer text or span.
+  const host = () => fabric.surface(ROOT)![0]!.children[0]!;
+  const virtualChildren = () => host().props.virtualChildren as { viewTag: number; handlerTags: number[] }[];
+
+  it("presses: the outer text's tap is the gesture host's virtual child, on the text", async () => {
     const presses: string[] = [];
     await mount(() => (
       <Text testID="para" onPress={() => presses.push("para")}>
         Hello
       </Text>
     ));
-    gh.press(fabric.findByTestID(ROOT, "para"));
+    const para = fabric.findByTestID(ROOT, "para");
+    expect(host().viewName).toBe("RNGestureHandlerDetector");
+    expect(virtualChildren().map((child) => child.viewTag)).toEqual([para.tag]);
+    gh.press(para);
     expect(presses).toEqual(["para"]);
   });
 
-  it("presses a span: a virtual child of the detector around the outer text", async () => {
+  it("presses a span, and only the span: RNGH hit-tests spans natively", async () => {
     const presses: string[] = [];
     const [linked, setLinked] = createSignal(true);
     await mount(() => (
@@ -126,25 +134,24 @@ describe("Text", () => {
         )}
       </Text>
     ));
-    const para = fabric.findByTestID(ROOT, "para");
     const link = fabric.findByTestID(ROOT, "link");
     expect(link.viewName).toBe("RCTVirtualText");
-    const detector = detectorAround(para);
-    const [span] = detector.props.virtualChildren as { viewTag: number; handlerTags: number[] }[];
+    const [span] = virtualChildren();
     expect(span!.viewTag).toBe(link.tag);
     gh.tap(span!.handlerTags[0]!);
     expect(presses).toEqual(["link"]);
 
-    // No pressable spans left: no detector.
+    // The span is gone, and its gesture with it.
     setLinked(false);
     await vi.advanceTimersByTimeAsync(0);
-    expect(byView("RNGestureHandlerDetector")).toEqual([]);
+    expect(virtualChildren()).toEqual([]);
     expect(fabric.findByTestID(ROOT, "para").viewName).toBe("RCTText");
   });
 
   it("is a bare text node when nothing in it presses", async () => {
     await mount(() => <Text testID="plain">Just text</Text>);
-    expect(byView("RNGestureHandlerDetector")).toEqual([]);
+    expect(fabric.root(ROOT)!.map((n) => n.viewName)).toEqual(["RCTText"]);
+    expect(virtualChildren()).toEqual([]);
   });
 });
 

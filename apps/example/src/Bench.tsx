@@ -1,5 +1,5 @@
 import { createSignal, For, onCleanup, untrack, type Accessor } from "solid-js";
-import { Text, View } from "@solid-native/core";
+import { Pressable, Text, View } from "@solid-native/core";
 import { observeCommits, type CommitStats, type JSX } from "@solid-native/renderer";
 
 /**
@@ -48,6 +48,7 @@ const WARMUP = 5;
 const RUNS = 30;
 const DEFAULT_GAP = 150;
 const ROWS = 1000;
+const PRESSABLES = 200;
 
 /** One step: when it wrote, its commits, and when the next action began (end of its window). */
 interface Sample {
@@ -220,6 +221,33 @@ const SCENARIOS: Scenario[] = [
           const create = i % 2 === 0;
           setRows(create ? makeRows(ROWS) : []);
           return create ? "list-create-1k" : "list-clear-1k";
+        },
+      };
+    },
+  },
+  {
+    // Alternates creating 200 pressable rows and clearing them: what a press costs to mount and
+    // unmount (a gesture handler and its detector each, since docs/gestures.md).
+    name: "pressables-create-clear",
+    gap: 600,
+    setup() {
+      const [rows, setRows] = createSignal<Row[]>([]);
+      return {
+        view: () => (
+          <View>
+            <For each={rows()}>
+              {(row) => (
+                <Pressable style={{ flexDirection: "row", paddingVertical: 1 }} onPress={() => row.setLabel("pressed")}>
+                  <Text style={{ fontSize: 9 }}>{row.label()}</Text>
+                </Pressable>
+              )}
+            </For>
+          </View>
+        ),
+        step(i) {
+          const create = i % 2 === 0;
+          setRows(create ? makeRows(PRESSABLES) : []);
+          return create ? "pressables-create-200" : "pressables-clear-200";
         },
       };
     },

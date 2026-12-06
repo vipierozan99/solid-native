@@ -8,8 +8,6 @@ import type { FabricEventHandler, FabricUIManager, MeasureCallback, RawProps, Sh
  */
 export class FakeFabric implements FabricUIManager {
   readonly calls: Record<CallName, number> = emptyCalls();
-  /** Every `setIsJSResponder` call, as `[tag, isJSResponder, blockNativeResponder]`. */
-  readonly jsResponderCalls: [number, boolean, boolean][] = [];
   /** Every `dispatchCommand` call, as `[tag, commandName, args]`. */
   readonly commands: [number, string, unknown[]][] = [];
   private readonly layouts = new Map<number, Layout>();
@@ -60,14 +58,28 @@ export class FakeFabric implements FabricUIManager {
     for (; this.pendingRenderingUpdates > 0; this.pendingRenderingUpdates--) this.renderingCallback?.();
   }
 
-  /** Committed children of a surface, or `undefined` if it never committed. */
-  root(rootTag: number): FakeNode[] | undefined {
+  /** Committed children of a surface, or `undefined` if it never committed: what `render` put there. */
+  surface(rootTag: number): FakeNode[] | undefined {
     return this.surfaces.get(rootTag);
   }
 
-  /** Readable snapshot of a surface: raw text collapses to strings. */
+  /**
+   * The app's committed nodes: the surface's, below the wrapper every surface renders inside
+   * (`setSurfaceWrapper`: RNGH's root view and its gesture host), or `undefined` if it never
+   * committed. What a test of the app's own tree reads; `surface` has the wrapper.
+   */
+  root(rootTag: number): FakeNode[] | undefined {
+    let nodes: readonly FakeNode[] | undefined = this.surfaces.get(rootTag);
+    for (const wrapper of SURFACE_WRAPPER) {
+      if (nodes?.length !== 1 || nodes[0]!.viewName !== wrapper) break;
+      nodes = nodes[0]!.children;
+    }
+    return nodes as FakeNode[] | undefined;
+  }
+
+  /** Readable snapshot of the app's nodes (`root`): raw text collapses to strings. */
   toJSON(rootTag: number): JSONNode[] {
-    return (this.surfaces.get(rootTag) ?? []).map(toJSON);
+    return (this.root(rootTag) ?? []).map(toJSON);
   }
 
   /** Every committed node matching `predicate`, depth-first. */
@@ -172,10 +184,6 @@ export class FakeFabric implements FabricUIManager {
     callback(x, y, width, height, pageX, pageY);
   }
 
-  setIsJSResponder(node: ShadowNode, isJSResponder: boolean, blockNativeResponder: boolean): void {
-    this.jsResponderCalls.push([unwrap(node).tag, isJSResponder, blockNativeResponder]);
-  }
-
   dispatchCommand(node: ShadowNode, commandName: string, args: unknown[]): void {
     this.commands.push([unwrap(node).tag, commandName, args]);
   }
@@ -211,6 +219,9 @@ const ZERO_LAYOUT: Layout = { x: 0, y: 0, width: 0, height: 0, pageX: 0, pageY: 
 
 export type JSONNode = string | { type: string; props: RawProps; children: JSONNode[] };
 
+/** What @solid-native/gestures' surface wrapper commits around the app: the root view, then its gesture host. */
+const SURFACE_WRAPPER = ["RNGestureHandlerRootView", "RNGestureHandlerDetector"];
+
 function toJSON(node: FakeNode): JSONNode {
   if (node.viewName === "RCTRawText") return String(node.props.text);
   return { type: node.viewName, props: { ...node.props }, children: node.children.map(toJSON) };
@@ -229,7 +240,7 @@ function mergeProps(base: Readonly<RawProps>, update: RawProps): RawProps {
 const wrap = (node: FakeNode) => node as unknown as ShadowNode;
 const unwrap = (node: ShadowNode) => node as unknown as FakeNode;
 
-type CallName = Exclude<keyof FabricUIManager, "registerEventHandler" | "measure" | "setIsJSResponder" | "dispatchCommand">;
+type CallName = Exclude<keyof FabricUIManager, "registerEventHandler" | "measure" | "dispatchCommand">;
 
 function emptyCalls(): Record<CallName, number> {
   return {

@@ -3,6 +3,7 @@ import type { JSX } from "./jsx-runtime";
 import { installEventHandler } from "./events";
 import { createRoot, hostOps, releaseRoot, type HostNode } from "./host";
 import { hot, refreshFamily, renderHot } from "./refresh";
+import { surfaceWrapperOf } from "./wrapper";
 
 const renderer = createRenderer<HostNode>(hostOps);
 
@@ -36,7 +37,9 @@ export function render(app: () => JSX.Element, rootTag: number): () => void {
   const root = createRoot(rootTag);
   let dispose: () => void;
   try {
-    dispose = renderInto(app as () => HostNode, root);
+    // Every surface in the wrapper (a gesture root view), the dev overlay included.
+    const wrap = surfaceWrapperOf();
+    dispose = renderInto((wrap ? () => wrap(app) : app) as () => HostNode, root);
   } catch (error) {
     releaseRoot(root);
     throw error;

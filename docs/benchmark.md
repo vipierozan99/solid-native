@@ -434,3 +434,30 @@ Emulator (`benchmarks/list-emulator.json`, median of 3 rounds):
 A first version of the benchmark timed the mount from app launch. That figure was mostly the
 activity's first frame, since Fabric delivers layout events on the UI thread's frame tick, so
 it compared the apps' startup rather than the lists.
+
+## Mount cost of gestures
+
+Moving the built-ins onto RNGH (docs/gestures.md) adds a gesture root view and its gesture
+host to every surface, and a detector to every `Pressable`. Release builds on the emulator,
+8 startups, 30 runs a scenario (`benchmarks/gestures-before-emulator.json`, the JS of commit
+6a15b11, before gestures; `benchmarks/gestures-host-emulator.json`, after). `pressables-*`
+mounts and clears 200 `Pressable`s, each with a label.
+
+| median, ms | before js | after js | before flush | after flush |
+|---|---|---|---|---|
+| list-create-1k | 186 | 172 | 79 | 63 |
+| list-clear-1k | 17 | 17 | 12 | 12 |
+| list-update-every-10th-1k | 19.6 | 20.1 | 3.6 | 3.6 |
+| pressables-create-200 | 62.5 | 65 | 39 | 51 |
+| startup total | ~101 | ~103 | | |
+
+- **Text costs nothing.** A text that doesn't press is its node, as before. The first version
+  of the move wrapped every text that had dynamic children in a context provider (for spans
+  that press), which made list-create-1k 314 ms and list-update-every-10th 30 ms. A pressable
+  text now attaches its tap to the window's gesture host instead (docs/gestures.md,
+  decision 7).
+- **A `Pressable` costs one more host node**, its detector (800 nodes for 200 pressables
+  against 600), about 12 ms of flush for 200. Attaching its tap to the gesture host as a virtual
+  child, as text does, would remove the node; its view would then have to be kept out of view
+  flattening (`collapsable: false`). Not done: the cost is small next to the row's own.
+- **Startup** is within noise.

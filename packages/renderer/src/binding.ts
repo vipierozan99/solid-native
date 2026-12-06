@@ -29,8 +29,6 @@ export interface FabricUIManager {
   registerEventHandler(handler: FabricEventHandler): void;
   /** Synchronous; reads the last committed layout (all zeros if the surface has none). */
   measure(node: ShadowNode, callback: MeasureCallback): void;
-  /** Tells native views (e.g. scroll views) that JS owns the touch, so they don't steal it. */
-  setIsJSResponder(node: ShadowNode, isJSResponder: boolean, blockNativeResponder: boolean): void;
   /** A view command (`focus`, `setTextAndSelection`, ...); native runs it at its next mount. */
   dispatchCommand(node: ShadowNode, commandName: string, args: unknown[]): void;
 }
@@ -65,7 +63,6 @@ const METHODS = [
   "completeRoot",
   "registerEventHandler",
   "measure",
-  "setIsJSResponder",
   "dispatchCommand",
 ] as const satisfies readonly (keyof FabricUIManager)[];
 

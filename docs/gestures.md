@@ -40,8 +40,8 @@ managed.
 ## Design rules
 
 1. **Every interactive built-in is an RNGH gesture.** `Pressable` is a gesture-driven press
-   state machine; `ScrollView` always has a Native gesture; `<Text onPress>` uses RNGH 3's
-   virtual detectors for nested spans; `Switch` has a Native gesture. There's no "RN version"
+   state machine; `ScrollView` always has a Native gesture; `<Text onPress>`, outer text or span, is a
+   virtual child of the window's gesture host; `Switch` has a Native gesture. There's no "RN version"
    of a component to mix in by mistake.
 2. **Built-ins' gestures can be named.** `ScrollView` takes `gesture` (a Native gesture you
    create) so your pan can be `simultaneousWith` it or `requireToFail` it; `Pressable` takes
@@ -51,10 +51,10 @@ managed.
    claimed the touch.
 4. **The root view is built in.** The renderer wraps every surface in RNGH's root view, and
    `Modal` wraps its window's content. Apps never write `GestureHandlerRootView`.
-5. **No responder in the built-ins.** The renderer keeps its port of RN's responder (it's
-   small, and `onStartShouldSetResponder` on a `View` still works as an escape hatch), but no
-   built-in uses it. Raw `onTouchStart/Move/End` stay: they observe and can't claim a touch, so
-   they can't conflict (the element inspector uses them).
+5. **No responder.** The renderer's port of RN's responder is gone, so nothing can claim a
+   touch outside RNGH's arbitration. Raw `onTouchStart/Move/End` stay: they observe and can't
+   claim a touch, so they can't conflict (the element inspector and `keyboardShouldPersistTaps`
+   use them).
 6. **Our API, RNGH's engine.** Apps import `@solid-native/gestures`, never RNGH's JS. If RNGH's
    protocol changes, or something better comes along, only the package's internals change.
 
@@ -167,14 +167,17 @@ const tap = createTapGesture({ numberOfTaps: 2, onActivate: () => setLiked(true)
   detector's child is the refresh layout, and RNGH attaches the gesture to the scroll view in
   it; the refresh layout gets a Native gesture of its own, as a virtual child, which blocks the
   scroll's, as RNGH's `RefreshControl` does (RNGH fails it once the list scrolls).
-- **Text onPress**: an intercepting detector around the outer text, and a virtual child
-  (`virtualChildren: [{viewTag, handlerTags}]`) per nested span with a press handler: RNGH hit
-  tests the spans natively. The detector is there only while the text or one of its spans
-  presses.
+- **Text onPress**: the text's tap, outer text or nested span, is a virtual child
+  (`virtualChildren: [{viewTag, handlerTags}]`) of the window's gesture host, an intercepting
+  detector the root view holds around the app (`attachVirtualGesture`). RNGH hit-tests spans
+  by the tag under the finger, wherever the detector is (decision 7). A text that doesn't
+  press is its node and nothing else.
 - **Modal**: its content is in a root view of its own (a separate native window).
 - **Switch**: a Native gesture that activates on touch (`shouldActivateOnStart`,
   `disallowInterruption`), so a scroll or swipe around doesn't take its drag.
-- **Every surface** renders in a root view, the dev overlay included (decision 4).
+- **Every surface** renders in a root view and its gesture host, the dev overlay included
+  (decision 4). DevTools' tree and `FakeFabric.root()` show the app below them
+  (`FakeFabric.surface()` has them).
 
 ### What changed elsewhere
 
@@ -307,6 +310,20 @@ Found on the way, both invisible to unit tests, which load the TypeScript as it 
   state would show late, and the relations would have to follow every mount and unmount inside.
 - **Alternative: `exclusive` between parent and child.** Same delay, and composition only works
   inside one detector.
+
+### 7. Pressable text on the window's gesture host
+
+- **Chosen:** the root view holds one intercepting detector around the app, the gesture host.
+  A `<Text onPress>` (outer or span) attaches its tap to its own node as a virtual child of
+  the host. RNGH finds a span's handler from the tag under the finger
+  (`ReactCompoundView.reactTagForTouch`), not from where the detector is, and uses the
+  detector only to send the events. A text that doesn't press costs nothing.
+- **Alternative: an intercepting detector around each outer text** that has pressable spans,
+  found through a context. Rejected after the bench (docs/benchmark.md, "Mount cost of
+  gestures"): every text with dynamic children had to provide the context and watch for spans,
+  which made a 1000-row list mount 70% slower.
+- **Alternative: attach `Pressable` the same way.** Would save a detector node per pressable;
+  not done, as the bench shows the node costs little. Its view would need `collapsable: false`.
 
 ## Status
 

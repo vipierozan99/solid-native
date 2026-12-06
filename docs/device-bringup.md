@@ -84,8 +84,9 @@ React isn't in it.
    text to 0.4 while loading and keeps the old text until the new page arrives.
    - Nothing reacts at all: someone else registered Fabric's single event handler, which
      means React loaded. Run `pnpm check:bundle`.
-   - The press state machine misbehaves: check `measure` and `setIsJSResponder`. The fake
-     only mimics their signatures (`binding.ts`), and `measure` feeds the press-rect checks.
+   - The press state machine misbehaves: check `measure`, which feeds the press-rect checks
+     (the fake only mimics its signature, `binding.ts`), and the gesture events
+     (docs/gestures.md).
 5. **One mount per task** (architecture §9.2). Turn on commit logging, which covers both sides,
    and open the checks screen:
 

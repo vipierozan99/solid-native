@@ -4,7 +4,7 @@ import { relationsOf } from "./compose";
 import { routeGestureEvent, type Route } from "./events";
 import { flatten, internals, routeOf, type AnyGesture } from "./gesture";
 import { getModuleId, schedule } from "./native";
-import { checkRootView } from "./root";
+import { checkRootView } from "./root-check";
 
 export interface GestureDetectorProps {
   gesture: AnyGesture;
@@ -66,6 +66,23 @@ export function InterceptingGestureDetector(props: {
     }),
   );
   return node as unknown as JSX.Element;
+}
+
+/**
+ * Attaches `gesture` to the view `viewTag` without a detector of its own: as a virtual child of
+ * the nearest intercepting detector, the window's gesture host at the least (the root view's).
+ * RNGH finds a view's handlers by its tag, also a text span's (`reactTagForTouch`), so the host
+ * can be anywhere above it. For views that can't have a detector around them (text spans), or
+ * shouldn't pay for one (every `<Text onPress>`). False when there's no host (no root view):
+ * the gesture is never attached.
+ */
+export function attachVirtualGesture(viewTag: number, gesture: AnyGesture): boolean {
+  const host = useContext(InterceptingContext);
+  if (!host) return false;
+  const child: VirtualChild = { viewTag, gesture };
+  host.add(child);
+  onCleanup(() => host.remove(child));
+  return true;
 }
 
 /**

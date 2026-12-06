@@ -760,7 +760,7 @@ function buildChildren(node: HostNode, rootTag: number, fabric: FabricUIManager)
   return children;
 }
 
-// Handlers are called with event objects built in ./events.ts; responder negotiation handlers return booleans.
+// Handlers are called with event objects built in ./events.ts.
 export type EventHandler = (event: never) => unknown;
 
 let nextTag = 0;

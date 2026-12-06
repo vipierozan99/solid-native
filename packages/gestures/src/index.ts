@@ -41,7 +41,7 @@ export {
   type TapOptions,
 } from "./kinds";
 export { competing, exclusive, simultaneous } from "./compose";
-export { GestureDetector, InterceptingGestureDetector, VirtualGestureDetector, type GestureDetectorProps, type VirtualChild } from "./detector";
+export { attachVirtualGesture, GestureDetector, InterceptingGestureDetector, VirtualGestureDetector, type GestureDetectorProps, type VirtualChild } from "./detector";
 export { GestureHandlerRootView } from "./root";
 
 import { installRootView } from "./root";

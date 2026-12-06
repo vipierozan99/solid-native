@@ -67,7 +67,36 @@ const idOf = (node: HostNode) => node.tag;
 /** `View` for RCTView; an Expo module's view by its module (`ExpoLinearGradient`), not its adapter. */
 const nameOf = (node: HostNode) => NAMES[node.viewName] ?? node.viewName.replace(/^ViewManagerAdapter_/, "");
 const isText = (node: HostNode) => node.viewName === RAW_TEXT;
-const visibleChildren = (node: HostNode) => node.children.filter((c) => !c.virtual && !own.has(c));
+const shownChildren = (node: HostNode) => node.children.filter((c) => !c.virtual && !own.has(c));
+
+/**
+ * What every surface renders inside (`setSurfaceWrapper`): @solid-native/gestures' root view,
+ * then its gesture host. The tree leaves it out, as it does the devtools' own views: a surface
+ * shows the app. Detectors the app makes stay in: they're its own host nodes.
+ */
+const SURFACE_WRAPPER = ["RNGestureHandlerRootView", "RNGestureHandlerDetector"];
+
+/** The surface's wrapper nodes, outermost first (none for a surface without one). */
+function wrapperOf(root: HostNode): HostNode[] {
+  const chain: HostNode[] = [];
+  let node = root;
+  for (const name of SURFACE_WRAPPER) {
+    const children = shownChildren(node);
+    if (children.length !== 1 || children[0]!.viewName !== name) break;
+    node = children[0]!;
+    chain.push(node);
+  }
+  return chain;
+}
+
+/** The node the tree shows for `node`: its surface, for the surface's wrapper. */
+function shown(node: HostNode): HostNode {
+  const root = rootOf(node);
+  return wrapperOf(root).includes(node) ? root : node;
+}
+
+/** The children the tree shows: a surface's are its app's, below the wrapper. */
+const visibleChildren = (node: HostNode) => shownChildren(node.parent ? node : (wrapperOf(node).at(-1) ?? node));
 
 function describe(node: HostNode, depth: number): CdpNode {
   const id = idOf(node);
@@ -101,7 +130,7 @@ function attributes(node: HostNode): string[] {
   const component = componentOf(node);
   if (component) out.push("component", component);
   for (const key in node.nativeProps) {
-    if (key in node.style || key === "text" || RESPONDER.test(key)) continue;
+    if (key in node.style || key === "text") continue;
     const value = node.nativeProps[key];
     out.push(key, key in node.handlers ? "ƒ" : format(value));
   }
@@ -123,6 +152,8 @@ const BUILT_IN = new Set([
   "For", "Index", "Repeat", "Show", "Switch", "Match", "Loading", "Errored", "Reveal", "Dynamic", "Portal",
   // Components without a name: nativeComponent's and requireNativeView's, among others.
   "Anonymous",
+  // A context's provider (the gesture root's, around every surface).
+  "provider",
 ]);
 
 /** The innermost app component the view was created in (`Inbox`), from Solid's owner names. */
@@ -142,9 +173,6 @@ function componentPath(node: HostNode): string[] {
   }
   return out;
 }
-
-/** The responder system's handlers, which Pressable and the like set on every view they make. */
-const RESPONDER = /^on(StartShouldSetResponder|MoveShouldSetResponder|Responder)/;
 
 function format(value: unknown): string {
   if (typeof value === "string") return value;
@@ -186,11 +214,18 @@ function forget(node: HostNode): void {
   for (const child of node.children) forget(child);
 }
 
-const parentId = (parent: HostNode) => idOf(parent);
+const parentId = (parent: HostNode) => idOf(shown(parent));
 
 setDevtoolsHook({
   inserted(parent, node) {
     if (own.has(node) || !sent.has(parentId(parent))) return;
+    if (shown(node) !== node) {
+      // The surface's wrapper went in, with the app in it.
+      const root = rootOf(node);
+      if (expanded.has(idOf(root))) emit({ method: "DOM.setChildNodes", params: { parentId: idOf(root), nodes: visibleChildren(root).map((c) => describe(c, 0)) } });
+      else emit({ method: "DOM.childNodeCountUpdated", params: { nodeId: idOf(root), childNodeCount: visibleChildren(root).length } });
+      return;
+    }
     if (expanded.has(parentId(parent))) {
       emit({ method: "DOM.childNodeInserted", params: { parentNodeId: parentId(parent), previousNodeId: previousId(parent, node), node: describe(node, 0) } });
     } else {

@@ -45,7 +45,8 @@ describe("mounting", () => {
         children: [{ type: "RCTText", props: {}, children: ["Hello"] }],
       },
     ]);
-    expect(fabric.calls).toMatchObject({ completeRoot: 1, createNode: 3, cloneNodeWithNewChildren: 0 });
+    // Plus the surface wrapper: RNGH's root view and its gesture host.
+    expect(fabric.calls).toMatchObject({ completeRoot: 1, createNode: 5, cloneNodeWithNewChildren: 0 });
   });
 
   it("renders nested Text as RCTVirtualText", async () => {
@@ -141,7 +142,7 @@ describe("updates", () => {
     expect(fabric.calls).toEqual({
       createNode: 0,
       cloneNodeWithNewProps: 1, // the raw text
-      cloneNodeWithNewChildren: 3, // Text, button View, root View
+      cloneNodeWithNewChildren: 5, // Text, button View, root View, then the surface wrapper's two
       cloneNodeWithNewChildrenAndProps: 0,
       appendChild: 0,
       completeRoot: 1,
@@ -229,7 +230,8 @@ describe("updates", () => {
     const label = fabric.findByTestID(ROOT, "label");
     expect(textOf(label)).toBe("Count: 1");
     expect(label.children[0]).toBe(staticText);
-    expect(fabric.calls).toMatchObject({ createNode: 0, cloneNodeWithNewProps: 1, cloneNodeWithNewChildren: 1 });
+    // The label, then the surface wrapper's two nodes.
+    expect(fabric.calls).toMatchObject({ createNode: 0, cloneNodeWithNewProps: 1, cloneNodeWithNewChildren: 3 });
   });
 
   it("renders a null slot next to other children without a stray text node", async () => {

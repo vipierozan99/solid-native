@@ -200,10 +200,12 @@ export const Easing = {
   /** A CSS cubic-bezier timing function. */
   bezier: function bezierEasing(x1: number, y1: number, x2: number, y2: number): EasingFunction {
     "worklet";
-    return (t: number) => {
+    const fn = (t: number) => {
       "worklet";
       return cubicBezier(x1, y1, x2, y2, t);
     };
+    (fn as { __easing?: unknown }).__easing = ["bezier", x1, y1, x2, y2];
+    return fn;
   },
   in: function easeIn(easing: EasingFunction): EasingFunction {
     "worklet";
@@ -211,16 +213,37 @@ export const Easing = {
   },
   out: function easeOut(easing: EasingFunction): EasingFunction {
     "worklet";
-    return (t: number) => {
+    const fn = (t: number) => {
       "worklet";
       return 1 - easing(1 - t);
     };
+    (fn as { __easing?: unknown }).__easing = ["out", (easing as { __easing?: unknown }).__easing];
+    return fn;
   },
   inOut: function easeInOut(easing: EasingFunction): EasingFunction {
     "worklet";
-    return (t: number) => {
+    const fn = (t: number) => {
       "worklet";
       return t < 0.5 ? easing(t * 2) / 2 : 1 - easing((1 - t) * 2) / 2;
     };
+    (fn as { __easing?: unknown }).__easing = ["inOut", (easing as { __easing?: unknown }).__easing];
+    return fn;
   },
 };
+
+// What native layout transitions (cpp/LayoutAnimator.cpp) run instead of an easing worklet,
+// which C++ can't call: `easingDescriptor` reads it.
+for (const name of ["linear", "quad", "cubic", "sin", "circle", "exp", "ease"] as const) {
+  (Easing[name] as { __easing?: unknown }).__easing = [name];
+}
+
+/**
+ * An easing as native layout transitions take it (`["out", ["quad"]]`), or undefined for one
+ * that isn't built from `Easing`'s functions (a custom worklet).
+ */
+export function easingDescriptor(easing: EasingFunction): unknown[] | undefined {
+  const descriptor = (easing as { __easing?: unknown }).__easing;
+  const valid = (d: unknown): boolean =>
+    Array.isArray(d) && typeof d[0] === "string" && (d.length !== 2 || typeof d[1] === "number" || valid(d[1]));
+  return valid(descriptor) ? (descriptor as unknown[]) : undefined;
+}

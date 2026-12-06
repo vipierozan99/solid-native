@@ -36,6 +36,7 @@ export default defineConfig({
     conditions,
     alias: {
       "react-native/Libraries/Utilities/Platform": rnStub("Platform"),
+      "react-native/Libraries/Utilities/Dimensions": rnStub("Dimensions"),
       "react-native/Libraries/Components/Sound/SoundManager": rnStub("SoundManager"),
       "react-native/Libraries/Utilities/BackHandler": rnStub("BackHandler"),
       "react-native/Libraries/EventEmitter/RCTDeviceEventEmitter": rnStub("RCTDeviceEventEmitter"),

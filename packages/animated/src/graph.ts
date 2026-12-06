@@ -125,6 +125,45 @@ export interface UIGraph {
   readonly size: { values: number; bindings: number; watchers: number; animating: number; listening: number };
 }
 
+/**
+ * What a style key that leaves a binding is set to, instead of null. The backend's registry
+ * keeps UI props between JS commits in a pending map that only a JS commit drains, and a null
+ * merged into a pending entry deletes the key there instead of carrying the null on: the main
+ * map keeps the value from before, and the next JS commit puts it back (an `entering` view
+ * reset to its own style went back to its first frame, opacity 0). An explicit value merges
+ * like any other. Keys with no entry still send null, and can show the same stale value.
+ * docs/transitions.md, "Resetting UI-owned keys".
+ */
+const RESET_VALUES: Record<string, unknown> = {
+  opacity: 1,
+  transform: [],
+  backgroundColor: 0,
+  borderRadius: 0,
+  borderWidth: 0,
+  elevation: 0,
+  shadowOpacity: 0,
+  width: "auto",
+  height: "auto",
+  left: "auto",
+  top: "auto",
+  right: "auto",
+  bottom: "auto",
+  margin: 0,
+  marginTop: 0,
+  marginBottom: 0,
+  marginLeft: 0,
+  marginRight: 0,
+  marginHorizontal: 0,
+  marginVertical: 0,
+  padding: 0,
+  paddingTop: 0,
+  paddingBottom: 0,
+  paddingLeft: 0,
+  paddingRight: 0,
+  paddingHorizontal: 0,
+  paddingVertical: 0,
+};
+
 export function installUIGraph(applier: UIApplier, host: UIHost): void {
   "worklet";
   interface Source {
@@ -499,7 +538,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     for (const key in props) {
       if (COLOR_PROPS[key] === true && typeof props[key] === "string") props[key] = processColorUI(props[key]);
     }
-    for (const key of binding.removed) props[key] = null;
+    for (const key of binding.removed) props[key] = RESET_VALUES[key] ?? null;
     binding.removed = [];
     for (const key in props) {
       if (props[key] === null) delete binding.current[key];

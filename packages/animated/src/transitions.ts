@@ -1,0 +1,367 @@
+import {
+  afterCommit,
+  beforeCommit,
+  registerPropHandler,
+  setProp,
+  type EnterContext,
+  type ExitContext,
+  type HostNode,
+} from "@solid-native/renderer";
+import { onCleanup, runWithOwner } from "solid-js";
+import Dimensions from "react-native/Libraries/Utilities/Dimensions";
+import {
+  easingDescriptor,
+  withDelay,
+  withSpring,
+  withTiming,
+  type EasingFunction,
+  type SpringConfig,
+  type UIAnimation,
+} from "./animations";
+import { createUIMemo, createUIValue, getBridge, watchUI } from "./core";
+
+/**
+ * Transitions (docs/transitions.md):
+ * - `layout={LinearTransition}`: a view's frame changes animate (native, cpp/LayoutAnimator.cpp).
+ * - `entering={FadeIn}` / `exiting={FadeOut}`: a view animates in when Solid inserts it, and out
+ *   when Solid removes it (the renderer keeps it as a ghost until the exit ends).
+ * - `sharedTransitionTag="photo"`: a view mounted while another with the same tag is (or was
+ *   just) on screen flies from where that one is.
+ */
+
+// ---------------------------------------------------------------------------------------------
+// Layout transitions
+
+/** What native gets for a layout transition (cpp/LayoutAnimator.cpp, `Config::parse`). */
+export interface LayoutTransitionConfig {
+  type: "timing" | "spring";
+  duration?: number;
+  delay?: number;
+  easing?: unknown[];
+  mass?: number;
+  stiffness?: number;
+  damping?: number;
+  overshootClamping?: boolean;
+  restDisplacementThreshold?: number;
+  restSpeedThreshold?: number;
+  /** `frame` (default): origin and size animate; `position`: the size changes at once. */
+  mode?: "frame" | "position";
+}
+
+/**
+ * A layout transition, for the `layout` and `sharedTransitionStyle` props. Immutable: each
+ * method returns a new one. `LinearTransition` is the default one to start from.
+ */
+export class LayoutTransition {
+  constructor(readonly config: LayoutTransitionConfig) {}
+
+  /** A timing of `ms` milliseconds (turns a spring back into a timing). */
+  duration(ms: number): LayoutTransition {
+    return new LayoutTransition({ ...this.config, type: "timing", duration: ms });
+  }
+
+  /** An easing built from `Easing`'s functions; a custom worklet can't run natively. */
+  easing(easing: EasingFunction): LayoutTransition {
+    const descriptor = easingDescriptor(easing);
+    if (!descriptor) {
+      throw new Error("Layout transitions run natively: use an easing built from Easing's functions, not a custom worklet.");
+    }
+    return new LayoutTransition({ ...this.config, type: "timing", easing: descriptor });
+  }
+
+  /** Waits `ms` before starting (not when it retargets a running transition). */
+  delay(ms: number): LayoutTransition {
+    return new LayoutTransition({ ...this.config, delay: ms });
+  }
+
+  /** A spring, with `withSpring`'s parameters. A spring that retargets keeps its velocity. */
+  springify(config: Omit<SpringConfig, "velocity"> = {}): LayoutTransition {
+    return new LayoutTransition({ ...this.config, ...config, type: "spring" });
+  }
+
+  damping(damping: number): LayoutTransition {
+    return new LayoutTransition({ ...this.config, type: "spring", damping });
+  }
+
+  stiffness(stiffness: number): LayoutTransition {
+    return new LayoutTransition({ ...this.config, type: "spring", stiffness });
+  }
+
+  mass(mass: number): LayoutTransition {
+    return new LayoutTransition({ ...this.config, type: "spring", mass });
+  }
+
+  /** Animates the position only; the size changes at once (no stretched content). */
+  position(): LayoutTransition {
+    return new LayoutTransition({ ...this.config, mode: "position" });
+  }
+}
+
+/** A 300 ms ease-in-out timing of the frame: the default layout transition. */
+export const LinearTransition = new LayoutTransition({ type: "timing", duration: 300 });
+
+function layoutConfig(value: unknown): LayoutTransitionConfig | null {
+  if (value instanceof LayoutTransition) return value.config;
+  if (value === true) return LinearTransition.config;
+  return null;
+}
+
+/** Native views to animate: Fabric would flatten a view that only has layout styles. */
+function keepNativeView(node: HostNode): void {
+  if (!("collapsable" in node.nativeProps)) setProp(node, "collapsable", false);
+}
+
+const configured = new WeakSet<HostNode>();
+
+registerPropHandler("layout", (node, value) => {
+  const config = layoutConfig(value);
+  if (config) keepNativeView(node);
+  // A new node's config goes after its first commit, which doesn't animate anyway. That also
+  // registers native's animator after the renderer's reparenting pass, which must see the
+  // mutations first (it's registered when the renderer first commits).
+  const send = () => getBridge().setLayoutTransition(node.tag, config);
+  if (node.shadow) send();
+  else afterCommit(send);
+  if (config && !configured.has(node)) {
+    configured.add(node);
+    const clear = () => getBridge().setLayoutTransition(node.tag, null);
+    if (node.owner) runWithOwner(node.owner, () => onCleanup(clear));
+  }
+});
+
+// ---------------------------------------------------------------------------------------------
+// Entering and exiting
+
+type Range = [from: number, to: number];
+
+/** What a preset gets: the window's size, the node's own style, and for exits its last frame. */
+export interface TransitionValues {
+  window: { width: number; height: number };
+  style: Readonly<Record<string, unknown>>;
+  frame?: { x: number; y: number; width: number; height: number };
+}
+
+/** The style keys a preset animates, each from → to: `opacity`, and the transforms below. */
+export type TransitionRanges = Partial<Record<"opacity" | TransformKey, Range>>;
+type TransformKey = "translateX" | "translateY" | "scale" | "scaleX" | "scaleY";
+const TRANSFORM_KEYS = new Set<string>(["translateX", "translateY", "scale", "scaleX", "scaleY"]);
+
+interface Motion {
+  type: "timing" | "spring";
+  duration: number;
+  easing?: EasingFunction;
+  spring: Omit<SpringConfig, "velocity">;
+  delay: number;
+  callback?: (finished: boolean) => void;
+}
+
+/**
+ * An entering or exiting animation, for the `entering` and `exiting` props: call it with the
+ * renderer's context, or chain a method for a variant (each returns a new one).
+ */
+export interface TransitionBuilder {
+  (context: EnterContext | ExitContext): void;
+  /** A timing of `ms` milliseconds (turns a spring back into a timing). Default 300. */
+  duration(ms: number): TransitionBuilder;
+  /** An easing worklet (`Easing.out(Easing.cubic)`). */
+  easing(easing: EasingFunction): TransitionBuilder;
+  delay(ms: number): TransitionBuilder;
+  /** A spring, with `withSpring`'s parameters, instead of a timing. */
+  springify(config?: Omit<SpringConfig, "velocity">): TransitionBuilder;
+  damping(damping: number): TransitionBuilder;
+  stiffness(stiffness: number): TransitionBuilder;
+  mass(mass: number): TransitionBuilder;
+  /** Called on JS when it ends: `finished` is false if it was cut short (the node went away). */
+  withCallback(callback: (finished: boolean) => void): TransitionBuilder;
+}
+
+/**
+ * Makes a transition from `ranges`: the style keys to animate and their values at the start and
+ * end. Entering presets end at the node's own values; exiting ones start from them.
+ */
+export function createTransition(ranges: (values: TransitionValues) => TransitionRanges): TransitionBuilder {
+  return builder(ranges, { type: "timing", duration: 300, spring: {}, delay: 0 });
+}
+
+function builder(ranges: (values: TransitionValues) => TransitionRanges, motion: Motion): TransitionBuilder {
+  const run = ((context: EnterContext | ExitContext) => start(context, ranges, motion)) as TransitionBuilder;
+  const next = (change: Partial<Motion>) => builder(ranges, { ...motion, ...change });
+  run.duration = (duration) => next({ type: "timing", duration });
+  run.easing = (easing) => next({ type: "timing", easing });
+  run.delay = (delay) => next({ delay });
+  run.springify = (spring = {}) => next({ type: "spring", spring: { ...motion.spring, ...spring } });
+  run.damping = (damping) => next({ type: "spring", spring: { ...motion.spring, damping } });
+  run.stiffness = (stiffness) => next({ type: "spring", spring: { ...motion.spring, stiffness } });
+  run.mass = (mass) => next({ type: "spring", spring: { ...motion.spring, mass } });
+  run.withCallback = (callback) => next({ callback });
+  return run;
+}
+
+/**
+ * Runs a transition: one progress value goes 0 → 1 (a spring may overshoot), and each style key
+ * is a UI memo of it, laid over the node's style until the end.
+ */
+function start(context: EnterContext | ExitContext, ranges: (values: TransitionValues) => TransitionRanges, motion: Motion): void {
+  const values: TransitionValues = { window: windowSize(), style: context.style };
+  if ("frame" in context) values.frame = context.frame;
+  const style: Record<string, unknown> = {};
+  const transform: Record<string, unknown>[] = [];
+  const progress = createUIValue(0);
+  for (const [key, range] of Object.entries(ranges(values))) {
+    if (!range) continue;
+    const [from, to] = range;
+    const value = createUIMemo(() => {
+      "worklet";
+      return from + (to - from) * progress();
+    });
+    if (TRANSFORM_KEYS.has(key)) transform.push({ [key]: value });
+    else style[key] = value;
+  }
+  if (transform.length > 0) style.transform = transform;
+  context.setStyle(style);
+
+  // 1 when it finished, 2 when it was cancelled.
+  const ended = createUIValue(0);
+  const callback = (finished: boolean) => {
+    "worklet";
+    ended.set(finished ? 1 : 2);
+  };
+  let animation: UIAnimation<number> =
+    motion.type === "spring"
+      ? withSpring(1, motion.spring, callback)
+      : withTiming(1, motion.easing ? { duration: motion.duration, easing: motion.easing } : { duration: motion.duration }, callback);
+  if (motion.delay > 0) animation = withDelay(motion.delay, animation);
+  progress.set(animation);
+  let over = false;
+  const finish = (finished: boolean) => {
+    if (over) return;
+    over = true;
+    stop();
+    context.done();
+    motion.callback?.(finished);
+  };
+  const stop = watchUI(ended, (state) => {
+    if (state !== 0) finish(state === 1);
+  });
+}
+
+function windowSize(): { width: number; height: number } {
+  const { width, height } = Dimensions.get("window");
+  return { width, height };
+}
+
+const opacityOf = (style: Readonly<Record<string, unknown>>) => (typeof style.opacity === "number" ? style.opacity : 1);
+
+/** An entering preset: `offset` gives where it starts, it ends at the node's own values. */
+const enter = (offset: (values: TransitionValues) => TransitionRanges, fade = false) =>
+  createTransition((values) => ({ ...offset(values), ...(fade ? { opacity: [0, opacityOf(values.style)] as Range } : {}) }));
+const exit = (offset: (values: TransitionValues) => TransitionRanges, fade = false) =>
+  createTransition((values) => ({ ...offset(values), ...(fade ? { opacity: [opacityOf(values.style), 0] as Range } : {}) }));
+
+const FADE_OFFSET = 25;
+
+export const FadeIn = enter(() => ({}), true);
+export const FadeInUp = enter(() => ({ translateY: [FADE_OFFSET, 0] }), true);
+export const FadeInDown = enter(() => ({ translateY: [-FADE_OFFSET, 0] }), true);
+export const FadeInLeft = enter(() => ({ translateX: [-FADE_OFFSET, 0] }), true);
+export const FadeInRight = enter(() => ({ translateX: [FADE_OFFSET, 0] }), true);
+export const FadeOut = exit(() => ({}), true);
+export const FadeOutUp = exit(() => ({ translateY: [0, -FADE_OFFSET] }), true);
+export const FadeOutDown = exit(() => ({ translateY: [0, FADE_OFFSET] }), true);
+export const FadeOutLeft = exit(() => ({ translateX: [0, -FADE_OFFSET] }), true);
+export const FadeOutRight = exit(() => ({ translateX: [0, FADE_OFFSET] }), true);
+
+/** Slides in from off screen: from the left edge of the window, etc. */
+export const SlideInLeft = enter(({ window }) => ({ translateX: [-window.width, 0] }));
+export const SlideInRight = enter(({ window }) => ({ translateX: [window.width, 0] }));
+export const SlideInUp = enter(({ window }) => ({ translateY: [-window.height, 0] }));
+export const SlideInDown = enter(({ window }) => ({ translateY: [window.height, 0] }));
+export const SlideOutLeft = exit(({ window }) => ({ translateX: [0, -window.width] }));
+export const SlideOutRight = exit(({ window }) => ({ translateX: [0, window.width] }));
+export const SlideOutUp = exit(({ window }) => ({ translateY: [0, -window.height] }));
+export const SlideOutDown = exit(({ window }) => ({ translateY: [0, window.height] }));
+
+export const ZoomIn = enter(() => ({ scale: [0, 1] }));
+export const ZoomOut = exit(() => ({ scale: [1, 0] }));
+
+// ---------------------------------------------------------------------------------------------
+// Shared transitions
+
+/** 350 ms ease-in-out: shared transitions' default (`sharedTransitionStyle` changes it). */
+export const SharedTransition = LinearTransition.duration(350);
+
+interface Shared {
+  name: string;
+  style: LayoutTransitionConfig;
+}
+
+const sharedOf = new WeakMap<HostNode, Shared>();
+const live = new Map<string, Set<HostNode>>();
+/** Nodes removed in this flush, where they were: a node mounted in the same commit flies from there. */
+const departed = new Map<string, { node: HostNode; rect: Rect }>();
+type Rect = { x: number; y: number; width: number; height: number };
+
+registerPropHandler("sharedTransitionStyle", (node, value) => {
+  const shared = sharedOf.get(node);
+  const style = layoutConfig(value) ?? SharedTransition.config;
+  if (shared) shared.style = style;
+  else pendingStyles.set(node, style);
+});
+const pendingStyles = new WeakMap<HostNode, LayoutTransitionConfig>();
+
+registerPropHandler("sharedTransitionTag", (node, value) => {
+  const old = sharedOf.get(node);
+  if (old) {
+    live.get(old.name)?.delete(node);
+    sharedOf.delete(node);
+  }
+  if (typeof value !== "string") return;
+  keepNativeView(node);
+  const shared: Shared = { name: value, style: pendingStyles.get(node) ?? SharedTransition.config };
+  sharedOf.set(node, shared);
+  let set = live.get(value);
+  if (!set) live.set(value, (set = new Set()));
+  set.add(node);
+  if (!node.shadow) beforeCommit(() => arrive(node, shared));
+  if (!old && node.owner) runWithOwner(node.owner, () => onCleanup(() => depart(node)));
+});
+
+/** Before the commit that mounts `node`: it flies from its counterpart, if one is (or was just) on screen. */
+function arrive(node: HostNode, shared: Shared): void {
+  if (node.shadow || !node.isAttached || sharedOf.get(node) !== shared) return;
+  let from: Rect | undefined;
+  for (const other of live.get(shared.name) ?? []) {
+    if (other === node) continue;
+    const rect = other.measureCommitted();
+    if (rect && (rect.width > 0 || rect.height > 0)) {
+      from = { x: rect.pageX, y: rect.pageY, width: rect.width, height: rect.height };
+      break;
+    }
+  }
+  from ??= departed.get(shared.name)?.rect;
+  if (from) getBridge().setSharedTransitionStart(node.tag, from, shared.style);
+}
+
+/**
+ * `node` goes away (its owner is disposed, before the commit). A node mounted in the same commit
+ * flies from where it was; otherwise a counterpart still on screen flies back from there.
+ */
+function depart(node: HostNode): void {
+  const shared = sharedOf.get(node);
+  if (!shared) return;
+  live.get(shared.name)?.delete(node);
+  sharedOf.delete(node);
+  const measured = node.measureCommitted();
+  if (!measured || (measured.width === 0 && measured.height === 0)) return;
+  const rect = { x: measured.pageX, y: measured.pageY, width: measured.width, height: measured.height };
+  departed.set(shared.name, { node, rect });
+  beforeCommit(() => {
+    // A counterpart that stays (the screen below, going back): it flies back from here.
+    for (const other of live.get(shared.name) ?? []) {
+      if (other.shadow && other.isAttached) getBridge().setSharedTransitionStart(other.tag, rect, shared.style);
+    }
+  });
+  afterCommit(() => {
+    if (departed.get(shared.name)?.node === node) departed.delete(shared.name);
+  });
+}

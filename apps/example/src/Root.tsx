@@ -3,6 +3,7 @@ import { Bench } from "./Bench";
 import { JsiBench } from "./JsiBench";
 import { UISpike } from "./UISpike";
 import { LayoutSpike } from "./LayoutSpike";
+import { TransitionsDemo } from "./TransitionsDemo";
 import { SameFrame } from "./SameFrame";
 import { RegistryLeak } from "./RegistryLeak";
 import { BoxesBench } from "./BoxesBench";
@@ -34,6 +35,7 @@ export function Root(props: RootProps) {
   if (props.screen === "jsi") return <JsiBench />;
   if (props.screen === "ui") return <UISpike mode={props.scenario} />;
   if (props.screen === "layout") return <LayoutSpike scenario={props.scenario} />;
+  if (props.screen === "transitions" && props.scenario) return <TransitionsDemo scenario={props.scenario} />;
   if (props.screen === "frame") return <SameFrame mode={props.scenario} />;
   if (props.screen === "leak") return <RegistryLeak mode={props.scenario} />;
   if (props.screen === "boxes") return <BoxesBench n={props.scenario} />;

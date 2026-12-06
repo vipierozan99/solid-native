@@ -41,3 +41,8 @@ declare module "react-native/Libraries/Utilities/NativeAppearance" {
   const NativeAppearance: { getColorScheme(): "light" | "dark" | null } | null;
   export default NativeAppearance;
 }
+
+declare module "react-native/Libraries/Utilities/Dimensions" {
+  const Dimensions: { get(dim: "window" | "screen"): { width: number; height: number; scale: number; fontScale: number } };
+  export default Dimensions;
+}

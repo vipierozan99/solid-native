@@ -29,6 +29,10 @@ export interface TestUIThread {
   readonly texts: [tag: number, eventCount: number, text: string, start: number, end: number][];
   /** Every relayout the graph asked native for, by tag. */
   readonly relayouts: number[];
+  /** Layout transition configs sent to native, by tag (null: cleared), oldest first. */
+  readonly layoutTransitions: [tag: number, config: object | null][];
+  /** Shared transition starts sent to native, oldest first. */
+  readonly sharedStarts: [tag: number, rect: { x: number; y: number; width: number; height: number }, config: object][];
   /** Delivers a native event (`topScroll`, ...) for node `tag`, as the UI thread would. */
   emit(tag: number, type: string, payload: unknown, target?: number): void;
   readonly graph: UIGraph;
@@ -52,6 +56,8 @@ export function installTestUIThread(): TestUIThread {
   const responder: [tag: number, on: boolean][] = [];
   const texts: [tag: number, eventCount: number, text: string, start: number, end: number][] = [];
   const relayouts: number[] = [];
+  const layoutTransitions: [tag: number, config: object | null][] = [];
+  const sharedStarts: [tag: number, rect: { x: number; y: number; width: number; height: number }, config: object][] = [];
   let frameCallbacks: ((timestamp: number) => void)[] = [];
   let now = 0;
   installUIGraph({
@@ -112,6 +118,8 @@ export function installTestUIThread(): TestUIThread {
     target: (node: HostNode) => ({ tag: node.tag, surfaceId: 1 }),
     uiGraph: () => graph,
     onUIThread: () => onUI,
+    setLayoutTransition: (tag, config) => void layoutTransitions.push([tag, config]),
+    setSharedTransitionStart: (tag, rect, config) => void sharedStarts.push([tag, rect, config]),
   };
   setUIBridge(bridge);
   const frame = (ms = 16) => {
@@ -134,5 +142,5 @@ export function installTestUIThread(): TestUIThread {
   const emit = (tag: number, type: string, payload: unknown, target = tag) =>
     run(() => graph.dispatch({ tag, target, type, payload }));
 
-  return { applied, collected, listening, responder, texts, relayouts, graph, run, frame, frames, emit };
+  return { applied, collected, listening, responder, texts, relayouts, layoutTransitions, sharedStarts, graph, run, frame, frames, emit };
 }

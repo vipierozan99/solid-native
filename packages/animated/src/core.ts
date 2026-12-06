@@ -40,6 +40,10 @@ export interface UIBridge {
   uiGraph(): UIGraph | undefined;
   /** Whether code runs on the UI runtime now, so `set` applies at once. In the app, never. */
   onUIThread(): boolean;
+  /** Layout transitions (cpp/LayoutAnimator.cpp): animate the view's frame changes with `config`, or stop (null). */
+  setLayoutTransition(tag: number, config: object | null): void;
+  /** A shared transition: the view's next mount animates from `rect` (page coordinates). */
+  setSharedTransitionStart(tag: number, rect: { x: number; y: number; width: number; height: number }, config: object): void;
 }
 
 export function setUIBridge(next: UIBridge): void {
@@ -102,6 +106,25 @@ export function toJS<T>(source: UIMemo<T>, initial?: T): Accessor<T | undefined>
   return () => box().value;
 }
 
+/**
+ * Calls `fn` on JS with each new value of a UI value or memo, like `toJS` but without a
+ * signal. Stops with the current owner, or when the returned function is called.
+ */
+export function watchUI<T>(source: UIMemo<T>, fn: (value: T) => void): () => void {
+  const id = ++nextId;
+  sinks.set(id, (next) => fn(next as T));
+  queue(["watch", id, source as never]);
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    sinks.delete(id);
+    queue(["unwatch", id]);
+  };
+  if (getOwner()) onCleanup(stop);
+  return stop;
+}
+
 /** Where the UI graph's `toJS` values land on JS (`UIHost.notify`, through the bridge). */
 export function receiveFromUI(values: [id: number, value: unknown][]): void {
   // A watcher disposed meanwhile has no sink any more.
@@ -123,7 +146,7 @@ function disposeWithOwner(id: number): void {
   if (getOwner()) onCleanup(() => queue(["dispose", id]));
 }
 
-function getBridge(): UIBridge {
+export function getBridge(): UIBridge {
   if (!bridge) throw new Error("@solid-native/animated: no UI bridge (import the package's entry point).");
   return bridge;
 }

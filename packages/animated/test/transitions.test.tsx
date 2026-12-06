@@ -1,0 +1,219 @@
+import { createSignal, For, Show } from "solid-js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { render } from "@solid-native/renderer";
+import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
+import { View } from "@solid-native/core";
+import { Easing } from "../src/animations";
+import { installTestUIThread, type TestUIThread } from "../src/testing";
+import {
+  createTransition,
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+  SharedTransition,
+  SlideInLeft,
+  ZoomIn,
+} from "../src/transitions";
+
+const ROOT = 11;
+let fabric: FakeFabric;
+let ui: TestUIThread;
+let dispose: (() => void) | undefined;
+
+beforeEach(() => {
+  fabric = new FakeFabric().install();
+  ui = installTestUIThread();
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = undefined;
+});
+
+async function mount(app: () => unknown): Promise<void> {
+  dispose = render(app as never, ROOT);
+  await nextCommit();
+}
+
+/** Lets the graph's microtask flush run, then its notification to JS (a later task, like scheduleOnRN). */
+const settle = async () => {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+};
+
+/** The last props the UI thread applied to `tag`, merged over the batches. */
+function uiProps(tag: number): Record<string, unknown> {
+  const props: Record<string, unknown> = {};
+  for (const batch of ui.applied) for (const update of batch.updates) if (update.tag === tag) Object.assign(props, update.props);
+  return props;
+}
+
+describe("layout", () => {
+  it("sends the config after the node's first commit, keeps a native view, and clears it with the node", async () => {
+    const [shown, setShown] = createSignal(true);
+    await mount(() => (
+      <Show when={shown()}>
+        <View testID="box" layout={LinearTransition.springify({ damping: 20 }).delay(50)} />
+      </Show>
+    ));
+    const box = fabric.findByTestID(ROOT, "box");
+    expect(box.props.collapsable).toBe(false);
+    expect(ui.layoutTransitions).toEqual([[box.tag, { type: "spring", duration: 300, damping: 20, delay: 50 }]]);
+
+    setShown(false);
+    await nextCommit();
+    expect(ui.layoutTransitions.at(-1)).toEqual([box.tag, null]);
+  });
+
+  it("describes easings for native, and refuses custom ones", () => {
+    expect(LinearTransition.easing(Easing.out(Easing.bezier(0.2, 0, 0, 1))).config.easing).toEqual(["out", ["bezier", 0.2, 0, 0, 1]]);
+    expect(LinearTransition.duration(500).position().config).toEqual({ type: "timing", duration: 500, mode: "position" });
+    expect(() => LinearTransition.easing((t) => t)).toThrow(/custom worklet/);
+  });
+
+  it("changes the config of a committed node at once", async () => {
+    const [slow, setSlow] = createSignal(false);
+    await mount(() => <View testID="box" layout={slow() ? LinearTransition.duration(900) : LinearTransition} />);
+    const box = fabric.findByTestID(ROOT, "box");
+    setSlow(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(ui.layoutTransitions.at(-1)).toEqual([box.tag, { type: "timing", duration: 900 }]);
+  });
+});
+
+describe("entering", () => {
+  it("mounts the node at the start values and animates to its own, then hands its style back", async () => {
+    await mount(() => <View testID="box" style={{ opacity: 0.8, width: 10 }} entering={FadeIn.duration(100)} />);
+    const box = fabric.findByTestID(ROOT, "box");
+    // Bound right after the first commit, in the same rendering update: it lands in the same frame.
+    expect(uiProps(box.tag)).toMatchObject({ opacity: 0 });
+
+    ui.frames();
+    await settle();
+    await nextCommit();
+    await settle();
+    // Back to the node's own opacity, through the UI thread (the key stays UI-owned).
+    expect(uiProps(box.tag).opacity).toBe(0.8);
+    expect(fabric.findByTestID(ROOT, "box").props.width).toBe(10);
+  });
+
+  it("resets keys the node doesn't set to explicit defaults, not null", async () => {
+    // The backend's registry can drop a null merged into its pending map (graph.ts, RESET_VALUES).
+    await mount(() => <View testID="box" entering={FadeIn.duration(100)} />);
+    const box = fabric.findByTestID(ROOT, "box");
+    ui.frames();
+    await settle();
+    await nextCommit();
+    await settle();
+    expect(uiProps(box.tag).opacity).toBe(1);
+  });
+
+  it("puts its transforms before the node's own", async () => {
+    await mount(() => <View testID="box" style={{ transform: [{ rotate: "10deg" }] }} entering={ZoomIn} />);
+    const box = fabric.findByTestID(ROOT, "box");
+    expect(uiProps(box.tag).transform).toEqual([{ scale: 0 }, { rotate: "10deg" }]);
+  });
+
+  it("slides from off the window and calls back when done", async () => {
+    const calls: boolean[] = [];
+    await mount(() => <View testID="box" entering={SlideInLeft.duration(50).withCallback((finished) => calls.push(finished))} />);
+    const box = fabric.findByTestID(ROOT, "box");
+    expect(uiProps(box.tag).transform).toEqual([{ translateX: -400 }]);
+    ui.frames();
+    await settle();
+    expect(calls).toEqual([true]);
+  });
+
+  it("runs once per node, for nodes Solid inserts later too", async () => {
+    let runs = 0;
+    const counted = createTransition(() => {
+      runs++;
+      return { opacity: [0, 1] };
+    });
+    const [items, setItems] = createSignal(["a"]);
+    await mount(() => (
+      <View>
+        <For each={items()}>{(item) => <View testID={item} entering={counted} />}</For>
+      </View>
+    ));
+    setItems(["b", "a"]);
+    await nextCommit();
+    expect(runs).toBe(2);
+    expect(uiProps(fabric.findByTestID(ROOT, "b").tag)).toMatchObject({ opacity: 0 });
+  });
+});
+
+describe("exiting", () => {
+  it("keeps the node until its builder's animation ends", async () => {
+    const [shown, setShown] = createSignal(true);
+    await mount(() => (
+      <View testID="list">
+        <Show when={shown()}>
+          <View testID="box" style={{ height: 40, opacity: 0.5 }} exiting={FadeOut.duration(100)} />
+        </Show>
+      </View>
+    ));
+    const box = fabric.findByTestID(ROOT, "box");
+    fabric.setLayout(box, { x: 0, y: 0, width: 300, height: 40, pageX: 0, pageY: 0 });
+
+    setShown(false);
+    await nextCommit();
+    await settle();
+    await nextCommit();
+    expect(fabric.findByTestID(ROOT, "list").children.map((c) => c.props.testID)).toEqual(["box"]);
+    expect(uiProps(box.tag)).toMatchObject({ opacity: 0.5 });
+
+    ui.frames();
+    await settle();
+    await nextCommit();
+    expect(fabric.findByTestID(ROOT, "list").children).toEqual([]);
+  });
+});
+
+describe("sharedTransitionTag", () => {
+  it("flies a node mounted in the same commit from where its counterpart was", async () => {
+    const [detail, setDetail] = createSignal(false);
+    await mount(() => (
+      <View>
+        <Show when={!detail()}>
+          <View testID="thumb" sharedTransitionTag="photo" />
+        </Show>
+        <Show when={detail()}>
+          <View testID="hero" sharedTransitionTag="photo" sharedTransitionStyle={LinearTransition.duration(500)} />
+        </Show>
+      </View>
+    ));
+    const thumb = fabric.findByTestID(ROOT, "thumb");
+    expect(thumb.props.collapsable).toBe(false);
+    fabric.setLayout(thumb, { x: 10, y: 20, width: 50, height: 50, pageX: 10, pageY: 120 });
+
+    setDetail(true);
+    await nextCommit();
+    const hero = fabric.findByTestID(ROOT, "hero");
+    expect(ui.sharedStarts).toEqual([[hero.tag, { x: 10, y: 120, width: 50, height: 50 }, { type: "timing", duration: 500 }]]);
+  });
+
+  it("flies from a counterpart that stays, and back to it when the new one goes", async () => {
+    const [detail, setDetail] = createSignal(false);
+    await mount(() => (
+      <View>
+        <View testID="thumb" sharedTransitionTag="photo" />
+        <Show when={detail()}>
+          <View testID="hero" sharedTransitionTag="photo" />
+        </Show>
+      </View>
+    ));
+    const thumb = fabric.findByTestID(ROOT, "thumb");
+    fabric.setLayout(thumb, { x: 0, y: 0, width: 50, height: 50, pageX: 5, pageY: 6 });
+    setDetail(true);
+    await nextCommit();
+    const hero = fabric.findByTestID(ROOT, "hero");
+    expect(ui.sharedStarts).toEqual([[hero.tag, { x: 5, y: 6, width: 50, height: 50 }, SharedTransition.config]]);
+
+    fabric.setLayout(hero, { x: 0, y: 0, width: 400, height: 300, pageX: 0, pageY: 60 });
+    setDetail(false);
+    await nextCommit();
+    expect(ui.sharedStarts.at(-1)).toEqual([thumb.tag, { x: 0, y: 60, width: 400, height: 300 }, SharedTransition.config]);
+  });
+});

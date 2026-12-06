@@ -15,6 +15,17 @@ export interface Spec extends TurboModule {
    * native runs there when events arrive, serialized (`createSerializable`).
    */
   createApplier(uiRuntimeHolder: Object, dispatcher: Object): Object;
+  /**
+   * Layout transitions (cpp/LayoutAnimator.cpp, docs/transitions.md): animates the frame
+   * changes of the view with this tag with `config` (`{ type: "timing" | "spring", duration,
+   * delay, easing, mass, stiffness, damping, ..., mode }`) from its next commit on.
+   */
+  setLayoutTransition(tag: number, config: Object): void;
+  clearLayoutTransition(tag: number): void;
+  /** A shared transition: the view's next Insert animates from `rect` (page coordinates, as `measure` gives them). */
+  setSharedTransitionStart(tag: number, rect: Object, config: Object): void;
+  /** Counters, for tests and benchmarks. */
+  layoutTransitionStats(): Object;
 }
 
 export default TurboModuleRegistry.getEnforcing<Spec>("SolidUI");

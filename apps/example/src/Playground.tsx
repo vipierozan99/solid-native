@@ -11,6 +11,7 @@ import { SwipeDemo } from "./SwipeDemo";
 import { MotionDemo } from "./MotionDemo";
 import { SheetDemo } from "./SheetDemo";
 import { GalleryDemo } from "./GalleryDemo";
+import { TransitionsDemo } from "./TransitionsDemo";
 import { TextInputDemo } from "./TextInputDemo";
 import { ListDemo } from "./ListDemo";
 import { StackDemo } from "./StackDemo";
@@ -135,6 +136,12 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
         title: "Animation gallery",
         detail: "Easing curves side by side, spring presets, colors through withTiming and interpolateColor; all keep going with JS blocked",
         render: () => <GalleryDemo />,
+      },
+      {
+        id: "transitions",
+        title: "Transitions",
+        detail: "layout, entering and exiting props on a list and an accordion; tiles that open with sharedTransitionTag",
+        render: () => <TransitionsDemo />,
       },
     ],
   },

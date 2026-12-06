@@ -22,6 +22,10 @@ class SolidUIModule : public NativeSolidUICxxSpec<SolidUIModule> {
 
   jsi::Object createTarget(jsi::Runtime &rt, jsi::Object shadowNode);
   jsi::Object createApplier(jsi::Runtime &rt, jsi::Object uiRuntimeHolder, jsi::Object dispatcher);
+  void setLayoutTransition(jsi::Runtime &rt, double tag, jsi::Object config);
+  void clearLayoutTransition(jsi::Runtime &rt, double tag);
+  void setSharedTransitionStart(jsi::Runtime &rt, double tag, jsi::Object rect, jsi::Object config);
+  jsi::Object layoutTransitionStats(jsi::Runtime &rt);
 };
 
 } // namespace facebook::react

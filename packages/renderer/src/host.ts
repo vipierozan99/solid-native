@@ -1,4 +1,4 @@
-import { createRoot as createOwnerRoot, flush, getOwner, type Owner } from "solid-js";
+import { createRoot as createOwnerRoot, flush, getOwner, runWithOwner, type Owner } from "solid-js";
 import { getFabric, getSolidNative, type FabricUIManager, type MeasureCallback, type RawProps, type ShadowNode, type SolidNativeModule } from "./binding";
 import { flattenStyle, toNativeValue } from "./props";
 
@@ -26,18 +26,29 @@ export class HostNode {
   shadow: ShadowNode | null = null;
   /** The surface (root tag) its ShadowNode was created in, which Fabric fixes for its lifetime. */
   surface = -1;
+  /** The effective style (flattened): `userStyle` with `animStyle` over it. */
   style: Record<string, unknown> = {};
+  /** The `style` prop, flattened. */
+  userStyle: Record<string, unknown> = {};
+  /** An entering or exiting animation's style, laid over `userStyle` while it runs (docs/transitions.md). */
+  animStyle: Record<string, unknown> | null = null;
   /**
    * Style keys owned by the UI thread (see {@link setUIPropsHandler}): once a key has held a
    * UI value, its later values go to the handler too, never to the JS commit.
    */
   uiKeys: Set<string> | null = null;
+  /** How many children its ShadowNode has (`build`). */
+  shadowChildCount = 0;
   /** The UI-thread event handler props (`onScrollUI`, ...) it has had. */
   uiEvents: Set<string> | null = null;
   /** The reactive owner the node was created under: its lifetime, for UI-thread bindings. */
   owner: Owner | null = null;
-  /** Experimental (docs/layout-spike.md): runs when Solid removes the node, which stays until it calls `done`. */
+  /** Runs when Solid removes the node, which stays mounted until it calls `done` (docs/transitions.md). */
   exiting: ExitHandler | null = null;
+  /** Runs when the node is first inserted, before its first commit (docs/transitions.md). */
+  entering: EnterHandler | null = null;
+  /** Its entering has run (once per node). */
+  entered = false;
   /** Removed by Solid, still mounted while its exit runs. Solid never sees it again. */
   ghost = false;
 
@@ -79,6 +90,20 @@ export class HostNode {
     if (this.shadow && this.isAttached) getFabric().dispatchCommand(this.shadow, name, args);
   }
 
+  /**
+   * Its last committed layout, now, without committing: `null` if it has none. For reading
+   * where a node was before the pending changes (shared transitions).
+   */
+  measureCommitted(): LayoutRect | null {
+    let rect: LayoutRect | null = null;
+    if (this.shadow && this.isAttached) {
+      getFabric().measure(this.shadow, (x, y, width, height, pageX, pageY) => {
+        rect = { x, y, width, height, pageX, pageY };
+      });
+    }
+    return rect;
+  }
+
   /** Whether the node is in a surface's tree (it may not be committed yet). */
   get isAttached(): boolean {
     let node: HostNode = this;
@@ -104,6 +129,9 @@ export function releaseRoot(root: HostNode): void {
  */
 export function commit(): void {
   scheduled = false;
+  if (beforeCommitCallbacks.length > 0) {
+    for (const callback of beforeCommitCallbacks.splice(0)) callback();
+  }
   if (roots.size > 0) {
     const fabric = getFabric();
     for (const root of roots) commitRoot(root, fabric);
@@ -122,6 +150,45 @@ export function commit(): void {
   }
   if (failed) throw error;
 }
+
+/**
+ * Runs `callback` right before the next commit is built, while the last commit is still what
+ * `measureCommitted` reads. It may change the tree: the changes go in that commit.
+ */
+export function beforeCommit(callback: () => void): void {
+  beforeCommitCallbacks.push(callback);
+  if (!scheduled) {
+    scheduled = true;
+    scheduleCommit();
+  }
+}
+
+/**
+ * Handles prop `name` instead of sending it to native: for props a package implements, such
+ * as `layout` and `sharedTransitionTag` (@solid-native/animated). `value` is `undefined` when
+ * the prop is removed.
+ */
+export function registerPropHandler(name: string, handler: PropHandler): void {
+  propHandlers.set(name, handler);
+  // The package can load after nodes using the prop were made: Metro's inline requires run a
+  // module at its first use, which can be a later screen. Those values went to native; hand
+  // them over, parents first.
+  const visit = (node: HostNode): void => {
+    let value: unknown;
+    if (name in node.handlers) {
+      value = node.handlers[name];
+      delete node.handlers[name];
+    } else if (name in node.nativeProps) value = node.nativeProps[name];
+    if (value !== undefined) {
+      updateNativeProp(node, name, null);
+      handler(node, value);
+    }
+    for (const child of node.children) visit(child);
+  };
+  for (const root of roots) visit(root);
+}
+
+export type PropHandler = (node: HostNode, value: unknown) => void;
 
 /**
  * Runs `callback` right after the next commit, in the same rendering update, and makes sure
@@ -217,6 +284,7 @@ export const hostOps = {
       childrenChanged(parent);
       devtoolsHook?.inserted(parent, node);
     }
+    if (node.entering && !node.entered && !node.shadow) startEnter(node);
   },
   removeNode(parent: HostNode, node: HostNode): void {
     if (node.ghost || node.parent !== parent) return;
@@ -239,11 +307,20 @@ function setProperty(node: HostNode, name: string, value: unknown): void {
   // __self/__source come from React's dev JSX transforms (e.g. @react-native/babel-preset); __self
   // is the global object, which native would try to convert until it runs out of memory.
   if (name === "children" || name === "ref" || name === "__self" || name === "__source") return;
-  if (name === "style") return setStyle(node, value);
+  if (name === "style") {
+    node.userStyle = flattenStyle(value);
+    return applyStyle(node);
+  }
   if (name === "exiting") {
     node.exiting = typeof value === "function" ? (value as ExitHandler) : null;
     return;
   }
+  if (name === "entering") {
+    node.entering = typeof value === "function" ? (value as EnterHandler) : null;
+    return;
+  }
+  const propHandler = propHandlers.get(name);
+  if (propHandler) return propHandler(node, value ?? undefined);
   if (uiHandler?.event && uiEventType(name)) {
     (node.uiEvents ??= new Set()).add(name);
     return uiHandler.event(node, name, value ?? null);
@@ -267,17 +344,70 @@ function detach(parent: HostNode, node: HostNode): void {
   }
 }
 
-/** What an exit handler gets (experimental; docs/layout-spike.md). */
+/** A node's layout as `measure` reports it: `x`, `y` relative to its parent, `pageX`, `pageY` to the surface. */
+export interface LayoutRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  pageX: number;
+  pageY: number;
+}
+
+/** What an exit handler gets (docs/transitions.md). */
 export interface ExitContext {
   readonly node: HostNode;
   /** The node's last committed frame, relative to its parent. */
   readonly frame: { x: number; y: number; width: number; height: number };
+  /** Its style when it was removed (flattened), before it was pinned. */
+  readonly style: Readonly<Record<string, unknown>>;
   /** Sets style on the ghost, over its last style and the absolute position that pins it. */
   setStyle(style: Record<string, unknown>): void;
   /** Unmounts the ghost. */
   done(): void;
 }
 export type ExitHandler = (exit: ExitContext) => void;
+
+/** What an entering handler gets (docs/transitions.md). */
+export interface EnterContext {
+  readonly node: HostNode;
+  /** Its style (flattened), which the entering style is laid over. */
+  readonly style: Readonly<Record<string, unknown>>;
+  /** Lays `style` over the node's own until `done`; a `transform` goes before the node's own. */
+  setStyle(style: Record<string, unknown>): void;
+  /** Removes the entering style: the node's own shows again. */
+  done(): void;
+}
+export type EnterHandler = (enter: EnterContext) => void;
+
+/**
+ * Runs a node's entering handler, at its first insertion, under the node's owner, so the UI
+ * values it makes live as long as the node. Synchronously: what it sets goes in the node's
+ * first commit, so nothing shows before it.
+ */
+function startEnter(node: HostNode): void {
+  node.entered = true;
+  let finished = false;
+  const enter: EnterContext = {
+    node,
+    style: node.userStyle,
+    setStyle(style) {
+      if (finished) return;
+      node.animStyle = flattenStyle(style);
+      applyStyle(node);
+    },
+    done() {
+      if (finished) return;
+      finished = true;
+      if (node.ghost) return; // its exit owns the style now
+      node.animStyle = null;
+      applyStyle(node);
+    },
+  };
+  const run = () => node.entering!(enter);
+  if (node.owner) runWithOwner(node.owner, run);
+  else run();
+}
 
 /**
  * Experimental exit (docs/layout-animations-research.md, design A): keeps a node Solid removed
@@ -292,10 +422,14 @@ function startExit(parent: HostNode, node: HostNode): boolean {
   });
   if (!frame || (frame.width === 0 && frame.height === 0)) return false;
   node.ghost = true;
+  const style = node.userStyle;
   const base: Record<string, unknown> = {};
-  for (const key in node.style) if (!key.startsWith("margin")) base[key] = node.style[key];
+  for (const key in style) if (!key.startsWith("margin")) base[key] = style[key];
   const pin = { position: "absolute", left: frame.x, top: frame.y, width: frame.width, height: frame.height, margin: 0 };
-  setStyle(node, { ...base, ...pin });
+  // An entering animation still running stops with its owner; the exit starts from the node's own style.
+  node.userStyle = { ...base, ...pin };
+  node.animStyle = null;
+  applyStyle(node);
   // The node's owner is disposed (or about to be, in this flush): UI-thread bindings the exit
   // makes on the ghost live under an owner of their own, made with the handler's run below
   // (Solid doesn't allow making one here, in its render effect), until `done`.
@@ -304,8 +438,11 @@ function startExit(parent: HostNode, node: HostNode): boolean {
   const exit: ExitContext = {
     node,
     frame,
-    setStyle: (style) => {
-      if (!finished) setStyle(node, { ...base, ...pin, ...style });
+    style,
+    setStyle: (next) => {
+      if (finished) return;
+      node.animStyle = flattenStyle(next);
+      applyStyle(node);
     },
     done: () => {
       if (finished) return;
@@ -334,8 +471,17 @@ function startExit(parent: HostNode, node: HostNode): boolean {
   return true;
 }
 
-function setStyle(node: HostNode, style: unknown): void {
-  const next = flattenStyle(style);
+/** Sends the node's effective style: its own, with an entering or exiting style over it. */
+function applyStyle(node: HostNode): void {
+  const anim = node.animStyle;
+  if (!anim) return setStyle(node, node.userStyle);
+  const style = { ...node.userStyle, ...anim };
+  const own = node.userStyle.transform;
+  if (Array.isArray(anim.transform) && Array.isArray(own)) style.transform = [...anim.transform, ...own];
+  setStyle(node, style);
+}
+
+function setStyle(node: HostNode, next: Record<string, unknown>): void {
   let ui: Record<string, unknown> | undefined;
   for (const key in node.style) {
     if (key in next) continue;
@@ -481,9 +627,14 @@ function build(node: HostNode, rootTag: number, fabric: FabricUIManager): Shadow
     shadow = fabric.createNode(node.tag, node.viewName, rootTag, { ...node.nativeProps }, node);
     node.surface = rootTag;
     created++;
+    let count = 0;
     for (const child of node.children) {
-      if (!child.virtual) fabric.appendChild(shadow, build(child, rootTag, fabric));
+      if (!child.virtual) {
+        fabric.appendChild(shadow, build(child, rootTag, fabric));
+        count++;
+      }
     }
+    node.shadowChildCount = count;
   } else {
     // A rebuilt child always has a new ShadowNode, so the parent must point at it.
     const newChildren = node.childrenChanged || node.children.some((c) => c.dirty);
@@ -491,9 +642,16 @@ function build(node: HostNode, rootTag: number, fabric: FabricUIManager): Shadow
     if (newChildren || props) cloned++;
     if (newChildren) {
       const children = buildChildren(node, rootTag, fabric);
+      // Yoga takes a new child list with as many children as before as clean if each child's
+      // style equals the old one's at its index: rows with the same style that swap places
+      // keep their old frames. Appending one by one dirties the node, as React does.
+      const reordered = node.childrenChanged && children.length === node.shadowChildCount;
+      const given = reordered ? [] : children;
       shadow = props
-        ? fabric.cloneNodeWithNewChildrenAndProps(node.shadow, children, props)
-        : fabric.cloneNodeWithNewChildren(node.shadow, children);
+        ? fabric.cloneNodeWithNewChildrenAndProps(node.shadow, given, props)
+        : fabric.cloneNodeWithNewChildren(node.shadow, given);
+      if (reordered) for (const child of children) fabric.appendChild(shadow, child);
+      node.shadowChildCount = children.length;
     } else if (props) {
       shadow = fabric.cloneNodeWithNewProps(node.shadow, props);
     } else {
@@ -525,6 +683,8 @@ let scheduled = false;
 let callbackSetOn: SolidNativeModule | undefined;
 let uiHandler: UIPropsHandler | null = null;
 const afterCommitCallbacks: (() => void)[] = [];
+const beforeCommitCallbacks: (() => void)[] = [];
+const propHandlers = new Map<string, PropHandler>();
 const roots = new Set<HostNode>();
 
 /** The surfaces' roots, for the devtools (./devtools.ts). */

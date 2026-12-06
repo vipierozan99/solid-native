@@ -8,6 +8,8 @@ import {
   ref,
   setProp,
   spread,
+  type EnterHandler,
+  type ExitHandler,
   type HostNode,
   type JSX,
   type NativeSyntheticEvent,
@@ -27,6 +29,16 @@ export interface ViewProps {
   onTouchMove?: (event: NativeSyntheticEvent) => void;
   onTouchEnd?: (event: NativeSyntheticEvent) => void;
   onTouchCancel?: (event: NativeSyntheticEvent) => void;
+  /** Animates the view in when it's inserted (`FadeIn`, ... from @solid-native/animated; docs/transitions.md). */
+  entering?: EnterHandler;
+  /** Animates the view out when it's removed; it stays mounted until the animation ends (`FadeOut`, ...). */
+  exiting?: ExitHandler;
+  /** Animates the view's frame changes (`LinearTransition`, ... from @solid-native/animated). */
+  layout?: unknown;
+  /** A view mounted while another with the same tag is on screen flies from it (@solid-native/animated). */
+  sharedTransitionTag?: string;
+  /** The shared transition's timing (`SharedTransition`, a `LinearTransition` variant). */
+  sharedTransitionStyle?: unknown;
   [prop: string]: unknown;
 }
 

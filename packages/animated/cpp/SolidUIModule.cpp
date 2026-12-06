@@ -1,4 +1,5 @@
 #include "SolidUIModule.h"
+#include "LayoutAnimator.h"
 
 #include <deque>
 #include <mutex>
@@ -478,6 +479,46 @@ jsi::Object SolidUIModule::createApplier(jsi::Runtime &rt, jsi::Object uiRuntime
       worklets::Serializable::ValueType::WorkletType);
   return jsi::Object::createFromHostObject(
       rt, std::make_shared<Applier>(std::move(backend), &uiManager, std::move(uiRuntime), std::move(serializableDispatcher)));
+}
+
+void SolidUIModule::setLayoutTransition(jsi::Runtime &rt, double tag, jsi::Object config) {
+  if (auto animator = LayoutAnimator::forRuntime(rt)) {
+    animator->configure(static_cast<Tag>(tag), LayoutAnimator::Config::parse(jsi::dynamicFromValue(rt, jsi::Value(rt, config))));
+  }
+}
+
+void SolidUIModule::clearLayoutTransition(jsi::Runtime &rt, double tag) {
+  if (auto animator = LayoutAnimator::forRuntime(rt)) {
+    animator->configure(static_cast<Tag>(tag), std::nullopt);
+  }
+}
+
+void SolidUIModule::setSharedTransitionStart(jsi::Runtime &rt, double tag, jsi::Object rect, jsi::Object config) {
+  auto animator = LayoutAnimator::forRuntime(rt);
+  if (!animator) {
+    return;
+  }
+  auto number = [&](const char *key) { return static_cast<Float>(rect.getProperty(rt, key).asNumber()); };
+  Rect pageRect{.origin = {.x = number("x"), .y = number("y")}, .size = {.width = number("width"), .height = number("height")}};
+  animator->setSharedStart(
+      static_cast<Tag>(tag), pageRect, LayoutAnimator::Config::parse(jsi::dynamicFromValue(rt, jsi::Value(rt, config))));
+}
+
+jsi::Object SolidUIModule::layoutTransitionStats(jsi::Runtime &rt) {
+  jsi::Object out(rt);
+  auto animator = LayoutAnimator::forRuntime(rt);
+  if (!animator) {
+    return out;
+  }
+  auto s = animator->stats();
+  out.setProperty(rt, "started", static_cast<double>(s.started));
+  out.setProperty(rt, "retargeted", static_cast<double>(s.retargeted));
+  out.setProperty(rt, "moves", static_cast<double>(s.moves));
+  out.setProperty(rt, "shared", static_cast<double>(s.shared));
+  out.setProperty(rt, "finished", static_cast<double>(s.finished));
+  out.setProperty(rt, "frames", static_cast<double>(s.frames));
+  out.setProperty(rt, "animating", static_cast<double>(s.animating));
+  return out;
 }
 
 } // namespace facebook::react

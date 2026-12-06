@@ -10,13 +10,19 @@ export { For, Show, Switch, Match, Loading, Reveal, Repeat, Errored } from "soli
 export { flushSync, registerEventTypes, type GestureResponderEvent, type NativeSyntheticEvent, type PhasedEventType, type TouchEventPayload, type TouchPoint } from "./events";
 export {
   afterCommit,
+  beforeCommit,
   observeCommits,
+  registerPropHandler,
   setUIPropsHandler,
   uiEventType,
   type CommitStats,
+  type EnterContext,
+  type EnterHandler,
   type ExitContext,
   type ExitHandler,
   type HostNode,
+  type LayoutRect,
+  type PropHandler,
   type UIPropsHandler,
 } from "./host";
 export { flattenStyle, processColor, registerViewProps, type ViewPropsConfig } from "./props";

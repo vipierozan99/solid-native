@@ -124,7 +124,10 @@ describe("Modal", () => {
     ));
     const [host] = byView("RCTModalHostView");
     expect(host!.props).toMatchObject({ visible: true, animationType: "slide", presentationStyle: "fullScreen" });
-    expect(host!.children[0]!.props).toMatchObject({ backgroundColor: -1, flex: 1 });
+    // Its own window, so its own gesture root view (Android), around the content.
+    const root = host!.children[0]!;
+    expect(root.viewName).toBe("RNGestureHandlerRootView");
+    expect(root.children[0]!.props).toMatchObject({ backgroundColor: -1, flex: 1 });
 
     fabric.dispatchEvent(host!, "topRequestClose");
     await nextCommit();

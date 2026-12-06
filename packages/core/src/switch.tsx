@@ -1,6 +1,7 @@
 import { flush } from "solid-js";
 import Platform from "react-native/Libraries/Utilities/Platform";
 import { createElement, registerViewProps, type HostNode, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
+import { createNativeGesture, GestureDetector } from "@solid-native/gestures";
 import { forward } from "./forward";
 import { applyProps, type Style, type ViewProps } from "./index";
 
@@ -101,13 +102,15 @@ export function Switch(props: SwitchProps): JSX.Element {
       Object.assign(descriptors(platform), {
         accessibilityRole: "switch",
         onChange,
-        // A drag on the switch is the switch's: a scroll view doesn't take it over.
-        onStartShouldSetResponder: () => true,
-        onResponderTerminationRequest: () => false,
       }),
     ) as ViewProps,
   );
-  return node as HostNode;
+  // A drag on the switch is the switch's: a scroll view doesn't take it over (RNGH's Switch
+  // config).
+  return GestureDetector({
+    gesture: createNativeGesture({ shouldActivateOnStart: true, disallowInterruption: true, shouldCancelWhenOutside: false }),
+    children: node as unknown as JSX.Element,
+  });
 }
 
 /** A copy of `obj` that keeps its getters. */

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMemo, createSignal, Errored, Loading } from "solid-js";
 import { clearDevErrors, registerApp, setDevOverlay } from "@solid-native/renderer";
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
+import { FakeGestureHandler } from "@solid-native/gestures/testing";
 import { DevOverlay, RefreshControl, ScrollView, Text, View } from "@solid-native/core";
 import { hot, refreshRuntime } from "../../renderer/src/refresh";
 import { RETRY_DELAY, setSymbolicator } from "../../renderer/src/dev-errors";
@@ -13,10 +14,12 @@ const native = globalThis as unknown as {
   RN$stopSurface(rootTag: number): void;
 };
 let fabric: FakeFabric;
+let gh: FakeGestureHandler;
 let errorLog: typeof console.error;
 
 beforeEach(() => {
   fabric = new FakeFabric().install();
+  gh = new FakeGestureHandler(fabric).install();
   hot.enabled = true;
   setDevOverlay(DevOverlay);
   errorLog = console.error;
@@ -121,8 +124,7 @@ describe("dev overlay", () => {
     await nextCommit();
     expect(text()).toContain("Compile error");
     expect(text()).toContain("TransformError SyntaxError: Unexpected token (42:55)");
-    fabric.dispatchEvent(fabric.findByTestID(ROOT, "devOverlayDismiss"), "topTouchStart");
-    fabric.dispatchEvent(fabric.findByTestID(ROOT, "devOverlayDismiss"), "topTouchEnd");
+    gh.press(fabric.findByTestID(ROOT, "devOverlayDismiss"));
     await nextCommit();
     expect(has("devOverlay")).toBe(false);
     expect(has("screen")).toBe(true);
@@ -185,8 +187,7 @@ describe("dev overlay", () => {
     expect(text()).toContain('> 13 |   throw new Error(\\"boom\\");');
     expect(text()).not.toContain("\\u001b");
 
-    fabric.dispatchEvent(fabric.findByTestID(ROOT, "devOverlayFrames"), "topTouchStart");
-    fabric.dispatchEvent(fabric.findByTestID(ROOT, "devOverlayFrames"), "topTouchEnd");
+    gh.press(fabric.findByTestID(ROOT, "devOverlayFrames"));
     await nextCommit();
     expect(text()).toContain("createComponent (node_modules/@solid-native/renderer/src/renderer.ts:40:3)");
     expect(text()).toContain("Hide framework frames");

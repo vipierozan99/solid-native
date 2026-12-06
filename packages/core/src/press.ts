@@ -1,0 +1,262 @@
+import { createContext, onCleanup, useContext } from "solid-js";
+import { createTapGesture, type AnyGesture, type TapGesture } from "@solid-native/gestures";
+import type { GestureResponderEvent, HostNode } from "@solid-native/renderer";
+import SoundManager from "react-native/Libraries/Components/Sound/SoundManager";
+import Platform from "react-native/Libraries/Utilities/Platform";
+
+export type Rect = { top?: number; left?: number; right?: number; bottom?: number };
+export type RectOrSize = Rect | number;
+
+export interface PressConfig {
+  disabled?: boolean | null;
+  /** Extends where a press can start beyond the view. */
+  hitSlop?: RectOrSize | null;
+  /** How far beyond `hitSlop` the finger can go and still be pressing (default 20, 30 below). */
+  pressRectOffset?: RectOrSize | null;
+  android_disableSound?: boolean | null;
+  /** Ms from press in to `onLongPress` (default 500). */
+  delayLongPress?: number | null;
+  /** Ms from touch down to press in. */
+  delayPressIn?: number | null;
+  delayPressOut?: number | null;
+  /** The pressed state lasts at least this long (default 130 ms), so a quick tap shows. */
+  minPressDuration?: number | null;
+  onPress?: ((event: GestureResponderEvent) => unknown) | null;
+  onPressIn?: ((event: GestureResponderEvent) => unknown) | null;
+  onPressOut?: ((event: GestureResponderEvent) => unknown) | null;
+  onLongPress?: ((event: GestureResponderEvent) => unknown) | null;
+  /** Measure the view for the press rect (default true). Text spans have no frame to measure. */
+  measure?: boolean;
+  simultaneousWith?: AnyGesture | readonly AnyGesture[];
+  requireToFail?: AnyGesture | readonly AnyGesture[];
+  block?: AnyGesture | readonly AnyGesture[];
+}
+
+const DEFAULT_LONG_PRESS_DELAY = 500;
+const DEFAULT_MIN_PRESS_DURATION = 130;
+const DEFAULT_PRESS_RECT_OFFSETS = { bottom: 30, left: 20, right: 20, top: 20 };
+/** Moving farther than this from where the press began cancels the long press. */
+const LONG_PRESS_DEACTIVATION_DISTANCE = 10;
+const NEVER = 2147483647;
+
+type Timeout = ReturnType<typeof setTimeout>;
+
+/**
+ * A press, as RN's Pressability does it (press in after `delayPressIn`, out when the finger
+ * leaves the press rect and back in when it returns, long press, a minimum pressed duration),
+ * on a gesture (docs/gestures.md): a tap that never fails on its own. If any other gesture
+ * activates (a scroll view, a swipe), RNGH cancels the tap and the press ends without
+ * `onPress`, so a press can't fire after something else took the touch.
+ *
+ * `node` is the pressed view, measured when a press begins for the press rect.
+ */
+export function createPress(node: () => HostNode | undefined, config: PressConfig): Press {
+  const parent = useContext(PressScopeContext);
+  let yielded = false; // a press inside it has the touch
+  let pressing = false; // a touch is down on it
+  let inside = false; // within the press rect
+  let active = false; // pressed in (onPressIn called, onPressOut not yet)
+  let longPressed = false;
+  let size: { width: number; height: number } | undefined;
+  let start: { x: number; y: number } | undefined;
+  let activatedAt = 0;
+  let pressInTimer: Timeout | undefined;
+  let longPressTimer: Timeout | undefined;
+  let last: GestureResponderEvent | undefined;
+
+  const clearTimers = () => {
+    clearTimeout(pressInTimer);
+    clearTimeout(longPressTimer);
+    pressInTimer = longPressTimer = undefined;
+  };
+
+  // Unmounted: timers that race with it must not call back.
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+    clearTimers();
+  });
+
+  const activate = (event: GestureResponderEvent) => {
+    if (active || disposed) return;
+    active = true;
+    activatedAt = Date.now();
+    config.onPressIn?.(event);
+  };
+  const deactivate = (event: GestureResponderEvent) => {
+    if (!active) return;
+    active = false;
+    const onPressOut = config.onPressOut;
+    if (!onPressOut) return;
+    const minimum = Math.max(0, config.minPressDuration ?? DEFAULT_MIN_PRESS_DURATION);
+    const wait = Math.max(minimum - (Date.now() - activatedAt), Math.max(0, config.delayPressOut ?? 0));
+    if (wait > 0) setTimeout(() => disposed || onPressOut(event), wait);
+    else if (!disposed) onPressOut(event);
+  };
+  const end = (event: GestureResponderEvent | undefined) => {
+    clearTimers();
+    if (event) deactivate(event);
+    pressing = inside = longPressed = false;
+    start = size = undefined;
+  };
+
+  // Like RN's responder, only the innermost press presses: one that begins makes the presses
+  // around it yield for that touch, in whichever order their gestures began.
+  const scope: PressScope = {
+    yield() {
+      yielded = true;
+      if (pressing) end(last);
+      parent?.yield();
+    },
+    release() {
+      yielded = false;
+      parent?.release();
+    },
+  };
+
+  const tap = createTapGesture({
+    maxDuration: NEVER,
+    shouldCancelWhenOutside: false,
+    get enabled() {
+      return config.disabled !== true;
+    },
+    get hitSlop() {
+      return config.hitSlop ?? undefined;
+    },
+    get simultaneousWith() {
+      return config.simultaneousWith;
+    },
+    get requireToFail() {
+      return config.requireToFail;
+    },
+    get block() {
+      return config.block;
+    },
+    onBegin: (e) => {
+      if (yielded) return;
+      parent?.yield();
+      const view = node();
+      const event = pressEvent(view, e);
+      last = event;
+      pressing = inside = true;
+      longPressed = false;
+      start = { x: e.absoluteX, y: e.absoluteY };
+      size = undefined;
+      if (config.measure !== false) view?.measure((_x, _y, width, height) => width + height > 0 && (size = { width, height }));
+      const delayPressIn = Math.max(0, config.delayPressIn ?? 0);
+      if (delayPressIn > 0) {
+        pressInTimer = setTimeout(() => {
+          pressInTimer = undefined;
+          if (inside) activate(last ?? event);
+        }, delayPressIn);
+      }
+      else activate(event);
+      if (config.onLongPress) {
+        const delay = Math.max(10, config.delayLongPress ?? DEFAULT_LONG_PRESS_DELAY - delayPressIn);
+        longPressTimer = setTimeout(() => {
+          longPressTimer = undefined;
+          if (!pressing || !inside || disposed) return;
+          activate(last ?? event);
+          longPressed = true;
+          config.onLongPress?.(last ?? event);
+        }, delay + delayPressIn);
+      }
+    },
+    onTouchesMove: (e) => {
+      if (!pressing) return;
+      const touch = e.allTouches[0];
+      if (!touch) return;
+      const event = pressEvent(node(), touch);
+      last = event;
+      if (start && Math.hypot(touch.absoluteX - start.x, touch.absoluteY - start.y) > LONG_PRESS_DEACTIVATION_DISTANCE) {
+        clearTimeout(longPressTimer);
+        longPressTimer = undefined;
+      }
+      const nowInside = withinPressRect(touch, size, config);
+      if (nowInside === inside) return;
+      inside = nowInside;
+      if (inside) {
+        // Back in: pressed again, unless the press in delay is still running (it presses then).
+        if (!pressInTimer) activate(event);
+      } else {
+        clearTimeout(longPressTimer);
+        longPressTimer = undefined;
+        deactivate(event);
+      }
+    },
+    // Released with nothing else having taken the touch.
+    onActivate: (e) => {
+      const event = pressEvent(node(), e);
+      if (!pressing || !inside) return end(event);
+      // Released before the press in delay: show the press anyway.
+      activate(event);
+      const canceledByLongPress = longPressed && config.onLongPress != null;
+      if (!canceledByLongPress && config.onPress && !disposed) {
+        if (Platform.OS === "android" && config.android_disableSound !== true) SoundManager.playTouchSound();
+        config.onPress(event);
+      }
+      end(event);
+    },
+    // Ended either way; cancelled when another gesture took the touch.
+    onFinalize: (e) => {
+      if (pressing) {
+        end(pressEvent(node(), e));
+        parent?.release();
+      }
+      yielded = false;
+    },
+  });
+  return { gesture: tap, scope };
+}
+
+export interface PressScope {
+  /** A press inside began: stop pressing, and ignore this touch. */
+  yield(): void;
+  /** That press ended. */
+  release(): void;
+}
+
+export interface Press {
+  gesture: TapGesture;
+  /** Provide it to the pressable's children (`PressScopeContext`), so presses inside take precedence. */
+  scope: PressScope;
+}
+
+/** The press around: a press that begins makes it yield. */
+export const PressScopeContext = createContext<PressScope | null>(null);
+
+/** Whether a touch at `touch` (in the view's coordinates) is within the press rect. */
+function withinPressRect(touch: { x: number; y: number }, size: { width: number; height: number } | undefined, config: PressConfig): boolean {
+  if (!size) return true; // not measured yet
+  const slop = normalizeRect(config.hitSlop) ?? {};
+  const offset = normalizeRect(config.pressRectOffset) ?? {};
+  const left = -(slop.left ?? 0) - (offset.left ?? DEFAULT_PRESS_RECT_OFFSETS.left);
+  const top = -(slop.top ?? 0) - (offset.top ?? DEFAULT_PRESS_RECT_OFFSETS.top);
+  const right = size.width + (slop.right ?? 0) + (offset.right ?? DEFAULT_PRESS_RECT_OFFSETS.right);
+  const bottom = size.height + (slop.bottom ?? 0) + (offset.bottom ?? DEFAULT_PRESS_RECT_OFFSETS.bottom);
+  return touch.x > left && touch.x < right && touch.y > top && touch.y < bottom;
+}
+
+export function normalizeRect(rectOrSize: RectOrSize | null | undefined): Rect | null | undefined {
+  return typeof rectOrSize === "number" ? { top: rectOrSize, left: rectOrSize, right: rectOrSize, bottom: rectOrSize } : rectOrSize;
+}
+
+/** RN's press event (a `GestureResponderEvent`) from a gesture's pointer data. */
+function pressEvent(node: HostNode | undefined, e: { x: number; y: number; absoluteX: number; absoluteY: number }): GestureResponderEvent {
+  const touch = {
+    identifier: 0,
+    pageX: e.absoluteX,
+    pageY: e.absoluteY,
+    locationX: e.x,
+    locationY: e.y,
+    target: node?.tag ?? -1,
+    timestamp: Date.now(),
+  };
+  return {
+    type: "press",
+    nativeEvent: { ...touch, touches: [touch], changedTouches: [touch] },
+    target: node as HostNode,
+    currentTarget: node as HostNode,
+    stopPropagation() {},
+  };
+}

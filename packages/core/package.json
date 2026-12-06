@@ -7,13 +7,20 @@
   "exports": {
     ".": "./src/index.ts"
   },
-  "files": ["src"],
+  "files": [
+    "src"
+  ],
   "peerDependencies": {
     "@solid-native/renderer": "workspace:*",
-    "solid-js": "^2.0.4"
+    "solid-js": "^2.0.4",
+    "react-native-gesture-handler": "~3.5.1"
   },
   "devDependencies": {
     "@solid-native/renderer": "workspace:*",
-    "solid-js": "2.0.4"
+    "solid-js": "2.0.4",
+    "react-native-gesture-handler": "3.5.1"
+  },
+  "dependencies": {
+    "@solid-native/gestures": "workspace:*"
   }
 }

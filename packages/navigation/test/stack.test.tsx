@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "@solid-native/renderer";
 import { BackHandler, FakeFabric, type FakeNode } from "@solid-native/renderer/testing";
+import { FakeGestureHandler } from "@solid-native/gestures/testing";
 import { nativeComponent, Pressable, Text, View } from "@solid-native/core";
 import { Stack, useNavigation, type Navigation } from "@solid-native/navigation";
 
@@ -8,9 +9,12 @@ const ROOT = 31;
 let fabric: FakeFabric;
 let dispose: (() => void) | undefined;
 
+let gh: FakeGestureHandler;
+
 beforeEach(() => {
   vi.useFakeTimers();
   fabric = new FakeFabric().install();
+  gh = new FakeGestureHandler(fabric).install();
 });
 
 afterEach(() => {
@@ -97,8 +101,7 @@ describe("Stack", () => {
     await mount(app);
     nav.push("detail", { id: 1 });
     await settle();
-    fabric.touch(fabric.findByTestID(ROOT, "rename-1"), "Start");
-    fabric.touch(fabric.findByTestID(ROOT, "rename-1"), "End");
+    gh.press(fabric.findByTestID(ROOT, "rename-1"));
     await settle();
     expect(header(screens()[1]!).props.title).toBe("Renamed");
     expect(header(screens()[0]!).props.title).toBe("Home");

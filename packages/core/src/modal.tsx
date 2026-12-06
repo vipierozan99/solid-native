@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
 import { createElement, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
+import { GestureHandlerRootView } from "@solid-native/gestures";
 import { forward } from "./forward";
 import { applyProps, View, type Style, type ViewProps } from "./index";
 
@@ -60,22 +61,25 @@ function ModalHost(props: ModalProps): JSX.Element {
         return props.presentationStyle ?? (props.transparent ? "overFullScreen" : "fullScreen");
       },
       style: MODAL,
-      // Touches inside don't reach the app's responders behind it.
-      onStartShouldSetResponder: () => true,
+      // A window of its own: on Android, gestures inside need their own root view.
       get children() {
-        return View({
-          collapsable: false,
-          get style(): Style {
-            return [CONTAINER, props.style, props.transparent ? { backgroundColor: "transparent" } : props.backdropColor ? { backgroundColor: props.backdropColor } : null];
-          },
-          get children() {
-            return props.children;
-          },
-        });
+        return GestureHandlerRootView({ get children() { return content(); } });
       },
     }) as ViewProps,
   );
   return node;
+
+  function content(): JSX.Element {
+    return View({
+      collapsable: false,
+      get style(): Style {
+        return [CONTAINER, props.style, props.transparent ? { backgroundColor: "transparent" } : props.backdropColor ? { backgroundColor: props.backdropColor } : null];
+      },
+      get children() {
+        return props.children;
+      },
+    });
+  }
 }
 
 const OWN = new Set(["visible", "animationType", "presentationStyle", "backdropColor", "style", "children"]);

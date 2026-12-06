@@ -50,6 +50,7 @@ export default defineConfig({
   ssr: { resolve: { conditions, externalConditions: conditions } },
   test: {
     include: ["{packages,apps}/*/test/**/*.test.{ts,tsx}"],
+    setupFiles: ["packages/gestures/test/setup.ts"],
     server: { deps: { inline: [/solid-js/, /@solidjs\//] } },
   },
 });

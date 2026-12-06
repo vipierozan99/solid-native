@@ -38,6 +38,9 @@ importers:
       '@solid-native/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@solid-native/gestures':
+        specifier: workspace:*
+        version: link:../../packages/gestures
       '@solid-native/navigation':
         specifier: workspace:*
         version: link:../../packages/navigation
@@ -128,10 +131,17 @@ importers:
         version: 0.14.1(@babel/core@7.29.17)(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(react-native@0.88.1(@babel/core@7.29.17)(@react-native-community/cli@20.2.0(typescript@7.0.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
 
   packages/core:
+    dependencies:
+      '@solid-native/gestures':
+        specifier: workspace:*
+        version: link:../gestures
     devDependencies:
       '@solid-native/renderer':
         specifier: workspace:*
         version: link:../renderer
+      react-native-gesture-handler:
+        specifier: 3.5.1
+        version: 3.5.1(react-native@0.88.1(@babel/core@7.29.17)(@react-native-community/cli@20.2.0(typescript@7.0.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       solid-js:
         specifier: 2.0.4
         version: 2.0.4
@@ -150,6 +160,18 @@ importers:
         specifier: 2.0.4
         version: 2.0.4
 
+  packages/gestures:
+    devDependencies:
+      '@solid-native/renderer':
+        specifier: workspace:*
+        version: link:../renderer
+      react-native-gesture-handler:
+        specifier: 3.5.1
+        version: 3.5.1(react-native@0.88.1(@babel/core@7.29.17)(@react-native-community/cli@20.2.0(typescript@7.0.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+      solid-js:
+        specifier: 2.0.4
+        version: 2.0.4
+
   packages/metro-config:
     dependencies:
       '@solid-native/renderer':
@@ -164,6 +186,9 @@ importers:
       '@solid-native/core':
         specifier: workspace:*
         version: link:../core
+      '@solid-native/gestures':
+        specifier: workspace:*
+        version: link:../gestures
       '@solid-native/renderer':
         specifier: workspace:*
         version: link:../renderer

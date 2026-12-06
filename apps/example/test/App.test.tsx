@@ -1,24 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "@solid-native/renderer";
 import { FakeFabric, type FakeNode } from "@solid-native/renderer/testing";
+import { FakeGestureHandler } from "@solid-native/gestures/testing";
 import { App, ASYNC_DELAY_MS } from "../src/App";
 
 const ROOT = 1;
 let fabric: FakeFabric;
+let gh: FakeGestureHandler;
 let dispose: () => void;
 
 const textOf = (node: FakeNode): string =>
   node.viewName === "RCTRawText" ? String(node.props.text) : node.children.map(textOf).join("");
 const text = (testID: string) => textOf(fabric.findByTestID(ROOT, testID));
-const tap = (testID: string) => {
-  const node = fabric.findByTestID(ROOT, testID);
-  fabric.touch(node, "Start");
-  fabric.touch(node, "End");
-};
+const tap = (testID: string) => gh.press(fabric.findByTestID(ROOT, testID));
 
 beforeEach(async () => {
   vi.useFakeTimers();
   fabric = new FakeFabric().install();
+  gh = new FakeGestureHandler(fabric).install();
   dispose = render(() => <App />, ROOT);
   await vi.advanceTimersByTimeAsync(0);
 });
@@ -39,11 +38,11 @@ describe("example app", () => {
   it("adds 10 on a long press of +, and shows the pressed style while held", async () => {
     const button = () => fabric.findByTestID(ROOT, "increment");
     const idleColor = button().props.backgroundColor;
-    fabric.touch(button(), "Start");
+    gh.pressIn(button());
     expect(button().props.backgroundColor).not.toBe(idleColor);
 
     await vi.advanceTimersByTimeAsync(500);
-    fabric.touch(button(), "End");
+    gh.release(button());
     await vi.advanceTimersByTimeAsync(0);
     expect(text("count")).toBe("Count: 10");
     expect(button().props.backgroundColor).toBe(idleColor);

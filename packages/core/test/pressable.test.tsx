@@ -3,6 +3,7 @@ import { createSignal } from "solid-js";
 import { render } from "@solid-native/renderer";
 import { FakeFabric, SoundManager } from "@solid-native/renderer/testing";
 import { Pressable, Text } from "@solid-native/core";
+import { FakeGestureHandler, State, TouchEventType } from "@solid-native/gestures/testing";
 
 const ROOT = 21;
 const LAYOUT = { x: 0, y: 0, width: 100, height: 40, pageX: 0, pageY: 0 };
@@ -11,16 +12,17 @@ const FAR_OUTSIDE = { pageX: 500, pageY: 500 };
 let fabric: FakeFabric;
 let dispose: (() => void) | undefined;
 let log: string[];
+let gh: FakeGestureHandler;
 
 beforeEach(() => {
   vi.useFakeTimers();
   fabric = new FakeFabric().install();
+  gh = new FakeGestureHandler(fabric).install();
   log = [];
   SoundManager.touchSounds = 0;
 });
 
 afterEach(() => {
-  if (fabric.root(ROOT)?.length) fabric.touch(fabric.root(ROOT)![0]!, "Cancel");
   dispose?.();
   dispose = undefined;
   vi.useRealTimers();
@@ -33,8 +35,21 @@ async function mount(app: () => unknown): Promise<void> {
 }
 
 const node = (testID: string) => fabric.findByTestID(ROOT, testID);
-const touch = (testID: string, phase: "Start" | "Move" | "End" | "Cancel", point = INSIDE) =>
-  fabric.touch(node(testID), phase, point);
+/**
+ * What RNGH sends a pressable's tap when a finger goes down on it, moves, lifts (the tap
+ * recognizes) or is taken by another gesture. The view is at 0,0, so view and page coordinates
+ * match.
+ */
+function touch(testID: string, phase: "Start" | "Move" | "End" | "Cancel", point = INSIDE): void {
+  const [tag] = gh.tagsAround(ROOT, testID);
+  const data = { x: point.pageX, y: point.pageY, absoluteX: point.pageX, absoluteY: point.pageY };
+  if (phase === "Start") gh.setState(tag!, State.BEGAN, data);
+  else if (phase === "Move") gh.touches(tag!, TouchEventType.TOUCHES_MOVE, [data]);
+  else if (phase === "End") {
+    gh.setState(tag!, State.ACTIVE, data);
+    gh.setState(tag!, State.END, data);
+  } else gh.setState(tag!, State.CANCELLED, data);
+}
 
 /** Handlers that log `<name>:<event>`. */
 function logged(name: string) {
@@ -127,7 +142,13 @@ describe("Pressable", () => {
     expect(log).toEqual(["btn:pressIn", "btn:press"]);
   });
 
-  it("doesn't press when native cancels the touch", async () => {
+  it("is a tap that never fails on its own, so other gestures decide", async () => {
+    await mount(() => <Pressable testID="btn" hitSlop={8} {...logged("btn")} />);
+    const [tag] = gh.tagsAround(ROOT, "btn");
+    expect(gh.handler(tag!).config).toMatchObject({ maxDurationMs: 2147483647, shouldCancelWhenOutside: false, needsPointerData: true, hitSlop: 8 });
+  });
+
+  it("doesn't press when another gesture takes the touch", async () => {
     await mount(() => <Pressable testID="btn" {...logged("btn")} />);
 
     touch("btn", "Start");
@@ -143,10 +164,29 @@ describe("Pressable", () => {
       </Pressable>
     ));
 
+    // Both taps begin; the inner one recognizes, which cancels the outer one.
     touch("inner", "Start");
+    touch("outer", "Start");
     touch("inner", "End");
+    touch("outer", "Cancel");
     await vi.advanceTimersByTimeAsync(130);
     expect(log).toEqual(["inner:pressIn", "inner:press", "inner:pressOut"]);
+
+    // In the other order, the outer one lets go when the inner one begins (its press out
+    // waits out the minimum pressed duration).
+    log.length = 0;
+    touch("outer", "Start");
+    touch("inner", "Start");
+    touch("inner", "End");
+    touch("outer", "Cancel");
+    await vi.advanceTimersByTimeAsync(130);
+    expect(log).toEqual(["outer:pressIn", "inner:pressIn", "inner:press", "outer:pressOut", "inner:pressOut"]);
+
+    // The next touch on the outer one alone presses it.
+    log.length = 0;
+    touch("outer", "Start");
+    touch("outer", "End");
+    expect(log).toEqual(["outer:pressIn", "outer:press"]);
   });
 
   it("stops calling handlers once unmounted mid-press", async () => {

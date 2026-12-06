@@ -1,7 +1,8 @@
-import { createMemo, createSignal, omit, onCleanup, untrack } from "solid-js";
-import type { GestureResponderEvent, JSX } from "@solid-native/renderer";
+import { createSignal, omit, untrack } from "solid-js";
+import { GestureDetector, type AnyGesture } from "@solid-native/gestures";
+import type { GestureResponderEvent, HostNode, JSX, NativeSyntheticEvent } from "@solid-native/renderer";
 import { View, type Style } from "./index";
-import { Pressability, type RectOrSize } from "./pressability";
+import { createPress, PressScopeContext, type RectOrSize } from "./press";
 
 export interface PressableState {
   readonly pressed: boolean;
@@ -17,7 +18,7 @@ export interface PressableProps {
   onLongPress?: (event: GestureResponderEvent) => void;
   /** Ms from press in to `onLongPress`. Defaults to 500. */
   delayLongPress?: number;
-  /** Ms from touch start to press in, so a scroll can claim the touch first. */
+  /** Ms from touch start to press in. */
   unstable_pressDelay?: number;
   disabled?: boolean;
   /** Extends the touchable area beyond the view's bounds. */
@@ -25,13 +26,21 @@ export interface PressableProps {
   /** How far a touch can move outside `hitSlop` before the press is cancelled. */
   pressRetentionOffset?: RectOrSize;
   android_disableSound?: boolean;
-  /** Whether a parent (e.g. a scroll view) can take over the touch. Defaults to true. */
-  cancelable?: boolean;
+  /** Gestures the press may be recognized together with (e.g. a pan on a parent). */
+  simultaneousWith?: AnyGesture | readonly AnyGesture[];
+  /** Gestures that must fail before the press begins. */
+  requireToFail?: AnyGesture | readonly AnyGesture[];
+  /** Gestures that wait for the press to fail. */
+  block?: AnyGesture | readonly AnyGesture[];
   testID?: string;
   [prop: string]: unknown;
 }
 
-/** RN's `Pressable` on top of the ported `Pressability`. TODO: android_ripple, hover, focus props. */
+/**
+ * RN's `Pressable`, on a gesture (docs/gestures.md): it takes part in the same arbitration as
+ * scroll views and your gestures. When a parent scroll view or swipe takes the touch, the press
+ * ends without `onPress`. TODO: android_ripple, hover, focus props.
+ */
 export function Pressable(props: PressableProps): JSX.Element {
   const [pressed, setPressed] = createSignal(false);
   const state: PressableState = {
@@ -39,10 +48,10 @@ export function Pressable(props: PressableProps): JSX.Element {
       return pressed();
     },
   };
+  let view: HostNode | undefined;
 
-  // Getters so the latest props are read at event time, like RN's per-render `configure`.
-  const pressability = new Pressability({
-    get cancelable() { return props.cancelable; },
+  // Getters so the latest props are read at event time.
+  const { gesture, scope } = createPress(() => view, {
     get disabled() { return props.disabled; },
     get hitSlop() { return props.hitSlop; },
     get pressRectOffset() { return props.pressRetentionOffset; },
@@ -51,6 +60,9 @@ export function Pressable(props: PressableProps): JSX.Element {
     get delayPressIn() { return props.unstable_pressDelay; },
     get onLongPress() { return props.onLongPress; },
     get onPress() { return props.onPress; },
+    get simultaneousWith() { return props.simultaneousWith; },
+    get requireToFail() { return props.requireToFail; },
+    get block() { return props.block; },
     onPressIn: (event) => {
       setPressed(true);
       props.onPressIn?.(event);
@@ -60,25 +72,40 @@ export function Pressable(props: PressableProps): JSX.Element {
       props.onPressOut?.(event);
     },
   });
-  onCleanup(() => pressability.reset());
 
   const rest = omit(props, ...OWN_PROPS);
-  const children = createMemo(() => {
+  // Made under the scope's provider, so presses inside see it.
+  const children = () => {
     const children = props.children;
     return typeof children === "function" ? untrack(() => children(state)) : children;
-  });
+  };
 
   return (
-    <View
-      {...rest}
-      {...pressability.getEventHandlers()}
-      accessible={props.accessible !== false}
-      hitSlop={props.hitSlop}
-      style={typeof props.style === "function" ? props.style(state) : props.style}
-    >
-      {children()}
-    </View>
+    <GestureDetector gesture={gesture}>
+      <View
+        {...rest}
+        ref={(node: HostNode) => (view = node)}
+        accessible={props.accessible !== false}
+        hitSlop={props.hitSlop}
+        onClick={(event: NativeSyntheticEvent) => onAccessibilityClick(event, props)}
+        style={typeof props.style === "function" ? props.style(state) : props.style}
+      >
+        <PressScopeContext value={scope}>{children()}</PressScopeContext>
+      </View>
+    </GestureDetector>
   );
+}
+
+/** A click that isn't a touch: accessibility actions (TalkBack's double tap) press too. */
+function onAccessibilityClick(event: NativeSyntheticEvent, props: PressableProps): void {
+  // Clicks from pointer events would fire onPress a second time.
+  if (Object.prototype.hasOwnProperty.call(event?.nativeEvent ?? {}, "pointerType")) return;
+  // Only on the real target, not nested pressables.
+  if (event?.currentTarget !== event?.target) {
+    event?.stopPropagation();
+    return;
+  }
+  if (props.onPress != null && props.disabled !== true) props.onPress(event as unknown as GestureResponderEvent);
 }
 
 const OWN_PROPS = [
@@ -91,7 +118,10 @@ const OWN_PROPS = [
   "delayLongPress",
   "unstable_pressDelay",
   "disabled",
+  "hitSlop",
   "pressRetentionOffset",
   "android_disableSound",
-  "cancelable",
+  "simultaneousWith",
+  "requireToFail",
+  "block",
 ] as const;

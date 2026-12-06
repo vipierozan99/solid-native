@@ -10,6 +10,7 @@
   "dependencies": {
     "@solid-native/animated": "workspace:*",
     "@solid-native/core": "workspace:*",
+    "@solid-native/gestures": "workspace:*",
     "@solid-native/navigation": "workspace:*",
     "@solid-native/renderer": "workspace:*",
     "react": "19.3.0",

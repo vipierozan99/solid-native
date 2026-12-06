@@ -42,6 +42,12 @@ const appRegistry = {
  * overlay, which is drawn over it (./dev-errors.ts).
  */
 function root(App: (props: object) => JSX.Element, props: object): JSX.Element {
+  // The wrapper (a gesture root view) holds the overlay too: its buttons are pressables.
+  const wrap = surfaceWrapper ?? loadWrapper();
+  return wrap ? wrap(() => surfaceContent(App, props)) : surfaceContent(App, props);
+}
+
+function surfaceContent(App: (props: object) => JSX.Element, props: object): JSX.Element {
   const app = () => createComponent(App as never, props) as JSX.Element;
   if (!hot.enabled) return app();
   const guarded = devBoundary(app);
@@ -53,6 +59,30 @@ function root(App: (props: object) => JSX.Element, props: object): JSX.Element {
 }
 
 declare const require: ((id: string) => unknown) | undefined;
+
+let surfaceWrapper: ((app: () => JSX.Element) => JSX.Element) | undefined;
+
+/**
+ * Sets what every surface's app renders inside: `@solid-native/gestures` sets RNGH's root view
+ * (docs/gestures.md, decision 4).
+ */
+export function setSurfaceWrapper(wrapper: (app: () => JSX.Element) => JSX.Element): void {
+  surfaceWrapper = wrapper;
+}
+
+/**
+ * Loads @solid-native/gestures, which sets the wrapper, before the first surface renders:
+ * Metro's inline requires would otherwise load it only when the app first makes a gesture,
+ * inside the root view it needed. Optional: an app without it has no wrapper.
+ */
+function loadWrapper(): ((app: () => JSX.Element) => JSX.Element) | undefined {
+  try {
+    if (typeof require === "function") require("@solid-native/gestures");
+  } catch {
+    // Not installed.
+  }
+  return surfaceWrapper;
+}
 
 /** Loads core, which registers its DevOverlay. Optional: an app without core has no overlay. */
 function loadOverlay(): (() => JSX.Element) | undefined {

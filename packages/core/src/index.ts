@@ -1,5 +1,6 @@
 import { $PROXY, untrack } from "solid-js";
 import Platform from "react-native/Libraries/Utilities/Platform";
+import { createNativeGesture, GestureDetector, InterceptingGestureDetector, type NativeGesture } from "@solid-native/gestures";
 import {
   createElement,
   effect,
@@ -54,24 +55,14 @@ export function View(props: ViewProps): JSX.Element {
   return node;
 }
 
-export interface TextProps extends ViewProps {
-  numberOfLines?: number;
-}
-
-/**
- * Nested `<Text>` must be `RCTVirtualText` (a span inside the outer paragraph), like RN's
- * `TextAncestorContext`. The host tree decides that when the node is inserted under a text
- * container (`insertNode` in @solid-native/renderer), so `Text` needs no context provider.
- * Raw strings are only legal under either of them.
- */
-export function Text(props: TextProps): JSX.Element {
-  const node = createElement("RCTText");
-  applyProps(node, props);
-  return node;
-}
-
 export interface ScrollViewProps extends ViewProps {
   horizontal?: boolean;
+  /**
+   * The scroll view's gesture (docs/gestures.md), for your gestures to relate to: a pan
+   * `simultaneousWith` it, or that it must `requireToFail`. Make it with
+   * `createScrollGesture()`. Default: one of its own.
+   */
+  gesture?: NativeGesture;
   /** Style of the content view, which holds the children. */
   contentContainerStyle?: Style;
   onScroll?: (event: NativeSyntheticEvent) => void;
@@ -100,7 +91,7 @@ export function ScrollView(props: ScrollViewProps): JSX.Element {
   const wrapped = !!refresh && android;
   const outer: ViewProps = {};
   for (const key of Object.keys(props)) {
-    if (key === "children" || key === "contentContainerStyle" || key === "style" || key === "horizontal" || key === "refreshControl") continue;
+    if (key === "children" || key === "contentContainerStyle" || key === "style" || key === "horizontal" || key === "refreshControl" || key === "gesture") continue;
     Object.defineProperty(outer, key, Object.getOwnPropertyDescriptor(props, key)!);
   }
   const base = horizontal ? BASE_HORIZONTAL : BASE_VERTICAL;
@@ -127,15 +118,37 @@ export function ScrollView(props: ScrollViewProps): JSX.Element {
     insert(scroll, refresh);
   }
   insert(scroll, content);
-  if (!wrapped) return scroll;
-  effect(
-    () => [base, splitLayout(props.style).outer],
-    (style, prev) => {
-      setProp(refresh!, "style", style, prev);
-    },
-  );
-  insert(refresh!, scroll);
-  return refresh!;
+  if (wrapped) {
+    effect(
+      () => [base, splitLayout(props.style).outer],
+      (style, prev) => {
+        setProp(refresh!, "style", style, prev);
+      },
+    );
+    insert(refresh!, scroll);
+  }
+  // The scroll view is a gesture: presses and pans inside arbitrate with its scrolling natively.
+  // RNGH attaches it to the scroll view even when the refresh layout is the detector's child.
+  const gesture = untrack(() => props.gesture) ?? createScrollGesture();
+  if (!wrapped) return GestureDetector({ gesture, children: scroll as unknown as JSX.Element });
+  // The refresh layout's pull is a gesture too, which the scroll waits on: RNGH fails it as soon
+  // as the list scrolls instead (its SwipeRefreshLayout hook). As RNGH's own RefreshControl.
+  const pull = createNativeGesture({ disallowInterruption: true, shouldCancelWhenOutside: false, block: gesture });
+  return InterceptingGestureDetector({
+    gesture,
+    virtualChildren: [{ viewTag: refresh!.tag, gesture: pull }],
+    children: refresh as unknown as JSX.Element,
+  });
+}
+
+/**
+ * A scroll view's gesture (a Native gesture, as RNGH's own `ScrollView` configures it): once it
+ * scrolls, nothing interrupts it, and a drag that leaves it keeps scrolling. Without
+ * `disallowInterruption`, a drag that starts on a press inside the list would scroll only once
+ * the press failed (docs/gestures.md, spike findings).
+ */
+export function createScrollGesture(config: Parameters<typeof createNativeGesture>[0] = {}): NativeGesture {
+  return createNativeGesture({ disallowInterruption: true, shouldCancelWhenOutside: false, ...config });
 }
 
 /** The style keys that go on the layout around a scroll view: RN's `splitLayoutProps`. */
@@ -193,8 +206,9 @@ export function applyProps(node: HostNode, props: ViewProps): void {
 export { nativeComponent, type NativeComponentConfig } from "./native-component";
 export { List, type ListHandle, type ListProps } from "./list";
 export { Pressable, type PressableProps, type PressableState } from "./pressable";
+export { Text, type TextProps } from "./text";
 export { TextInput, type TextInputChangeEvent, type TextInputHandle, type TextInputProps } from "./text-input";
-export { Pressability, type PressabilityConfig, type Rect, type RectOrSize } from "./pressability";
+export { createPress, type PressConfig, type Rect, type RectOrSize } from "./press";
 export { ActivityIndicator, type ActivityIndicatorProps } from "./activity-indicator";
 export { Image, type ImageProps, type ImageSource, type ImageURISource, type ResizeMode } from "./image";
 export { Keyboard, type KeyboardEvent, type KeyboardEventName, type KeyboardMetrics } from "./keyboard";

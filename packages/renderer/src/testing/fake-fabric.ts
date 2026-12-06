@@ -39,7 +39,8 @@ export class FakeFabric implements FabricUIManager {
   install(): this {
     const g = globalThis as { nativeFabricUIManager?: FabricUIManager; nativeModuleProxy?: Record<string, unknown> };
     g.nativeFabricUIManager = this;
-    g.nativeModuleProxy = { SolidNative: this.solidNative };
+    // Other fakes (RNGH's, @solid-native/gestures/testing) stay installed.
+    g.nativeModuleProxy = { ...g.nativeModuleProxy, SolidNative: this.solidNative };
     return this;
   }
 

@@ -7,7 +7,9 @@
   "exports": {
     ".": "./src/index.tsx"
   },
-  "files": ["src"],
+  "files": [
+    "src"
+  ],
   "peerDependencies": {
     "@solid-native/core": "workspace:*",
     "@solid-native/renderer": "workspace:*",
@@ -15,6 +17,7 @@
   },
   "devDependencies": {
     "@solid-native/core": "workspace:*",
+    "@solid-native/gestures": "workspace:*",
     "@solid-native/renderer": "workspace:*",
     "solid-js": "2.0.4"
   }

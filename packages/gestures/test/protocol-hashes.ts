@@ -1,0 +1,21 @@
+// Generated from react-native-gesture-handler 3.5.1 (see protocol.test.ts).
+export const PROTOCOL_FILES: Record<string, string> = {
+  "src/specs/NativeRNGestureHandlerModule.ts": "af447f5bd4571e77b3a6643f76b04050eb8a2a9a25af60ed72a0a5d9bf66f1c8",
+  "src/specs/RNGestureHandlerButtonNativeComponent.ts": "70cd5663ed5a17c2a35c24e178887aed696de725c874a5c7bc5738b582b4b762",
+  "src/specs/RNGestureHandlerDetectorNativeComponent.ts": "8410b17b93e3b990223ffd351aa7c0470d552fcc6d4383cbde63c33a1497eaf2",
+  "src/specs/RNGestureHandlerRootViewNativeComponent.ts": "d4243cbf498961c19bcbc14118129695ff4d3b6ce39412a4c355b4a46cae42c1",
+  "src/State.ts": "74162f5a1f7024e844dbd48957c3d09349bd5d81f71caf01d1e55835466006c5",
+  "src/TouchEventType.ts": "638e85b9380eabeb92cd047f9951f83150c87944c07709c9f6aa4708585b103f",
+  "src/v3/hooks/utils/propsWhiteList.ts": "3e29a5e664dc47f79f5b8b007e9a2e87129558ffc7e4432ce4e4d95db045d2a9",
+  "src/v3/hooks/gestures/fling/FlingTypes.ts": "60802b1e768f6fce7fc51b675cedddca0558e974b565d86b15dcc60892453833",
+  "src/v3/hooks/gestures/hover/HoverTypes.ts": "4d8c8c22dd6d235de119a4b3eb3218f5c3fbe4a06ac7abd8f24f760879a33b72",
+  "src/v3/hooks/gestures/longPress/LongPressTypes.ts": "b7b717c49a9920983c6f1adfec3340086bc716502357629edbd593f83d55178b",
+  "src/v3/hooks/gestures/manual/ManualTypes.ts": "ebee17bb9052dc23f76014b3a80a6fd031cb89e53624362c4fdb9b0e28b497d8",
+  "src/v3/hooks/gestures/native/NativeTypes.ts": "d14c4bcb4595ddd38b53cb213c2c2a15f94af53f882ad3cae50f269827282954",
+  "src/v3/hooks/gestures/pan/PanTypes.ts": "2b5abdc5043a4087af0fdf97ba40aa4f60a8b72b36d3378f3aa0d08059b941e6",
+  "src/v3/hooks/gestures/pinch/PinchTypes.ts": "ba285db0f2c95769a74fb4f175d7e382b8eb879c3741ffe9d5558dabcf85523d",
+  "src/v3/hooks/gestures/rotation/RotationTypes.ts": "21bc07d3e028bd8e4a5bf564c4c6c2978afd9f955b987ea8e2b7fe28853a2f57",
+  "src/v3/hooks/gestures/tap/TapTypes.ts": "b3d876ddaefdd7956c106ec5bcd95a98f3a5b939fa90648ee5990aba862f90e7",
+  "src/v3/hooks/callbacks/eventHandler.ts": "012fef01110053ab07a81db1377b385b3a0bc862249cdd703bd71ffa6133c024",
+  "src/v3/detectors/utils.ts": "11d353083346059becf35a9b81b4599a008179c8d21e2cfeaab18895c397d61e",
+};

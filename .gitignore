@@ -10,3 +10,7 @@ templates/*/android/build/
 templates/*/android/app/build/
 templates/*/android/app/.cxx/
 templates/*/android/local.properties
+
+# Local tool state.
+.claude/
+.serena/

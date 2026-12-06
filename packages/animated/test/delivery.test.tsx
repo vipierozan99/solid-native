@@ -73,7 +73,7 @@ describe("delivery to the UI thread", () => {
 });
 
 describe("worklet check", () => {
-  it("throws in dev for a plain function where a worklet must go, when the bridge can tell", () => {
+  it("throws for a plain function where a worklet must go, when the bridge can tell", () => {
     const test = getBridge();
     setUIBridge({ ...test, isWorklet: (fn: unknown) => typeof fn === "function" && "__workletHash" in fn } as UIBridge);
     try {

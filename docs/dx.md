@@ -109,8 +109,9 @@ errors, and Dismiss.
 
 **Not done.**
 - Console errors and warnings aren't collected (`addLog` and `addConsoleLog` do nothing).
-- Release builds have no overlay and no boundaries: uncaught errors go to RN's native handler,
-  as before.
+- Release builds have no overlay. The renderer adds no boundaries there; the template's
+  `CrashScreen` catches render errors (see "New app"). Uncaught errors (event handlers, timers,
+  promises) go to RN's native handler, which closes the app, as in any React Native app.
 
 ## New app
 
@@ -146,6 +147,22 @@ the app, its Android application id and its Kotlin package.
   `@solid-native` packages' (they ship TypeScript source), `process.env.EXPO_OS` inlined, the
   worklet plugins when `@solid-native/animated` is installed, and `static-styles.cjs`, which
   makes a `StyleSheet.create` sheet's styles static in JSX (docs/styling.md).
+
+**Lint.** `npm run lint` runs ESLint with `eslint-plugin-solid`'s Solid 2 config
+(`eslint.config.mjs`). It catches the mistakes that fail silently in Solid: destructured props,
+early returns in components, and signals or props read once outside JSX or a tracked scope.
+Off: the plugin's web-only rules (CSS names and units in `style`, HTML nesting). `toUI` counts
+as a tracked scope. On the example app it gives 59 warnings and no errors: launch arguments
+read once on purpose, and one-shot timers started from props.
+
+**Render errors in release.** `App.tsx` wraps the app in `CrashScreen`: in release builds an
+`Errored` whose fallback logs the error and offers "Try again" (Errored's `reset`). In dev it
+renders the app bare, so the overlay keeps getting render errors: under an app's own `Errored`,
+the renderer's dev boundaries hand errors to it instead (see "Error overlay"). Checked in a
+release build: a component that threw once showed the fallback and logged the error; "Try
+again" rendered it. Alternatives considered: a default boundary in the renderer (an opinionated
+screen in a library, and it would hide crashes from crash reporters that count them), and an
+`Errored` in dev too (the fallback would replace the overlay's message and code frame).
 
 **Checked on the emulator** (debug, x86_64): an app created in a folder outside the repo
 installed, built and ran. A tap sprang the box, an edit to `App.tsx` applied without a reload, a

@@ -3,9 +3,12 @@
 //
 //   plugins: ['@solid-native/animated/babel', 'react-native-worklets/plugin']
 //
-// - Makes function literals worklets (adds the 'worklet' directive) where they can only be
-//   worklets: passed to `createUIMemo`, the value of an `on<Event>UI` JSX prop, or the `format`
-//   prop of @solid-native/core's `TextInput`.
+// - Makes functions worklets (adds the 'worklet' directive) where they can only be worklets:
+//   passed to `createUIMemo`, the value of an `on<Event>UI` JSX prop, or the `format` prop of
+//   @solid-native/core's `TextInput`. A literal there, or a function this file declares and
+//   names there (`const move = (e) => ...; <View onMoveUI={move} />`), also through `a ? f : g`
+//   and `a && f`. `createUIMemo` counts when imported from "@solid-native/animated", or, in
+//   this package's own files, from its modules.
 // - Fails the build when a worklet reads a JS signal: a binding made by one of Solid's reactive
 //   primitives (`createSignal`, `createMemo`, `createStore`, ...) in an enclosing scope. On the
 //   UI runtime it would be a call back to JS, which can't run there. Passing one to
@@ -14,6 +17,11 @@
 // It sees bindings, not values: a signal reached through props or another function isn't
 // caught.
 "use strict";
+
+const path = require("node:path");
+
+// This package's sources: its own files import createUIMemo from them by relative path.
+const OWN_SOURCES = path.join(__dirname, "src") + path.sep;
 
 const SOLID_PRIMITIVES = new Set([
   "createSignal",
@@ -36,6 +44,19 @@ module.exports = function solidNativeAnimated({ types: t }) {
     const declaration = binding.path.parent;
     if (!t.isImportSpecifier(specifier) || !sources.includes(declaration.source.value)) return null;
     return t.isIdentifier(specifier.imported) ? specifier.imported.name : specifier.imported.value;
+  }
+
+  /** Whether `callee` is createUIMemo: imported from the package, or from its sources by a file inside them. */
+  function isCreateUIMemo(call, callee, filename) {
+    if (importedName(call, callee, ["@solid-native/animated"]) === "createUIMemo") return true;
+    if (!filename || !filename.startsWith(OWN_SOURCES) || !t.isIdentifier(callee)) return false;
+    const binding = call.scope.getBinding(callee.name);
+    if (!binding || binding.kind !== "module" || !t.isImportSpecifier(binding.path.node)) return false;
+    const source = binding.path.parent.source.value;
+    if (!source.startsWith(".")) return false;
+    const imported = binding.path.node.imported;
+    const name = t.isIdentifier(imported) ? imported.name : imported.value;
+    return name === "createUIMemo" && path.resolve(path.dirname(filename), source).startsWith(OWN_SOURCES);
   }
 
   function isWorklet(fn) {
@@ -72,8 +93,34 @@ module.exports = function solidNativeAnimated({ types: t }) {
     });
   }
 
-  function makeWorklet(fn) {
-    if (!fn || !fn.node || !(fn.isFunctionExpression() || fn.isArrowFunctionExpression())) return;
+  /**
+   * Makes what `value` gives a worklet: a function literal; a function this file declares under
+   * that name (`const f = () => ...`, `function f() {}`), never reassigned; or either branch of
+   * `a ? f : g` and `a && f`. Anything else (props, imports) is left to the runtime check.
+   */
+  function makeWorklet(value) {
+    if (!value || !value.node) return;
+    if (value.isConditionalExpression()) {
+      makeWorklet(value.get("consequent"));
+      makeWorklet(value.get("alternate"));
+      return;
+    }
+    if (value.isLogicalExpression()) {
+      makeWorklet(value.get("right"));
+      return;
+    }
+    if (value.isIdentifier()) {
+      const binding = value.scope.getBinding(value.node.name);
+      if (!binding || !binding.constant) return;
+      if (binding.path.isFunctionDeclaration()) markFunction(binding.path);
+      else if (binding.path.isVariableDeclarator()) markFunction(binding.path.get("init"));
+      return;
+    }
+    markFunction(value);
+  }
+
+  function markFunction(fn) {
+    if (!fn || !fn.node || !(fn.isFunctionExpression() || fn.isArrowFunctionExpression() || fn.isFunctionDeclaration())) return;
     if (!t.isBlockStatement(fn.node.body)) {
       fn.get("body").replaceWith(t.blockStatement([t.returnStatement(fn.node.body)]));
     }
@@ -102,10 +149,11 @@ module.exports = function solidNativeAnimated({ types: t }) {
     visitor: {
       Program: {
         // All in one traversal on entry, before the worklets plugin rewrites worklets.
-        enter(program) {
+        enter(program, state) {
+          const filename = state.filename;
           program.traverse({
             CallExpression(call) {
-              if (importedName(call, call.node.callee, ["@solid-native/animated"]) !== "createUIMemo") return;
+              if (!isCreateUIMemo(call, call.node.callee, filename)) return;
               makeWorklet(call.get("arguments.0"));
             },
             JSXAttribute(attribute) {

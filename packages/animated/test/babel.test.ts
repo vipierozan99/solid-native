@@ -1,16 +1,17 @@
 import { createRequire } from "node:module";
+import path from "node:path";
 import { transformSync } from "@babel/core";
 import { describe, expect, it } from "vitest";
 
 const plugin = createRequire(import.meta.url)("../babel.cjs");
 
-const compile = (code: string) =>
+const compile = (code: string, filename = "app.js") =>
   transformSync(code, {
     babelrc: false,
     configFile: false,
     plugins: [plugin],
     parserOpts: { plugins: ["jsx"] },
-    filename: "app.js",
+    filename,
   })!.code!;
 
 describe("babel plugin", () => {
@@ -101,5 +102,39 @@ describe("babel plugin", () => {
     `);
     expect(out).toContain('format={text => {\n  "worklet";\n\n  return text.toUpperCase();\n}}');
     expect(out).toContain("format={text => text.trim()}");
+  });
+
+  it("makes a function this file names there a worklet, also through a ternary or &&", () => {
+    const out = compile(`
+      import { createUIMemo } from "@solid-native/animated";
+      const double = () => x() * 2;
+      function frame(e) { y.set(e.height); }
+      const settle = (e) => y.set(0);
+      const a = createUIMemo(double);
+      const v = <View onMoveUI={android ? frame : undefined} onEndUI={ready && settle} />;
+    `);
+    expect(out).toContain('const double = () => {\n  "worklet";');
+    expect(out).toContain('function frame(e) {\n  "worklet";');
+    expect(out).toContain('const settle = e => {\n  "worklet";');
+  });
+
+  it("leaves a name it can't see the function of: reassigned, or from elsewhere", () => {
+    const out = compile(`
+      import { createUIMemo } from "@solid-native/animated";
+      import { shared } from "./shared";
+      let later = () => 1;
+      later = () => 2;
+      const a = createUIMemo(later);
+      const b = createUIMemo(shared);
+    `);
+    expect(out).not.toContain('"worklet"');
+  });
+
+  it("in this package's own files, takes createUIMemo from its modules", () => {
+    const own = path.join(__dirname, "../src/keyboard.tsx");
+    const out = compile(`import { createUIMemo } from "./core";\nconst h = createUIMemo(() => height());`, own);
+    expect(out).toContain('"worklet"');
+    // An app's file with a module of its own named `core` isn't this package.
+    expect(compile(`import { createUIMemo } from "./core";\nconst h = createUIMemo(() => height());`)).not.toContain('"worklet"');
   });
 });

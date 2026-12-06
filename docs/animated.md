@@ -62,8 +62,9 @@ const height = createUIMemo(() => {
   reactive owner that created them; disposing a value stops its animation.
 
 - **Babel plugin** (`@solid-native/animated/babel`, before `react-native-worklets/plugin`).
-  It makes function literals passed to `createUIMemo`, or given to `on<Event>UI` props,
-  worklets. It fails the build when a
+  It makes functions passed to `createUIMemo`, or given to `on<Event>UI` props, worklets:
+  literals, functions the same file declares and names there (not reassigned), and either
+  branch of `a ? f : g` or `a && f`. It fails the build when a
   worklet reads a JS signal (§9.3): a binding made by `createSignal`, `createMemo`,
   `createStore`, `createProjection`, `createOptimistic(Store)` or `createDeferred` from
   `solid-js`, in a scope around the worklet. On the UI thread that read would be a call back
@@ -183,7 +184,7 @@ keeps Reanimated's names where it can.
 | `cancelAnimation(sv)` | Any `set` cancels the running animation (its callback gets `false`) |
 | `entering`, `exiting`, `layout`, `sharedTransitionTag`, `FadeIn`..., `Keyframe` | The same props and builders (docs/transitions.md), on a different mechanism |
 | Gesture callbacks as worklets (RNGH with Reanimated) | `@solid-native/gestures`: callbacks marked `"worklet"` run on the UI thread through this package's event listener (docs/gestures.md) |
-| Reanimated's Babel plugin makes hook callbacks worklets | `@solid-native/animated/babel` makes function literals given to `createUIMemo`, `on<Event>UI` and `TextInput`'s `format` worklets; elsewhere (gesture callbacks) write `"worklet"` |
+| Reanimated's Babel plugin makes hook callbacks worklets | `@solid-native/animated/babel` makes functions given to `createUIMemo`, `on<Event>UI` and `TextInput`'s `format` worklets (literals, or named functions declared in the same file); elsewhere (gesture callbacks) write `"worklet"` |
 | `useAnimatedKeyboard` | `keyboardHeight()`, `keyboardProgress()` below a `KeyboardProvider` ("Keyboard") |
 | `useScrollViewOffset`, `measure`, `scrollTo` from a worklet | Not provided |
 
@@ -264,10 +265,18 @@ a view with a UI value shown and hidden in the same task, or one under a root wh
 threw, froze the JS thread. A disposed node's waiting binds are dropped (`deliver` and
 `unbind` in `src/core.ts`; `test/delivery.test.tsx`).
 
-**Worklets are checked in dev.** `createUIMemo` and `on<Event>UI` throw in dev when given a
-plain function (worklets' `isWorkletFunction`), with what to do. Serialized for the UI runtime,
-one crashed the app with a segfault and no message. This package's own code marks its worklets
-by hand: its Babel plugin only recognizes `createUIMemo` imported from "@solid-native/animated".
+**Worklets are checked.** `createUIMemo` and `on<Event>UI` throw when given a plain function
+(worklets' `isWorkletFunction`), with what to do. Serialized for the UI runtime, one crashed the
+app with a segfault and no message. The check runs in release builds too: it reads one property,
+on calls that aren't per frame. Checked in a release build: an unmarked function passed to
+`createUIMemo` logged the message instead of crashing natively.
+
+What the plugin can't see still needs `"worklet"`: a function from props, from another module,
+or helpers called from inside a worklet (`src/animations.ts`). In this package's own files the
+plugin also takes `createUIMemo` imported by relative path from its modules (`./core`), so
+`keyboard.tsx` writes no `"worklet"`. Alternatives considered: a lint rule (another tool to set
+up; the plugin already runs on every file), and keeping the check dev-only (a crash with no
+message in release, for a check that costs nothing).
 
 **Keys stay UI-owned.** Once a node's style key has held a UI value, later values of that key
 (static ones too) go through the UI thread. Otherwise the backend's registry, which re-applies

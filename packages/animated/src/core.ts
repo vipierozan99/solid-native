@@ -56,18 +56,18 @@ export interface UIBridge {
   isWorklet?(fn: unknown): boolean;
 }
 
-declare const __DEV__: boolean | undefined;
 
 /**
- * In dev, a clear error for a plain function where a worklet must go. Serialized for the UI
- * runtime, a plain function crashed the app with no message (a segfault in Hermes).
+ * A clear error for a plain function where a worklet must go. Serialized for the UI runtime, a
+ * plain function crashes the app with no message (a segfault in Hermes). In release builds too:
+ * the check reads one property, and these calls aren't per frame.
  */
 export function assertWorklet(fn: unknown, where: string): void {
-  if (typeof __DEV__ === "undefined" || !__DEV__ || !bridge?.isWorklet || bridge.isWorklet(fn)) return;
+  if (!bridge?.isWorklet || bridge.isWorklet(fn)) return;
   throw new Error(
-    `@solid-native/animated: ${where} takes a worklet. Make "worklet" the function's first statement, or pass it as a literal ` +
-      `where the Babel plugin (@solid-native/animated/babel) sees it: given straight to createUIMemo or an on<Event>UI prop, ` +
-      `with createUIMemo imported from "@solid-native/animated".`,
+    `@solid-native/animated: ${where} takes a worklet. Make "worklet" the function's first statement, or pass it where ` +
+      `the Babel plugin (@solid-native/animated/babel) sees it: straight to createUIMemo or an on<Event>UI prop, as a ` +
+      `literal or the name of a function declared in the same file, with createUIMemo imported from "@solid-native/animated".`,
   );
 }
 

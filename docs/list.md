@@ -1,6 +1,6 @@
 # List: a recycling list
 
-M5 (architecture §13). `List` is in `@solid-native/core` (`src/list.tsx`). It's plain Solid on
+M5 (docs/architecture.md §13). `List` is in `@solid-native/core` (`src/list.tsx`). It's plain Solid on
 top of `ScrollView` and `View`, with no native code, so it isn't tied to a platform. It has
 been checked on the Android emulator; iOS isn't built.
 

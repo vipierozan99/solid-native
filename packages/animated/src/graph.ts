@@ -135,7 +135,7 @@ export interface UIGraph {
  * map keeps the value from before, and the next JS commit puts it back (an `entering` view
  * reset to its own style went back to its first frame, opacity 0). An explicit value merges
  * like any other. Keys with no entry still send null, and can show the same stale value.
- * docs/transitions.md, "Resetting UI-owned keys".
+ * docs/transitions.md, decision 11.
  */
 const RESET_VALUES: Record<string, unknown> = {
   opacity: 1,

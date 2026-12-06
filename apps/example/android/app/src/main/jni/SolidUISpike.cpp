@@ -1,6 +1,6 @@
 // M3 spike, not product code: drives one view's props from the UI thread through RN's C++
 // AnimationBackend (react/renderer/animationbackend), to learn whether a React-free app can
-// own UI-thread values. Results: docs/animated.md, "RN's AnimationBackend" and "Same frame".
+// own UI-thread values. Results: docs/animated.md, "How it works" and "Same frame".
 //
 // JS: nativeModuleProxy.SolidUISpike.start(shadowNode, mode) -> id (or -1 without a backend)
 //     nativeModuleProxy.SolidUISpike.stop(id)

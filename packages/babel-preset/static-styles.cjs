@@ -2,7 +2,7 @@
 
 /**
  * Makes styles from a `StyleSheet.create` sheet static for Solid's JSX compiler (docs/styling.md,
- * "Hoisted styles cost an effect"). Solid can't tell that `styles.box` never changes: a member
+ * "Static styles"). Solid can't tell that `styles.box` never changes: a member
  * expression may read a store. So `style={styles.box}` becomes a getter, and the component makes
  * an effect for it that never runs again, about 5 µs an element on the emulator.
  *

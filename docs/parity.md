@@ -42,7 +42,7 @@ debug and release). **iOS has never been built.** Read every "Same" below as "Sa
 | Feature | Status | Notes | Effort |
 |---|---|---|---|
 | Android, new architecture (Fabric, TurboModules, Hermes) | Same | The only architecture we target. | |
-| iOS | Missing | Not built. The C++ binding, commit scheduling, UI-thread graph, transitions, TextInput relayout and keyboard observer are all written for Android or from RN's code. | L |
+| iOS | Missing | Not built. The renderer's C++ module (commit scheduling, mount pipeline), the UI-thread graph, transitions, TextInput relayout and keyboard observer are all written for Android or from RN's code. | L |
 | Web, Windows, macOS, TV | Missing | Not planned. | |
 | Old architecture (Paper) | Missing | Not planned. Fabric-only by design (architecture.md). | |
 | Physical device | Unchecked | Emulator only so far. | S |
@@ -51,8 +51,8 @@ debug and release). **iOS has never been built.** Read every "Same" below as "Sa
 
 | Feature | Status | Notes | Effort |
 |---|---|---|---|
-| Host tree, commits | Different | Solid's universal renderer. One `completeRoot` per flush through a C++ binding (architecture.md). | |
-| Update cost | Ahead | A prop 50 levels down takes half React's time. Row updates are even or favor Solid. 1k-row create and clear are within about 5 ms of React (benchmark.md, "Compared with React"). | |
+| Host tree, commits | Different | Solid's universal renderer over RN's own binding, one `completeRoot` per task (architecture.md §4). | |
+| Update cost | Ahead | A prop 50 levels down takes half React's time. Row updates are even or favor Solid. 1k-row create and clear are close to React's: 174 against 167 ms, 18 against 14.5 (benchmark.md, "Compared with React"). | |
 | Error boundaries, Suspense, transitions | Different | Solid 2's `<Errored>`, `<Loading>` and async primitives replace React's. | |
 | Multiple surfaces (`AppRegistry`) | Partial | `registerApp(name, App)`. Modal hosts work. Headless JS tasks are untried. | S |
 | Concurrent rendering, `startTransition` | Different | Not applicable. Solid has no render phase to interrupt. | |
@@ -239,24 +239,25 @@ docs/dx.md and docs/devtools.md have the details.
 
 ## What to do next
 
-In priority order. This list replaces architecture.md §13's "Next" list.
+In priority order.
 
 1. **iOS** (L). Half the users, and Expo's DX assumes it. It is the main risk: the binding, the
    scheduler, the UI graph and the transitions were made on Android only.
 2. **npm packages and `create-solid-native --expo`** (M). This makes the first run as short as
    `create-expo-app`'s, with no `vendor/` tarballs.
-3. ~~**The shim's APIs and the small reactive ones.**~~ Done (docs/styling.md): RN's
-   imperative APIs from core, the environment as signals, `StyleSheet`, `PlatformColor`, RN's
-   style types and CSS-like values.
-4. **Navigation breadth** (M each). Header buttons, tabs, deep links; then a file-based layer.
-5. **List breadth** (M). Horizontal lists, sections, sticky headers, `inverted`, anchoring when
+3. **Navigation breadth** (M each). Header buttons, tabs, deep links; then a file-based layer.
+   Shared transitions across screens: docs/transitions-plan.md.
+4. **List breadth** (M). Horizontal lists, sections, sticky headers, `inverted`, anchoring when
    scrolling up.
-6. **Ecosystem wrappers** (per library). SVG, bottom sheets. (Safe area context: done, in core.)
-7. **Testing for apps** (M). Package the fake Fabric with a Testing Library-style API, and write
+5. **Ecosystem wrappers** (per library). SVG, bottom sheets.
+6. **Testing for apps** (M). Package the fake Fabric with a Testing Library-style API, and write
    a Maestro recipe.
-8. **Pressable feedback** (M). `android_ripple` and hover; Touchable and Button wrappers for
+7. **Pressable feedback** (M). `android_ripple` and hover; Touchable and Button wrappers for
    ports.
-9. **DevTools' Solid tree** (L). devtools.md, "Plan".
-10. **Shipping** (M). A physical device, a store build, OTA updates, the dev client.
-11. **Swipe to dismiss the keyboard** (S, about half a day). Wrap react-native-keyboard-controller's
+8. **DevTools' Solid tree** (L). devtools.md, "Plan".
+9. **Shipping** (M). A physical device, a store build, OTA updates, the dev client.
+10. **Swipe to dismiss the keyboard** (S, about half a day). Wrap react-native-keyboard-controller's
     `KeyboardGestureArea`; animated.md, "TODO: swipe to dismiss".
+
+Done since this list was first written: RN's imperative APIs, the environment as signals,
+`StyleSheet`, `PlatformColor` and RN's style types (styling.md); safe areas in core.

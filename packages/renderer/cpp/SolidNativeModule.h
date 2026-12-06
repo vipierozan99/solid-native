@@ -8,7 +8,7 @@
 namespace facebook::react {
 
 /**
- * The renderer's native side (docs/architecture.md, Layer 3). JS reaches it as
+ * The renderer's native side (docs/architecture.md §4). JS reaches it as
  * `nativeModuleProxy.SolidNative` (packages/renderer/src/binding.ts). Its interface is the
  * codegen spec in specs/NativeSolidNative.ts; codegen generates the base class.
  *

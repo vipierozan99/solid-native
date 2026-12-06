@@ -26,7 +26,7 @@ debug and release). **iOS has never been built.** Read every "Same" below as "Sa
 | Rendering | Fabric, through our own renderer. Even with React or faster (benchmark.md). |
 | Core components | The common ones exist. The long tail is missing: SectionList, ImageBackground, Touchables, horizontal lists. |
 | Imperative APIs | RN's own (`Alert`, `Linking`, `Share`, `AppState`, …) from core, checked on device. The environment (`windowDimensions()`, `colorScheme()`, `fontScale()`) is signals. |
-| Styling | RN's keys, types and CSS-like strings (shadows, filters, gradients), `StyleSheet`, `PlatformColor`. No `aria-*` aliases. |
+| Styling | RN's keys, types and CSS-like strings (shadows, filters, gradients), `StyleSheet`, `PlatformColor`. |
 | Touch and gestures | One gesture system (RNGH) for everything, by design. Pressable has focus but no ripple or hover. |
 | Animation | Reanimated's model and names on a Solid API. Transitions, refs in worklets (`measure`, `scrollTo`) and UI values in any prop included. |
 | Text input | Native-owned text, formatted on the UI thread. Ahead of RN for masks. No `value` prop. |
@@ -112,7 +112,7 @@ serves `import { Alert } from "react-native"`, in the app's code as in libraries
 | `StyleSheet.create`, `flatten`, `compose`, `hairlineWidth`, `absoluteFill` | Same | With `setStyleAttributePreprocessor`. A sheet's styles in the same file cost nothing per element (the Babel preset makes them static); one imported from another file costs an effect. | |
 | `PlatformColor`, `DynamicColorIOS` | Same | RN's. `PlatformColor` checked on Android; `DynamicColorIOS` unbuilt (iOS). | |
 | `accessible`, `accessibilityLabel`, `accessibilityRole`, … | Same | Passed to native. Not audited with TalkBack. | M |
-| `aria-*`, `role`, `id` aliases | Missing | RN maps these in JS. | S |
+| `aria-*`, `role`, `id`, `tabIndex` aliases | Same | Mapped as RN maps them, once in the renderer for every component (`packages/renderer/src/aria.ts`). | — |
 | `testID`, `nativeID`, `onLayout`, `pointerEvents` | Same | | |
 
 ## Touch and gestures

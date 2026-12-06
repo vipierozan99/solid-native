@@ -24,9 +24,10 @@ export type { NativeSyntheticEvent } from "@solid-native/renderer";
 import type { StyleProp, ViewStyle } from "./style";
 
 /** A view's `style` prop: RN's `ViewStyle`, UI values allowed (style.ts). */
+import type { AccessibilityProps } from "./accessibility-props";
 export type Style = StyleProp<ViewStyle>;
 
-export interface ViewProps {
+export interface ViewProps extends AccessibilityProps {
   style?: Style;
   testID?: string;
   children?: JSX.Element;
@@ -279,6 +280,7 @@ export {
 } from "./environment";
 export { nativeComponent, type NativeComponentConfig } from "./native-component";
 export { List, type ListHandle, type ListProps } from "./list";
+export type { AccessibilityProps, AccessibilityState, AccessibilityValue, Role } from "./accessibility-props";
 export { Pressable, type PressableProps, type PressableState } from "./pressable";
 export { Text, type TextProps } from "./text";
 export { TextInput, type TextInputChangeEvent, type TextInputHandle, type TextInputProps } from "./text-input";

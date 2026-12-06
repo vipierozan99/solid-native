@@ -1,3 +1,4 @@
+import type { AccessibilityProps } from "./accessibility-props";
 import { createSignal, omit, untrack } from "solid-js";
 import { attachVirtualGesture, GestureDetector, type AnyGesture } from "@solid-native/gestures";
 import type { GestureResponderEvent, HostNode, JSX, NativeSyntheticEvent } from "@solid-native/renderer";
@@ -8,7 +9,7 @@ export interface PressableState {
   readonly pressed: boolean;
 }
 
-export interface PressableProps {
+export interface PressableProps extends AccessibilityProps {
   /** A function child is called once with a reactive state: read `state.pressed`, don't destructure. */
   children?: JSX.Element | ((state: PressableState) => JSX.Element);
   style?: Style | ((state: PressableState) => Style);

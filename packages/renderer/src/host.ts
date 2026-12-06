@@ -1,6 +1,7 @@
 import { createRoot as createOwnerRoot, flush, getOwner, runWithOwner, type Owner } from "solid-js";
 import { getFabric, getSolidNative, type FabricUIManager, type MeasureCallback, type RawProps, type ShadowNode, type SolidNativeModule } from "./binding";
 import { flattenStyle, toNativeStyleValue, toNativeValue } from "./props";
+import { ariaState, isAriaProp, isAriaTarget, setAria, type AriaState } from "./aria";
 
 /**
  * Strategy A (docs/architecture.md §4): a mutable JS mirror of the host tree. Solid's
@@ -42,6 +43,8 @@ export class HostNode {
    * UI value, its later values go to the handler too, never to the JS commit.
    */
   uiKeys: Set<string> | null = null;
+  /** Its aria props and the native props they stand for, once it has had one (aria.ts). */
+  aria: AriaState | null = null;
   /** How many children its ShadowNode has (`build`). */
   shadowChildCount = 0;
   /** The UI-thread event handler props (`onScrollUI`, ...) it has had. */
@@ -398,6 +401,15 @@ function setProperty(node: HostNode, name: string, value: unknown): void {
   // __self/__source come from React's dev JSX transforms (e.g. @react-native/babel-preset); __self
   // is the global object, which native would try to convert until it runs out of memory.
   if (name === "children" || name === "ref" || name === "__self" || name === "__source") return;
+  if (isAriaProp(name) || (node.aria && isAriaTarget(name))) {
+    node.aria ??= ariaState(node.nativeProps);
+    return setAria(node.aria, name, value, (target, resolved) => setNativeProperty(node, target, resolved));
+  }
+  setNativeProperty(node, name, value);
+}
+
+/** `setProperty` past the aliases (aria.ts). */
+function setNativeProperty(node: HostNode, name: string, value: unknown): void {
   if (name === "style") {
     node.userStyle = flattenStyle(value);
     return applyStyle(node);

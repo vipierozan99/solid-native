@@ -467,14 +467,15 @@ struct LiftFixture {
       std::vector<std::pair<int, FView>> liftMounted = {},
       std::vector<std::pair<int, FView>> keep = {},
       std::vector<int> release = {}) {
+    LiftRequests<FT> requests{.lift = lift, .land = land, .liftMounted = liftMounted, .keep = keep, .release = release};
     lifts.rewrite(
-        ms, OVERLAY, lift, land, offsetOf,
+        ms, OVERLAY, requests, offsetOf,
         [&] {
           auto tag = nextPlaceholder;
           nextPlaceholder += 10;
           return tag;
         },
-        liftMounted, keep, release, {-3, -4});
+        {-3, -4});
     native.apply(ms);
   }
 };
@@ -592,6 +593,24 @@ void testKeepUnderLifted() {
   check(f.native.errors.empty() && overlay.size() == 2 && overlay[1] == 8, "keep: the copy goes under the view lifted with it");
 }
 
+// Requests are asks: landing, lifting or releasing what can't be is ignored (MountRewrites.h,
+// `LiftRequests`), so a stage needn't track what came of them.
+void testRequestsAreAsks() {
+  LiftFixture f;
+  f.run({FT::create(v(5)), FT::insert(100, v(5), 0)});
+  // A land of a view that isn't lifted, a release of one that isn't kept, a mounted lift of one
+  // that isn't mounted: nothing happens.
+  f.run({}, {}, {{5, v(5)}}, {{9, v(9)}}, {}, {5, 9});
+  check(f.native.errors.empty(), "asks: no native errors");
+  check(f.native.nodes[100].children == std::vector<int>({5}) && f.lifts.empty(), "asks: nothing moved");
+  // A lift whose parent has no offset: inserted where Fabric puts it.
+  OverlayLifts<FT> lifts;
+  std::vector<FM> ms = {FT::create(v(6)), FT::insert(100, v(6), 0)};
+  int next = 1000000003;
+  lifts.rewrite(ms, OVERLAY, LiftRequests<FT>{.lift = {6}}, [](int) { return std::optional<std::pair<double, double>>{}; }, [&] { return next += 10; });
+  check(ms.size() == 2 && !lifts.lifted(6), "asks: no offset, not lifted");
+}
+
 void testOverlayCreatedInTheSameTransaction() {
   Native native;
   native.add(ROOT, -1);
@@ -601,7 +620,7 @@ void testOverlayCreatedInTheSameTransaction() {
   OverlayLifts<FT> lifts;
   std::vector<FM> ms = {FT::remove(100, v(5), 0), FT::insert(200, v(5), 0), FT::create(v(OVERLAY)), FT::insert(ROOT, v(OVERLAY), 2)};
   int next = 1000000003;
-  lifts.rewrite(ms, OVERLAY, {5}, {}, offsetOf, [&] { return next += 10; });
+  lifts.rewrite(ms, OVERLAY, LiftRequests<FT>{.lift = {5}}, offsetOf, [&] { return next += 10; });
   native.apply(ms);
   check(native.errors.empty(), "new overlay: no native errors\n" + describe(ms));
   check(native.nodes[5].parent == OVERLAY, "new overlay: 5 is in it");
@@ -738,13 +757,12 @@ void randomLifts(unsigned seed) {
     fabric.apply(ms);
     auto rewritten = ms;
     lifts.rewrite(
-        rewritten, OVERLAY, lift, land, offsetOf,
+        rewritten, OVERLAY, LiftRequests<FT>{.lift = lift, .land = land, .liftMounted = liftMounted}, offsetOf,
         [&] {
           auto tag = nextPlaceholder;
           nextPlaceholder += 10;
           return tag;
-        },
-        liftMounted);
+        });
     native.apply(rewritten);
     history.emplace_back(ms, rewritten);
     // A landing's frame is the Fabric view given; apply it to Fabric's tree too.
@@ -828,6 +846,7 @@ int main(int argc, char **argv) {
   testLiftedViewRemoved();
   testLiftedViewDeletedWithParent();
   testOverlayCreatedInTheSameTransaction();
+  testRequestsAreAsks();
   testLiftMounted();
   testKeep();
   testKeepFromLiveParent();

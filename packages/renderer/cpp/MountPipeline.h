@@ -110,29 +110,17 @@ struct FabricMutations {
  */
 class MountStage {
  public:
-  struct Requests {
-    /** Views whose Insert in this transaction should fly in the overlay. */
-    std::unordered_set<Tag> lift;
-    /**
-     * Views already mounted to fly in the overlay from now, with the view as it is on screen
-     * (a shared counterpart flying back). The pipeline knows where they are natively.
-     */
-    std::vector<std::pair<Tag, ShadowView>> liftMounted;
-    /** Views to land back in their parent, with the view to mount there; not-lifted ones are ignored. */
-    std::vector<std::pair<Tag, ShadowView>> land;
+  /**
+   * What the stages ask of the overlay (`LiftRequests`, MountRewrites.h: asks, not commands),
+   * and what they may ask of the pipeline.
+   */
+  struct Requests : solidnative::LiftRequests<FabricMutations> {
     /**
      * A mounted view's parent in the native tree, before this transaction; nullopt if it isn't
      * mounted. Fabric flattens views that only lay out, so this can be an ancestor of its
      * parent in the shadow tree, and native frames are relative to it.
      */
     std::function<std::optional<Tag>(Tag)> nativeParent;
-    /**
-     * Views Fabric deletes in this transaction to keep drawing in the overlay, with the view as
-     * it was and its frame in page coordinates; their Updates' frames are in page coordinates
-     * too. They and their subtree are deleted when in `release`.
-     */
-    std::vector<std::pair<Tag, ShadowView>> keep;
-    std::vector<Tag> release;
   };
 
   virtual ~MountStage() = default;

@@ -185,6 +185,12 @@ class LayoutAnimator : public MountStage,
     std::weak_ptr<const ShadowNodeFamily> source;
   };
 
+  /**
+   * A view's frame animation. What flies is one of: the frame alone; a morph (`morph`: props
+   * from its counterpart's to its own); a crossfade (`partner`: its counterpart flies with it).
+   * What drives it is its clock, a progress value (`config.progress`), or its screen's
+   * transition (`kScreenProgress + screen`), which it waits for until `awaitingScreen` runs out.
+   */
   struct Animation {
     SurfaceId surfaceId;
     Tag parentTag;
@@ -207,17 +213,23 @@ class LayoutAnimator : public MountStage,
       const ComponentDescriptor *descriptor = nullptr;
       Float opacity = 1;
     };
-    bool crossfade = false;
     std::optional<Partner> partner;
     Float opacity = 1; // its own, which it fades in to
     /** Progress-driven: the progress update it started at (see `progressOf`). */
     uint64_t armedAt = 0;
     /**
-     * Following its screen's transition (`followScreen`) until the first progress event; past
-     * this time (ms) without one, it runs on its own config, kept in `clock`. 0: not waiting.
+     * Set to follow its screen's transition (`followScreen`) until the first progress event; past
+     * `deadline` (ms) without one, it runs on `clock`, its own config.
      */
-    double screenDeadline = 0;
-    std::optional<Config> clock;
+    struct AwaitingScreen {
+      double deadline;
+      Config clock;
+    };
+    std::optional<AwaitingScreen> awaitingScreen;
+    /** The pipeline was asked to fly it in the overlay: it lands when it ends. */
+    bool lifted = false;
+    /** A shared flight: JS is told when it ends (`onSharedEnd_`). */
+    bool shared = false;
   };
 
   /** A view in reflow mode, and its size animation while it has one. */
@@ -269,6 +281,98 @@ class LayoutAnimator : public MountStage,
   void listenToScreens(UIManager &uiManager);
   std::shared_ptr<const EventListener> screenListener_;
 
+  /** One `pull`: the transaction, the requests to the pipeline, and what the steps leave for later ones. */
+  struct Pass {
+    SurfaceId surfaceId;
+    double now;
+    ShadowViewMutationList &mutations;
+    Requests &requests;
+    /** A screen was pushed or popped: shared flights starting now follow its transition. */
+    bool screenChange = false;
+    /** Updates hiding counterparts Fabric deletes now that native still draws: first in the transaction. */
+    ShadowViewMutationList hides;
+    /** Crossfade partners kept in this transaction: no frame for them yet. */
+    std::unordered_set<Tag> keptNow;
+    /** The props views start a flight with, for their Create too: Android applies props there. */
+    std::unordered_map<Tag, ShadowView> initial;
+    /**
+     * Updates for after the transaction's own (crossfade partners going back): not appended while
+     * a step iterates the transaction.
+     */
+    ShadowViewMutationList appended;
+    /** Shared flights that ended, or never started: reported last. */
+    std::vector<Tag> ended;
+  };
+  /** Where a moved or shared view starts from, in its new parent's coordinates. */
+  struct Start {
+    Rect frame;
+    std::optional<Config> config; // a shared transition's own
+    bool across = false; // from another parent, or a shared counterpart: may fly in the overlay
+    std::shared_ptr<const ShadowNodeFamily> source; // a shared counterpart
+    Rect page{}; // a shared start's rect, in page coordinates
+    Point parentOrigin{}; // the new parent's, on the page
+  };
+  /** A shared counterpart as it was before the transaction; `deleted`: it goes in this one. */
+  struct Source {
+    ShadowView view;
+    bool deleted = false;
+  };
+
+  // The steps of `pull`, in order, with the lock held.
+  /** Views created again (Solid inserted a node whose view was deleted) are in reflow mode again. */
+  void rearmReflows(const ShadowViewMutationList &mutations) const;
+  /** Moves and shared starts at their Insert, frame changes, deletions: rewrites the transaction. */
+  void rewriteTransaction(Pass &pass) const;
+  /** Shared starts for views already mounted: they fly back from where their counterpart was. */
+  void startMounted(Pass &pass) const;
+  /** The hides first, flights' props on their Creates, and Fabric's Updates of crossfade partners. */
+  void patchTransaction(Pass &pass) const;
+  /** Every animation on the surface moves on a frame; those done land and end. */
+  void stepFrame(Pass &pass) const;
+  /** JS hears of the shared flights that ended. */
+  void reportEnds(Pass &pass) const;
+
+  // What the steps share.
+  /** The starts of this transaction's moves and shared arrivals, by tag. */
+  std::unordered_map<Tag, Start> startsOf(Pass &pass) const;
+  /** An Update of a view with a config: a new animation, a retarget, or following a reflow. */
+  void frameChanged(Pass &pass, ShadowViewMutation &m) const;
+  /** The Insert of a moved or shared view: its flight starts from `start`. */
+  void arrive(Pass &pass, ShadowViewMutation &m, const Start &start) const;
+  /**
+   * Dresses `animation`'s first frame: as a crossfade if `crossfade` and its counterpart can fly
+   * (scaled to `from`, transparent), else as a morph from the counterpart if there's one, else
+   * `base` at `from`. Returns the view as it starts.
+   */
+  ShadowView dress(
+      Pass &pass,
+      Animation &animation,
+      Tag tag,
+      const std::shared_ptr<const ShadowNodeFamily> &source,
+      bool crossfade,
+      const Rect &page,
+      Point parentOrigin,
+      const ShadowView &base,
+      const Rect &from) const;
+  void setMorph(Pass &pass, Animation &animation, Tag tag, const std::shared_ptr<const ShadowNodeFamily> &source) const;
+  /** Its counterpart flies with it (`page`: its rect; `parentOrigin`: this view's parent's), if it can. */
+  void setCrossfade(
+      Pass &pass,
+      Animation &animation,
+      Tag tag,
+      const std::shared_ptr<const ShadowNodeFamily> &source,
+      const Rect &page,
+      Point parentOrigin) const;
+  /** A crossfade's partner, when its flight ends early: back where it's mounted, or, if kept, gone. */
+  void dropPartner(Pass &pass, Animation &animation) const;
+  /** Hides `view`, which Fabric deletes now but native still draws (a popped screen's). */
+  void hideDeleted(Pass &pass, const ShadowView &view, const ComponentDescriptor &descriptor) const;
+  std::optional<Source> sourceView(const Pass &pass, Tag tag) const;
+  /** A shared flight follows its screen's transition, if a screen was pushed or popped. */
+  void withScreen(const Pass &pass, Animation &animation, Tag tag) const;
+  /** Ends `it`: it lands if it was lifted (`land`), and JS hears if it was shared. */
+  std::unordered_map<Tag, Animation>::iterator finish(Pass &pass, std::unordered_map<Tag, Animation>::iterator it, bool land) const;
+
   void begin(Animation &animation, const Rect &from, const Rect &to, double now, bool fresh) const;
   Rect frameAt(Animation &animation, double now) const;
   /**
@@ -290,10 +394,6 @@ class LayoutAnimator : public MountStage,
   /** The families of the views in `configs_` and `sharedStarts_`: entries go when they do. */
   std::unordered_map<Tag, std::weak_ptr<const ShadowNodeFamily>> families_;
   size_t sweepAt_ = 64;
-  /** Views this asked the pipeline to lift: they land when their animation ends. */
-  mutable std::unordered_set<Tag> flying_;
-  /** Views on a shared transition, until it ends (`onSharedEnd_`). */
-  mutable std::unordered_set<Tag> sharedFlights_;
   std::function<void(Tag)> onSharedEnd_;
   mutable std::unordered_map<Tag, Animation> animations_;
   mutable std::unordered_map<Tag, Reflow> reflows_;

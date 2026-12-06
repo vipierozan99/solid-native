@@ -84,8 +84,7 @@ std::optional<MountingTransaction> MountPipeline::pullTransaction(
     lifts.rewrite(
         mutations,
         overlay,
-        requests.lift,
-        requests.land,
+        requests,
         [&](Tag parentTag) -> std::optional<std::pair<double, double>> {
           auto parent = origin(parentTag);
           auto at = origin(overlay);
@@ -99,9 +98,6 @@ std::optional<MountingTransaction> MountPipeline::pullTransaction(
           nextPlaceholder_ += 10;
           return tag;
         },
-        requests.liftMounted,
-        requests.keep,
-        requests.release,
         [&]() -> std::pair<double, double> {
           auto at = origin(overlay);
           return at ? std::pair<double, double>{-at->x, -at->y} : std::pair<double, double>{0, 0};

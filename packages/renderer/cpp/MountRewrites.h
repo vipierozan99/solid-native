@@ -243,6 +243,38 @@ std::vector<typename T::Mutation> keepMovedViews(std::vector<typename T::Mutatio
 }
 
 /**
+ * What a transaction asks of `OverlayLifts::rewrite` (see there for what each does).
+ *
+ * These are asks, not commands, and a stage that makes them needn't track what came of them:
+ * a lift whose offset is unknown, or a mounted view that can't be located, isn't lifted; a land
+ * of a view that isn't lifted, or a release of one that isn't kept, is ignored. What's lifted
+ * and kept is `OverlayLifts`'s alone.
+ */
+template <class T>
+struct LiftRequests {
+  using Tag = typename T::Tag;
+  using View = typename T::View;
+  /** Views whose Insert in this transaction should fly in the overlay. */
+  std::unordered_set<Tag> lift{};
+  /** Views to land back in their parent, with the view to mount there. */
+  std::vector<std::pair<Tag, View>> land{};
+  /** Views already mounted to fly in the overlay from now, with the view as it is on screen. */
+  std::vector<std::pair<Tag, View>> liftMounted{};
+  /**
+   * Views Fabric deletes in this transaction to keep drawing in the overlay, with the view as it
+   * was and its frame in page coordinates; their later Updates' frames are in page coordinates
+   * too.
+   */
+  std::vector<std::pair<Tag, View>> keep{};
+  /** Kept views to delete, with their subtree. */
+  std::vector<Tag> release{};
+
+  bool empty() const {
+    return lift.empty() && land.empty() && liftMounted.empty() && keep.empty() && release.empty();
+  }
+};
+
+/**
  * Views flying in a surface's overlay (docs/transitions.md, Overlay), for one surface.
  *
  * Fabric keeps a lifted view in its parent; natively it's in the overlay, and an empty placeholder
@@ -321,21 +353,23 @@ class OverlayLifts {
 
   /**
    * `offset(parentTag)`: the vector from `parentTag`'s coordinates to the overlay's, or nullopt
-   * if unknown (then the view isn't lifted). `nextPlaceholder()`: a fresh tag.
+   * if unknown (then the view isn't lifted). `nextPlaceholder()`: a fresh tag. `pageToOverlay`:
+   * the vector from page coordinates to the overlay's, for kept views.
    */
   template <class Offset, class NextTag>
   void rewrite(
       std::vector<Mutation> &mutations,
       Tag overlay,
-      const std::unordered_set<Tag> &lift,
-      const std::vector<std::pair<Tag, View>> &land,
+      const LiftRequests<T> &requests,
       Offset offset,
       NextTag nextPlaceholder,
-      const std::vector<std::pair<Tag, View>> &liftMounted = {},
-      const std::vector<std::pair<Tag, View>> &keep = {},
-      const std::vector<Tag> &release = {},
       std::pair<double, double> pageToOverlay = {0, 0}) {
-    if (lift.empty() && land.empty() && lifted_.empty() && liftMounted.empty() && keep.empty() && kept_.empty()) {
+    const auto &lift = requests.lift;
+    const auto &land = requests.land;
+    const auto &liftMounted = requests.liftMounted;
+    const auto &keep = requests.keep;
+    const auto &release = requests.release;
+    if (requests.empty() && empty()) {
       observe(mutations);
       return;
     }

@@ -5,7 +5,7 @@ import { commit } from "../src/host";
 import { FakeFabric, nextCommit } from "../src/testing";
 
 // A node Solid moves to another parent keeps its tag: Fabric's mutations for it are fixed up
-// natively (cpp/Reparenting.cpp) to move its view. Moving one to another surface is refused.
+// natively (cpp/MountRewrites.h, `keepMovedViews`) to move its view. Moving one to another surface is refused.
 
 let fabric: FakeFabric;
 let cleanup: (() => void)[] = [];

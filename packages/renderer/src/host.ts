@@ -140,6 +140,8 @@ function overlayOf(root: HostNode): HostNode {
     setProperty(overlay, "style", { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 });
     setProperty(overlay, "pointerEvents", "none");
     setProperty(overlay, "collapsable", false);
+    // How native's mount pipeline knows it (cpp/MountPipeline.h, `kOverlayNativeId`).
+    setProperty(overlay, "nativeID", "__solidTransitionOverlay");
     overlay.parent = root;
     root.overlay = overlay;
     childrenChanged(root);
@@ -686,7 +688,7 @@ function commitRoot(root: HostNode, fabric: FabricUIManager): void {
 
 function build(node: HostNode, rootTag: number, fabric: FabricUIManager): ShadowNode {
   if (node.shadow !== null && node.surface !== rootTag) {
-    // A move within a surface keeps the node's native view (cpp/Reparenting.cpp); one to another
+    // A move within a surface keeps the node's native view (cpp/MountRewrites.h, `keepMovedViews`); one to another
     // surface would need a new ShadowNode and tag for the whole subtree, and UI-thread bindings
     // moved to them. Nothing does that yet.
     throw new Error(

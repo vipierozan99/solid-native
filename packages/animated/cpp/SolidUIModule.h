@@ -22,10 +22,8 @@ class SolidUIModule : public NativeSolidUICxxSpec<SolidUIModule> {
 
   jsi::Object createTarget(jsi::Runtime &rt, jsi::Object shadowNode);
   jsi::Object createApplier(jsi::Runtime &rt, jsi::Object uiRuntimeHolder, jsi::Object dispatcher);
-  void setLayoutTransition(jsi::Runtime &rt, double tag, jsi::Object config);
-  void clearLayoutTransition(jsi::Runtime &rt, double tag);
-  void setSharedTransitionStart(jsi::Runtime &rt, double tag, jsi::Object rect, jsi::Object config);
-  void setTransitionOverlay(jsi::Runtime &rt, double surfaceId, double tag);
+  /** Makes the runtime's layout transitions animator (a mount pipeline stage). */
+  void installTransitions(jsi::Runtime &rt);
   jsi::Object layoutTransitionStats(jsi::Runtime &rt);
 };
 

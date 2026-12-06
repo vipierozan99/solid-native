@@ -13,9 +13,12 @@ find_package(react-native-worklets REQUIRED CONFIG)
 
 target_include_directories(solidui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
+# The renderer's C++ module, for its mount pipeline (MountPipeline.h), which layout transitions
+# are a stage of. Autolinking builds both in the app's one CMake project.
 target_link_libraries(solidui
   jsi
   reactnative
+  solidnative
   react_codegen_SolidUISpec
   react-native-worklets::worklets
 )

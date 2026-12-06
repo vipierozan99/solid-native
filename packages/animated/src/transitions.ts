@@ -53,7 +53,7 @@ export interface LayoutTransitionConfig {
   mode?: "frame" | "position" | "reflow";
   /**
    * A view that moves to another parent flies inside the surface's overlay, above everything
-   * (default true; LayoutAnimator::liftPass).
+   * (default true; the mount pipeline's `OverlayLifts`).
    */
   overlay?: boolean;
   /** Set per node from `LayoutTransition.progress`: the id of the UI value native follows. */
@@ -185,44 +185,44 @@ function nodeConfig(node: HostNode, slot: string, value: unknown): LayoutTransit
 const drives = new Map<string, { driver: UIMemo<number>; id: number; stop(): void }>();
 
 /**
- * The surfaces' overlays, for views flying across parents. Every surface's, at the next commit: a
- * node may not be in its surface yet (Solid inserts a screen into its root after the commit its
- * props were set for). Registered before that commit, which makes the overlay: it may also start
- * the first flight (this module loads lazily, with the first transition used), and native defers
- * the lift until the overlay's own mutations (LayoutAnimator::liftPass).
+ * The surfaces' overlays, for views flying across parents: every surface's, made at the next
+ * commit (a node may not be in its surface yet: Solid inserts a screen into its root after the
+ * commit its props were set for). The renderer marks each with a nativeID, by which native's
+ * mount pipeline finds it; it may come in the same commit as the first flight.
  */
 function useOverlay(): void {
   if (overlaysPending) return;
   overlaysPending = true;
   beforeCommit(() => {
     overlaysPending = false;
-    for (const overlay of surfaceOverlays()) {
-      if (overlays.has(overlay)) continue;
-      overlays.add(overlay);
-      getBridge().setTransitionOverlay(overlay.parent!.rootTag!, overlay.tag);
-    }
+    surfaceOverlays();
   });
 }
 let overlaysPending = false;
-const overlays = new WeakSet<HostNode>();
+
+/** Native's animator, made before the first commit that carries a transition prop. */
+function installTransitions(): void {
+  if (installed) return;
+  installed = true;
+  getBridge().installTransitions();
+}
+let installed = false;
 
 const configured = new WeakSet<HostNode>();
 
+// The config travels with the commit, as a native prop the mount pipeline reads in the
+// transaction it belongs to (cpp/LayoutAnimator.cpp, `transitionPropOf`). A view deleted for good
+// loses it natively.
 registerPropHandler("layout", (node, value) => {
   const config = nodeConfig(node, "layout", value);
-  if (config) keepNativeView(node);
-  if (config && config.overlay !== false) useOverlay();
-  // A new node's config goes after its first commit, which doesn't animate anyway. That also
-  // registers native's animator after the renderer's reparenting pass, which must see the
-  // mutations first (it's registered when the renderer first commits).
-  const send = () => getBridge().setLayoutTransition(node.tag, config);
-  if (node.shadow) send();
-  else afterCommit(send);
-  if (config && !configured.has(node)) {
+  if (!config && !configured.has(node)) return;
+  installTransitions();
+  if (config) {
+    keepNativeView(node);
     configured.add(node);
-    const clear = () => getBridge().setLayoutTransition(node.tag, null);
-    if (node.owner) runWithOwner(node.owner, () => onCleanup(clear));
-  }
+    if (config.overlay !== false) useOverlay();
+  } else configured.delete(node);
+  setProp(node, "solidLayoutTransition", config);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -465,8 +465,16 @@ function arrive(node: HostNode, shared: Shared): void {
     }
   }
   from ??= departed.get(shared.name)?.rect;
-  if (from) getBridge().setSharedTransitionStart(node.tag, from, shared.style);
+  if (from) sharedFrom(node, from, shared.style);
 }
+
+/** `node` animates from `rect` (page coordinates) when this commit mounts. */
+function sharedFrom(node: HostNode, rect: Rect, config: LayoutTransitionConfig): void {
+  installTransitions();
+  // `n` makes each start new: native takes one once (cpp/LayoutAnimator.cpp, `readProps`).
+  setProp(node, "solidSharedFrom", { ...rect, config, n: ++sharedStarts });
+}
+let sharedStarts = 0;
 
 /**
  * `node` goes away (its owner is disposed, before the commit). A node mounted in the same commit
@@ -484,7 +492,7 @@ function depart(node: HostNode): void {
   beforeCommit(() => {
     // A counterpart that stays (the screen below, going back): it flies back from here.
     for (const other of live.get(shared.name) ?? []) {
-      if (other.shadow && other.isAttached) getBridge().setSharedTransitionStart(other.tag, rect, shared.style);
+      if (other.shadow && other.isAttached) sharedFrom(other, rect, shared.style);
     }
   });
   afterCommit(() => {

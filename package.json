@@ -5,6 +5,7 @@
   "packageManager": "pnpm@10.28.0",
   "scripts": {
     "test": "vitest run",
+    "test:cpp": "scripts/test-cpp.sh",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "check:bundle": "node apps/example/scripts/check-bundle.mjs",
     "bench": "node apps/example/scripts/bench.mjs",

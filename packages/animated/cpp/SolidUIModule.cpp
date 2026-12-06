@@ -494,37 +494,16 @@ jsi::Object SolidUIModule::createApplier(jsi::Runtime &rt, jsi::Object uiRuntime
       rt, std::make_shared<Applier>(std::move(backend), &uiManager, std::move(uiRuntime), std::move(serializableDispatcher)));
 }
 
-void SolidUIModule::setLayoutTransition(jsi::Runtime &rt, double tag, jsi::Object config) {
-  if (auto animator = LayoutAnimator::forRuntime(rt)) {
-    animator->configure(static_cast<Tag>(tag), LayoutAnimator::Config::parse(jsi::dynamicFromValue(rt, jsi::Value(rt, config))));
-  }
-}
-
-void SolidUIModule::clearLayoutTransition(jsi::Runtime &rt, double tag) {
-  if (auto animator = LayoutAnimator::forRuntime(rt)) {
-    animator->configure(static_cast<Tag>(tag), std::nullopt);
-  }
-}
-
-void SolidUIModule::setTransitionOverlay(jsi::Runtime &rt, double surfaceId, double tag) {
-  if (auto animator = LayoutAnimator::forRuntime(rt)) {
-    animator->setOverlay(static_cast<SurfaceId>(surfaceId), static_cast<Tag>(tag));
-  }
-}
-
-void SolidUIModule::setSharedTransitionStart(jsi::Runtime &rt, double tag, jsi::Object rect, jsi::Object config) {
-  auto animator = LayoutAnimator::forRuntime(rt);
-  if (!animator) {
-    return;
-  }
-  auto number = [&](const char *key) { return static_cast<Float>(rect.getProperty(rt, key).asNumber()); };
-  Rect pageRect{.origin = {.x = number("x"), .y = number("y")}, .size = {.width = number("width"), .height = number("height")}};
-  animator->setSharedStart(
-      static_cast<Tag>(tag), pageRect, LayoutAnimator::Config::parse(jsi::dynamicFromValue(rt, jsi::Value(rt, config))));
+void SolidUIModule::installTransitions(jsi::Runtime &rt) {
+  LayoutAnimator::forRuntime(rt);
 }
 
 jsi::Object SolidUIModule::layoutTransitionStats(jsi::Runtime &rt) {
   jsi::Object out(rt);
+  auto pipeline = MountPipeline::instance().stats();
+  out.setProperty(rt, "lifted", static_cast<double>(pipeline.lifted));
+  out.setProperty(rt, "reparented", static_cast<double>(pipeline.moves.moved));
+  out.setProperty(rt, "hoisted", static_cast<double>(pipeline.moves.hoisted));
   auto animator = LayoutAnimator::forRuntime(rt);
   if (!animator) {
     return out;
@@ -538,7 +517,6 @@ jsi::Object SolidUIModule::layoutTransitionStats(jsi::Runtime &rt) {
   out.setProperty(rt, "frames", static_cast<double>(s.frames));
   out.setProperty(rt, "reflows", static_cast<double>(s.reflows));
   out.setProperty(rt, "reflowFrames", static_cast<double>(s.reflowFrames));
-  out.setProperty(rt, "lifted", static_cast<double>(s.lifted));
   out.setProperty(rt, "animating", static_cast<double>(s.animating));
   return out;
 }

@@ -1,7 +1,6 @@
 #include "LayoutAnimator.h"
 
 #include <react/renderer/components/root/RootShadowNode.h>
-#include <react/renderer/components/view/ViewShadowNode.h>
 #include <react/renderer/components/view/YogaStylableProps.h>
 #include <react/renderer/core/LayoutableShadowNode.h>
 #include <react/renderer/core/PropsParserContext.h>
@@ -89,6 +88,31 @@ std::pair<std::shared_ptr<const ShadowNode>, std::shared_ptr<const ShadowNode>> 
 
 std::shared_ptr<const ShadowNode> findNode(const std::shared_ptr<const ShadowNode> &root, Tag tag) {
   return findWithParent(root, tag).first;
+}
+
+constexpr const char *kLayoutProp = "solidLayoutTransition";
+constexpr const char *kSharedProp = "solidSharedFrom";
+
+/**
+ * Transition prop `name` as `view` got it, or null if its latest props update didn't set it.
+ *
+ * Android keeps each view's raw props in C++ (`Props::rawProps`, under RN_SERIALIZABLE_STATE):
+ * those of the update that made the props object, or all of them with
+ * `enableAccumulatedUpdatesInRawPropsAndroid`. Android pulls a transaction at every commit, so
+ * each update that sets the prop is seen. iOS doesn't keep raw props: there this needs another
+ * way in (docs/transitions-review.md), and only this changes.
+ */
+const folly::dynamic *transitionPropOf(const ShadowView &view, const char *name) {
+#ifdef RN_SERIALIZABLE_STATE
+  if (!view.props || !view.props->rawProps.isObject()) {
+    return nullptr;
+  }
+  return view.props->rawProps.get_ptr(name);
+#else
+  (void)view;
+  (void)name;
+  return nullptr;
+#endif
 }
 
 } // namespace
@@ -330,6 +354,11 @@ Rect LayoutAnimator::frameAt(Animation &a, double now) const {
 }
 
 std::optional<Point> LayoutAnimator::pageOrigin(SurfaceId surfaceId, Tag tag) const {
+  std::lock_guard lock(mutex_);
+  return originOf(surfaceId, tag);
+}
+
+std::optional<Point> LayoutAnimator::originOf(SurfaceId surfaceId, Tag tag) const {
   std::optional<Point> origin;
   if (uiManager_ == nullptr) {
     return origin;
@@ -363,24 +392,52 @@ std::optional<Point> LayoutAnimator::pageOrigin(SurfaceId surfaceId, Tag tag) co
   return origin;
 }
 
-bool LayoutAnimator::shouldOverridePullTransaction() const {
-  return active_.load();
+void LayoutAnimator::readProps(const ShadowViewMutationList &mutations) const {
+  for (const auto &m : mutations) {
+    bool updated = m.type == ShadowViewMutation::Update && m.newChildShadowView.props != m.oldChildShadowView.props;
+    if (m.type != ShadowViewMutation::Create && !updated) {
+      continue;
+    }
+    const auto &view = m.newChildShadowView;
+    auto tag = view.tag;
+    if (const auto *c = transitionPropOf(view, kLayoutProp)) {
+      if (c->isObject()) {
+        auto config = Config::parse(*c);
+        configs_[tag] = config;
+        // Without the mode, the next React commit leaves the view its own size.
+        if (config.reflow) {
+          reflows_[tag].config = config;
+        } else {
+          reflows_.erase(tag);
+        }
+      } else {
+        configs_.erase(tag);
+        reflows_.erase(tag);
+      }
+    }
+    if (const auto *from = transitionPropOf(view, kSharedProp); from != nullptr && from->isObject()) {
+      auto n = from->getDefault("n", 0).asDouble();
+      auto seen = sharedSeen_.find(tag);
+      if (seen != sharedSeen_.end() && seen->second == n) {
+        continue;
+      }
+      sharedSeen_[tag] = n;
+      auto number = [&](const char *key) { return static_cast<Float>(from->getDefault(key, 0).asDouble()); };
+      Rect rect{.origin = {.x = number("x"), .y = number("y")}, .size = {.width = number("width"), .height = number("height")}};
+      const auto *config = from->get_ptr("config");
+      sharedStarts_[tag] = {rect, config != nullptr && config->isObject() ? Config::parse(*config) : Config{}};
+    }
+  }
 }
 
-void LayoutAnimator::updateActive() const {
-  active_.store(!configs_.empty() || !animations_.empty() || !sharedStarts_.empty());
-}
-
-std::optional<MountingTransaction> LayoutAnimator::pullTransaction(
-    SurfaceId surfaceId,
-    MountingTransaction::Number number,
-    const TransactionTelemetry &telemetry,
-    ShadowViewMutationList mutations) const {
+void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations, Requests &requests) const {
   std::lock_guard lock(mutex_);
+  readProps(mutations);
+  if (mutations.empty() && animations_.empty() && sharedStarts_.empty()) {
+    return;
+  }
   auto now = nowMs();
   auto relevant = [&](Tag tag) { return configs_.contains(tag) || animations_.contains(tag); };
-  std::unordered_set<Tag> toLift;
-  std::unordered_map<Tag, ShadowView> landing;
 
   if (!mutations.empty()) {
     // A moved view's Update carries its old frame; its Remove already carries the new one.
@@ -428,8 +485,8 @@ std::optional<MountingTransaction> LayoutAnimator::pullTransaction(
       if (auto r = removed.find(tag); r != removed.end()) {
         auto from = r->second.frame;
         if (r->second.parentTag != m.parentTag) {
-          auto oldOrigin = pageOrigin(surfaceId, r->second.parentTag);
-          auto newOrigin = pageOrigin(surfaceId, m.parentTag);
+          auto oldOrigin = originOf(surfaceId, r->second.parentTag);
+          auto newOrigin = originOf(surfaceId, m.parentTag);
           if (!oldOrigin || !newOrigin) {
             continue; // the old parent is gone: no way to know where it was; it snaps
           }
@@ -439,7 +496,7 @@ std::optional<MountingTransaction> LayoutAnimator::pullTransaction(
         starts[tag] = Start{from, std::nullopt, r->second.parentTag != m.parentTag};
         stats_.moves++;
       } else if (auto s = sharedStarts_.find(tag); s != sharedStarts_.end()) {
-        auto newOrigin = pageOrigin(surfaceId, m.parentTag);
+        auto newOrigin = originOf(surfaceId, m.parentTag);
         if (newOrigin) {
           auto from = s->second.first;
           from.origin.x -= newOrigin->x;
@@ -547,14 +604,20 @@ std::optional<MountingTransaction> LayoutAnimator::pullTransaction(
         m.newChildShadowView = withFrame(m.newChildShadowView, s->second.frame);
         a->second.current = m.newChildShadowView;
         if (s->second.across && config.overlay) {
-          toLift.insert(tag);
+          requests.lift.insert(tag);
+          flying_.insert(tag);
         }
       }
     }
-    // A view deleted for good stops; its config stays (Solid may insert the node again).
+    // A view deleted for good stops, and its config goes. (Solid could insert the node again,
+    // but its props would no longer carry the config: see transitionPropOf.)
     for (auto tag : deleted) {
       if (!inserted.contains(tag)) {
         animations_.erase(tag);
+        configs_.erase(tag);
+        reflows_.erase(tag);
+        sharedSeen_.erase(tag);
+        flying_.erase(tag);
       }
     }
   }
@@ -569,7 +632,7 @@ std::optional<MountingTransaction> LayoutAnimator::pullTransaction(
         std::tie(node, parent) = findWithParent(tree.getCurrentRevision().rootShadowNode, tag);
       });
     }
-    auto origin = parent ? pageOrigin(surfaceId, parent->getTag()) : std::nullopt;
+    auto origin = parent ? originOf(surfaceId, parent->getTag()) : std::nullopt;
     if (!node || !origin) {
       ++it;
       continue;
@@ -616,151 +679,18 @@ std::optional<MountingTransaction> LayoutAnimator::pullTransaction(
     }
     if (done) {
       stats_.finished++;
-      if (lifted_.contains(it->first)) {
-        landing.emplace(it->first, a.final);
+      if (flying_.erase(it->first) > 0) {
+        requests.land.emplace_back(it->first, a.final);
       }
       it = animations_.erase(it);
     } else {
       ++it;
     }
   }
-  liftPass(surfaceId, mutations, toLift, landing);
   stats_.animating = animations_.size();
   if (!animations_.empty()) {
     ensureTicking();
   }
-  updateActive();
-  return MountingTransaction{surfaceId, number, std::move(mutations), telemetry};
-}
-
-// Overlay
-
-void LayoutAnimator::liftPass(
-    SurfaceId surfaceId,
-    ShadowViewMutationList &mutations,
-    const std::unordered_set<Tag> &toLift,
-    const std::unordered_map<Tag, ShadowView> &landing) const {
-  bool any = !toLift.empty() || !landing.empty();
-  for (const auto &[_, l] : lifted_) {
-    any = any || l.surfaceId == surfaceId;
-  }
-  auto ov = overlays_.find(surfaceId);
-  if (!any || ov == overlays_.end()) {
-    return;
-  }
-  Tag overlay = ov->second;
-  auto &children = overlayChildren_[surfaceId];
-  auto overlayIndex = [&](Tag tag) {
-    return static_cast<int>(std::find(children.begin(), children.end(), tag) - children.begin());
-  };
-  // From the parent's coordinates to the overlay's.
-  auto offset = [&](Tag parentTag) -> std::optional<Point> {
-    auto parent = pageOrigin(surfaceId, parentTag);
-    auto origin = pageOrigin(surfaceId, overlay);
-    if (!parent || !origin) {
-      return std::nullopt;
-    }
-    return Point{.x = parent->x - origin->x, .y = parent->y - origin->y};
-  };
-  auto shifted = [](ShadowView view, Point d) {
-    view.layoutMetrics.frame.origin.x += d.x;
-    view.layoutMetrics.frame.origin.y += d.y;
-    return view;
-  };
-  // Fabric's later Inserts and Removes in a lifted view's parent move its placeholder too.
-  auto shiftIndices = [&](Tag parentTag, int index, int by) {
-    for (auto &[_, l] : lifted_) {
-      if (l.surfaceId == surfaceId && l.parentTag == parentTag && (by > 0 ? index <= l.index : index < l.index)) {
-        l.index += by;
-      }
-    }
-  };
-  auto unlift = [&](std::unordered_map<Tag, Lift>::iterator it, const ShadowView &view, ShadowViewMutationList &out, bool placeholderToo) {
-    auto lift = it->second;
-    auto k = overlayIndex(it->first);
-    out.push_back(ShadowViewMutation::RemoveMutation(overlay, view, k));
-    children.erase(children.begin() + k);
-    if (placeholderToo) {
-      out.push_back(ShadowViewMutation::RemoveMutation(lift.parentTag, lift.placeholder, lift.index));
-    }
-    out.push_back(ShadowViewMutation::DeleteMutation(lift.placeholder));
-    lifted_.erase(it);
-    return lift;
-  };
-
-  // An overlay created in this transaction (its registration comes before the commit that makes
-  // it, which may also start a flight): inserts into it go after its own Create and Insert.
-  bool overlayNew = std::any_of(mutations.begin(), mutations.end(), [&](const ShadowViewMutation &m) {
-    return m.type == ShadowViewMutation::Create && m.newChildShadowView.tag == overlay;
-  });
-  ShadowViewMutationList late;
-  ShadowViewMutationList out;
-  out.reserve(mutations.size() + 4 * (toLift.size() + landing.size()));
-  for (auto &m : mutations) {
-    if (m.type == ShadowViewMutation::Insert) {
-      auto tag = m.newChildShadowView.tag;
-      shiftIndices(m.parentTag, m.index, 1);
-      if (toLift.contains(tag) && !lifted_.contains(tag)) {
-        if (auto d = offset(m.parentTag)) {
-          auto placeholder = m.newChildShadowView;
-          placeholder.tag = nextPlaceholder_++;
-          placeholder.componentName = "View";
-          placeholder.props = ViewShadowNode::defaultSharedProps();
-          placeholder.eventEmitter = nullptr;
-          placeholder.state = nullptr;
-          placeholder.layoutMetrics.frame = Rect{};
-          out.push_back(ShadowViewMutation::CreateMutation(placeholder));
-          out.push_back(ShadowViewMutation::InsertMutation(m.parentTag, placeholder, m.index));
-          (overlayNew ? late : out)
-              .push_back(ShadowViewMutation::InsertMutation(overlay, shifted(m.newChildShadowView, *d), static_cast<int>(children.size())));
-          children.push_back(tag);
-          lifted_[tag] = Lift{.surfaceId = surfaceId, .parentTag = m.parentTag, .index = m.index, .placeholder = placeholder};
-          stats_.lifted++;
-          continue;
-        }
-      }
-    } else if (m.type == ShadowViewMutation::Remove) {
-      auto it = lifted_.find(m.oldChildShadowView.tag);
-      if (it != lifted_.end() && it->second.surfaceId == surfaceId) {
-        // Fabric takes it out of its parent: it leaves the overlay, and its placeholder goes.
-        auto lift = unlift(it, m.oldChildShadowView, out, true);
-        shiftIndices(lift.parentTag, lift.index, -1);
-        continue;
-      }
-      shiftIndices(m.parentTag, m.index, -1);
-    } else if (m.type == ShadowViewMutation::Delete) {
-      auto it = lifted_.find(m.oldChildShadowView.tag);
-      if (it != lifted_.end() && it->second.surfaceId == surfaceId) {
-        // Deleted with its parent (no Remove): out of the overlay first.
-        unlift(it, m.oldChildShadowView, out, false);
-      }
-    } else if (m.type == ShadowViewMutation::Update) {
-      auto it = lifted_.find(m.newChildShadowView.tag);
-      if (it != lifted_.end() && it->second.surfaceId == surfaceId) {
-        if (auto d = offset(it->second.parentTag)) {
-          m.newChildShadowView = shifted(m.newChildShadowView, *d);
-        }
-        m.parentTag = overlay;
-      }
-    }
-    out.push_back(std::move(m));
-  }
-  out.insert(out.end(), std::make_move_iterator(late.begin()), std::make_move_iterator(late.end()));
-  // Animations that ended: back into their parent, where their placeholder was.
-  for (const auto &[tag, view] : landing) {
-    auto it = lifted_.find(tag);
-    if (it == lifted_.end() || it->second.surfaceId != surfaceId) {
-      continue;
-    }
-    auto lift = unlift(it, view, out, true);
-    out.push_back(ShadowViewMutation::InsertMutation(lift.parentTag, view, lift.index));
-  }
-  mutations = std::move(out);
-}
-
-void LayoutAnimator::setOverlay(SurfaceId surfaceId, Tag tag) {
-  std::lock_guard lock(mutex_);
-  overlays_[surfaceId] = tag;
 }
 
 void LayoutAnimator::setProgress(int id, double value) {
@@ -1023,28 +953,6 @@ RootShadowNode::Unshared LayoutAnimator::shadowTreeWillCommit(
   return applyPins(*newRoot, families, pins);
 }
 
-void LayoutAnimator::configure(Tag tag, std::optional<Config> config) {
-  std::lock_guard lock(mutex_);
-  if (config) {
-    configs_[tag] = *config;
-  } else {
-    configs_.erase(tag);
-  }
-  // Without the mode, the next React commit leaves the view its own size.
-  if (config && config->reflow) {
-    reflows_[tag].config = *config;
-  } else {
-    reflows_.erase(tag);
-  }
-  updateActive();
-}
-
-void LayoutAnimator::setSharedStart(Tag tag, Rect pageRect, Config config) {
-  std::lock_guard lock(mutex_);
-  sharedStarts_[tag] = {pageRect, config};
-  updateActive();
-}
-
 LayoutAnimator::Stats LayoutAnimator::stats() const {
   std::lock_guard lock(mutex_);
   return stats_;
@@ -1089,11 +997,9 @@ std::shared_ptr<LayoutAnimator> LayoutAnimator::forRuntime(jsi::Runtime &rt) {
   auto &uiManager = binding->getUIManager();
   animator->uiManager_ = &uiManager;
   animator->backend_ = uiManager.unstable_getAnimationBackend();
-  std::weak_ptr<const MountingOverrideDelegate> weak = animator;
-  uiManager.getShadowTreeRegistry().enumerate(
-      [&](const ShadowTree &tree, bool & /*stop*/) { tree.getMountingCoordinator()->setMountingOverrideDelegate(weak); });
-  uiManager.addOnSurfaceStartCallback(
-      [weak](const ShadowTree &tree) { tree.getMountingCoordinator()->setMountingOverrideDelegate(weak); });
+  // The renderer has put the pipeline on the surfaces already; again is a no-op.
+  MountPipeline::registerWith(rt);
+  MountPipeline::instance().setStage("transitions", std::weak_ptr<const MountStage>(animator));
   uiManager.registerCommitHook(*animator);
   // The old UIManager may still hold the previous animator as a commit hook.
   if (r.animator) {

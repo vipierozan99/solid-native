@@ -10,7 +10,7 @@ import type { HostNode } from "@solid-native/renderer";
  * - `boxes:<n>[:off]`: n boxes in a wrapping row whose size toggles every second, so every box
  *   moves, each with `layout={LinearTransition.duration(800)}`, or none with `off`. For
  *   scripts/layout-bench.mjs, against Reanimated's LinearTransition (react-bench/index.js).
- * - `moves`: native reparenting (packages/renderer/cpp/Reparenting.cpp) with a layout transition.
+ * - `moves`: native reparenting (packages/renderer/cpp/MountRewrites.h, `keepMovedViews`) with a layout transition.
  *   A card holding a scrolled ScrollView and three bars moves between columns A and B both ways,
  *   into a column C created for it and out of it as C is removed; once with its bars reordered
  *   in the same commit. The ScrollView's offset is native state: it survives only if the views

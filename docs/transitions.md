@@ -52,7 +52,7 @@ another parent.
 | `.delay(ms)` | waits `ms` before a fresh start, but not on a retarget |
 | `.springify(config?)`, `.damping()`, `.stiffness()`, `.mass()` | a spring with `withSpring`'s parameters |
 | `.position()` | animates the origin only; the size snaps |
-| `.reflow()` | animates the size through layout: children and siblings lay out again each frame |
+| `.reflow()` | animates the size through layout: children and siblings lay out again each frame (experimental) |
 | `.overlay(on = true)` | a view moving to another parent flies in the surface's overlay, above everything (default on) |
 | `.progress(value)` | follows a UI value (0 → 1, such as a gesture's progress) instead of a clock |
 
@@ -62,7 +62,7 @@ The three modes:
   layout per frame.
 - **position**: the size snaps and the origin animates. Use it for content that mustn't stretch,
   such as text or images.
-- **reflow**: the size animates through Yoga. Each frame commits a pinned size and lays the tree
+- **reflow** (experimental): the size animates through Yoga. Each frame commits a pinned size and lays the tree
   out again, so the content rewraps and siblings follow exactly (accordions). It costs a commit
   and a layout per frame for each surface it runs on, so keep it to a few views. The origin
   animates as in position mode.
@@ -169,16 +169,24 @@ any worklet easing.
 
 ## How it works
 
-- **`layout`**: `packages/animated/cpp/LayoutAnimator.cpp`, a `MountingOverrideDelegate` on every
-  surface.
-  - The prop sends the view's config by tag (`SolidUI.setLayoutTransition`). In
-    `pullTransaction`, an Update that changes a configured view's frame is mounted at the frame on
-    screen, and an animation starts towards the new one. So is a Remove + Insert of the same tag.
+- **The mount pipeline**: `packages/renderer/cpp/MountPipeline.h`, the renderer's only
+  `MountingOverrideDelegate`. Per transaction, in a fixed order:
+  1. moves across parents keep their native views (`keepMovedViews`, `MountRewrites.h`);
+  2. each stage runs: the animator (`LayoutAnimator`, from `@solid-native/animated`);
+  3. views fly in, and land from, the surface's overlay (`OverlayLifts`, `MountRewrites.h`).
+
+  The rewrites are templates over a small traits type, with no React Native types, tested
+  against a fake Android mount layer (`packages/renderer/cpp/test`, `npm run test:cpp`).
+- **`layout`**: `packages/animated/cpp/LayoutAnimator.cpp`, a stage of the pipeline.
+  - The config is the view's `solidLayoutTransition` prop: it travels in the JS commit and is
+    read from the transaction that carries it (`transitionPropOf`). In each pull, an Update
+    that changes a configured view's frame is mounted at the frame on screen, and an animation
+    starts towards the new one. So is a Remove + Insert of the same tag.
   - Each frame, the AnimationBackend's frame callback asks the animating surfaces for a
     mount-only pull (`notifyDelegatesOfUpdates`: no commit, no layout, no diff). The pull then
     appends an Update for each view's next frame.
   - Animations are stepped in C++: closed-form springs, timing, and the described easings.
-- **Reflow**: the animator is also a `UIManagerCommitHook`.
+- **Reflow** (experimental): the animator is also a `UIManagerCommitHook`.
   - On each React commit it lays out a copy of the tree to learn the view's natural size, then
     pins the view's Yoga size (width or height, with min and max) to the animation's current
     value.
@@ -195,15 +203,17 @@ any worklet easing.
     (packages/animated/src/transitions.ts).
 - **Shared transitions**: in JS, before commits.
   - A view with a tag that isn't committed yet measures its counterpart's committed rect
-    (`HostNode.measureCommitted`), or takes the rect of one removed in the same flush. It sends
-    that rect, in page coordinates, with `setSharedTransitionStart`.
+    (`HostNode.measureCommitted`), or takes the rect of one removed in the same flush. It sets
+    that rect, in page coordinates, as the view's `solidSharedFrom` prop (with the config and a
+    number `n`: native takes each start once).
   - On its Insert, the animator converts the rect to the new parent's coordinates and animates
-    from there.
-- **Overlay**: `LayoutAnimator::liftPass`, run at the end of each `pullTransaction`.
+    from there. A view already mounted (a counterpart flying back) starts in the same pull.
+- **Overlay**: `OverlayLifts` in the pipeline, after the stages. The animator asks for a view to
+  be lifted when its flight starts, and landed when it ends.
   - The renderer keeps one overlay view per surface (`surfaceOverlays()`): absolute, filling the
-    root, `pointerEvents: "none"`, always the root's last child. The animated package creates it
-    once a transition prop is used, and registers its tag (`setTransitionOverlay`) before the
-    commit that makes it.
+    root, `pointerEvents: "none"`, always the root's last child, with `nativeID`
+    `__solidTransitionOverlay`. The animated package creates it once a transition prop is used;
+    the pipeline spots its Create by the nativeID.
   - An Insert that starts a flight (a new parent, or a shared start) is rewritten. A placeholder
     is created (a plain View, fresh tag, empty frame) and inserted at the view's index. The view
     is inserted into the overlay, with its frame shifted from the parent's coordinates to the
@@ -240,12 +250,9 @@ Each entry gives what was chosen, why, and the alternative.
 2. **Custom easings are refused for `layout`**, with an error that says why.
    - *Alternative:* sample the easing on JS into a lookup table sent with the config: 64 samples,
      linear interpolation.
-3. **The config is sent after the view's first commit.**
-   - That commit doesn't animate anyway. It also registers the animator after the renderer's
-     reparenting pass (`packages/renderer/cpp/Reparenting.cpp`), which must see mutations first:
-     MountingOverrideDelegates run in registration order.
-   - *Alternative:* an explicit ordering API in the renderer's module. That's more coupling for
-     the same result.
+3. **The config is a native prop, in the view's first commit** (decision 23). It used to be sent
+   by tag after that commit, so that the animator's delegate registered after the reparenting
+   pass; the mount pipeline (decision 22) made the order explicit instead.
 4. **Retargeting.** A timing restarts from where the view is, at speed 0, for the full duration.
    A spring keeps its velocity. The delay applies only to a fresh start.
    - *Alternative:* scale the remaining timing duration by distance (iOS-like).
@@ -314,7 +321,7 @@ Each entry gives what was chosen, why, and the alternative.
 18. **Flights draw in a per-surface overlay, by rewriting mutations, not through the JS tree.**
     The live native view moves into the overlay and back. Neither Fabric's shadow tree nor JS
     sees it: the shadow tree keeps the view in its parent, and the mount layer is rewritten in
-    `liftPass` with a placeholder holding the index.
+    the pipeline (`OverlayLifts`) with a placeholder holding the index.
     - Why: the view keeps its state, such as a ScrollView's offset (checked with the `moves`
       scenario). Layout keeps running in the real parent. JS needs no extra tree.
     - The overlay is a real view in the JS tree. Native can't create it, since only JS commits
@@ -325,10 +332,11 @@ Each entry gives what was chosen, why, and the alternative.
       code and no Fabric involvement. Mounting there would bypass Fabric's mount items.
     - *Alternative:* moving the node into an overlay in the JS tree. That changes layout (the
       parent loses the child for the whole flight) and needs coordinates computed in JS.
-19. **The overlay is registered before the commit that makes it.** The transitions module loads
-    lazily, so the first shared flight often comes in the same commit as the overlay. Native
-    then queues the inserts into the overlay after the overlay's own Create and Insert. With
-    registration after the commit, the first flight drew inside its parent.
+19. **The overlay is found by its nativeID, in the commit that makes it.** The transitions module
+    loads lazily, so the first shared flight often comes in the same commit as the overlay. The
+    pipeline sees the overlay's Create first, then queues the inserts into it after its own
+    Create and Insert. (It used to be registered by tag before that commit: a separate channel,
+    whose order against the commit had to be arranged.)
 20. **Progress is a native drive per node, ids shared with the graph.** A `drive` op makes a
     watcher that sends values to native instead of JS. Native keeps the latest value per id.
     - Values from before an animation began don't count (`armedAt`). Otherwise the last
@@ -344,9 +352,46 @@ Each entry gives what was chosen, why, and the alternative.
     - *Alternative:* a `<Presence>` component like Framer Motion's `AnimatePresence`. It would
       need to own its children's mounting, which Solid's reconciler does here.
 
+22. **One mount pipeline, owned by the renderer** (docs/transitions-review.md). Fabric runs
+    `MountingOverrideDelegate`s in registration order, and two of them (reparenting, then the
+    animator with its overlay pass) depended on that order and each kept its own idea of where
+    native views were. The pipeline is the only delegate; the order is written in
+    `pullTransaction`; stages ask for lifts instead of rewriting the tree's shape.
+    - The two rewrites stay separate passes: reparenting is stateless (one transaction), lifting
+      keeps state across transactions. Merging them into one loop wouldn't make either simpler.
+    - *Alternative:* keep two delegates and an ordering API. That keeps two models of the native
+      tree.
+23. **Transition config travels in the commit, as props** (`solidLayoutTransition`,
+    `solidSharedFrom`), read from `Props::rawProps`, which Android keeps in C++.
+    - Why: the config belongs to the commit that sets it. As TurboModule calls by tag, it had to
+      be ordered against commits by hand (`afterCommit`, the overlay's early registration, the
+      owner cleanup that cleared it).
+    - Android pulls a transaction at every commit, and `rawProps` holds what that commit's update
+      set, so every change is seen (or all props, with `enableAccumulatedUpdatesInRawPropsAndroid`).
+    - iOS doesn't keep raw props. There it needs another way in, such as a table the prop handler
+      fills before `completeRoot`; only `transitionPropOf` changes.
+    - Progress stays a separate channel (`armedAt`, decision 20): it comes from the UI thread.
+    - *Alternative:* keep the TurboModule calls and queue them to apply with the next commit's
+      transaction number. That's a second channel with an ordering protocol.
+24. **The reparenting rewrite was fixed by randomized tests.** The C++ tests run the rewrites
+    against random trees and moves, diffed like Fabric (each parent's Removes descending, then
+    Inserts ascending), on a fake Android mount layer: a view with a parent can't be inserted, a
+    Remove checks the tag at its index, Deletes run last. They found two bugs the demos didn't:
+    - a moved view's Update came before its Insert, while it was still in its old parent;
+    - Removes hoisted ahead of an Insert used stale indices when the parent had already gained a
+      child. They now go before the first Insert into that parent.
+
 ## Limitations
 
-- **iOS**: not built or checked. Everything here is Android only so far.
+- **iOS**: not built or checked. Everything here is Android only so far. Transition config is
+  read from raw props, which iOS doesn't keep (decision 23).
+- **Config props**:
+  - A view the AnimationBackend animates (a UI-owned style) gets its props replaced on each React
+    commit by the backend's hook, with only the animated keys in `rawProps`. A transition config
+    changed in such a commit is missed (RN's Android prop updates have the same gap). The flag
+    `enableAccumulatedUpdatesInRawPropsAndroid` fixes both.
+  - A view deleted natively loses its config. A node Solid later inserts again keeps its props
+    but not the update that set the config, so it doesn't animate until the config changes.
 - **Reflow**: views only (the `ViewKind` trait; the props are static_cast, since RTTI doesn't
   match across libraries).
   - A view whose `flex` decides its size can't be pinned; flex wins.
@@ -380,6 +425,7 @@ adb shell am start -n com.solidexample/.MainActivity --es screen transitions --e
 adb shell am start -n com.solidexample/.MainActivity --es screen transitions --es scenario list:manual # no timer
 adb shell am start -n com.solidexample/.MainActivity --es screen layout --es scenario moves           # reparenting + layout
 node apps/example/scripts/layout-bench.mjs                                                            # frames vs Reanimated
+npm run test:cpp                                                                                      # the mount rewrites, on the emulator
 ```
 
 Each timed scenario logs the animator's counters (`stats={...}`) when it ends. On the Android
@@ -393,6 +439,12 @@ exceptions in any run:
 | `interactive` (auto run) | the card's height sampled through a step: 100 → 108 → 124 → 149 → … → 320 dp |
 | `interactive` (`adb input swipe`) | a long drag opens; a short one reverts; a long one closes |
 | `presence` | per-pixel samples show `wait` fading the old card out, then the new one in |
+
+After the mount pipeline and config props (decisions 22–24), the same runs gave the same
+counters: `moves` 4 moves and 4 lifts (192 views kept across parents, 7 Removes hoisted);
+`shared` 3 lifts for 6 starts; `list` 37 animations, 9 moves; `accordion` 4 reflows;
+`presence` 8; `interactive` 100 → 103 → 116 → 137 → … → 320 dp. No soft exceptions, and Android
+ignores the two unknown props.
 
 ## Cost
 

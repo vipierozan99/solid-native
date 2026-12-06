@@ -19,10 +19,7 @@ interface SolidUIModule {
   createTarget(shadowNode: object): object;
   /** The object the graph applies updates and listens to events through. */
   createApplier(uiRuntimeHolder: object, dispatcher: object): UIApplier;
-  setLayoutTransition(tag: number, config: object): void;
-  clearLayoutTransition(tag: number): void;
-  setSharedTransitionStart(tag: number, rect: object, config: object): void;
-  setTransitionOverlay(surfaceId: number, tag: number): void;
+  installTransitions(): void;
 }
 
 /**
@@ -106,18 +103,9 @@ const nativeBridge: UIBridge = {
   // handles only ever run on the JS thread.
   uiGraph: () => undefined,
   onUIThread: () => false,
-  setLayoutTransition(tag, config) {
+  installTransitions() {
     setUp();
-    if (config) targetModule.setLayoutTransition(tag, config);
-    else targetModule.clearLayoutTransition(tag);
-  },
-  setSharedTransitionStart(tag, rect, config) {
-    setUp();
-    targetModule.setSharedTransitionStart(tag, rect, config);
-  },
-  setTransitionOverlay(surfaceId, tag) {
-    setUp();
-    targetModule.setTransitionOverlay(surfaceId, tag);
+    targetModule.installTransitions();
   },
 };
 

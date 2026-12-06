@@ -3,7 +3,7 @@
 #include <folly/dynamic.h>
 #include <jsi/jsi.h>
 #include <react/renderer/animationbackend/AnimationBackend.h>
-#include <react/renderer/mounting/MountingOverrideDelegate.h>
+#include <MountPipeline.h>
 #include <react/renderer/uimanager/UIManagerCommitHook.h>
 #include <react/renderer/uimanager/UIManager.h>
 
@@ -21,7 +21,9 @@ namespace facebook::react {
  * Layout transitions (docs/transitions.md): animates the frames of views that have a `layout`
  * config, from where they are on screen to where the latest commit put them.
  *
- * A `MountingOverrideDelegate` on every surface, after the renderer's reparenting pass. When a
+ * A stage of the renderer's mount pipeline (MountPipeline.h): it sees each transaction after the
+ * reparenting rewrite, and before the overlay's. A view's config is its `solidLayoutTransition`
+ * prop, read from the transaction that carries it (`transitionPropOf`). When a
  * transaction changes a configured view's frame (an Update, or a Remove + Insert: a move,
  * within its parent or to another), the view is mounted at the frame it has on screen, and an
  * animation starts towards the new one. Each frame, the AnimationBackend's frame callback asks
@@ -30,7 +32,8 @@ namespace facebook::react {
  * A new target while animating retargets from the frame on screen, with the velocity it has.
  *
  * Shared transitions use the same animations: JS gives a newly mounted view the rect, in page
- * coordinates, that its counterpart had (`setSharedStart`), and the view animates from there.
+ * coordinates, that its counterpart had (its `solidSharedFrom` prop), and the view animates from
+ * there.
  *
  * Reflow mode (`mode: "reflow"`) animates the size through layout instead, so the view's
  * children and siblings lay out again each frame. As a commit hook, on each React commit this
@@ -42,12 +45,12 @@ namespace facebook::react {
  * a shared transition) flies in the surface's overlay (a view the renderer keeps last in the
  * root), so it draws above everything and outside its ancestors' clipping. An empty placeholder
  * view takes its place in its parent, so Fabric's indices there still hold; it lands when its
- * animation ends.
+ * animation ends. This asks; the pipeline lifts and lands.
  *
  * Progress: a config with a `progress` id follows that value (0 to 1, set from the UI thread's
  * graph) instead of time, for transitions a gesture drives. It ends when the value reaches 1.
  */
-class LayoutAnimator : public MountingOverrideDelegate,
+class LayoutAnimator : public MountStage,
                        public UIManagerCommitHook,
                        public std::enable_shared_from_this<LayoutAnimator> {
  public:
@@ -99,12 +102,8 @@ class LayoutAnimator : public MountingOverrideDelegate,
     void track(double progress);
   };
 
-  bool shouldOverridePullTransaction() const override;
-  std::optional<MountingTransaction> pullTransaction(
-      SurfaceId surfaceId,
-      MountingTransaction::Number number,
-      const TransactionTelemetry &telemetry,
-      ShadowViewMutationList mutations) const override;
+  void pull(SurfaceId surfaceId, ShadowViewMutationList &mutations, Requests &requests) const override;
+  std::optional<Point> pageOrigin(SurfaceId surfaceId, Tag tag) const override;
 
   void commitHookWasRegistered(const UIManager & /*uiManager*/) noexcept override {}
   void commitHookWasUnregistered(const UIManager & /*uiManager*/) noexcept override {}
@@ -114,13 +113,8 @@ class LayoutAnimator : public MountingOverrideDelegate,
       const RootShadowNode::Unshared &newRootShadowNode,
       const ShadowTreeCommitOptions &commitOptions) noexcept override;
 
-  void configure(Tag tag, std::optional<Config> config);
   /** The value of progress `id` (UI thread). */
   void setProgress(int id, double value);
-  /** The overlay view of `surfaceId`, where views fly (the renderer's, last in the root). */
-  void setOverlay(SurfaceId surfaceId, Tag tag);
-  /** The rect `tag`'s counterpart had, in page coordinates: its next Insert animates from it. */
-  void setSharedStart(Tag tag, Rect pageRect, Config config);
 
   struct Stats {
     uint64_t started = 0;
@@ -132,11 +126,10 @@ class LayoutAnimator : public MountingOverrideDelegate,
     uint64_t animating = 0;
     uint64_t reflows = 0;
     uint64_t reflowFrames = 0;
-    uint64_t lifted = 0;
   };
   Stats stats() const;
 
-  /** The animator of the runtime's UIManager, registered on its surfaces on first use. */
+  /** The animator of the runtime's UIManager, added to the mount pipeline on first use. */
   static std::shared_ptr<LayoutAnimator> forRuntime(jsi::Runtime &rt);
   /** The latest runtime's animator, for calls from the UI runtime; null before any. */
   static std::shared_ptr<LayoutAnimator> current();
@@ -176,13 +169,6 @@ class LayoutAnimator : public MountingOverrideDelegate,
   /** The pin for `reflow`'s current size; false once its animation is over. */
   static bool pinFor(Reflow &reflow, Pin &pin);
 
-  /** A view flying in the overlay, and the placeholder holding its place in its parent. */
-  struct Lift {
-    SurfaceId surfaceId;
-    Tag parentTag;
-    int index; // the placeholder's (Fabric's view of the lifted view's) index in the parent
-    ShadowView placeholder;
-  };
   /**
    * Progress `config` follows, eased; for time-driven configs, unused. 0 until an update newer
    * than `armedAt`: the value set before an animation began belongs to the last one (a gesture
@@ -191,34 +177,34 @@ class LayoutAnimator : public MountingOverrideDelegate,
   double progressOf(const Config &config, uint64_t armedAt) const;
   /** The latest update of progress `id` (0: none yet), for `armedAt`. */
   uint64_t progressSeqOf(int id) const;
-  /** Rewrites `mutations` for lifted views: lifts `toLift`, lands `landing`, keeps indices right. */
-  void liftPass(SurfaceId surfaceId, ShadowViewMutationList &mutations, const std::unordered_set<Tag> &toLift, const std::unordered_map<Tag, ShadowView> &landing) const;
+  /** Learns configs and shared starts from the transition props in `mutations`. */
+  void readProps(const ShadowViewMutationList &mutations) const;
 
   void begin(Animation &animation, const Rect &from, const Rect &to, double now, bool fresh) const;
   Rect frameAt(Animation &animation, double now) const;
-  /** A node's origin on the page (as `measure` gives it), with animating ancestors where they are on screen. */
-  std::optional<Point> pageOrigin(SurfaceId surfaceId, Tag tag) const;
+  /** `pageOrigin`, with the lock held. */
+  std::optional<Point> originOf(SurfaceId surfaceId, Tag tag) const;
   void ensureTicking() const;
   void tick();
-  void updateActive() const;
 
   UIManager *uiManager_ = nullptr;
   std::weak_ptr<UIManagerAnimationBackend> backend_;
 
   mutable std::mutex mutex_;
-  std::unordered_map<Tag, Config> configs_;
+  /** From each view's `solidLayoutTransition` prop. */
+  mutable std::unordered_map<Tag, Config> configs_;
+  /** From `solidSharedFrom` props, until the view's Insert (or this pull, if it's mounted). */
   mutable std::unordered_map<Tag, std::pair<Rect, Config>> sharedStarts_;
+  /** The last `solidSharedFrom.n` seen per view: each start is taken once. */
+  mutable std::unordered_map<Tag, double> sharedSeen_;
+  /** Views this asked the pipeline to lift: they land when their animation ends. */
+  mutable std::unordered_set<Tag> flying_;
   mutable std::unordered_map<Tag, Animation> animations_;
   mutable std::unordered_map<Tag, Reflow> reflows_;
-  mutable std::unordered_map<Tag, Lift> lifted_;
-  std::unordered_map<SurfaceId, Tag> overlays_;
-  mutable std::unordered_map<SurfaceId, std::vector<Tag>> overlayChildren_;
-  mutable Tag nextPlaceholder_ = 0x40000000;
   std::unordered_map<int, std::pair<double, uint64_t>> progress_; // value, update number
   uint64_t progressSeq_ = 0;
   mutable std::optional<CallbackId> callbackId_;
   mutable Stats stats_;
-  mutable std::atomic<bool> active_{false};
 };
 
 } // namespace facebook::react

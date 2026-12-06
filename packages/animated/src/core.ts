@@ -40,12 +40,11 @@ export interface UIBridge {
   uiGraph(): UIGraph | undefined;
   /** Whether code runs on the UI runtime now, so `set` applies at once. In the app, never. */
   onUIThread(): boolean;
-  /** Layout transitions (cpp/LayoutAnimator.cpp): animate the view's frame changes with `config`, or stop (null). */
-  setLayoutTransition(tag: number, config: object | null): void;
-  /** A shared transition: the view's next mount animates from `rect` (page coordinates). */
-  setSharedTransitionStart(tag: number, rect: { x: number; y: number; width: number; height: number }, config: object): void;
-  /** The surface's overlay view, which views flying across parents are lifted into. */
-  setTransitionOverlay(surfaceId: number, tag: number): void;
+  /**
+   * Makes native's layout transitions animator (cpp/LayoutAnimator.cpp). Its config travels as
+   * props (`solidLayoutTransition`, `solidSharedFrom`), not through the bridge.
+   */
+  installTransitions(): void;
 }
 
 export function setUIBridge(next: UIBridge): void {

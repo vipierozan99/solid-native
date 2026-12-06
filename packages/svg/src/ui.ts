@@ -10,19 +10,17 @@ import type { Props } from "./extract";
  * is what goes to native (docs/svg.md, "Animating").
  */
 
-/** Whether `value` is a UI value or holds one (in a transform list, an origin pair, …). */
-export function holdsUI(value: unknown): boolean {
-  if (isUIValue(value)) return true;
-  if (Array.isArray(value)) return value.some(holdsUI);
-  if (value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
-    for (const key in value) if (holdsUI((value as Props)[key])) return true;
-  }
-  return false;
+/** Whether `value` is a UI value or holds one (in a transform list, an origin pair, …): the renderer's `isUIValue`. */
+export const holdsUI = isUIValue;
+
+/** Whether `value` is a UI value itself. */
+function isHandle(value: unknown): boolean {
+  return typeof value === "function" && isUIValue(value);
 }
 
 /** The leaves of `value`, in order: what a memo built from it depends on. */
 function leaves(value: unknown, out: unknown[] = []): unknown[] {
-  if (isUIValue(value)) out.push(value);
+  if (isHandle(value)) out.push(value);
   else if (Array.isArray(value)) for (const item of value) leaves(item, out);
   else if (value !== null && typeof value === "object") for (const key in value) out.push(key), leaves((value as Props)[key], out);
   else out.push(value);

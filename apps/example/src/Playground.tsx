@@ -81,7 +81,7 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
       {
         id: "keyboard",
         title: "Keyboard",
-        detail: "The keyboard as UI values: a chat input that moves with it frame by frame (KeyboardAvoidingView below a KeyboardProvider), a button riding its height, a scrim over the messages fading in with its progress",
+        detail: "The keyboard as UI values: a chat input that moves with it frame by frame (KeyboardAvoidingView below a KeyboardProvider), a button riding its height, a scrim over the screen fading in with its progress",
         render: () => <KeyboardDemo />,
       },
       {

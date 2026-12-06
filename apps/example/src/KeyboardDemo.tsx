@@ -26,8 +26,8 @@ type Behavior = "padding" | "height" | "position";
 /**
  * The keyboard as UI values (docs/animated.md, "Keyboard"): a chat whose input rides the
  * keyboard (KeyboardAvoidingView below a KeyboardProvider), a button that follows its height
- * and a scrim over the messages that follows its progress, all frame by frame on the UI thread. Launch with
- * `--es screen keyboard`.
+ * and a scrim over the screen that follows its progress, all frame by frame on the UI
+ * thread. Launch with `--es screen keyboard`.
  */
 export function KeyboardDemo() {
   return (
@@ -43,7 +43,7 @@ function Chat() {
   const [behavior, setBehavior] = createSignal<Behavior>("padding");
   const [messages, setMessages] = createSignal([
     "Tap the field below: it moves with the keyboard, frame by frame.",
-    "The blue button rides the keyboard; the messages dim as it rises.",
+    "The blue button rides the keyboard; the screen dims as it rises.",
   ]);
   const [draft, setDraft] = createSignal("");
   // The keyboard's height in JS, rounded: a few updates per move, not one per frame.
@@ -91,38 +91,27 @@ function Chat() {
             </For>
           </Row>
         </View>
-        <View style={{ flex: 1 }}>
-          <ScrollView
-            style={{ flex: 1 }}
-            contentContainerStyle={{ padding: 16, gap: 8 }}
-            keyboardShouldPersistTaps="handled"
-          >
-            <For each={messages()}>
-              {(message) => (
-                <View
-                  style={{
-                    alignSelf: "flex-start",
-                    backgroundColor: "white",
-                    borderRadius: 12,
-                    padding: 10,
-                    maxWidth: "80%",
-                  }}
-                >
-                  <Text style={{ color: "#111" }}>{message}</Text>
-                </View>
-              )}
-            </For>
-          </ScrollView>
-          {/* After the list, so it's drawn over it (later siblings draw on top): the messages dim
-              as the keyboard rises, while the header and the composer stay bright. */}
-          <View
-            style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: "black", opacity: dim },
-            ]}
-            pointerEvents="none"
-          />
-        </View>
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ padding: 16, gap: 8 }}
+          keyboardShouldPersistTaps="handled"
+        >
+          <For each={messages()}>
+            {(message) => (
+              <View
+                style={{
+                  alignSelf: "flex-start",
+                  backgroundColor: "white",
+                  borderRadius: 12,
+                  padding: 10,
+                  maxWidth: "80%",
+                }}
+              >
+                <Text style={{ color: "#111" }}>{message}</Text>
+              </View>
+            )}
+          </For>
+        </ScrollView>
         <View
           testID="composer"
           style={{
@@ -173,6 +162,15 @@ function Chat() {
       >
         <Text style={{ color: "white", fontSize: 22 }}>↑</Text>
       </Pressable>
+      {/* Last, so it's drawn over everything (later siblings draw on top): the whole screen dims
+          as the keyboard rises. It takes no touches. */}
+      <View
+        style={[
+          StyleSheet.absoluteFill,
+          { backgroundColor: "black", opacity: dim },
+        ]}
+        pointerEvents="none"
+      />
     </View>
   );
 }

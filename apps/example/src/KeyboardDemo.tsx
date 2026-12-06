@@ -26,7 +26,7 @@ type Behavior = "padding" | "height" | "position";
 /**
  * The keyboard as UI values (docs/animated.md, "Keyboard"): a chat whose input rides the
  * keyboard (KeyboardAvoidingView below a KeyboardProvider), a button that follows its height
- * and a scrim over the screen that follows its progress, all frame by frame on the UI
+ * and a scrim behind the composer that follows its progress, all frame by frame on the UI
  * thread. Launch with `--es screen keyboard`.
  */
 export function KeyboardDemo() {
@@ -43,7 +43,7 @@ function Chat() {
   const [behavior, setBehavior] = createSignal<Behavior>("padding");
   const [messages, setMessages] = createSignal([
     "Tap the field below: it moves with the keyboard, frame by frame.",
-    "The blue button rides the keyboard; the screen dims as it rises.",
+    "The blue button rides the keyboard; the rest dims as it rises.",
   ]);
   const [draft, setDraft] = createSignal("");
   // The keyboard's height in JS, rounded: a few updates per move, not one per frame.
@@ -112,6 +112,16 @@ function Chat() {
             )}
           </For>
         </ScrollView>
+        {/* Later siblings draw on top: this dims everything drawn before it (the header and the
+            messages) as the keyboard rises, while the composer and the riding button, drawn
+            after it, stay bright. It takes no touches. */}
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: "black", opacity: dim },
+          ]}
+          pointerEvents="none"
+        />
         <View
           testID="composer"
           style={{
@@ -162,15 +172,6 @@ function Chat() {
       >
         <Text style={{ color: "white", fontSize: 22 }}>↑</Text>
       </Pressable>
-      {/* Last, so it's drawn over everything (later siblings draw on top): the whole screen dims
-          as the keyboard rises. It takes no touches. */}
-      <View
-        style={[
-          StyleSheet.absoluteFill,
-          { backgroundColor: "black", opacity: dim },
-        ]}
-        pointerEvents="none"
-      />
     </View>
   );
 }

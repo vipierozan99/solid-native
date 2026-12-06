@@ -4,6 +4,7 @@
 #include <jsi/jsi.h>
 #include <react/renderer/animationbackend/AnimationBackend.h>
 #include <react/renderer/mounting/MountingOverrideDelegate.h>
+#include <react/renderer/uimanager/UIManagerCommitHook.h>
 #include <react/renderer/uimanager/UIManager.h>
 
 #include <atomic>
@@ -11,6 +12,7 @@
 #include <mutex>
 #include <optional>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace facebook::react {
@@ -29,8 +31,16 @@ namespace facebook::react {
  *
  * Shared transitions use the same animations: JS gives a newly mounted view the rect, in page
  * coordinates, that its counterpart had (`setSharedStart`), and the view animates from there.
+ *
+ * Reflow mode (`mode: "reflow"`) animates the size through layout instead, so the view's
+ * children and siblings lay out again each frame. As a commit hook, on each React commit this
+ * lays out a copy of the tree to learn the view's natural size, and pins the view's Yoga size
+ * to where its animation is. Each frame commits the next size; the last commit gives the view
+ * its own size back. Its origin animates like position mode.
  */
-class LayoutAnimator : public MountingOverrideDelegate, public std::enable_shared_from_this<LayoutAnimator> {
+class LayoutAnimator : public MountingOverrideDelegate,
+                       public UIManagerCommitHook,
+                       public std::enable_shared_from_this<LayoutAnimator> {
  public:
   struct Easing {
     enum class Kind { Linear, Quad, Cubic, Sin, Circle, Exp, Ease, Bezier, In, Out, InOut };
@@ -56,6 +66,8 @@ class LayoutAnimator : public MountingOverrideDelegate, public std::enable_share
     double restSpeedThreshold = 2;
     /** Animates the origin only; the size changes at once. */
     bool positionOnly = false;
+    /** Animates the size through layout (pinned each frame), and the origin as `positionOnly`. */
+    bool reflow = false;
     static Config parse(const folly::dynamic &config);
   };
 
@@ -79,6 +91,14 @@ class LayoutAnimator : public MountingOverrideDelegate, public std::enable_share
       const TransactionTelemetry &telemetry,
       ShadowViewMutationList mutations) const override;
 
+  void commitHookWasRegistered(const UIManager & /*uiManager*/) noexcept override {}
+  void commitHookWasUnregistered(const UIManager & /*uiManager*/) noexcept override {}
+  RootShadowNode::Unshared shadowTreeWillCommit(
+      const ShadowTree &shadowTree,
+      const RootShadowNode::Shared &oldRootShadowNode,
+      const RootShadowNode::Unshared &newRootShadowNode,
+      const ShadowTreeCommitOptions &commitOptions) noexcept override;
+
   void configure(Tag tag, std::optional<Config> config);
   /** The rect `tag`'s counterpart had, in page coordinates: its next Insert animates from it. */
   void setSharedStart(Tag tag, Rect pageRect, Config config);
@@ -91,6 +111,8 @@ class LayoutAnimator : public MountingOverrideDelegate, public std::enable_share
     uint64_t finished = 0;
     uint64_t frames = 0;
     uint64_t animating = 0;
+    uint64_t reflows = 0;
+    uint64_t reflowFrames = 0;
   };
   Stats stats() const;
 
@@ -108,6 +130,26 @@ class LayoutAnimator : public MountingOverrideDelegate, public std::enable_share
     Channel channels[4]; // x, y, width, height
   };
 
+  /** A view in reflow mode, and its size animation while it has one. */
+  struct Reflow {
+    Config config;
+    std::shared_ptr<const ShadowNodeFamily> family;
+    /** The view's props in the last React commit: its own size, put back when the animation ends. */
+    Props::Shared base;
+    bool animating = false;
+    double start = 0;
+    Channel size[2]; // width, height
+  };
+  /** A size to commit for a reflow view: points per axis, or its own (from `base`) where empty. */
+  struct Pin {
+    std::optional<Float> size[2];
+    Props::Shared base;
+  };
+  using Pins = std::unordered_map<Tag, Pin>;
+  static RootShadowNode::Unshared applyPins(const RootShadowNode &root, const std::unordered_set<std::shared_ptr<const ShadowNodeFamily>> &families, const Pins &pins);
+  /** The pin for `reflow`'s current size; false once its animation is over. */
+  static bool pinFor(Reflow &reflow, Pin &pin);
+
   void begin(Animation &animation, const Rect &from, const Rect &to, double now, bool fresh) const;
   Rect frameAt(Animation &animation, double now) const;
   /** A node's origin on the page (as `measure` gives it), with animating ancestors where they are on screen. */
@@ -123,6 +165,7 @@ class LayoutAnimator : public MountingOverrideDelegate, public std::enable_share
   std::unordered_map<Tag, Config> configs_;
   mutable std::unordered_map<Tag, std::pair<Rect, Config>> sharedStarts_;
   mutable std::unordered_map<Tag, Animation> animations_;
+  mutable std::unordered_map<Tag, Reflow> reflows_;
   mutable std::optional<CallbackId> callbackId_;
   mutable Stats stats_;
   mutable std::atomic<bool> active_{false};

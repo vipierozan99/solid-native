@@ -68,6 +68,7 @@ describe("layout", () => {
   it("describes easings for native, and refuses custom ones", () => {
     expect(LinearTransition.easing(Easing.out(Easing.bezier(0.2, 0, 0, 1))).config.easing).toEqual(["out", ["bezier", 0.2, 0, 0, 1]]);
     expect(LinearTransition.duration(500).position().config).toEqual({ type: "timing", duration: 500, mode: "position" });
+    expect(LinearTransition.springify().reflow().config).toEqual({ type: "spring", duration: 300, mode: "reflow" });
     expect(() => LinearTransition.easing((t) => t)).toThrow(/custom worklet/);
   });
 

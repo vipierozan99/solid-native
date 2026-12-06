@@ -517,6 +517,8 @@ jsi::Object SolidUIModule::layoutTransitionStats(jsi::Runtime &rt) {
   out.setProperty(rt, "shared", static_cast<double>(s.shared));
   out.setProperty(rt, "finished", static_cast<double>(s.finished));
   out.setProperty(rt, "frames", static_cast<double>(s.frames));
+  out.setProperty(rt, "reflows", static_cast<double>(s.reflows));
+  out.setProperty(rt, "reflowFrames", static_cast<double>(s.reflowFrames));
   out.setProperty(rt, "animating", static_cast<double>(s.animating));
   return out;
 }

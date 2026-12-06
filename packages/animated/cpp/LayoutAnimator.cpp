@@ -1,6 +1,9 @@
 #include "LayoutAnimator.h"
 
+#include <react/renderer/components/root/RootShadowNode.h>
+#include <react/renderer/components/view/YogaStylableProps.h>
 #include <react/renderer/core/LayoutableShadowNode.h>
+#include <react/renderer/core/PropsParserContext.h>
 #include <react/renderer/mounting/ShadowTree.h>
 #include <react/renderer/uimanager/UIManagerBinding.h>
 
@@ -11,6 +14,12 @@
 namespace facebook::react {
 
 namespace {
+
+/**
+ * Set while a reflow frame commits (and so mounts: its commits mount synchronously, on this
+ * thread). Frames that commit changes are layout following the reflow, not new targets.
+ */
+thread_local bool followingReflow = false;
 
 double nowMs() {
   return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -172,7 +181,8 @@ LayoutAnimator::Config LayoutAnimator::Config::parse(const folly::dynamic &c) {
     config.easing = Easing::parse(it->second);
   }
   if (auto it = c.find("mode"); it != c.items().end() && it->second.isString()) {
-    config.positionOnly = it->second.asString() == "position";
+    config.reflow = it->second.asString() == "reflow";
+    config.positionOnly = config.reflow || it->second.asString() == "position";
   }
   return config;
 }
@@ -408,6 +418,30 @@ std::optional<MountingTransaction> LayoutAnimator::pullTransaction(
           continue;
         }
         const auto &to = m.newChildShadowView.layoutMetrics.frame;
+        if (followingReflow) {
+          // Moved by a reflow frame: it follows (an animation shifts by as much), so it
+          // doesn't chase a new target each frame.
+          if (a != animations_.end()) {
+            auto &anim = a->second;
+            const auto &prev = anim.final.layoutMetrics.frame;
+            const double d[4] = {
+                to.origin.x - prev.origin.x, to.origin.y - prev.origin.y, to.size.width - prev.size.width, to.size.height - prev.size.height};
+            for (int i = 0; i < 4; i++) {
+              anim.channels[i].from += d[i];
+              anim.channels[i].to += d[i];
+              anim.channels[i].value += d[i];
+            }
+            anim.final = m.newChildShadowView;
+            anim.parentTag = m.parentTag;
+            const Rect shifted{
+                .origin = {.x = static_cast<Float>(anim.channels[0].value), .y = static_cast<Float>(anim.channels[1].value)},
+                .size = {.width = static_cast<Float>(anim.channels[2].value), .height = static_cast<Float>(anim.channels[3].value)}};
+            m.oldChildShadowView = anim.current;
+            m.newChildShadowView = withFrame(m.newChildShadowView, shifted);
+            anim.current = m.newChildShadowView;
+          }
+          continue;
+        }
         if (a != animations_.end()) {
           auto &anim = a->second;
           anim.final = m.newChildShadowView;
@@ -562,12 +596,28 @@ void LayoutAnimator::ensureTicking() const {
 
 void LayoutAnimator::tick() {
   std::unordered_set<SurfaceId> surfaces;
+  std::unordered_map<SurfaceId, std::pair<std::unordered_set<std::shared_ptr<const ShadowNodeFamily>>, Pins>> reflowCommits;
   {
     std::lock_guard lock(mutex_);
     for (const auto &[_, a] : animations_) {
       surfaces.insert(a.surfaceId);
     }
-    if (surfaces.empty()) {
+    auto now = nowMs();
+    for (auto &[tag, r] : reflows_) {
+      if (!r.animating || !r.family) {
+        continue;
+      }
+      for (auto &channel : r.size) {
+        channel.step(r.config, now - r.start);
+      }
+      Pin pin;
+      r.animating = pinFor(r, pin);
+      auto &[families, pins] = reflowCommits[r.family->getSurfaceId()];
+      families.insert(r.family);
+      pins.emplace(tag, std::move(pin));
+      stats_.reflowFrames++;
+    }
+    if (surfaces.empty() && reflowCommits.empty()) {
       if (callbackId_) {
         if (auto backend = backend_.lock()) {
           backend->stop(*callbackId_);
@@ -577,9 +627,191 @@ void LayoutAnimator::tick() {
       return;
     }
   }
+  // Unlocked: the commit mounts, and pulls this delegate.
+  for (auto &[surfaceId, update] : reflowCommits) {
+    uiManager_->getShadowTreeRegistry().visit(surfaceId, [&](const ShadowTree &tree) {
+      followingReflow = true;
+      tree.commit(
+          [&](const RootShadowNode &old) { return applyPins(old, update.first, update.second); },
+          {.enableStateReconciliation = false, .mountSynchronously = true, .source = ShadowTreeCommitSource::Unknown});
+      followingReflow = false;
+    });
+    surfaces.erase(surfaceId);
+  }
   for (auto surfaceId : surfaces) {
     uiManager_->getShadowTreeRegistry().visit(surfaceId, [](const ShadowTree &tree) { tree.notifyDelegatesOfUpdates(); });
   }
+}
+
+// Reflow
+
+bool LayoutAnimator::pinFor(Reflow &r, Pin &pin) {
+  pin.base = r.base;
+  bool any = false;
+  for (int i = 0; i < 2; i++) {
+    if (!r.size[i].done) {
+      pin.size[i] = static_cast<Float>(r.size[i].value);
+      any = true;
+    }
+  }
+  return any;
+}
+
+RootShadowNode::Unshared LayoutAnimator::applyPins(
+    const RootShadowNode &root,
+    const std::unordered_set<std::shared_ptr<const ShadowNodeFamily>> &families,
+    const Pins &pins) {
+  auto cloned = root.cloneMultiple(families, [&](const ShadowNode &node, const ShadowNodeFragment &fragment) {
+    auto it = pins.find(node.getTag());
+    if (it == pins.end() || !families.contains(node.getFamilyShared())) {
+      return node.clone({.props = ShadowNodeFragment::propsPlaceholder(), .children = fragment.children, .state = node.getState()});
+    }
+    const auto &pin = it->second;
+    PropsParserContext context{node.getSurfaceId(), *node.getContextContainer()};
+    // A copy of the props on the tree (with whatever the AnimationBackend put there), with the
+    // size set: typed, so nothing goes to the view but the layout.
+    auto props = node.getComponentDescriptor().cloneProps(context, node.getProps(), RawProps());
+    // static_cast, as RN does for views: RTTI doesn't match across the libraries. Views only.
+    bool yoga = node.getTraits().check(ShadowNodeTraits::Trait::ViewKind);
+    const auto *stylable = yoga ? static_cast<const YogaStylableProps *>(props.get()) : nullptr;
+    const auto *base = yoga && pin.base ? static_cast<const YogaStylableProps *>(pin.base.get()) : nullptr;
+    if (stylable) {
+      auto &style = const_cast<YogaStylableProps *>(stylable)->yogaStyle;
+      const yoga::Dimension axes[2] = {yoga::Dimension::Width, yoga::Dimension::Height};
+      for (int i = 0; i < 2; i++) {
+        if (pin.size[i]) {
+          auto points = yoga::StyleSizeLength::points(*pin.size[i]);
+          style.setDimension(axes[i], points);
+          style.setMinDimension(axes[i], points);
+          style.setMaxDimension(axes[i], points);
+        } else if (base) {
+          style.setDimension(axes[i], base->yogaStyle.dimension(axes[i]));
+          style.setMinDimension(axes[i], base->yogaStyle.minDimension(axes[i]));
+          style.setMaxDimension(axes[i], base->yogaStyle.maxDimension(axes[i]));
+        }
+      }
+    }
+    return node.clone({.props = props, .children = fragment.children, .state = node.getState()});
+  });
+  return cloned ? std::static_pointer_cast<RootShadowNode>(cloned) : std::static_pointer_cast<RootShadowNode>(root.ShadowNode::clone({}));
+}
+
+namespace {
+
+/** Finds the families of `missing`'s tags under `node`, removing each one found. */
+void findFamilies(const ShadowNode &node, std::unordered_map<Tag, std::shared_ptr<const ShadowNodeFamily> *> &missing) {
+  if (auto it = missing.find(node.getTag()); it != missing.end()) {
+    *it->second = node.getFamilyShared();
+    missing.erase(it);
+  }
+  for (const auto &child : node.getChildren()) {
+    if (missing.empty()) {
+      return;
+    }
+    findFamilies(*child, missing);
+  }
+}
+
+const ShadowNode *findNode(const ShadowNodeFamily &family, const ShadowNode &root) {
+  auto ancestors = family.getAncestors(root);
+  if (ancestors.empty()) {
+    return nullptr;
+  }
+  auto &[parent, index] = ancestors.back();
+  return parent.get().getChildren().at(index).get();
+}
+
+} // namespace
+
+RootShadowNode::Unshared LayoutAnimator::shadowTreeWillCommit(
+    const ShadowTree &shadowTree,
+    const RootShadowNode::Shared &oldRoot,
+    const RootShadowNode::Unshared &newRoot,
+    const ShadowTreeCommitOptions &options) noexcept {
+  // Only React's commits come without the pins: the AnimationBackend's and ours start from the tree.
+  if (options.source != ShadowTreeCommitSource::React && options.source != ShadowTreeCommitSource::ReactRevisionMerge) {
+    return newRoot;
+  }
+  auto surfaceId = shadowTree.getSurfaceId();
+  std::lock_guard lock(mutex_);
+  if (reflows_.empty()) {
+    return newRoot;
+  }
+  std::unordered_map<Tag, std::shared_ptr<const ShadowNodeFamily> *> missing;
+  for (auto &[tag, r] : reflows_) {
+    if (!r.family) {
+      missing.emplace(tag, &r.family);
+    }
+  }
+  if (!missing.empty()) {
+    findFamilies(*newRoot, missing);
+  }
+  std::vector<std::pair<Tag, Reflow *>> here;
+  for (auto &[tag, r] : reflows_) {
+    if (r.family && r.family->getSurfaceId() == surfaceId) {
+      here.emplace_back(tag, &r);
+    }
+  }
+  if (here.empty()) {
+    return newRoot;
+  }
+  // The sizes this commit gives: laid out on a copy, which Yoga clones nodes for as it goes,
+  // leaving the tree being committed as it was.
+  auto probe = std::static_pointer_cast<RootShadowNode>(newRoot->ShadowNode::clone({}));
+  probe->layoutIfNeeded();
+  auto now = nowMs();
+  std::unordered_set<std::shared_ptr<const ShadowNodeFamily>> families;
+  Pins pins;
+  bool started = false;
+  for (auto [tag, r] : here) {
+    const auto *node = findNode(*r->family, *newRoot);
+    if (!node) {
+      r->animating = false;
+      continue;
+    }
+    r->base = node->getProps();
+    auto natural = LayoutableShadowNode::computeLayoutMetricsFromRoot(*r->family, *probe, {});
+    if (natural == EmptyLayoutMetrics) {
+      continue;
+    }
+    const double target[2] = {natural.frame.size.width, natural.frame.size.height};
+    if (!r->animating) {
+      auto mounted = LayoutableShadowNode::computeLayoutMetricsFromRoot(*r->family, *oldRoot, {});
+      if (mounted == EmptyLayoutMetrics || mounted.frame.size == natural.frame.size) {
+        continue;
+      }
+      const double from[2] = {mounted.frame.size.width, mounted.frame.size.height};
+      for (int i = 0; i < 2; i++) {
+        r->size[i].start(from[i], target[i], 0);
+      }
+      r->start = now + r->config.delay;
+      r->animating = true;
+      stats_.reflows++;
+      started = true;
+    } else if (target[0] != r->size[0].to || target[1] != r->size[1].to) {
+      // A new size while animating: from where it is, a spring with the speed it has.
+      for (int i = 0; i < 2; i++) {
+        double velocity = r->config.kind == Config::Kind::Spring ? r->size[i].velocity : 0;
+        r->size[i].start(r->size[i].value, target[i], velocity);
+      }
+      r->start = now;
+      stats_.retargeted++;
+    }
+    Pin pin;
+    if (!pinFor(*r, pin)) {
+      r->animating = false;
+      continue;
+    }
+    families.insert(r->family);
+    pins.emplace(tag, std::move(pin));
+  }
+  if (started) {
+    ensureTicking();
+  }
+  if (pins.empty()) {
+    return newRoot;
+  }
+  return applyPins(*newRoot, families, pins);
 }
 
 void LayoutAnimator::configure(Tag tag, std::optional<Config> config) {
@@ -588,6 +820,12 @@ void LayoutAnimator::configure(Tag tag, std::optional<Config> config) {
     configs_[tag] = *config;
   } else {
     configs_.erase(tag);
+  }
+  // Without the mode, the next React commit leaves the view its own size.
+  if (config && config->reflow) {
+    reflows_[tag].config = *config;
+  } else {
+    reflows_.erase(tag);
   }
   updateActive();
 }
@@ -609,6 +847,7 @@ struct Registration {
   std::mutex mutex;
   std::weak_ptr<UIManagerBinding> binding;
   std::shared_ptr<LayoutAnimator> animator;
+  std::vector<std::shared_ptr<LayoutAnimator>> retired;
 };
 
 /** Never destroyed: surfaces hold the delegate weakly, and may outlive a static's destructor. */
@@ -640,6 +879,11 @@ std::shared_ptr<LayoutAnimator> LayoutAnimator::forRuntime(jsi::Runtime &rt) {
       [&](const ShadowTree &tree, bool & /*stop*/) { tree.getMountingCoordinator()->setMountingOverrideDelegate(weak); });
   uiManager.addOnSurfaceStartCallback(
       [weak](const ShadowTree &tree) { tree.getMountingCoordinator()->setMountingOverrideDelegate(weak); });
+  uiManager.registerCommitHook(*animator);
+  // The old UIManager may still hold the previous animator as a commit hook.
+  if (r.animator) {
+    r.retired.push_back(std::move(r.animator));
+  }
   r.animator = animator;
   return animator;
 }

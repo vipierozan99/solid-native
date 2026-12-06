@@ -44,8 +44,12 @@ export interface LayoutTransitionConfig {
   overshootClamping?: boolean;
   restDisplacementThreshold?: number;
   restSpeedThreshold?: number;
-  /** `frame` (default): origin and size animate; `position`: the size changes at once. */
-  mode?: "frame" | "position";
+  /**
+   * `frame` (default): origin and size animate, children keep their final layout; `position`:
+   * the size changes at once; `reflow`: the size animates through layout, so children and
+   * siblings lay out again each frame (costs a layout per frame).
+   */
+  mode?: "frame" | "position" | "reflow";
 }
 
 /**
@@ -94,6 +98,15 @@ export class LayoutTransition {
   /** Animates the position only; the size changes at once (no stretched content). */
   position(): LayoutTransition {
     return new LayoutTransition({ ...this.config, mode: "position" });
+  }
+
+  /**
+   * Animates the size through layout: children rewrap and siblings move with it each frame
+   * (an accordion whose content shouldn't stretch). A layout pass per frame, so keep it to a few
+   * views; the origin animates as in `position()`.
+   */
+  reflow(): LayoutTransition {
+    return new LayoutTransition({ ...this.config, mode: "reflow" });
   }
 }
 

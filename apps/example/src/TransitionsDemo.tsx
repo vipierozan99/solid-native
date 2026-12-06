@@ -112,8 +112,8 @@ function ListTab(props: { auto: boolean }) {
 function AccordionTab(props: { auto: boolean }) {
   const [open, setOpen] = createSignal<number | null>(null);
   const toggle = (i: number) => setOpen(open() === i ? null : i);
-  if (props.auto) every(1200, 6, (i) => {
-    toggle(i % 3);
+  if (props.auto) every(1200, 8, (i) => {
+    toggle(i % 4);
     log(`accordion step ${i} open=${open()}`);
   });
   const card = (i: number, title: string, layout: unknown, body: TransitionBuilder) => (
@@ -133,6 +133,7 @@ function AccordionTab(props: { auto: boolean }) {
       {card(0, "Frame (default)", LinearTransition, FadeIn.delay(100))}
       {card(1, "Position only", LinearTransition.position(), FadeIn.delay(100))}
       {card(2, "Spring", LinearTransition.springify(), ZoomIn.springify())}
+      {card(3, "Reflow", LinearTransition.reflow(), FadeIn.delay(100))}
       <View layout={LinearTransition} style={{ height: 60, borderRadius: 8, backgroundColor: "#a0aec0" }} />
     </View>
   );

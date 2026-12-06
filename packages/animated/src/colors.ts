@@ -245,7 +245,11 @@ export function parseColor(color: unknown): number | null {
   return ((clamp255(r) << 24) | (clamp255(g) << 16) | (clamp255(b) << 8) | clamp255(alpha * 255)) >>> 0;
 }
 
-/** What Fabric takes for a color prop: signed ARGB (see the renderer's `processColor`). */
+/**
+ * What Fabric takes for a color prop: signed ARGB (see the renderer's `processColor`). A worklet:
+ * for native props that hold a color inside a struct (@solid-native/svg's brushes). Null when
+ * `color` isn't one.
+ */
 export function processColorUI(color: unknown): number | null {
   "worklet";
   const rgba = parseColor(color);

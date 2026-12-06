@@ -31,7 +31,7 @@ export {
   type TimingConfig,
   type UIAnimation,
 } from "./animations";
-export { interpolate, interpolateColor } from "./colors";
+export { interpolate, interpolateColor, processColorUI } from "./colors";
 export {
   KeyboardGestureArea,
   keyboardHeight,

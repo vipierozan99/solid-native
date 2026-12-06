@@ -1,4 +1,5 @@
 import { isUIValue } from "@solid-native/renderer";
+import { holdsUI, TRANSFORM_KEYS, uiBrush, uiMatrix } from "./ui";
 // react-native-svg's own prop extraction (no React), as its package ships it compiled
 // (lib/module). Typed by ./react-native-svg.d.ts.
 import extractFill from "react-native-svg/lib/module/lib/extract/extractFill";
@@ -62,17 +63,37 @@ export function extractCommon(input: Props): Props {
       delete props[key];
     }
   }
+  // Colors and transforms in UI values: converted on the UI thread instead (./ui.ts).
+  const brushes: Props = {};
+  for (const key of ["fill", "stroke"]) {
+    if (isUIValue(props[key])) {
+      brushes[key] = props[key];
+      delete props[key];
+    }
+  }
+  let uiTransform: Props | null = null;
+  if (TRANSFORM_KEYS.some((key) => holdsUI(props[key]))) {
+    uiTransform = {};
+    for (const key of TRANSFORM_KEYS) {
+      if (props[key] != null) uiTransform[key] = props[key];
+      delete props[key];
+    }
+  }
   const out: Props = {};
   const inherited: string[] = [];
   extractFill(out, props, inherited);
   extractStroke(out, props, inherited);
+  for (const key in brushes) {
+    out[key] = uiBrush(key, brushes[key]);
+    inherited.push(key);
+  }
   for (const key in passthrough) {
     out[key] = passthrough[key];
     if (UI_PASSTHROUGH[key]) inherited.push(key);
   }
   if (props.color != null) out.color = props.color;
   if (inherited.length) out.propList = inherited;
-  const matrix = extractTransform(props);
+  const matrix = uiTransform ? uiMatrix(uiTransform) : extractTransform(props);
   if (matrix !== null) out.matrix = matrix;
   if (props.opacity != null) out.opacity = extractOpacity(props.opacity as number);
   if (props.display != null) out.display = props.display === "none" ? "none" : undefined;

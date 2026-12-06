@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import { ScrollView, Text, View } from "@solid-native/core";
-import { createUIMemo, createUIValue, withTiming } from "@solid-native/animated";
+import { createUIMemo, createUIValue, interpolateColor, withTiming } from "@solid-native/animated";
 import {
   Circle,
   Defs,
@@ -109,6 +109,23 @@ export function SvgDemo() {
         <Button testID="svg-empty" label="0%" onPress={() => go(0)} />
         <Button testID="svg-half" label="50%" onPress={() => go(0.5)} />
         <Button testID="svg-full" label="100%" onPress={() => go(1)} />
+      </Row>
+
+      <Text style={styles.muted}>The same value moves a dot, changes its color, and turns a square (cx, fill, rotation)</Text>
+      <Row>
+        <Svg testID="svg-motion" width={200} height={60}>
+          <Circle
+            cx={createUIMemo(() => 30 + 140 * progress())}
+            cy={30}
+            r={20}
+            fill={createUIMemo(() => interpolateColor(progress(), [0, 1], ["#38a169", "#805ad5"]))}
+          />
+        </Svg>
+        <Svg testID="svg-spin" width={60} height={60}>
+          <G rotation={createUIMemo(() => 45 * progress())} origin="30, 30">
+            <Rect x={10} y={10} width={40} height={40} fill="#dd6b20" />
+          </G>
+        </Svg>
       </Row>
 
       <Text style={styles.muted}>Tap the circle (not the square around it)</Text>

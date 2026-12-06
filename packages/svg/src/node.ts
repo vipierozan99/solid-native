@@ -1,6 +1,7 @@
 import { createElement, effect, insert, ref, registerViewProps, setProp, type HostNode, type JSX } from "@solid-native/renderer";
 import type { Props } from "./extract";
 import { createPress, type PressProps } from "./press";
+import { UIMemos, withUIMemos } from "./ui";
 
 const registered = new Set<string>();
 
@@ -38,8 +39,9 @@ export function svgNode(
   }
   const node = createElement(viewName);
   const press = createPress(props);
+  const memos = new UIMemos();
   const withPress = () => {
-    const out = build();
+    const out = withUIMemos(memos, build);
     press(out);
     return out;
   };

@@ -114,9 +114,10 @@ engine, `css-select` and `css-tree`), and the filters react-native-svg doesn't d
 
 ## Animating
 
-A UI value from `@solid-native/animated` can go in any number prop. It is then updated on the UI
-thread, frame by frame, with no JS involved. Example: a progress ring whose `strokeDashoffset`
-follows a timing:
+A UI value from `@solid-native/animated` can go in a number prop, in `fill` and `stroke`, and in
+the transform props. It is then updated on the UI thread, frame by frame, with no JS involved.
+Example: a progress ring whose `strokeDashoffset` follows a timing, and a dot that moves and
+changes color with it:
 
 ```tsx
 const progress = createUIValue(0);
@@ -127,20 +128,38 @@ const RING = 2 * Math.PI * 40;
   strokeDasharray={[RING, RING]}
   strokeDashoffset={createUIMemo(() => RING * (1 - progress()))}
 />;
+<Circle
+  cx={createUIMemo(() => 30 + 140 * progress())} cy={30} r={20}
+  fill={createUIMemo(() => interpolateColor(progress(), [0, 1], ["#38a169", "#805ad5"]))}
+/>;
+<G rotation={createUIMemo(() => 45 * progress())} origin="30, 30">…</G>;
 
 progress.set(withTiming(1));
 ```
 
 This works because the renderer sends a non-style prop that holds a UI value to the UI thread
-(docs/animated.md, "API", the Props item). Conversion would read a UI value as a number, so the converted props
-(`opacity`, `strokeWidth`, `strokeOpacity`, `fillOpacity`, `strokeDashoffset`,
-`strokeMiterlimit`) skip it when they hold one. Geometry props (`cx`, `r`, `x`, `width`, `d`, …)
-need no conversion and go through as given.
+(docs/animated.md, "API", the Props item). What native gets depends on the prop:
 
-Things that can't be UI values: colors (`fill`, `stroke`, which are converted into brushes),
-`transform` and the other props that are converted into the matrix, and gradient stops. To move a
-shape on the UI thread, animate its geometry props (`cx`, `x`), or put it in a `View` and animate
-the view's `transform` style.
+- Geometry (`cx`, `r`, `x`, `width`, `x1`, `d`, …) needs no conversion and goes through as given.
+  A UI memo returning a path string animates `d`.
+- The props extraction converts (`opacity`, `strokeWidth`, `strokeOpacity`, `fillOpacity`,
+  `strokeDashoffset`, `strokeMiterlimit`) skip it when they hold one: extraction would read a UI
+  value as a number.
+- `fill` and `stroke` holding a color: native takes a brush, so a UI memo the package makes
+  converts the color into one on the UI thread (`processColorUI` from `@solid-native/animated`).
+- The transform props (`translateX`, `rotation`, `scale`, `origin`, …, `x`/`y` on a group, and a
+  `transform` list or matrix) holding UI values anywhere: a UI memo computes the `matrix` on the
+  UI thread, with react-native-svg's transform math ported to a worklet (src/ui.ts).
+
+These memos are made once per element and kept while the UI values they read stay the same.
+The package needs `@solid-native/animated` for them, a peer dependency.
+
+Things that can't be UI values: a paint server in `fill` (`url(#id)`), an SVG transform string
+(`"rotate(45)"`), `points`, and gradient stops.
+
+Each UI-thread change still redraws the whole `<Svg>`: on Android, react-native-svg draws it into
+a bitmap on the CPU whenever any element changes. That's fine for icons, rings and small charts;
+for large canvases or many moving elements, Skia draws on the GPU.
 
 ## Compared with react-native-svg on React
 
@@ -152,7 +171,7 @@ the view's `transform` style.
 | `SvgCss`, `SvgCssUri` (`<style>` and classes) | Yes | No |
 | `LocalSvg` (an `.svg` asset by `require`) | Yes | No |
 | Touch on shapes (`onPress` on a `Path`) | Yes, through its responder code | Yes ("Touch") |
-| Animated props | Reanimated's `useAnimatedProps` | A UI value in the prop |
+| Animated props | Reanimated's `useAnimatedProps` | A UI value in the prop (numbers, fill, stroke, transforms) |
 | `.svg` files as components | react-native-svg-transformer | No |
 | Refs' methods (`getBBox`, `isPointInFill`, `toDataURL`, …) | Yes | No |
 

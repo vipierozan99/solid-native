@@ -257,6 +257,63 @@ describe("UI values", () => {
     const sent = ui.applied.flatMap((a) => a.updates.filter((u) => u.tag === ring.tag).map((u) => u.props));
     expect(Object.assign({}, ...sent)).toMatchObject({ r: 3, strokeDashoffset: 10 });
   });
+
+  const sentTo = (node: FakeNode) =>
+    Object.assign({}, ...ui.applied.flatMap((a) => a.updates.filter((u) => u.tag === node.tag).map((u) => u.props)));
+  const close = (m: unknown, expected: number[]) =>
+    (m as number[]).forEach((n, i) => expect(n).toBeCloseTo(expected[i]!, 6));
+
+  it("convert fill and stroke colors to brushes on the UI thread, and follow their changes", async () => {
+    const color = createUIValue("red");
+    await mount(() => (
+      <Svg>
+        <Circle testID="dot" r={4} fill={color} stroke={color} />
+      </Svg>
+    ));
+    const dot = fabric.findByTestID(ROOT, "dot");
+    expect(dot.props.propList).toEqual(expect.arrayContaining(["fill", "stroke"]));
+    expect(sentTo(dot)).toMatchObject({ fill: RED, stroke: RED });
+    color.set("black");
+    await nextCommit();
+    ui.frames();
+    expect(sentTo(dot)).toMatchObject({ fill: BLACK, stroke: BLACK });
+  });
+
+  it("compute the matrix on the UI thread from transform props and RN-style lists, as extraction does", async () => {
+    const x = createUIValue(10);
+    const angle = createUIValue(90);
+    await mount(() => (
+      <Svg>
+        <G testID="props" translateX={x} rotation={angle} originX={5} originY={5} />
+        <G testID="list" transform={[{ translateX: x }, { rotate: "90deg" }, { scale: 2 }]} />
+        <G testID="static" translateX={10} rotation={90} originX={5} originY={5} />
+      </Svg>
+    ));
+    const staticMatrix = fabric.findByTestID(ROOT, "static").props.matrix as number[];
+    close(sentTo(fabric.findByTestID(ROOT, "props")).matrix, staticMatrix);
+    close(sentTo(fabric.findByTestID(ROOT, "list")).matrix, [0, 2, -2, 0, 10, 0]);
+    x.set(20);
+    await nextCommit();
+    ui.frames();
+    close(sentTo(fabric.findByTestID(ROOT, "list")).matrix, [0, 2, -2, 0, 20, 0]);
+  });
+
+  it("keep a node's memos while their sources stay the same", async () => {
+    const color = createUIValue("red");
+    const [width, setWidth] = createSignal(1);
+    await mount(() => (
+      <Svg>
+        <Circle testID="dot" r={4} fill={color} strokeWidth={width()} />
+      </Svg>
+    ));
+    const before = { ...ui.graph.size };
+    setWidth(2);
+    flush();
+    await nextCommit();
+    const dot = fabric.findByTestID(ROOT, "dot");
+    expect(dot.props.strokeWidth).toBe(2);
+    expect(ui.graph.size).toEqual(before);
+  });
 });
 
 describe("more elements", () => {

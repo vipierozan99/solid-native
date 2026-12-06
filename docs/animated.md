@@ -57,7 +57,8 @@ const height = createUIMemo(() => {
   that produces CSS color strings: hex, `rgb()`/`rgba()`, `hsl()`/`hsla()`, named colors. The
   graph converts them on the UI thread (`colors.ts`, a worklet port of RN's `normalizeColor`).
   `interpolateColor(v, inputRange, colors)` and `interpolate(v, inputRange, outputRange,
-  "clamp"?)` are worklets for memos.
+  "clamp"?)` are worklets for memos, and `processColorUI(color)` turns a CSS color into Fabric's
+  color number there, for a native prop that holds a color inside a struct (an SVG brush).
 - **Lifetimes.** Values, memos, `toJS` watchers and a node's bindings are disposed with the
   reactive owner that created them; disposing a value stops its animation.
 

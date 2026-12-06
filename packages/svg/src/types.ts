@@ -14,17 +14,20 @@ export type NumberProp = number | string | UIValue;
 /** `@solid-native/animated`'s UI values, seen from here: anything that isn't a number or string. */
 export type UIValue = object;
 export type NumberArray = NumberProp | readonly NumberProp[];
-/** A color (`"red"`, `"#f00"`, `"rgba(…)"`), `"none"`, `"currentColor"`, or a paint server (`"url(#gradient)"`). */
+/**
+ * A color (`"red"`, `"#f00"`, `"rgba(…)"`), `"none"`, `"currentColor"`, or a paint server
+ * (`"url(#gradient)"`). In `fill` and `stroke`, also a UI value holding a color.
+ */
 export type Color = string | number;
 
 export interface FillProps {
-  fill?: Color;
+  fill?: Color | UIValue;
   fillOpacity?: NumberProp;
   fillRule?: "evenodd" | "nonzero";
 }
 
 export interface StrokeProps {
-  stroke?: Color;
+  stroke?: Color | UIValue;
   strokeWidth?: NumberProp;
   strokeOpacity?: NumberProp;
   strokeDasharray?: readonly NumberProp[] | NumberProp | "none";

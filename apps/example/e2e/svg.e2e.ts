@@ -67,6 +67,37 @@ test("a UI value in strokeDashoffset fills the ring", async () => {
   expect((await app.snapshot("svg-ring")).count(RING)).toBeLessThan(atQuarter / 10);
 });
 
+test("UI values move a shape, change its fill and rotate a group", async () => {
+  await app.open("svg");
+  await app.tap("svg-empty");
+  await app.reveal("svg-spin");
+  const GREEN = hex("#38a169");
+  const PURPLE = hex("#805ad5");
+  const ORANGE = hex("#dd6b20");
+  let motion = await app.snapshot("svg-motion");
+  const left = (m: typeof motion) => m.crop(0, 0, m.width / 3, m.height);
+  const right = (m: typeof motion) => m.crop((m.width * 2) / 3, 0, m.width / 3, m.height);
+  expect(left(motion).count(GREEN)).toBeGreaterThan(500);
+  expect(right(motion).count(PURPLE)).toBe(0);
+  let spin = await app.snapshot("svg-spin");
+  // A point inside the square's corner: covered when square, not when turned 45°.
+  const corner = (m: typeof spin) => {
+    const [r, g, b] = m.pixel(m.width * (13 / 60), m.height * (13 / 60));
+    return Math.abs(r - 0xdd) + Math.abs(g - 0x6b) + Math.abs(b - 0x20) < 30;
+  };
+  expect(corner(spin)).toBe(true);
+
+  await app.tap("svg-full");
+  await app.waitFor("svg-target", (n) => n.text === "target 100%");
+  await new Promise((r) => setTimeout(r, 600));
+  motion = await app.snapshot("svg-motion");
+  expect(left(motion).count(GREEN)).toBe(0);
+  expect(right(motion).count(PURPLE)).toBeGreaterThan(500);
+  spin = await app.snapshot("svg-spin");
+  expect(spin.count(ORANGE)).toBeGreaterThan(500);
+  expect(corner(spin)).toBe(false);
+});
+
 test("a shape with onPress takes taps on it, not around it", async () => {
   await app.open("svg");
   const area = await app.reveal("svg-tap");

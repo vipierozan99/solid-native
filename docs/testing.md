@@ -105,14 +105,7 @@ The API, after React Native Testing Library:
 
 What it doesn't do: layout (views don't size themselves; give sizes with `fireEvent.layout`),
 native views' own behavior (a ScrollView doesn't scroll by itself), and pixels. Those need the
-emulator: L3 in this repo, or Maestro in an app (below).
-
-### Maestro
-
-Apps also get a Maestro flow, `.maestro/smoke.yaml` (`maestro test .maestro`): it launches the app,
-taps the counter by its `testID` and checks the text. A `testID` reaches Android's accessibility
-tree as the view's resource id, which is what Maestro's `id:` matches (checked with `uiautomator
-dump` on the example app). Maestro itself hasn't been run on it yet.
+emulator (L3).
 
 ## L3: scenario tests
 
@@ -374,8 +367,8 @@ settled, which is the wrong fit for transitions, but it's cheap for "the app sta
 opens, Back works" smoke tests.
 
 `testID` reaches the accessibility tree on our views as the Android resource id, which Maestro's
-`id:` matches (checked with `uiautomator dump`). Apps get a flow from the template ("Testing an
-app", Maestro); this repo has none.
+`id:` matches (checked with `uiautomator dump`), so it would work unchanged. Not set up: L3 covers
+what it would, and sees the app's state.
 
 Alternatives considered:
 

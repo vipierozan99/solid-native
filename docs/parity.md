@@ -34,7 +34,7 @@ debug and release). **iOS has never been built.** Read every "Same" below as "Sa
 | Navigation | A native stack and native bottom tabs, with deep links. No drawer, header buttons, or file-based routing. |
 | Native modules and Expo | Expo's tooling and imperative modules work. Native views go through `nativeComponent` and `requireNativeView`. React wrappers can't be used; SVG has a Solid one. |
 | Dev tools | Fast refresh, error overlay, DevTools' JS tabs and an Elements tab. No Solid component tree. |
-| Testing | Apps get unit tests (`@solid-native/testing`: a Vitest plugin and a Testing Library API) and a Maestro flow. The repo also runs emulator scenario tests. |
+| Testing | Apps get unit tests (`@solid-native/testing`: a Vitest plugin and a Testing Library API). The repo also runs emulator scenario tests. |
 | Shipping | Nothing published to npm. Store builds, OTA updates, EAS, dev client and a physical device are untried. |
 
 ## Platform and runtime
@@ -228,7 +228,7 @@ docs/dx.md and docs/devtools.md have the details.
 |---|---|---|---|
 | Unit tests with a fake native side (Jest + RN's preset) | Different | Vitest, not Jest: `@solid-native/testing/vitest` sets it up (testing.md, "Testing an app"). New apps have it, with a test. | |
 | Testing Library (`render`, `screen`, `fireEvent`) | Partial | `render`, `screen`, the `getBy`/`queryBy`/`findBy` queries by testID, text, placeholder and label, `fireEvent` (press, long press, text, scroll, layout, any event), `waitFor`, `act`. No role queries or jest-native matchers. | S |
-| E2E (Maestro, Detox) | Partial | New apps get a Maestro flow. `testID` reaches the accessibility tree, which Maestro reads; Maestro itself is unrun. The repo's emulator scenario tests (testing.md, L3) aren't packaged for apps. | S |
+| E2E (Maestro, Detox) | Partial | The repo's emulator scenario tests (testing.md, L3) aren't packaged for apps. `testID` reaches the accessibility tree, so Maestro should work unchanged; not set up. | S |
 
 ## Shipping
 
@@ -253,7 +253,7 @@ In priority order.
 4. **List breadth** (M). Horizontal lists, sections, sticky headers, `inverted`, anchoring when
    scrolling up.
 5. **Ecosystem wrappers** (per library). Bottom sheets; SVG's remaining elements and `SvgXml`.
-6. **Testing** (S each). Run the Maestro flow; the CI emulator job (testing.md, "Order").
+6. **Testing** (S). The CI emulator job (testing.md, "Order").
 7. **Pressable feedback** (M). `android_ripple` and hover; Touchable and Button wrappers for
    ports.
 8. **DevTools' Solid tree** (L). devtools.md, "Plan".

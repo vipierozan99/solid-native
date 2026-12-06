@@ -10,6 +10,7 @@
   "dependencies": {
     "@shopify/react-native-skia": "^2.14.0",
     "@solid-native/animated": "workspace:*",
+    "@solid-native/bottom-sheet": "workspace:*",
     "@solid-native/core": "workspace:*",
     "@solid-native/gestures": "workspace:*",
     "@solid-native/navigation": "workspace:*",

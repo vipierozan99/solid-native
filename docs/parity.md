@@ -199,7 +199,8 @@ docs/dx.md, "Libraries" and "Expo", has the details.
 |---|---|---|---|
 | TurboModules and autolinking | Same | | |
 | Libraries that import `react-native` for imperative APIs | Same | Through the shim. React APIs read as `undefined`. | |
-| Libraries whose API is React components or hooks | Missing | For example bottom sheets, `react-native-mmkv`'s hooks (its imperative API works). Each needs a Solid wrapper. | per library |
+| Bottom sheet | Partial | `@solid-native/bottom-sheet` (bottom-sheet.md): snap points, fling, backdrop, on the UI thread. No scrollable contents handing off the drag, dynamic sizing or modal sheets. | M |
+| Libraries whose API is React components or hooks | Missing | For example `react-native-mmkv`'s hooks (its imperative API works). Each needs a Solid wrapper. | per library |
 | `react-native-svg` | Same | `@solid-native/svg` (svg.md): every element and filter react-native-svg draws, touch on shapes, `SvgXml` and `SvgUri`, UI values in number props, `fill`, `stroke` and transforms. No `SvgCss` (`<style>` and classes), `LocalSvg`, or the elements' ref methods (`getBBox`, `toDataURL`). | |
 | `@shopify/react-native-skia` | Same | `@solid-native/skia` (skia.md): every element, its recorder and native view, UI values in any prop animating on the UI thread, loaders as accessors. No `onSize`, offscreen element helpers, or web. | |
 | Expo CLI: `expo start`, `prebuild`, config plugins, `export:embed` | Same | | |
@@ -254,7 +255,7 @@ In priority order.
    Android predictive back can't scrub them until react-native-screens supports it.
 4. **List breadth** (M). Horizontal lists, sections, sticky headers, `inverted`, anchoring when
    scrolling up.
-5. **Ecosystem wrappers** (per library). Bottom sheets.
+5. **Ecosystem wrappers** (per library). The bottom sheet's scrollable contents.
 6. **Testing** (S). The CI emulator job (testing.md, "Order").
 7. **Pressable feedback** (M). `android_ripple` and hover, then `TouchableNativeFeedback`.
 8. **DevTools' Solid tree** (L). devtools.md, "Plan".

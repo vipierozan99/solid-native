@@ -41,6 +41,9 @@ importers:
       '@solid-native/animated':
         specifier: workspace:*
         version: link:../../packages/animated
+      '@solid-native/bottom-sheet':
+        specifier: workspace:*
+        version: link:../../packages/bottom-sheet
       '@solid-native/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -153,6 +156,24 @@ importers:
       react-native-worklets:
         specifier: 0.14.1
         version: 0.14.1(@babel/core@7.29.17)(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(react-native@0.88.1(@babel/core@7.29.17)(@react-native-community/cli@20.2.0(typescript@7.0.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+
+  packages/bottom-sheet:
+    devDependencies:
+      '@solid-native/animated':
+        specifier: workspace:*
+        version: link:../animated
+      '@solid-native/core':
+        specifier: workspace:*
+        version: link:../core
+      '@solid-native/gestures':
+        specifier: workspace:*
+        version: link:../gestures
+      '@solid-native/renderer':
+        specifier: workspace:*
+        version: link:../renderer
+      solid-js:
+        specifier: 2.0.4
+        version: 2.0.4
 
   packages/core:
     devDependencies:

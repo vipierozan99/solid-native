@@ -1,5 +1,14 @@
 import { createSignal, For } from "solid-js";
-import { Pressable, ScrollView, Text, View } from "@solid-native/core";
+import {
+  Button as RNButton,
+  Pressable,
+  ScrollView,
+  Text,
+  TouchableHighlight,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  View,
+} from "@solid-native/core";
 import { Row, Section, styles, useScreenTop } from "./App";
 
 const SWATCHES = ["#e53e3e", "#dd6b20", "#d69e2e", "#38a169", "#319795", "#3182ce", "#5a67d8", "#805ad5", "#d53f8c"];
@@ -51,6 +60,26 @@ export function ComponentsDemo() {
         <Text testID="events" style={[styles.muted, { marginTop: 8 }]}>
           {events().length ? events().join(" ← ") : "No events yet"}
         </Text>
+      </Section>
+      <Section title="Touchables and Button (RN's, for ports)">
+        <Row>
+          <TouchableOpacity testID="touchOpacity" onPress={() => log("opacity")} style={{ padding: 12, borderRadius: 8, backgroundColor: "#2c4f7c" }}>
+            <Text style={styles.buttonLabel}>Opacity</Text>
+          </TouchableOpacity>
+          <TouchableHighlight testID="touchHighlight" underlayColor="#e53e3e" onPress={() => log("highlight")} style={{ borderRadius: 8 }}>
+            <View style={{ padding: 12, borderRadius: 8, backgroundColor: "#2c4f7c" }}>
+              <Text style={styles.buttonLabel}>Highlight</Text>
+            </View>
+          </TouchableHighlight>
+          <TouchableWithoutFeedback testID="touchPlain" onPress={() => log("plain")}>
+            <View style={{ padding: 12, borderRadius: 8, backgroundColor: "#cbd5e0" }}>
+              <Text>Plain</Text>
+            </View>
+          </TouchableWithoutFeedback>
+        </Row>
+        <View style={{ marginTop: 8 }}>
+          <RNButton testID="rnButton" title="Button" onPress={() => log("button")} />
+        </View>
       </Section>
       <Section title="Horizontal ScrollView (tap a color)">
         <ScrollView testID="swatches" horizontal contentContainerStyle={{ gap: 8 }}>

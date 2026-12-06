@@ -10,7 +10,8 @@ import {
   whenCreated,
   type HostNode,
 } from "@solid-native/renderer";
-import { onCleanup, runWithOwner } from "solid-js";
+import { onCleanup, runWithOwner, useContext } from "solid-js";
+import { SharedTransitionScopeContext, type SharedTransitionScope } from "@solid-native/core";
 import Dimensions from "react-native/Libraries/Utilities/Dimensions";
 import {
   Easing,
@@ -617,12 +618,31 @@ export const SharedTransition = LinearTransition.duration(350);
 interface Shared {
   name: string;
   style: LayoutTransitionConfig;
+  /** Where its counterpart may be (a stack's screen, a boundary); none: anywhere. */
+  scope: SharedTransitionScope | undefined;
+}
+
+/** Whether `a` and `b` may fly between each other: same group, scopes the group pairs. */
+function inScope(a: Shared, b: Shared): boolean {
+  if (a.scope?.group !== b.scope?.group) return false;
+  return !a.scope || a.scope.group.matches(a.scope.key, b.scope?.key);
+}
+
+/**
+ * `shared`'s style for a flight with `other`: between two screens, a crossfade unless the style
+ * says (as the web's view transitions: the screens' views differ, a morph shows one of them).
+ */
+function styleWith(shared: Shared, other: Shared | undefined): LayoutTransitionConfig {
+  const a = shared.scope?.key;
+  const b = other?.scope?.key;
+  const across = a !== undefined && b !== undefined && a !== b;
+  return across && shared.style.crossfade === undefined ? { ...shared.style, crossfade: true } : shared.style;
 }
 
 const sharedOf = new WeakMap<HostNode, Shared>();
 const live = new Map<string, Set<HostNode>>();
 /** Nodes removed in this flush, where they were: a node mounted in the same commit flies from there. */
-const departed = new Map<string, { node: HostNode; rect: Rect }>();
+const departed = new Map<string, { node: HostNode; rect: Rect; shared: Shared }>();
 type Rect = { x: number; y: number; width: number; height: number };
 
 registerPropHandler("sharedTransitionStyle", (node, value) => {
@@ -642,7 +662,8 @@ registerPropHandler("sharedTransitionTag", (node, value) => {
   if (typeof value !== "string") return;
   keepNativeView(node);
   useOverlay();
-  const shared: Shared = { name: value, style: pendingStyles.get(node) ?? SharedTransition.config };
+  const scope = (node.owner && runWithOwner(node.owner, () => useContext(SharedTransitionScopeContext))) || undefined;
+  const shared: Shared = { name: value, style: pendingStyles.get(node) ?? SharedTransition.config, scope };
   sharedOf.set(node, shared);
   let set = live.get(value);
   if (!set) live.set(value, (set = new Set()));
@@ -688,18 +709,25 @@ function arrive(node: HostNode, shared: Shared): void {
   if (node.shadow || !node.isAttached || sharedOf.get(node) !== shared) return;
   let from: Rect | undefined;
   let source: HostNode | undefined;
+  let sourceShared: Shared | undefined;
   for (const other of live.get(shared.name) ?? []) {
-    if (other === node) continue;
+    const otherShared = sharedOf.get(other);
+    if (other === node || !otherShared || !inScope(shared, otherShared)) continue;
     const rect = other.measureCommitted();
     if (rect && (rect.width > 0 || rect.height > 0)) {
       from = { x: rect.pageX, y: rect.pageY, width: rect.width, height: rect.height };
       source = other;
+      sourceShared = otherShared;
       break;
     }
   }
-  from ??= departed.get(shared.name)?.rect;
+  const gone = departed.get(shared.name);
+  if (!from && gone && inScope(shared, gone.shared)) {
+    from = gone.rect;
+    sourceShared = gone.shared;
+  }
   if (!from) return;
-  sharedFrom(node, from, shared.style, source ?? departed.get(shared.name)?.node);
+  sharedFrom(node, from, styleWith(shared, sourceShared), source ?? gone?.node);
   // The counterpart stays mounted (the screen below): hidden until this flight lands.
   if (source) hide(source, node);
 }
@@ -732,14 +760,15 @@ function depart(node: HostNode): void {
   const measured = node.measureCommitted();
   if (!measured || (measured.width === 0 && measured.height === 0)) return;
   const rect = { x: measured.pageX, y: measured.pageY, width: measured.width, height: measured.height };
-  departed.set(shared.name, { node, rect });
+  departed.set(shared.name, { node, rect, shared });
   beforeCommit(() => {
     // A counterpart that stays (the screen below, going back): it flies back from here, over
     // everything (lifted into the overlay where it's mounted).
     let flies = false;
     for (const other of live.get(shared.name) ?? []) {
-      if (other.shadow && other.isAttached) {
-        sharedFrom(other, rect, shared.style, node);
+      const otherShared = sharedOf.get(other);
+      if (other.shadow && other.isAttached && otherShared && inScope(shared, otherShared)) {
+        sharedFrom(other, rect, styleWith(shared, otherShared), node);
         flies = true;
       }
     }

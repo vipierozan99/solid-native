@@ -87,6 +87,16 @@ Notes for docs/transitions.md once the plan is done.
   and runs on its own clock if none comes within 300 ms. Its config's duration and easing then
   only apply to flights within a screen. Checked on the emulator: the avatar lands as the
   screen's slide ends.
+- **Step 4, done.** `@solid-native/core` has `SharedTransitionScopeContext`: a group, and a
+  key within it. Two views match only in the same group, and there only if the group pairs
+  their keys; views outside any scope match as before, across the app. The navigation stack
+  gives each screen its key in one group per stack. The group pairs a screen with itself, and
+  the two screens of the latest push or pop (from the top key before and after each change of
+  the entries). So pushing a third screen flies from the second, not the first, and popping to
+  the top flies back to the first. `SharedTransitionBoundary` (core, re-exported by animated)
+  is a group where everything below matches. Between two screens, a flight crossfades unless
+  its style sets `crossfade` either way. The context lives in core because navigation doesn't
+  depend on animated.
 - Known: halfway through, two identical views at half opacity each show through (about 75%
   coverage). The web blends with `plus-lighter` to avoid it; Android Views have no such blend
   mode across siblings. Acceptable for now.

@@ -1,8 +1,9 @@
+import { useContext } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "@solid-native/renderer";
 import { BackHandler, FakeFabric, type FakeNode } from "@solid-native/renderer/testing";
 import { FakeGestureHandler } from "@solid-native/gestures/testing";
-import { nativeComponent, Pressable, Text, View } from "@solid-native/core";
+import { nativeComponent, Pressable, SharedTransitionScopeContext, Text, View, type SharedTransitionScope } from "@solid-native/core";
 import { Stack, useNavigation, type Navigation } from "@solid-native/navigation";
 
 const ROOT = 31;
@@ -145,6 +146,32 @@ describe("Stack", () => {
 });
 
 describe("nativeComponent", () => {
+  it("scopes shared transition tags to a screen and the other screen of the latest push or pop", async () => {
+    const scopes: Record<string, SharedTransitionScope> = {};
+    const Scoped = (props: { params?: { id: number } }) => {
+      nav = useNavigation<AppRoutes>();
+      scopes[props.params ? `detail-${props.params.id}` : "home"] = useContext(SharedTransitionScopeContext)!;
+      return <View />;
+    };
+    await mount(() => (
+      <Stack<AppRoutes> initial="home" screens={{ home: { component: Scoped }, detail: { component: Scoped } }} />
+    ));
+    nav.push("detail", { id: 1 });
+    await settle();
+    nav.push("detail", { id: 2 });
+    await settle();
+    const [home, one, two] = [scopes.home!, scopes["detail-1"]!, scopes["detail-2"]!];
+    const matches = (a: SharedTransitionScope, b: SharedTransitionScope) => a.group === b.group && a.group.matches(a.key, b.key);
+    expect(matches(two, one)).toBe(true);
+    expect(matches(two, home)).toBe(false);
+    expect(matches(home, home)).toBe(true);
+
+    nav.popToTop();
+    await settle();
+    expect(matches(home, two)).toBe(true);
+    expect(matches(home, one)).toBe(false);
+  });
+
   it("creates the named component, converts its declared color props and calls direct events", async () => {
     const Blur = nativeComponent<{ blurAmount?: number; overlayColor?: string; onBlurEnd?: () => void }>("BlurView", { colors: ["overlayColor"] });
     const onBlurEnd = vi.fn();

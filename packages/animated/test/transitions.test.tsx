@@ -2,7 +2,8 @@ import { createSignal, For, Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { render } from "@solid-native/renderer";
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
-import { Text, View } from "@solid-native/core";
+import { SharedTransitionBoundary, SharedTransitionScopeContext, Text, View } from "@solid-native/core";
+import type { JSX } from "@solid-native/renderer";
 import { Easing } from "../src/animations";
 import { createUIValue } from "../src/core";
 import { installTestUIThread, type TestUIThread } from "../src/testing";
@@ -465,5 +466,70 @@ describe("sharedTransitionTag", () => {
     expect(fabric.findByTestID(ROOT, "screen")).toBeDefined();
     expect(fabric.findByTestID(ROOT, "hero").props.opacity).toBe(0);
     expect(ui.sharedStarts[1]![0]).toBe(thumb.tag);
+  });
+
+  describe("scopes", () => {
+    // A stack's screens: `a` below, `b`, then `c` pushed; the group pairs `b` and `c`.
+    const group = { matches: (x?: string, y?: string) => x === y || (x !== "a" && y !== "a") };
+    const Screen = (props: { key: string; children: JSX.Element }) => (
+      <SharedTransitionScopeContext value={{ group, key: props.key }}>{props.children}</SharedTransitionScopeContext>
+    );
+
+    it("flies only between the scopes its group pairs: the screen below, not one further down", async () => {
+      const [pushed, setPushed] = createSignal(false);
+      await mount(() => (
+        <View>
+          <Screen key="a"><View testID="a" sharedTransitionTag="avatar" /></Screen>
+          <Screen key="b"><View testID="b" sharedTransitionTag="avatar" /></Screen>
+          <Show when={pushed()}>
+            <Screen key="c"><View testID="c" sharedTransitionTag="avatar" /></Screen>
+          </Show>
+        </View>
+      ));
+      fabric.setLayout(fabric.findByTestID(ROOT, "a"), { x: 0, y: 0, width: 10, height: 10, pageX: 1, pageY: 1 });
+      const b = fabric.findByTestID(ROOT, "b");
+      fabric.setLayout(b, { x: 0, y: 0, width: 20, height: 20, pageX: 2, pageY: 2 });
+      setPushed(true);
+      await nextCommit();
+      const c = fabric.findByTestID(ROOT, "c");
+      // Between two screens: a crossfade, as the style doesn't say.
+      expect(ui.sharedStarts).toEqual([[c.tag, { x: 2, y: 2, width: 20, height: 20, config: { ...SharedTransition.config, crossfade: true } }]]);
+      expect(ui.sharedSources.get(c.tag)).toBe(b.tag);
+    });
+
+    it("keeps the style's own crossfade setting between screens", async () => {
+      const [pushed, setPushed] = createSignal(false);
+      await mount(() => (
+        <View>
+          <Screen key="b"><View testID="b" sharedTransitionTag="avatar" /></Screen>
+          <Show when={pushed()}>
+            <Screen key="c">
+              <View testID="c" sharedTransitionTag="avatar" sharedTransitionStyle={LinearTransition.crossfade(false)} />
+            </Screen>
+          </Show>
+        </View>
+      ));
+      fabric.setLayout(fabric.findByTestID(ROOT, "b"), { x: 0, y: 0, width: 20, height: 20, pageX: 2, pageY: 2 });
+      setPushed(true);
+      await nextCommit();
+      expect(ui.sharedStarts[0]![1].config).toEqual({ type: "timing", duration: 300, crossfade: false });
+    });
+
+    it("matches only within a SharedTransitionBoundary", async () => {
+      const [shown, setShown] = createSignal(false);
+      await mount(() => (
+        <View>
+          <SharedTransitionBoundary><View testID="one" sharedTransitionTag="photo" /></SharedTransitionBoundary>
+          <SharedTransitionBoundary>
+            <Show when={shown()}><View testID="two" sharedTransitionTag="photo" /></Show>
+          </SharedTransitionBoundary>
+          <Show when={shown()}><View testID="outside" sharedTransitionTag="photo" /></Show>
+        </View>
+      ));
+      fabric.setLayout(fabric.findByTestID(ROOT, "one"), { x: 0, y: 0, width: 20, height: 20, pageX: 2, pageY: 2 });
+      setShown(true);
+      await nextCommit();
+      expect(ui.sharedStarts).toEqual([]);
+    });
   });
 });

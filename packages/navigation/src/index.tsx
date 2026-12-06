@@ -1,6 +1,6 @@
 import { createContext, createSignal, For, onCleanup, useContext, type Accessor } from "solid-js";
 import BackHandler from "react-native/Libraries/Utilities/BackHandler";
-import { nativeComponent, type Style } from "@solid-native/core";
+import { nativeComponent, SharedTransitionScopeContext, type SharedTransitionGroup, type Style } from "@solid-native/core";
 import type { JSX, NativeSyntheticEvent } from "@solid-native/renderer";
 
 /**
@@ -136,7 +136,22 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
     };
   };
   const initial = typeof props.initial === "string" ? { name: props.initial, params: undefined } : props.initial;
-  const [entries, setEntries] = createSignal<Entry[]>([entry(initial.name, initial.params)]);
+  const [entries, setList] = createSignal<Entry[]>([entry(initial.name, initial.params)]);
+  // The latest push or pop, by screen key: a shared transition tag matches only in one screen or
+  // between these two (SharedTransitionScopeContext), not in a screen further down.
+  let transition: { from: string; to: string } | undefined;
+  const setEntries = (change: (list: Entry[]) => Entry[]) =>
+    setList((list) => {
+      const next = change(list);
+      const from = list.at(-1)!.key;
+      const to = next.at(-1)!.key;
+      if (from !== to) transition = { from, to };
+      return next;
+    });
+  const group: SharedTransitionGroup = {
+    matches: (a, b) =>
+      a === b || (transition !== undefined && ((a === transition.from && b === transition.to) || (a === transition.to && b === transition.from))),
+  };
 
   const pop = (count = 1) => setEntries((list) => (list.length > 1 ? list.slice(0, Math.max(1, list.length - count)) : list));
   /** Native removed `key` (and what was above it). */
@@ -189,7 +204,11 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
               onGestureCancel={noop}
             >
               <ScreenContentWrapper style={[CONTENT, options().contentStyle]}>
-                <NavigationContext value={{ nav: navFor(e), entry: e }}><Component params={e.params} /></NavigationContext>
+                <NavigationContext value={{ nav: navFor(e), entry: e }}>
+                  <SharedTransitionScopeContext value={{ group, key: e.key }}>
+                    <Component params={e.params} />
+                  </SharedTransitionScopeContext>
+                </NavigationContext>
               </ScreenContentWrapper>
               <HeaderConfig {...headerConfig(options())} />
             </Screen>

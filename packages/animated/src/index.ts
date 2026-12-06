@@ -56,3 +56,5 @@ export {
   type TransitionRanges,
   type TransitionValues,
 } from "./transitions";
+// Shared transition tags match within one (the navigation stack makes one per screen).
+export { SharedTransitionBoundary } from "@solid-native/core";

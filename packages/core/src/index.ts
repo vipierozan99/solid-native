@@ -308,6 +308,12 @@ export {
 } from "./safe-area";
 export { StatusBar, type StatusBarAnimation, type StatusBarProps, type StatusBarStyle } from "./status-bar";
 export { Switch, type SwitchProps } from "./switch";
+export {
+  SharedTransitionBoundary,
+  SharedTransitionScopeContext,
+  type SharedTransitionGroup,
+  type SharedTransitionScope,
+} from "./shared-transition-scope";
 
 // Known from the start, for ScrollView's keyboard taps: a call, as a re-export alone wouldn't
 // load the module under Metro's inline requires.

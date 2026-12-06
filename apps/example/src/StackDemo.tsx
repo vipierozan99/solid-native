@@ -1,5 +1,6 @@
 import { createSignal, For, onCleanup } from "solid-js";
-import { LinearTransition } from "@solid-native/animated";
+// The animated package handles `sharedTransitionTag`: loaded for its prop handlers.
+import "@solid-native/animated";
 import { ScrollView, Text, TextInput, View } from "@solid-native/core";
 import { Stack, useNavigation } from "@solid-native/navigation";
 import { Button, Row, styles } from "./App";
@@ -65,7 +66,6 @@ function Avatar(props: { id: number; size: number }) {
   return (
     <View
       sharedTransitionTag={`avatar-${props.id}`}
-      sharedTransitionStyle={LinearTransition.duration(350).crossfade()}
       style={{ width: props.size, height: props.size, borderRadius: props.size / 2, backgroundColor: AVATAR_COLORS[props.id % AVATAR_COLORS.length] }}
     />
   );

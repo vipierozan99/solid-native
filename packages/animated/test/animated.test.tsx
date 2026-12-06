@@ -44,15 +44,10 @@ describe("UI values in style", () => {
     const box = fabric.findByTestID(ROOT, "box");
     // Never flattened: the UI thread writes to its native view.
     expect(box.props).toEqual({ testID: "box", width: 50, collapsable: false });
-    expect(ui.applied).toEqual([
-      {
-        commit: true,
-        updates: [{ tag: box.tag, props: { opacity: 0.1, transform: [{ translateX: 10 }, { scale: 2 }] }, layout: false }],
-      },
-    ]);
+    expect(ui.applied).toEqual([{ updates: [{ tag: box.tag, props: { opacity: 0.1, transform: [{ translateX: 10 }, { scale: 2 }] } }] }]);
   });
 
-  it("applies UI-thread changes in one batch, straight to the view unless layout changes", async () => {
+  it("applies UI-thread changes in one batch, without a JS commit", async () => {
     let x!: UIValue<number>;
     await mount(() => {
       x = createUIValue(0);
@@ -76,17 +71,16 @@ describe("UI values in style", () => {
     const growing = fabric.findByTestID(ROOT, "growing");
     expect(ui.applied).toEqual([
       {
-        commit: false,
         updates: [
-          { tag: moving.tag, props: { transform: [{ translateX: 7 }] }, layout: false },
-          { tag: growing.tag, props: { height: 7 }, layout: true },
+          { tag: moving.tag, props: { transform: [{ translateX: 7 }] } },
+          { tag: growing.tag, props: { height: 7 } },
         ],
       },
     ]);
     expect(fabric.calls.completeRoot).toBe(0);
   });
 
-  it("splits a node's layout props from the rest, which always go straight to the view", async () => {
+  it("sends a node's changed props, layout or not, in one update", async () => {
     let x!: UIValue<number>;
     await mount(() => {
       x = createUIValue(1);
@@ -98,15 +92,7 @@ describe("UI values in style", () => {
     ui.run(() => x.set(0.5));
     await frame();
 
-    expect(ui.applied).toEqual([
-      {
-        commit: false,
-        updates: [
-          { tag, props: { height: 0.5 }, layout: true },
-          { tag, props: { opacity: 0.5 }, layout: false },
-        ],
-      },
-    ]);
+    expect(ui.applied).toEqual([{ updates: [{ tag, props: { height: 0.5, opacity: 0.5 } }] }]);
   });
 
   it("tracks UI memos dynamically", async () => {
@@ -159,7 +145,7 @@ describe("JS to UI", () => {
     // One task: the JS commit (backgroundColor), then the UI value, flagged to commit after it.
     expect(fabric.calls.completeRoot).toBe(1);
     expect(fabric.findByTestID(ROOT, "box").props.backgroundColor).toBe(0xffff0000 | 0);
-    expect(ui.applied).toEqual([{ commit: true, updates: [{ tag: box.tag, props: { width: 20 }, layout: true }] }]);
+    expect(ui.applied).toEqual([{ updates: [{ tag: box.tag, props: { width: 20 } }] }]);
   });
 
   it("delivers a JS set even when the task changes nothing else", async () => {
@@ -175,7 +161,7 @@ describe("JS to UI", () => {
 
     expect(fabric.calls.completeRoot).toBe(0);
     expect(ui.applied).toEqual([
-      { commit: true, updates: [{ tag: fabric.findByTestID(ROOT, "box").tag, props: { opacity: 0.5 }, layout: false }] },
+      { updates: [{ tag: fabric.findByTestID(ROOT, "box").tag, props: { opacity: 0.5 } }] },
     ]);
   });
 
@@ -195,7 +181,7 @@ describe("JS to UI", () => {
 
     const box = fabric.findByTestID(ROOT, "box");
     expect(box.props.opacity).toBeUndefined();
-    expect(ui.applied.at(-1)!.updates).toEqual([{ tag: box.tag, props: { opacity: 0.7 }, layout: false }]);
+    expect(ui.applied.at(-1)!.updates).toEqual([{ tag: box.tag, props: { opacity: 0.7 } }]);
 
     // No longer depends on x.
     ui.applied.length = 0;
@@ -232,7 +218,7 @@ describe("disposal", () => {
 
     expect(ui.graph.size).toMatchObject({ values: 0, bindings: 0 });
     // Nulls make the backend's registry forget the keys.
-    expect(ui.applied).toEqual([{ commit: false, updates: [{ tag, props: { transform: null }, layout: true }] }]);
+    expect(ui.applied).toEqual([{ updates: [{ tag, props: { transform: null } }] }]);
 
     // A stale handle on the UI side no longer reaches native.
     ui.applied.length = 0;

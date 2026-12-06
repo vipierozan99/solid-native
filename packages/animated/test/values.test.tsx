@@ -184,6 +184,76 @@ describe("animations", () => {
     expect(ui.graph.size.animating).toBe(0);
   });
 
+  it("stops a looping animation for good when its value is disposed", async () => {
+    const [shown, setShown] = createSignal(true);
+    const seen: boolean[] = [];
+    await mount(() => (
+      <Show when={shown()}>
+        {(() => {
+          const x = createUIValue(0);
+          // Starts again whenever it ends, as a pulse does, and when cancelled too.
+          const loop = (): unknown =>
+            withTiming(1, { duration: 100 }, (done) => {
+              seen.push(done);
+              x.set(loop() as never);
+            });
+          ui.run(() => x.set(loop() as never));
+          return <View style={{ opacity: x }} />;
+        })()}
+      </Show>
+    ));
+    ui.frame();
+    expect(ui.graph.size.animating).toBe(1);
+    setShown(false);
+    flush();
+    await nextCommit();
+    expect(seen).toEqual([false]);
+    expect(ui.graph.size.animating).toBe(0);
+    // The frame already requested runs; nothing asks for another.
+    ui.frames();
+    expect(ui.frames()).toBe(0);
+    expect(seen).toEqual([false]);
+  });
+
+  it("calls a sequence's part back once, when a part's callback replaces the animation", async () => {
+    let x!: UIValue<number>;
+    const seen: string[] = [];
+    await mount(() => {
+      x = createUIValue(0);
+      return <View style={{ opacity: x }} />;
+    });
+    const a = withTiming(10, { duration: 100, easing: Easing.linear }, (done) => {
+      seen.push(`a ${done}`);
+      x.set(3);
+    });
+    const b = withTiming(0, { duration: 100, easing: Easing.linear }, (done) => void seen.push(`b ${done}`));
+    ui.run(() => x.set(withSequence(a, b)));
+    ui.frame();
+    ui.frame(100); // a ends, and its callback cancels the rest
+    expect(seen).toEqual(["a true", "b false"]);
+    expect(ui.graph.size.animating).toBe(0);
+  });
+
+  it("keeps an animation a finishing part's callback starts on the same value", async () => {
+    let x!: UIValue<number>;
+    const finished: boolean[] = [];
+    await mount(() => {
+      x = createUIValue(0);
+      return <View style={{ opacity: x }} />;
+    });
+    const last = withTiming(10, { duration: 100, easing: Easing.linear }, () => {
+      x.set(withTiming(50, { duration: 100, easing: Easing.linear }, (done) => void finished.push(done)));
+    });
+    ui.run(() => x.set(withSequence(last)));
+    ui.frame();
+    ui.frame(100); // the sequence ends; its part's callback started another animation
+    expect(ui.graph.size.animating).toBe(1);
+    expect(finished).toEqual([]);
+    ui.frames();
+    expect(lastApplied("opacity")).toBe(50);
+    expect(finished).toEqual([true]);
+  });
+
   it("repeats withRepeat, reversed every other run, and calls back once at the end", async () => {
     let x!: UIValue<number>;
     const runs: boolean[] = [];

@@ -11,22 +11,19 @@
 import type { DecayConfig, RepeatConfig, SpringConfig, TimingConfig, UIAnimation } from "./animations";
 import { COLOR_PROPS, interpolateColor, parseColor, processColorUI } from "./colors";
 
-/**
- * What the UI graph hands native: a node and props to apply, either all layout props (`layout`)
- * or none. A node whose changes include both gets one update of each.
- */
-export type UIUpdate = [target: object, props: Record<string, unknown>, layout: boolean];
+/** What the UI graph hands native: a node and the props to apply to it, one per node. */
+export type UIUpdate = [target: object, props: Record<string, unknown>];
 
 export interface UIApplier {
   /**
-   * Applies updates now, in one shadow-tree commit that's mounted at once, layout props or not.
-   * With `commit` set (JS's changes, which follow a JS commit), that commit also mounts the JS
-   * commit, so everything lands in one frame.
+   * Applies updates now, in one shadow-tree commit that's mounted at once, layout props or not
+   * (docs/animated.md: Android's bookkeeping for direct view writes cost more than the commit).
+   * JS's changes are delivered right after the JS commit they follow, so both mount together.
    *
    * Called on the UI runtime, which may be running on the JS thread (inside `runOnUISync`)
    * (cpp/SolidUIModule.cpp, Applier).
    */
-  apply(updates: UIUpdate[], commit: boolean): void;
+  apply(updates: UIUpdate[]): void;
   /**
    * Empties the backend's registry for these surfaces (it keeps every node it has seen, alive or
    * not), then commits `updates`, the live bindings' current props, to put theirs back.
@@ -89,6 +86,11 @@ export interface UIRefData {
   init?: unknown;
   /** A memo's worklet. */
   fn?: () => unknown;
+  /**
+   * Set on JS when its owner is disposed: a copy that reaches the UI runtime after its `dispose`
+   * op (a worklet that captured it) gets an inert reader, not a new node nothing would dispose.
+   */
+  disposed?: boolean;
 }
 
 /** A UI value or memo on the UI runtime: read it by calling it. Values also have `set`. */
@@ -100,7 +102,7 @@ export interface UIReader<T = unknown> {
 /** One change from JS, delivered after the commit it belongs with. */
 export type UIOp =
   | [op: "set", reader: UIReader, value: unknown]
-  | [op: "bind", tag: number, target: object, changes: Record<string, unknown>, layoutKeys: string[]]
+  | [op: "bind", tag: number, target: object, changes: Record<string, unknown>]
   | [op: "unbind", tag: number]
   | [op: "dispose", id: number]
   | [op: "listen", tag: number, target: object, type: string, handler: UIEventHandler | null, consume: boolean]
@@ -115,7 +117,7 @@ export interface UIGraph {
   /** Applies JS's changes and flushes them as one commit (they follow the JS commit). */
   receive(ops: UIOp[]): void;
   /** Runs dirty bindings and applies their updates. */
-  flush(commit: boolean): void;
+  flush(): void;
   /** Runs a node's handler for an event. */
   dispatch(event: UIEventRecord): void;
   /** Runs the handlers of the events native queued; native calls it when events arrive. */
@@ -184,6 +186,8 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
   interface Cell extends Source {
     kind: "value";
     animation?: Running;
+    /** Disposed with its owner: writes do nothing (a callback of its last animation may still write). */
+    disposed?: boolean;
   }
   interface Watcher extends Computation {
     kind: "watch";
@@ -215,7 +219,6 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     target: object;
     template: Record<string, unknown>;
     removed: string[];
-    layoutKeys: Set<string>;
     /** The props last applied, nulls dropped: what the backend's registry holds for the node. */
     current: Record<string, unknown>;
   }
@@ -285,6 +288,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
 
   /** Sets a cell: a value replaces it (and stops its animation), an animation starts. */
   function write(cell: Cell, value: unknown): void {
+    if (cell.disposed) return;
     if (isAnimation(value)) {
       start(cell, value);
       return;
@@ -354,16 +358,17 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
 
   function onFrame(timestamp: number): void {
     frameRequested = false;
-    const done: Cell[] = [];
+    const done: [Cell, Running][] = [];
     for (const cell of animating) {
-      const [value, finished] = advance(cell.animation!, timestamp);
+      const running = cell.animation!;
+      const [value, finished] = advance(running, timestamp);
       assign(cell, value);
-      if (finished) done.push(cell);
+      if (finished) done.push([cell, running]);
     }
-    flush(false);
-    for (const cell of done) {
-      // A callback may have started another animation on it already.
-      if (animating.has(cell)) stop(cell, true);
+    flush();
+    for (const [cell, running] of done) {
+      // A part's callback may have replaced it already: that one runs on.
+      if (cell.animation === running) stop(cell, true);
     }
     requestFrame();
   }
@@ -391,16 +396,19 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
         const [value, done] = advance(child, timestamp);
         running.velocity = child.velocity;
         if (!done) return [value, false];
-        child.animation.callback?.(true);
+        // On to the next part before calling this one back: a callback that cancels the
+        // sequence cancels what's left, not the part that just ended.
+        const ended = child.animation;
         running.index++;
         if (running.index >= list.length) {
           running.child = undefined;
-          return [value, true];
+        } else {
+          // The next part starts from here, at this frame.
+          child = running.child = begin(list[running.index]!, value, child.velocity);
+          child.start = timestamp;
         }
-        // The next part starts from here, at this frame.
-        child = running.child = begin(list[running.index]!, value, child.velocity);
-        child.start = timestamp;
-        return [value, false];
+        ended.callback?.(true);
+        return [value, running.index >= list.length];
       }
       case "repeat": {
         const { animation: inner, count, reverse } = animation.config as RepeatConfig;
@@ -549,14 +557,11 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
       if (props[key] === null) delete binding.current[key];
       else binding.current[key] = props[key];
     }
-    let layoutProps: Record<string, unknown> | undefined;
-    let otherProps: Record<string, unknown> | undefined;
-    for (const key in props) {
-      if (binding.layoutKeys.has(key)) (layoutProps ??= {})[key] = props[key];
-      else (otherProps ??= {})[key] = props[key];
+    // Unless nothing changed.
+    for (const _ in props) {
+      updates.push([binding.target, props]);
+      return;
     }
-    if (layoutProps) updates.push([binding.target, layoutProps, true]);
-    if (otherProps) updates.push([binding.target, otherProps, false]);
   }
 
   function runWatcher(watcher: Watcher, out: [number, unknown][]): void {
@@ -568,7 +573,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     else out.push([watcher.id, value]);
   }
 
-  function flush(commit: boolean): void {
+  function flush(): void {
     flushScheduled = false;
     if (dirty.size === 0) return;
     const updates: UIUpdate[] = [];
@@ -578,19 +583,24 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
       else runWatcher(item, values);
     }
     dirty.clear();
-    if (updates.length > 0) applier.apply(updates, commit);
+    if (updates.length > 0) applier.apply(updates);
     if (values.length > 0) host.notify(values);
   }
 
   function scheduleFlush(): void {
     if (flushScheduled || dirty.size === 0) return;
     flushScheduled = true;
-    later(() => flush(false));
+    later(() => flush());
   }
 
   function reader(ref: UIRefData): UIReader {
     const existing = readers.get(ref.id);
     if (existing) return existing;
+    if (ref.disposed) {
+      const inert: UIReader = () => ref.init;
+      if (!ref.fn) inert.set = () => {};
+      return inert;
+    }
     let node: Cell | Memo;
     if (ref.fn) {
       node = { kind: "memo", fn: ref.fn, value: undefined, stale: true, sources: new Set(), observers: new Set() };
@@ -611,14 +621,13 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     return result;
   }
 
-  function bind(tag: number, target: object, changes: Record<string, unknown>, layoutKeys: string[]): void {
+  function bind(tag: number, target: object, changes: Record<string, unknown>): void {
     let binding = bindings.get(tag);
     if (!binding) {
-      binding = { kind: "binding", tag, target, template: {}, removed: [], layoutKeys: new Set(), current: {}, sources: new Set() };
+      binding = { kind: "binding", tag, target, template: {}, removed: [], current: {}, sources: new Set() };
       bindings.set(tag, binding);
     }
     binding.target = target;
-    for (const key of layoutKeys) binding.layoutKeys.add(key);
     for (const key in changes) {
       const value = changes[key];
       if (value === null || value === undefined) {
@@ -679,7 +688,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     const props: Record<string, unknown> = {};
     for (const key in binding.template) props[key] = null;
     for (const key of binding.removed) props[key] = null;
-    applier.apply([[binding.target, props, true]], false);
+    applier.apply([[binding.target, props]]);
     unbound++;
     unboundSurfaces.add((binding.target as TargetInfo).surfaceId);
   }
@@ -701,7 +710,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
         any = true;
         break;
       }
-      if (any) updates.push([binding.target, { ...binding.current }, true]);
+      if (any) updates.push([binding.target, { ...binding.current }]);
     }
     applier.collect([...unboundSurfaces], updates);
     unbound = 0;
@@ -725,10 +734,14 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
   function dispose(id: number): void {
     const node = nodes.get(id);
     if (!node) return;
-    if (node.kind === "memo") untrackAll(node);
-    else if (node.animation) stop(node, false);
     nodes.delete(id);
     readers.delete(id);
+    if (node.kind === "memo") untrackAll(node);
+    else {
+      // Before its animation's callback runs, which may set it again (a loop).
+      node.disposed = true;
+      if (node.animation) stop(node, false);
+    }
   }
 
   function receive(ops: UIOp[]): void {
@@ -737,7 +750,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
         const node = (op[1] as { __node?: Cell }).__node;
         if (node && node.kind === "value") write(node, op[2]);
       } else if (op[0] === "bind") {
-        bind(op[1], op[2], op[3], op[4]);
+        bind(op[1], op[2], op[3]);
       } else if (op[0] === "unbind") {
         unbind(op[1]);
       } else if (op[0] === "listen") {
@@ -752,7 +765,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
         dispose(op[1]);
       }
     }
-    flush(true);
+    flush();
     collectIfNeeded();
   }
 

@@ -1,7 +1,7 @@
 // The soft keyboard as UI values (docs/animated.md, "Keyboard"): its height and progress on every
 // frame of its animation, from react-native-keyboard-controller's native view. Only the native
 // view is used; its JS (React and Reanimated) isn't.
-import { createRoot, createSignal, omit, onCleanup } from "solid-js";
+import { createRoot, createSignal, omit, onCleanup, runWithOwner } from "solid-js";
 import Platform from "react-native/Libraries/Utilities/Platform";
 import type { HostNode, JSX } from "@solid-native/renderer";
 import {
@@ -45,12 +45,14 @@ interface Keyboard {
 }
 
 // The keyboard is one per app, so its values are too: made on first use, in a root that's never
-// disposed (they live with the app; docs/dx.md, "Owners"). A provider only mounts the native view
-// that feeds them. So `keyboardHeight()` works anywhere: in a handler, after an `await`.
+// disposed (they live with the app; docs/dx.md, "Owners"). Detached: Solid 2 disposes a root made
+// under an owner with it, which would be whatever component first asked. A provider only mounts
+// the native view that feeds them. So `keyboardHeight()` works anywhere: in a handler, after an
+// `await`.
 let keyboard: (Keyboard & { move: MoveHandler }) | undefined;
 
 function values(): Keyboard & { move: MoveHandler } {
-  keyboard ??= createRoot(() => {
+  keyboard ??= runWithOwner(null, () => createRoot(() => {
     const height = createUIValue(0);
     const progress = createUIValue(0);
     // Marked by hand: the provider passes it on from this object, where the plugin can't see it.
@@ -61,7 +63,7 @@ function values(): Keyboard & { move: MoveHandler } {
     };
     // Read-only views of the two values; the Babel plugin makes these functions worklets.
     return { height: createUIMemo(() => height()), progress: createUIMemo(() => progress()), move };
-  });
+  }));
   return keyboard;
 }
 let providers = 0;

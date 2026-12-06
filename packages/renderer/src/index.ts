@@ -32,7 +32,7 @@ export {
 export { flattenStyle, processColor, registerViewProps, type ViewPropsConfig } from "./props";
 export type { JSX } from "./jsx-runtime";
 export { setStyleProcessor } from "./style";
-export { evaluatingModule } from "./module-scope";
+export { cleanupWithOwner, evaluatingModule } from "./module-scope";
 export { registerApp } from "./surface";
 export { setSurfaceWrapper } from "./wrapper";
 export { devErrors, subscribeDevErrors, clearDevErrors, setDevOverlay, setSymbolicator, type DevError, type StackFrame, type CodeFrame, type Symbolicator } from "./dev-errors";

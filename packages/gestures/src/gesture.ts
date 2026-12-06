@@ -1,4 +1,5 @@
-import { createRenderEffect, getOwner, onCleanup, untrack } from "solid-js";
+import { createRenderEffect, untrack } from "solid-js";
+import { cleanupWithOwner } from "@solid-native/renderer";
 import { CALLBACKS, Change, type GestureCallbacks, type Route } from "./events";
 import { nextHandlerTag, schedule } from "./native";
 
@@ -153,7 +154,13 @@ export function createGesture<Begin, Active>(
     () => nativeConfig(kind, config, ui),
     (next) => schedule((module) => module.setGestureHandlerConfig(handlerTag, next)),
   );
-  if (getOwner()) onCleanup(() => schedule((module) => module.dropGestureHandler(handlerTag)));
+  cleanupWithOwner(
+    () => schedule((module) => module.dropGestureHandler(handlerTag)),
+    "@solid-native/gestures",
+    () =>
+      `@solid-native/gestures: a ${kind.name} gesture was made with no owner (after an await, or in an event handler or timer), ` +
+      `so its native handler is never dropped. Make it while the component is created, or inside a root.`,
+  );
 
   return {
     handlerTag,

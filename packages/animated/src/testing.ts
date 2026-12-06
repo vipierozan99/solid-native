@@ -4,10 +4,8 @@ import { installUIGraph, type UIGraph, type UIOp, type UIRefData, type UIUpdate 
 
 /** One `apply` call the graph made: what native would have been asked to do. */
 export interface AppliedBatch {
-  /** Per node (by tag): the props applied and whether any affects layout. */
-  updates: { tag: number; props: Record<string, unknown>; layout: boolean }[];
-  /** True when JS's changes asked for a commit after the JS commit (§9.1). */
-  commit: boolean;
+  /** Per node (by tag): the props applied. */
+  updates: { tag: number; props: Record<string, unknown> }[];
 }
 
 /** One `collect` call: the registry emptied for `surfaces`, then `updates` committed. */
@@ -67,11 +65,8 @@ export function installTestUIThread(): TestUIThread {
   let frameCallbacks: ((timestamp: number) => void)[] = [];
   let now = 0;
   installUIGraph({
-    apply(updates: UIUpdate[], commit: boolean) {
-      applied.push({
-        commit,
-        updates: updates.map(([target, props, layout]) => ({ tag: (target as { tag: number }).tag, props, layout })),
-      });
+    apply(updates: UIUpdate[]) {
+      applied.push({ updates: updates.map(([target, props]) => ({ tag: (target as { tag: number }).tag, props })) });
     },
     listen: (target: object, type: string, consume: boolean) =>
       void listening.push(["listen", (target as { tag: number }).tag, type, consume]),

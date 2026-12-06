@@ -57,9 +57,9 @@ AnimationMutation mutation(const Target &target, folly::dynamic props, bool viaC
 }
 
 /**
- * `apply(updates, commit)` and `collect(surfaces, updates)`, called by the UI graph (and
+ * `apply(updates)` and `collect(surfaces, updates)`, called by the UI graph (and
  * `listen`, `unlisten`, `takeEvent`, `setText`, `relayout` for UI-thread events, below) (src/graph.ts, UIApplier). Each update is
- * `[target, props, layout]`, with props as raw props, which reach the view on both of the
+ * `[target, props]`, with props as raw props, which reach the view on both of the
  * backend's paths (Android's mount ignores typed non-layout props on the commit path;
  * docs/animated.md, "Same frame").
  *
@@ -158,11 +158,11 @@ class Applier : public jsi::HostObject {
       return jsi::Value::undefined();
     }
     return jsi::Function::createFromHostFunction(
-        rt, name, 2, [state = state_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
-          if (count < 2) {
-            throw jsi::JSError(rt, "apply(updates, commit): expected two arguments");
+        rt, name, 1, [state = state_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+          if (count < 1) {
+            throw jsi::JSError(rt, "apply(updates): expected one argument");
           }
-          state->apply(rt, args[0].asObject(rt).asArray(rt), args[1].getBool());
+          state->apply(rt, args[0].asObject(rt).asArray(rt));
           return jsi::Value::undefined();
         });
   }
@@ -355,30 +355,17 @@ class Applier : public jsi::HostObject {
       return out;
     }
 
-    void apply(jsi::Runtime &rt, const jsi::Array &updates, [[maybe_unused]] bool commit) {
+    /** One update per node (the graph sends one), all through one commit. */
+    void apply(jsi::Runtime &rt, const jsi::Array &updates) {
       auto strongBackend = backend.lock();
       if (!strongBackend) {
         return;
       }
-      // One mutation per node: the backend keeps one set of props per tag, and the graph sends
-      // a node's layout and other props as separate updates.
-      std::vector<std::pair<std::shared_ptr<Target>, folly::dynamic>> merged;
-      std::unordered_map<Tag, size_t> byTag;
-      auto size = updates.size(rt);
-      for (size_t i = 0; i < size; i++) {
+      AnimationMutations viaCommit;
+      for (size_t i = 0, size = updates.size(rt); i < size; i++) {
         auto update = updates.getValueAtIndex(rt, i).asObject(rt).asArray(rt);
         auto target = update.getValueAtIndex(rt, 0).asObject(rt).getHostObject<Target>(rt);
-        auto props = jsi::dynamicFromValue(rt, update.getValueAtIndex(rt, 1));
-        auto [it, added] = byTag.try_emplace(target->tag, merged.size());
-        if (added) {
-          merged.emplace_back(std::move(target), std::move(props));
-        } else {
-          merged[it->second].second.update(props);
-        }
-      }
-      AnimationMutations viaCommit;
-      for (auto &[target, props] : merged) {
-        viaCommit.batch.push_back(mutation(*target, std::move(props), true));
+        viaCommit.batch.push_back(mutation(*target, jsi::dynamicFromValue(rt, update.getValueAtIndex(rt, 1)), true));
       }
       push(*strongBackend, std::move(viaCommit));
     }

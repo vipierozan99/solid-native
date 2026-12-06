@@ -1,8 +1,7 @@
-import { afterCommit, evaluatingModule, setUIPropsHandler, uiEventType, type HostNode } from "@solid-native/renderer";
+import { afterCommit, cleanupWithOwner as ownerCleanup, setUIPropsHandler, uiEventType, type HostNode } from "@solid-native/renderer";
 import { createRenderEffect, createSignal, getOwner, onCleanup, runWithOwner, untrack, type Accessor } from "solid-js";
 import type { UIAnimation } from "./animations";
 import type { UIGraph, UIOp, UIRefData } from "./graph";
-import { LAYOUT_PROPS } from "./layout-props";
 
 /**
  * A value that lives on the UI thread (architecture §6, §10). Read it by calling it, inside
@@ -87,7 +86,7 @@ export function createUIValue<T>(initial: T): UIValue<T> {
     if (graph) graph.reader(data).set!(value);
     else queue(["set", handle as never, value]);
   };
-  disposeWithOwner(data.id, "createUIValue");
+  disposeWithOwner(data, "createUIValue");
   return handle;
 }
 
@@ -99,7 +98,7 @@ export function createUIMemo<T>(fn: () => T): UIMemo<T> {
   assertWorklet(fn, "createUIMemo");
   const data: UIRefData = { id: ++nextId, fn };
   const handle = makeHandle<T>(data);
-  disposeWithOwner(data.id, "createUIMemo");
+  disposeWithOwner(data, "createUIMemo");
   return handle;
 }
 
@@ -123,15 +122,8 @@ export function toUI<T>(fn: () => T): UIMemo<T> {
 export function toJS<T>(source: UIMemo<T>, initial?: T): Accessor<T | undefined> {
   // Boxed: T may be a function, which signals would take as a computation or an updater.
   const [box, setBox] = createSignal<{ value: T | undefined }>({ value: initial });
-  const id = ++nextId;
-  sinks.set(id, (next) => setBox({ value: next as T }));
-  queue(["watch", id, source as never]);
-  if (getOwner()) {
-    onCleanup(() => {
-      sinks.delete(id);
-      queue(["unwatch", id]);
-    });
-  }
+  const { stop } = watch(source, (next) => setBox({ value: next as T }));
+  cleanupWithOwner(stop, "toJS");
   return () => box().value;
 }
 
@@ -140,16 +132,7 @@ export function toJS<T>(source: UIMemo<T>, initial?: T): Accessor<T | undefined>
  * signal. Stops with the current owner, or when the returned function is called.
  */
 export function watchUI<T>(source: UIMemo<T>, fn: (value: T) => void): () => void {
-  const id = ++nextId;
-  sinks.set(id, (next) => fn(next as T));
-  queue(["watch", id, source as never]);
-  let stopped = false;
-  const stop = () => {
-    if (stopped) return;
-    stopped = true;
-    sinks.delete(id);
-    queue(["unwatch", id]);
-  };
+  const { stop } = watch(source, (next) => fn(next as T));
   if (getOwner()) onCleanup(stop);
   return stop;
 }
@@ -160,15 +143,26 @@ export function watchUI<T>(source: UIMemo<T>, fn: (value: T) => void): () => voi
  * follow it.
  */
 export function driveNative(source: UIMemo<number>): { id: number; stop(): void } {
+  const watcher = watch(source, "native");
+  if (getOwner()) onCleanup(watcher.stop);
+  return watcher;
+}
+
+/**
+ * A watcher on the UI graph: `source`'s values go to `sink` on JS, or to native's progress
+ * (`"native"`), until `stop`, which is idempotent.
+ */
+function watch(source: UIMemo<unknown>, sink: ((value: unknown) => void) | "native"): { id: number; stop(): void } {
   const id = ++nextId;
-  queue(["drive", id, source as never]);
+  if (sink !== "native") sinks.set(id, sink);
+  queue([sink === "native" ? "drive" : "watch", id, source as never]);
   let stopped = false;
   const stop = () => {
     if (stopped) return;
     stopped = true;
+    sinks.delete(id);
     queue(["unwatch", id]);
   };
-  if (getOwner()) onCleanup(stop);
   return { id, stop };
 }
 
@@ -190,24 +184,23 @@ function makeHandle<T>(data: UIRefData): UIValue<T> {
 }
 
 declare const __DEV__: boolean | undefined;
-let warnedUnowned = false;
+
+/** A UI value or memo goes from the UI thread with its owner (see {@link cleanupWithOwner}). */
+function disposeWithOwner(data: UIRefData, what: string): void {
+  cleanupWithOwner(() => {
+    data.disposed = true;
+    queue(["dispose", data.id]);
+  }, what);
+}
 
 /**
- * UI values live on the UI thread until disposed, with their owner. Created with no owner, one
- * is kept until the app exits: right at a module's top level (the app's own global values), a
- * leak anywhere else (after an `await`, in a handler or a timer). Dev warns once for those.
+ * Runs `cleanup` with the current owner (the renderer's policy, `cleanupWithOwner`): what
+ * lives on the UI thread and has no other way to stop goes with its owner.
  */
-function disposeWithOwner(id: number, what: string): void {
-  if (getOwner()) {
-    onCleanup(() => queue(["dispose", id]));
-    return;
-  }
-  if (warnedUnowned || evaluatingModule() || typeof __DEV__ === "undefined" || !__DEV__) return;
-  warnedUnowned = true;
-  console.warn(
+function cleanupWithOwner(cleanup: () => void, what: string): void {
+  ownerCleanup(cleanup, "@solid-native/animated", () =>
     `@solid-native/animated: ${what} was called with no owner (after an await, or in an event handler or timer), so ` +
-      `the value is never disposed and stays on the UI thread. Create it while the component is created, or inside ` +
-      `createRoot. At a module's top level it's fine: it lives with the app. (Warned once.)`,
+    `what it made is never disposed and stays on the UI thread. Call it while the component is created, or inside a root.`,
   );
 }
 
@@ -227,7 +220,6 @@ const noop = () => {};
 interface PendingBind {
   node: HostNode;
   changes: Record<string, unknown>;
-  layoutKeys: string[];
   /** Instead of style changes: a UI-thread event handler (`on<Event>UI`), or null to remove it. */
   event?: { type: string; handler: unknown; consume: boolean };
 }
@@ -252,7 +244,7 @@ function deliver(): void {
     // A node that hasn't been committed yet has no native side to bind; it will next commit.
     else if (op.node.shadow && op.event) {
       ops.push(["listen", op.node.tag, getBridge().target(op.node), op.event.type, op.event.handler as never, op.event.consume]);
-    } else if (op.node.shadow) ops.push(["bind", op.node.tag, getBridge().target(op.node), op.changes, op.layoutKeys]);
+    } else if (op.node.shadow) ops.push(["bind", op.node.tag, getBridge().target(op.node), op.changes]);
     else waiting.push(op);
   }
   if (ops.length > 0) getBridge().deliver(ops);
@@ -272,8 +264,7 @@ function deliver(): void {
 const handler = {
   isUIValue,
   update(node: HostNode, changes: Record<string, unknown>): void {
-    const layoutKeys = Object.keys(changes).filter((key) => LAYOUT_PROPS.has(key));
-    queue({ node, changes, layoutKeys });
+    queue({ node, changes });
     unbindWithOwner(node);
   },
   event(node: HostNode, name: string, handler: unknown): void {
@@ -299,7 +290,7 @@ function queueListen(node: HostNode, name: string): void {
   const handler = uiEventHandlers(node).get(name) ?? null;
   const type = uiEventType(name)!;
   const consume = !type.startsWith("topTouch") && typeof node.handlers[name.slice(0, -2)] !== "function";
-  queue({ node, changes: {}, layoutKeys: [], event: { type, handler, consume } });
+  queue({ node, changes: {}, event: { type, handler, consume } });
 }
 
 function uiEventHandlers(node: HostNode): Map<string, unknown> {

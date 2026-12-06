@@ -1,4 +1,6 @@
-import { runWithOwner } from "solid-js";
+import { getOwner, onCleanup, runWithOwner } from "solid-js";
+
+declare const __DEV__: boolean | undefined;
 
 /**
  * Module scope, outside any owner (docs/dx.md, "Owners").
@@ -14,6 +16,24 @@ let depth = 0;
 /** Whether a module's top-level code is running: what it creates is meant to live with the app. */
 export function evaluatingModule(): boolean {
   return depth > 0;
+}
+
+const warned = new Set<string>();
+
+/**
+ * Runs `cleanup` with the current owner: the one policy for what has no other way to stop (UI
+ * values and watchers, gesture handlers). Made with no owner, it's kept until the app exits:
+ * right at a module's top level (the app's own globals), a leak anywhere else (after an
+ * `await`, in a handler or a timer). Dev warns once per `kind` for those, with `warning`.
+ */
+export function cleanupWithOwner(cleanup: () => void, kind: string, warning: () => string): void {
+  if (getOwner()) {
+    onCleanup(cleanup);
+    return;
+  }
+  if (warned.has(kind) || evaluatingModule() || typeof __DEV__ === "undefined" || !__DEV__) return;
+  warned.add(kind);
+  console.warn(`${warning()} At a module's top level it's fine: it lives with the app. (Warned once.)`);
 }
 
 export function installModuleScope(): void {

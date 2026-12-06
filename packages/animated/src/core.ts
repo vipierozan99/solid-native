@@ -44,6 +44,8 @@ export interface UIBridge {
   setLayoutTransition(tag: number, config: object | null): void;
   /** A shared transition: the view's next mount animates from `rect` (page coordinates). */
   setSharedTransitionStart(tag: number, rect: { x: number; y: number; width: number; height: number }, config: object): void;
+  /** The surface's overlay view, which views flying across parents are lifted into. */
+  setTransitionOverlay(surfaceId: number, tag: number): void;
 }
 
 export function setUIBridge(next: UIBridge): void {
@@ -123,6 +125,24 @@ export function watchUI<T>(source: UIMemo<T>, fn: (value: T) => void): () => voi
   };
   if (getOwner()) onCleanup(stop);
   return stop;
+}
+
+/**
+ * Sends `source`'s values to native's layout transitions as progress `id`, from the UI thread,
+ * until `stop` or the owner's disposal. Transitions configured with `progress: id`
+ * follow it.
+ */
+export function driveNative(source: UIMemo<number>): { id: number; stop(): void } {
+  const id = ++nextId;
+  queue(["drive", id, source as never]);
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    queue(["unwatch", id]);
+  };
+  if (getOwner()) onCleanup(stop);
+  return { id, stop };
 }
 
 /** Where the UI graph's `toJS` values land on JS (`UIHost.notify`, through the bridge). */

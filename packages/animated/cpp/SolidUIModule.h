@@ -25,6 +25,7 @@ class SolidUIModule : public NativeSolidUICxxSpec<SolidUIModule> {
   void setLayoutTransition(jsi::Runtime &rt, double tag, jsi::Object config);
   void clearLayoutTransition(jsi::Runtime &rt, double tag);
   void setSharedTransitionStart(jsi::Runtime &rt, double tag, jsi::Object rect, jsi::Object config);
+  void setTransitionOverlay(jsi::Runtime &rt, double surfaceId, double tag);
   jsi::Object layoutTransitionStats(jsi::Runtime &rt);
 };
 

@@ -39,6 +39,12 @@ export interface ViewProps {
   sharedTransitionTag?: string;
   /** The shared transition's timing (`SharedTransition`, a `LinearTransition` variant). */
   sharedTransitionStyle?: unknown;
+  /**
+   * How children that exit and children that enter share this view (docs/transitions.md):
+   * `popLayout` (default) takes an exiting child out of the layout at once; `sync` keeps it in
+   * the layout until its exit ends; `wait` also holds new children back until then.
+   */
+  presenceMode?: "popLayout" | "sync" | "wait";
   [prop: string]: unknown;
 }
 

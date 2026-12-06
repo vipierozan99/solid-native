@@ -33,6 +33,10 @@ export interface TestUIThread {
   readonly layoutTransitions: [tag: number, config: object | null][];
   /** Shared transition starts sent to native, oldest first. */
   readonly sharedStarts: [tag: number, rect: { x: number; y: number; width: number; height: number }, config: object][];
+  /** Overlays registered with native: `[surfaceId, tag]`. */
+  readonly overlays: [surfaceId: number, tag: number][];
+  /** Progress values sent to native's layout transitions: `[id, value]`, oldest first. */
+  readonly progress: [id: number, value: number][];
   /** Delivers a native event (`topScroll`, ...) for node `tag`, as the UI thread would. */
   emit(tag: number, type: string, payload: unknown, target?: number): void;
   readonly graph: UIGraph;
@@ -58,6 +62,8 @@ export function installTestUIThread(): TestUIThread {
   const relayouts: number[] = [];
   const layoutTransitions: [tag: number, config: object | null][] = [];
   const sharedStarts: [tag: number, rect: { x: number; y: number; width: number; height: number }, config: object][] = [];
+  const overlays: [surfaceId: number, tag: number][] = [];
+  const progress: [id: number, value: number][] = [];
   let frameCallbacks: ((timestamp: number) => void)[] = [];
   let now = 0;
   installUIGraph({
@@ -75,6 +81,7 @@ export function installTestUIThread(): TestUIThread {
     setText: (target: object, eventCount: number, text: string, start: number, end: number) =>
       void texts.push([(target as { tag: number }).tag, eventCount, text, start, end]),
     relayout: (target: object) => void relayouts.push((target as { tag: number }).tag),
+    progress: (id: number, value: number) => void progress.push([id, value]),
     collect(surfaces: number[], updates: UIUpdate[]) {
       collected.push({
         surfaces,
@@ -120,6 +127,7 @@ export function installTestUIThread(): TestUIThread {
     onUIThread: () => onUI,
     setLayoutTransition: (tag, config) => void layoutTransitions.push([tag, config]),
     setSharedTransitionStart: (tag, rect, config) => void sharedStarts.push([tag, rect, config]),
+    setTransitionOverlay: (surfaceId, tag) => void overlays.push([surfaceId, tag]),
   };
   setUIBridge(bridge);
   const frame = (ms = 16) => {
@@ -142,5 +150,5 @@ export function installTestUIThread(): TestUIThread {
   const emit = (tag: number, type: string, payload: unknown, target = tag) =>
     run(() => graph.dispatch({ tag, target, type, payload }));
 
-  return { applied, collected, listening, responder, texts, relayouts, layoutTransitions, sharedStarts, graph, run, frame, frames, emit };
+  return { applied, collected, listening, responder, texts, relayouts, layoutTransitions, sharedStarts, overlays, progress, graph, run, frame, frames, emit };
 }

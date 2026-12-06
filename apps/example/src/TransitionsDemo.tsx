@@ -1,6 +1,10 @@
 import { createSignal, For, onCleanup, Show } from "solid-js";
+import { scheduleOnRN } from "react-native-worklets";
 import { Pressable, Text, View } from "@solid-native/core";
 import {
+  createUIValue,
+  pan,
+  withTiming,
   FadeIn,
   FadeInLeft,
   FadeOut,
@@ -13,9 +17,10 @@ import {
 /**
  * Transitions (docs/transitions.md): `layout`, `entering`, `exiting` and `sharedTransitionTag`.
  * Tabs: a list whose rows enter, exit and move; an accordion (frame vs position mode); a grid of
- * tiles that open into a detail view with shared transitions.
+ * tiles that open into a detail view with shared transitions; a card a drag opens and closes
+ * (`LinearTransition.progress`); `presenceMode` side by side.
  *
- * `scenario` (`--es scenario list|accordion|shared`) opens that tab and drives it from a timer,
+ * `scenario` (`--es scenario list|accordion|shared|interactive|presence`) opens that tab and drives it from a timer,
  * for device checks; logs go to logcat as `[Transitions] ...`. `list:manual` (and so on) opens the
  * tab without the timer.
  */
@@ -26,7 +31,7 @@ export function TransitionsDemo(props: { scenario?: string }) {
   return (
     <View style={{ flex: 1, backgroundColor: "white", paddingTop: 48 }}>
       <View style={{ flexDirection: "row", paddingHorizontal: 12, marginBottom: 8 }}>
-        <For each={["list", "accordion", "shared"]}>
+        <For each={["list", "accordion", "shared", "interactive", "presence"]}>
           {(name) => (
             <Pressable onPress={() => setTab(name)} style={{ marginRight: 8 }}>
               <Text style={{ padding: 8, color: tab() === name ? "#2b6cb0" : "#4a5568", fontWeight: tab() === name ? "bold" : "normal" }}>
@@ -45,6 +50,12 @@ export function TransitionsDemo(props: { scenario?: string }) {
       <Show when={tab() === "shared"}>
         <SharedTab auto={auto} />
       </Show>
+      <Show when={tab() === "interactive"}>
+        <InteractiveTab auto={auto} />
+      </Show>
+      <Show when={tab() === "presence"}>
+        <PresenceTab auto={auto} />
+      </Show>
     </View>
   );
 }
@@ -60,11 +71,18 @@ function Button(props: { title: string; onPress: () => void }) {
   );
 }
 
+const solidUI = (globalThis as { nativeModuleProxy?: Record<string, any> }).nativeModuleProxy?.SolidUI as
+  | { layoutTransitionStats(): Record<string, number> }
+  | undefined;
+
 function every(ms: number, steps: number, step: (i: number) => void) {
   let i = 0;
+  const base = solidUI?.layoutTransitionStats();
   const timer = setInterval(() => {
     if (i >= steps) {
       clearInterval(timer);
+      const now = solidUI?.layoutTransitionStats();
+      if (now && base) log(`stats=${JSON.stringify(Object.fromEntries(Object.entries(now).map(([k, v]) => [k, v - (base[k] ?? 0)])))}`);
       log("done");
       return;
     }
@@ -168,6 +186,100 @@ function SharedTab(props: { auto: boolean }) {
           </Pressable>
         </View>
       </Show>
+    </View>
+  );
+}
+
+/**
+ * A card a vertical drag opens or closes: the drag's start flips the state (a commit), and the
+ * layout transitions of the card and the block below follow the drag's progress instead of a
+ * clock. Let go past 40% and it finishes; before, it goes back and the state flips back.
+ */
+function InteractiveTab(props: { auto: boolean }) {
+  const [open, setOpen] = createSignal(false);
+  const toggle = () => setOpen(!open());
+  const progress = createUIValue(1);
+  const transition = LinearTransition.progress(progress);
+  const drag = pan({
+    axis: "y",
+    onStart: () => {
+      "worklet";
+      progress.set(0);
+      scheduleOnRN(toggle);
+    },
+    onUpdate: (event) => {
+      "worklet";
+      progress.set(Math.min(Math.abs(event.translationY) / 200, 1));
+    },
+    onEnd: () => {
+      "worklet";
+      if (progress() > 0.4) progress.set(withTiming(1, { duration: 200 }));
+      else
+        progress.set(
+          withTiming(0, { duration: 200 }, (finished) => {
+            "worklet";
+            if (finished) scheduleOnRN(toggle);
+          }),
+        );
+    },
+  });
+  if (props.auto) {
+    // Like a drag: progress to 0 and flip, then a slow progress to 1, checked halfway.
+    every(2500, 4, (i) => {
+      progress.set(0);
+      toggle();
+      setTimeout(() => progress.set(withTiming(1, { duration: 1500 })), 100);
+      log(`interactive step ${i} open=${open()}`);
+    });
+  }
+  return (
+    <View style={{ flex: 1, paddingHorizontal: 12 }}>
+      <Text style={{ marginBottom: 8, color: "#4a5568" }}>Drag the card up or down</Text>
+      <View
+        {...drag}
+        layout={transition}
+        style={{ height: open() ? 320 : 100, borderRadius: 12, backgroundColor: "#3182ce", padding: 16, overflow: "hidden" }}
+      >
+        <Text style={{ color: "white", fontSize: 20 }}>{open() ? "Open" : "Closed"}</Text>
+      </View>
+      <View layout={transition} style={{ marginTop: 12, height: 80, borderRadius: 12, backgroundColor: "#a0aec0" }} />
+    </View>
+  );
+}
+
+/** The same swap in three parents, one per `presenceMode`: the exit leaves at once, stays, or goes first. */
+function PresenceTab(props: { auto: boolean }) {
+  const [n, setN] = createSignal(0);
+  const next = () => setN(n() + 1);
+  if (props.auto) every(1500, 4, (i) => {
+    next();
+    log(`presence step ${i} n=${n()}`);
+  });
+  const column = (mode: "popLayout" | "sync" | "wait") => (
+    <View style={{ flex: 1, marginRight: 6 }}>
+      <Text style={{ marginBottom: 6, fontWeight: "bold" }}>{mode}</Text>
+      <View presenceMode={mode} style={{ backgroundColor: "#edf2f7", borderRadius: 8, padding: 6, minHeight: 200 }}>
+        <Show when={n() + 1} keyed>
+          {(k: number) => (
+            <View entering={FadeIn.duration(500)} exiting={FadeOut.duration(500)} style={{ height: 80, marginBottom: 6, borderRadius: 8, backgroundColor: COLORS[k % COLORS.length], justifyContent: "center", alignItems: "center" }}>
+              <Text style={{ color: "white", fontSize: 18 }}>{k}</Text>
+            </View>
+          )}
+        </Show>
+        <View layout={LinearTransition} style={{ height: 30, borderRadius: 6, backgroundColor: "#a0aec0" }} />
+      </View>
+    </View>
+  );
+  return (
+    <View style={{ flex: 1, paddingHorizontal: 12 }}>
+      <View style={{ flexDirection: "row", marginBottom: 12 }}>
+        <Button title="Next" onPress={next} />
+      </View>
+      <View style={{ flexDirection: "row" }}>
+        {column("popLayout")}
+        {column("sync")}
+        {column("wait")}
+      </View>
     </View>
   );
 }

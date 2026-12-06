@@ -24,6 +24,11 @@ export interface Spec extends TurboModule {
   clearLayoutTransition(tag: number): void;
   /** A shared transition: the view's next Insert animates from `rect` (page coordinates, as `measure` gives them). */
   setSharedTransitionStart(tag: number, rect: Object, config: Object): void;
+  /**
+   * The surface's overlay view (the renderer's last root child): views that move across parents,
+   * and shared transitions, fly inside it so they draw above everything (LayoutAnimator::liftPass).
+   */
+  setTransitionOverlay(surfaceId: number, tag: number): void;
   /** Counters, for tests and benchmarks. */
   layoutTransitionStats(): Object;
 }

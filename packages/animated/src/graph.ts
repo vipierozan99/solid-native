@@ -53,6 +53,11 @@ export interface UIApplier {
    * from native content (a growing text input) that changed outside a commit.
    */
   relayout(target: object): void;
+  /**
+   * A layout transition's progress (0..1) changed: transitions configured with `progress: id`
+   * (LayoutAnimator, `Config::progress`) follow it instead of their clock.
+   */
+  progress(id: number, value: number): void;
 }
 
 /** A UI-thread event handler: the native payload, and which node's handler it is. */
@@ -102,7 +107,9 @@ export type UIOp =
   | [op: "dispose", id: number]
   | [op: "listen", tag: number, target: object, type: string, handler: UIEventHandler | null, consume: boolean]
   | [op: "watch", id: number, reader: UIReader]
-  | [op: "unwatch", id: number];
+  | [op: "unwatch", id: number]
+  /** Like watch, but the value goes to native's layout transitions (`UIApplier.progress`), not JS. */
+  | [op: "drive", id: number, reader: UIReader];
 
 export interface UIGraph {
   readonly inUI: true;
@@ -188,6 +195,8 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     reader: UIReader;
     sent: boolean;
     last: unknown;
+    /** Sends to `UIApplier.progress` (a "drive" op) instead of JS. */
+    native: boolean;
   }
   /** An animation running on a cell, or inside a composed one (delay, sequence, repeat). */
   interface Running {
@@ -559,7 +568,8 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     if (watcher.sent && Object.is(value, watcher.last)) return;
     watcher.sent = true;
     watcher.last = value;
-    out.push([watcher.id, value]);
+    if (watcher.native) applier.progress(watcher.id, value as number);
+    else out.push([watcher.id, value]);
   }
 
   function flush(commit: boolean): void {
@@ -707,8 +717,8 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     unboundSurfaces.clear();
   }
 
-  function watch(id: number, reader: UIReader): void {
-    const watcher: Watcher = { kind: "watch", id, reader, sent: false, last: undefined, sources: new Set() };
+  function watch(id: number, reader: UIReader, native = false): void {
+    const watcher: Watcher = { kind: "watch", id, reader, sent: false, last: undefined, sources: new Set(), native };
     watchers.set(id, watcher);
     dirty.add(watcher);
   }
@@ -743,6 +753,8 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
         listen(op[1], op[2], op[3], op[4], op[5]);
       } else if (op[0] === "watch") {
         watch(op[1], op[2]);
+      } else if (op[0] === "drive") {
+        watch(op[1], op[2], true);
       } else if (op[0] === "unwatch") {
         unwatch(op[1]);
       } else {

@@ -100,6 +100,19 @@ class Applier : public jsi::HostObject {
             return jsi::Value::undefined();
           });
     }
+    if (property == "progress") {
+      // A layout transition's progress value (LayoutAnimator, `Config::progress`), from the graph.
+      return jsi::Function::createFromHostFunction(
+          rt, name, 2, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+            if (count < 2) {
+              throw jsi::JSError(rt, "progress(id, value): expected two arguments");
+            }
+            if (auto animator = LayoutAnimator::current()) {
+              animator->setProgress(static_cast<int>(args[0].asNumber()), args[1].asNumber());
+            }
+            return jsi::Value::undefined();
+          });
+    }
     if (property == "setResponder") {
       return jsi::Function::createFromHostFunction(
           rt, name, 2, [state = state_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
@@ -493,6 +506,12 @@ void SolidUIModule::clearLayoutTransition(jsi::Runtime &rt, double tag) {
   }
 }
 
+void SolidUIModule::setTransitionOverlay(jsi::Runtime &rt, double surfaceId, double tag) {
+  if (auto animator = LayoutAnimator::forRuntime(rt)) {
+    animator->setOverlay(static_cast<SurfaceId>(surfaceId), static_cast<Tag>(tag));
+  }
+}
+
 void SolidUIModule::setSharedTransitionStart(jsi::Runtime &rt, double tag, jsi::Object rect, jsi::Object config) {
   auto animator = LayoutAnimator::forRuntime(rt);
   if (!animator) {
@@ -519,6 +538,7 @@ jsi::Object SolidUIModule::layoutTransitionStats(jsi::Runtime &rt) {
   out.setProperty(rt, "frames", static_cast<double>(s.frames));
   out.setProperty(rt, "reflows", static_cast<double>(s.reflows));
   out.setProperty(rt, "reflowFrames", static_cast<double>(s.reflowFrames));
+  out.setProperty(rt, "lifted", static_cast<double>(s.lifted));
   out.setProperty(rt, "animating", static_cast<double>(s.animating));
   return out;
 }

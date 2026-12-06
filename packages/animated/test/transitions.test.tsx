@@ -4,6 +4,7 @@ import { render } from "@solid-native/renderer";
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
 import { View } from "@solid-native/core";
 import { Easing } from "../src/animations";
+import { createUIValue } from "../src/core";
 import { installTestUIThread, type TestUIThread } from "../src/testing";
 import {
   createTransition,
@@ -80,6 +81,67 @@ describe("layout", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(ui.layoutTransitions.at(-1)).toEqual([box.tag, { type: "timing", duration: 900 }]);
+  });
+});
+
+describe("overlay", () => {
+  it("adds one overlay per surface, last and touch-transparent, and registers it with the commit that makes it", async () => {
+    await mount(() => (
+      <View>
+        <View testID="a" layout={LinearTransition} />
+        <View testID="b" sharedTransitionTag="x" />
+      </View>
+    ));
+    const roots = fabric.root(ROOT)!;
+    expect(roots).toHaveLength(2);
+    const overlay = roots[1]!;
+    expect(overlay.props).toMatchObject({ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, pointerEvents: "none", collapsable: false });
+    expect(ui.overlays).toEqual([[ROOT, overlay.tag]]);
+  });
+
+  it("makes none for a layout transition that turns it off", async () => {
+    await mount(() => <View layout={LinearTransition.overlay(false)} />);
+    expect(fabric.root(ROOT)).toHaveLength(1);
+    expect(ui.overlays).toEqual([]);
+    expect(LinearTransition.overlay(false).config).toEqual({ type: "timing", duration: 300, overlay: false });
+  });
+});
+
+describe("progress", () => {
+  it("drives native with the UI value and names it in the node's config", async () => {
+    let p!: ReturnType<typeof createUIValue<number>>;
+    await mount(() => {
+      p = createUIValue(0.25);
+      return <View testID="box" layout={LinearTransition.easing(Easing.linear).progress(p)} />;
+    });
+    const box = fabric.findByTestID(ROOT, "box");
+    const [tag, config] = ui.layoutTransitions.at(-1)!;
+    expect(tag).toBe(box.tag);
+    const id = (config as { progress: number }).progress;
+    expect(config).toMatchObject({ type: "timing", progress: expect.any(Number) });
+    expect(ui.progress).toEqual([[id, 0.25]]);
+
+    ui.run(() => p.set(0.5));
+    await settle();
+    expect(ui.progress.at(-1)).toEqual([id, 0.5]);
+  });
+
+  it("runs an entering from the UI value and ends at 1", async () => {
+    const calls: boolean[] = [];
+    let p!: ReturnType<typeof createUIValue<number>>;
+    await mount(() => {
+      p = createUIValue(0);
+      return <View testID="box" entering={FadeIn.progress(p).withCallback((finished) => calls.push(finished))} />;
+    });
+    const box = fabric.findByTestID(ROOT, "box");
+    expect(uiProps(box.tag)).toMatchObject({ opacity: 0 });
+    ui.run(() => p.set(0.5));
+    await settle();
+    expect(uiProps(box.tag).opacity).toBe(0.5);
+    expect(calls).toEqual([]);
+    ui.run(() => p.set(1));
+    await settle();
+    expect(calls).toEqual([true]);
   });
 });
 

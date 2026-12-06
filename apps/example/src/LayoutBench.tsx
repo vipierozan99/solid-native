@@ -95,6 +95,15 @@ function Moves() {
     </View>
   );
   const timers: ReturnType<typeof setTimeout>[] = [];
+  const base = solidUI?.layoutTransitionStats();
+  timers.push(
+    setTimeout(() => {
+      const now = solidUI?.layoutTransitionStats();
+      if (!now || !base) return;
+      const delta = Object.fromEntries(Object.entries(now).map(([key, value]) => [key, value - ((base as any)[key] ?? 0)]));
+      log(`stats=${JSON.stringify(delta)}`);
+    }, 2000 * steps.length + 1000),
+  );
   timers.push(
     setTimeout(() => {
       scroller.dispatchCommand("scrollTo", [200, 0, false]);

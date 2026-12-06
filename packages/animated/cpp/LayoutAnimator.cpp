@@ -1,12 +1,14 @@
 #include "LayoutAnimator.h"
 
 #include <react/renderer/components/root/RootShadowNode.h>
+#include <react/renderer/components/view/ViewShadowNode.h>
 #include <react/renderer/components/view/YogaStylableProps.h>
 #include <react/renderer/core/LayoutableShadowNode.h>
 #include <react/renderer/core/PropsParserContext.h>
 #include <react/renderer/mounting/ShadowTree.h>
 #include <react/renderer/uimanager/UIManagerBinding.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <unordered_set>
@@ -180,6 +182,12 @@ LayoutAnimator::Config LayoutAnimator::Config::parse(const folly::dynamic &c) {
   if (auto it = c.find("easing"); it != c.items().end()) {
     config.easing = Easing::parse(it->second);
   }
+  if (auto it = c.find("overlay"); it != c.items().end() && it->second.isBool()) {
+    config.overlay = it->second.asBool();
+  }
+  if (auto it = c.find("progress"); it != c.items().end() && it->second.isNumber()) {
+    config.progress = static_cast<int>(it->second.asDouble());
+  }
   if (auto it = c.find("mode"); it != c.items().end() && it->second.isString()) {
     config.reflow = it->second.asString() == "reflow";
     config.positionOnly = config.reflow || it->second.asString() == "position";
@@ -194,6 +202,19 @@ void LayoutAnimator::Channel::start(double fromValue, double toValue, double vel
   to = toValue;
   v0 = velocity = velocityNow;
   done = fromValue == toValue && velocityNow == 0;
+}
+
+void LayoutAnimator::Channel::track(double progress) {
+  if (done) {
+    return;
+  }
+  velocity = 0;
+  if (progress >= 1) {
+    value = to;
+    done = true;
+    return;
+  }
+  value = from + (to - from) * progress;
 }
 
 void LayoutAnimator::Channel::step(const Config &config, double elapsed) {
@@ -266,17 +287,42 @@ void LayoutAnimator::begin(Animation &a, const Rect &from, const Rect &to, doubl
   a.start = now + (fresh ? a.config.delay : 0);
   const double f[4] = {from.origin.x, from.origin.y, from.size.width, from.size.height};
   const double t[4] = {to.origin.x, to.origin.y, to.size.width, to.size.height};
+  // Driven by progress: a new target keeps the view where it is at the current progress, so
+  // `from` is where it would have started for that.
+  if (fresh) {
+    a.armedAt = progressSeqOf(a.config.progress);
+  }
+  double progress = a.config.progress >= 0 && !fresh ? progressOf(a.config, a.armedAt) : 0;
   for (int i = 0; i < 4; i++) {
     bool snap = a.config.positionOnly && i >= 2;
     // Timing restarts from rest; a spring keeps the velocity it has.
-    double velocity = fresh || snap || a.config.kind == Config::Kind::Timing ? 0 : a.channels[i].velocity;
-    a.channels[i].start(snap ? t[i] : f[i], t[i], velocity);
+    double velocity = fresh || snap || a.config.kind == Config::Kind::Timing || a.config.progress >= 0 ? 0 : a.channels[i].velocity;
+    double from = progress > 0 && progress < 1 ? (f[i] - t[i] * progress) / (1 - progress) : f[i];
+    a.channels[i].start(snap ? t[i] : from, t[i], velocity);
   }
 }
 
+uint64_t LayoutAnimator::progressSeqOf(int id) const {
+  auto it = progress_.find(id);
+  return it == progress_.end() ? 0 : it->second.second;
+}
+
+double LayoutAnimator::progressOf(const Config &config, uint64_t armedAt) const {
+  auto it = progress_.find(config.progress);
+  double p = it == progress_.end() || it->second.second <= armedAt ? 0 : std::clamp(it->second.first, 0.0, 1.0);
+  return config.easing && p < 1 ? (*config.easing)(p) : p;
+}
+
 Rect LayoutAnimator::frameAt(Animation &a, double now) const {
-  for (auto &channel : a.channels) {
-    channel.step(a.config, now - a.start);
+  if (a.config.progress >= 0) {
+    auto p = progressOf(a.config, a.armedAt);
+    for (auto &channel : a.channels) {
+      channel.track(p);
+    }
+  } else {
+    for (auto &channel : a.channels) {
+      channel.step(a.config, now - a.start);
+    }
   }
   return Rect{
       .origin = {.x = static_cast<Float>(a.channels[0].value), .y = static_cast<Float>(a.channels[1].value)},
@@ -333,6 +379,8 @@ std::optional<MountingTransaction> LayoutAnimator::pullTransaction(
   std::lock_guard lock(mutex_);
   auto now = nowMs();
   auto relevant = [&](Tag tag) { return configs_.contains(tag) || animations_.contains(tag); };
+  std::unordered_set<Tag> toLift;
+  std::unordered_map<Tag, ShadowView> landing;
 
   if (!mutations.empty()) {
     // A moved view's Update carries its old frame; its Remove already carries the new one.
@@ -369,6 +417,7 @@ std::optional<MountingTransaction> LayoutAnimator::pullTransaction(
     struct Start {
       Rect frame;
       std::optional<Config> config; // a shared transition's own
+      bool across = false; // from another parent, or a shared counterpart: may fly in the overlay
     };
     std::unordered_map<Tag, Start> starts;
     for (const auto &m : mutations) {
@@ -387,7 +436,7 @@ std::optional<MountingTransaction> LayoutAnimator::pullTransaction(
           from.origin.x += oldOrigin->x - newOrigin->x;
           from.origin.y += oldOrigin->y - newOrigin->y;
         }
-        starts[tag] = Start{from, std::nullopt};
+        starts[tag] = Start{from, std::nullopt, r->second.parentTag != m.parentTag};
         stats_.moves++;
       } else if (auto s = sharedStarts_.find(tag); s != sharedStarts_.end()) {
         auto newOrigin = pageOrigin(surfaceId, m.parentTag);
@@ -395,7 +444,7 @@ std::optional<MountingTransaction> LayoutAnimator::pullTransaction(
           auto from = s->second.first;
           from.origin.x -= newOrigin->x;
           from.origin.y -= newOrigin->y;
-          starts[tag] = Start{from, s->second.second};
+          starts[tag] = Start{from, s->second.second, true};
           stats_.shared++;
         }
         sharedStarts_.erase(s);
@@ -497,6 +546,9 @@ std::optional<MountingTransaction> LayoutAnimator::pullTransaction(
         }
         m.newChildShadowView = withFrame(m.newChildShadowView, s->second.frame);
         a->second.current = m.newChildShadowView;
+        if (s->second.across && config.overlay) {
+          toLift.insert(tag);
+        }
       }
     }
     // A view deleted for good stops; its config stays (Solid may insert the node again).
@@ -564,17 +616,156 @@ std::optional<MountingTransaction> LayoutAnimator::pullTransaction(
     }
     if (done) {
       stats_.finished++;
+      if (lifted_.contains(it->first)) {
+        landing.emplace(it->first, a.final);
+      }
       it = animations_.erase(it);
     } else {
       ++it;
     }
   }
+  liftPass(surfaceId, mutations, toLift, landing);
   stats_.animating = animations_.size();
   if (!animations_.empty()) {
     ensureTicking();
   }
   updateActive();
   return MountingTransaction{surfaceId, number, std::move(mutations), telemetry};
+}
+
+// Overlay
+
+void LayoutAnimator::liftPass(
+    SurfaceId surfaceId,
+    ShadowViewMutationList &mutations,
+    const std::unordered_set<Tag> &toLift,
+    const std::unordered_map<Tag, ShadowView> &landing) const {
+  bool any = !toLift.empty() || !landing.empty();
+  for (const auto &[_, l] : lifted_) {
+    any = any || l.surfaceId == surfaceId;
+  }
+  auto ov = overlays_.find(surfaceId);
+  if (!any || ov == overlays_.end()) {
+    return;
+  }
+  Tag overlay = ov->second;
+  auto &children = overlayChildren_[surfaceId];
+  auto overlayIndex = [&](Tag tag) {
+    return static_cast<int>(std::find(children.begin(), children.end(), tag) - children.begin());
+  };
+  // From the parent's coordinates to the overlay's.
+  auto offset = [&](Tag parentTag) -> std::optional<Point> {
+    auto parent = pageOrigin(surfaceId, parentTag);
+    auto origin = pageOrigin(surfaceId, overlay);
+    if (!parent || !origin) {
+      return std::nullopt;
+    }
+    return Point{.x = parent->x - origin->x, .y = parent->y - origin->y};
+  };
+  auto shifted = [](ShadowView view, Point d) {
+    view.layoutMetrics.frame.origin.x += d.x;
+    view.layoutMetrics.frame.origin.y += d.y;
+    return view;
+  };
+  // Fabric's later Inserts and Removes in a lifted view's parent move its placeholder too.
+  auto shiftIndices = [&](Tag parentTag, int index, int by) {
+    for (auto &[_, l] : lifted_) {
+      if (l.surfaceId == surfaceId && l.parentTag == parentTag && (by > 0 ? index <= l.index : index < l.index)) {
+        l.index += by;
+      }
+    }
+  };
+  auto unlift = [&](std::unordered_map<Tag, Lift>::iterator it, const ShadowView &view, ShadowViewMutationList &out, bool placeholderToo) {
+    auto lift = it->second;
+    auto k = overlayIndex(it->first);
+    out.push_back(ShadowViewMutation::RemoveMutation(overlay, view, k));
+    children.erase(children.begin() + k);
+    if (placeholderToo) {
+      out.push_back(ShadowViewMutation::RemoveMutation(lift.parentTag, lift.placeholder, lift.index));
+    }
+    out.push_back(ShadowViewMutation::DeleteMutation(lift.placeholder));
+    lifted_.erase(it);
+    return lift;
+  };
+
+  // An overlay created in this transaction (its registration comes before the commit that makes
+  // it, which may also start a flight): inserts into it go after its own Create and Insert.
+  bool overlayNew = std::any_of(mutations.begin(), mutations.end(), [&](const ShadowViewMutation &m) {
+    return m.type == ShadowViewMutation::Create && m.newChildShadowView.tag == overlay;
+  });
+  ShadowViewMutationList late;
+  ShadowViewMutationList out;
+  out.reserve(mutations.size() + 4 * (toLift.size() + landing.size()));
+  for (auto &m : mutations) {
+    if (m.type == ShadowViewMutation::Insert) {
+      auto tag = m.newChildShadowView.tag;
+      shiftIndices(m.parentTag, m.index, 1);
+      if (toLift.contains(tag) && !lifted_.contains(tag)) {
+        if (auto d = offset(m.parentTag)) {
+          auto placeholder = m.newChildShadowView;
+          placeholder.tag = nextPlaceholder_++;
+          placeholder.componentName = "View";
+          placeholder.props = ViewShadowNode::defaultSharedProps();
+          placeholder.eventEmitter = nullptr;
+          placeholder.state = nullptr;
+          placeholder.layoutMetrics.frame = Rect{};
+          out.push_back(ShadowViewMutation::CreateMutation(placeholder));
+          out.push_back(ShadowViewMutation::InsertMutation(m.parentTag, placeholder, m.index));
+          (overlayNew ? late : out)
+              .push_back(ShadowViewMutation::InsertMutation(overlay, shifted(m.newChildShadowView, *d), static_cast<int>(children.size())));
+          children.push_back(tag);
+          lifted_[tag] = Lift{.surfaceId = surfaceId, .parentTag = m.parentTag, .index = m.index, .placeholder = placeholder};
+          stats_.lifted++;
+          continue;
+        }
+      }
+    } else if (m.type == ShadowViewMutation::Remove) {
+      auto it = lifted_.find(m.oldChildShadowView.tag);
+      if (it != lifted_.end() && it->second.surfaceId == surfaceId) {
+        // Fabric takes it out of its parent: it leaves the overlay, and its placeholder goes.
+        auto lift = unlift(it, m.oldChildShadowView, out, true);
+        shiftIndices(lift.parentTag, lift.index, -1);
+        continue;
+      }
+      shiftIndices(m.parentTag, m.index, -1);
+    } else if (m.type == ShadowViewMutation::Delete) {
+      auto it = lifted_.find(m.oldChildShadowView.tag);
+      if (it != lifted_.end() && it->second.surfaceId == surfaceId) {
+        // Deleted with its parent (no Remove): out of the overlay first.
+        unlift(it, m.oldChildShadowView, out, false);
+      }
+    } else if (m.type == ShadowViewMutation::Update) {
+      auto it = lifted_.find(m.newChildShadowView.tag);
+      if (it != lifted_.end() && it->second.surfaceId == surfaceId) {
+        if (auto d = offset(it->second.parentTag)) {
+          m.newChildShadowView = shifted(m.newChildShadowView, *d);
+        }
+        m.parentTag = overlay;
+      }
+    }
+    out.push_back(std::move(m));
+  }
+  out.insert(out.end(), std::make_move_iterator(late.begin()), std::make_move_iterator(late.end()));
+  // Animations that ended: back into their parent, where their placeholder was.
+  for (const auto &[tag, view] : landing) {
+    auto it = lifted_.find(tag);
+    if (it == lifted_.end() || it->second.surfaceId != surfaceId) {
+      continue;
+    }
+    auto lift = unlift(it, view, out, true);
+    out.push_back(ShadowViewMutation::InsertMutation(lift.parentTag, view, lift.index));
+  }
+  mutations = std::move(out);
+}
+
+void LayoutAnimator::setOverlay(SurfaceId surfaceId, Tag tag) {
+  std::lock_guard lock(mutex_);
+  overlays_[surfaceId] = tag;
+}
+
+void LayoutAnimator::setProgress(int id, double value) {
+  std::lock_guard lock(mutex_);
+  progress_[id] = {value, ++progressSeq_};
 }
 
 void LayoutAnimator::ensureTicking() const {
@@ -607,11 +798,24 @@ void LayoutAnimator::tick() {
       if (!r.animating || !r.family) {
         continue;
       }
-      for (auto &channel : r.size) {
-        channel.step(r.config, now - r.start);
+      if (r.config.progress >= 0) {
+        auto p = progressOf(r.config, r.armedAt);
+        for (auto &channel : r.size) {
+          channel.track(p);
+        }
+      } else {
+        for (auto &channel : r.size) {
+          channel.step(r.config, now - r.start);
+        }
       }
       Pin pin;
       r.animating = pinFor(r, pin);
+      // Unchanged (progress that didn't move): no commit.
+      if (r.animating && pin.size[0] == r.last[0] && pin.size[1] == r.last[1]) {
+        continue;
+      }
+      r.last[0] = pin.size[0];
+      r.last[1] = pin.size[1];
       auto &[families, pins] = reflowCommits[r.family->getSurfaceId()];
       families.insert(r.family);
       pins.emplace(tag, std::move(pin));
@@ -785,14 +989,19 @@ RootShadowNode::Unshared LayoutAnimator::shadowTreeWillCommit(
         r->size[i].start(from[i], target[i], 0);
       }
       r->start = now + r->config.delay;
+      r->armedAt = progressSeqOf(r->config.progress);
       r->animating = true;
+      r->last[0] = r->last[1] = std::nullopt;
       stats_.reflows++;
       started = true;
     } else if (target[0] != r->size[0].to || target[1] != r->size[1].to) {
       // A new size while animating: from where it is, a spring with the speed it has.
+      double progress = r->config.progress >= 0 ? progressOf(r->config, r->armedAt) : 0;
       for (int i = 0; i < 2; i++) {
-        double velocity = r->config.kind == Config::Kind::Spring ? r->size[i].velocity : 0;
-        r->size[i].start(r->size[i].value, target[i], velocity);
+        double velocity = r->config.kind == Config::Kind::Spring && r->config.progress < 0 ? r->size[i].velocity : 0;
+        double value = r->size[i].value;
+        double from = progress > 0 && progress < 1 ? (value - target[i] * progress) / (1 - progress) : value;
+        r->size[i].start(from, target[i], velocity);
       }
       r->start = now;
       stats_.retargeted++;
@@ -857,6 +1066,12 @@ Registration &registration() {
 }
 
 } // namespace
+
+std::shared_ptr<LayoutAnimator> LayoutAnimator::current() {
+  auto &r = registration();
+  std::lock_guard lock(r.mutex);
+  return r.animator;
+}
 
 std::shared_ptr<LayoutAnimator> LayoutAnimator::forRuntime(jsi::Runtime &rt) {
   auto binding = UIManagerBinding::getBinding(rt);

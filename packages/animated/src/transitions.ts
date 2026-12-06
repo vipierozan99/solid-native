@@ -3,6 +3,7 @@ import {
   beforeCommit,
   registerPropHandler,
   setProp,
+  surfaceOverlays,
   type EnterContext,
   type ExitContext,
   type HostNode,
@@ -18,7 +19,7 @@ import {
   type SpringConfig,
   type UIAnimation,
 } from "./animations";
-import { createUIMemo, createUIValue, getBridge, watchUI } from "./core";
+import { createUIMemo, createUIValue, driveNative, getBridge, watchUI, type UIMemo, type UIValue } from "./core";
 
 /**
  * Transitions (docs/transitions.md):
@@ -50,6 +51,13 @@ export interface LayoutTransitionConfig {
    * siblings lay out again each frame (costs a layout per frame).
    */
   mode?: "frame" | "position" | "reflow";
+  /**
+   * A view that moves to another parent flies inside the surface's overlay, above everything
+   * (default true; LayoutAnimator::liftPass).
+   */
+  overlay?: boolean;
+  /** Set per node from `LayoutTransition.progress`: the id of the UI value native follows. */
+  progress?: number;
 }
 
 /**
@@ -57,11 +65,19 @@ export interface LayoutTransitionConfig {
  * method returns a new one. `LinearTransition` is the default one to start from.
  */
 export class LayoutTransition {
-  constructor(readonly config: LayoutTransitionConfig) {}
+  constructor(
+    readonly config: LayoutTransitionConfig,
+    /** `progress`'s UI value, which each node using the transition drives native with. */
+    readonly driver?: UIMemo<number>,
+  ) {}
+
+  private with(change: Partial<LayoutTransitionConfig>): LayoutTransition {
+    return new LayoutTransition({ ...this.config, ...change }, this.driver);
+  }
 
   /** A timing of `ms` milliseconds (turns a spring back into a timing). */
   duration(ms: number): LayoutTransition {
-    return new LayoutTransition({ ...this.config, type: "timing", duration: ms });
+    return this.with({ type: "timing", duration: ms });
   }
 
   /** An easing built from `Easing`'s functions; a custom worklet can't run natively. */
@@ -70,34 +86,34 @@ export class LayoutTransition {
     if (!descriptor) {
       throw new Error("Layout transitions run natively: use an easing built from Easing's functions, not a custom worklet.");
     }
-    return new LayoutTransition({ ...this.config, type: "timing", easing: descriptor });
+    return this.with({ type: "timing", easing: descriptor });
   }
 
   /** Waits `ms` before starting (not when it retargets a running transition). */
   delay(ms: number): LayoutTransition {
-    return new LayoutTransition({ ...this.config, delay: ms });
+    return this.with({ delay: ms });
   }
 
   /** A spring, with `withSpring`'s parameters. A spring that retargets keeps its velocity. */
   springify(config: Omit<SpringConfig, "velocity"> = {}): LayoutTransition {
-    return new LayoutTransition({ ...this.config, ...config, type: "spring" });
+    return this.with({ ...config, type: "spring" });
   }
 
   damping(damping: number): LayoutTransition {
-    return new LayoutTransition({ ...this.config, type: "spring", damping });
+    return this.with({ type: "spring", damping });
   }
 
   stiffness(stiffness: number): LayoutTransition {
-    return new LayoutTransition({ ...this.config, type: "spring", stiffness });
+    return this.with({ type: "spring", stiffness });
   }
 
   mass(mass: number): LayoutTransition {
-    return new LayoutTransition({ ...this.config, type: "spring", mass });
+    return this.with({ type: "spring", mass });
   }
 
   /** Animates the position only; the size changes at once (no stretched content). */
   position(): LayoutTransition {
-    return new LayoutTransition({ ...this.config, mode: "position" });
+    return this.with({ mode: "position" });
   }
 
   /**
@@ -106,7 +122,25 @@ export class LayoutTransition {
    * views; the origin animates as in `position()`.
    */
   reflow(): LayoutTransition {
-    return new LayoutTransition({ ...this.config, mode: "reflow" });
+    return this.with({ mode: "reflow" });
+  }
+
+  /**
+   * Whether a view that moves to another parent (or a shared transition) flies inside the
+   * surface's overlay, drawn above everything, instead of inside its new parent, where its
+   * siblings and the parent's clipping cover it. Default on.
+   */
+  overlay(on = true): LayoutTransition {
+    return this.with({ overlay: on });
+  }
+
+  /**
+   * Follows `value` (0 → 1, a UI value or memo; a gesture's progress) instead of a clock: the
+   * view sits between where it was and where it goes at that fraction, through the easing if
+   * there's one. A frame change while it's partway keeps the view where it is. Ends at 1.
+   */
+  progress(value: UIMemo<number>): LayoutTransition {
+    return new LayoutTransition({ ...this.config, type: "timing" }, value);
   }
 }
 
@@ -124,11 +158,60 @@ function keepNativeView(node: HostNode): void {
   if (!("collapsable" in node.nativeProps)) setProp(node, "collapsable", false);
 }
 
+/**
+ * What native gets for `value` on `node`: with a progress driver, the node drives native with it
+ * (under its owner) and the config names it. A node keeps its drive while the driver is the same.
+ */
+function nodeConfig(node: HostNode, slot: string, value: unknown): LayoutTransitionConfig | null {
+  const config = layoutConfig(value);
+  const driver = value instanceof LayoutTransition ? value.driver : undefined;
+  const key = `${node.tag}:${slot}`;
+  const drive = drives.get(key);
+  if (drive && drive.driver !== driver) {
+    drive.stop();
+    drives.delete(key);
+  }
+  if (!config || !driver) return config;
+  let current = drives.get(key);
+  if (!current) {
+    const start = () => driveNative(driver);
+    const { id, stop } = node.owner ? runWithOwner(node.owner, start)! : start();
+    current = { driver, id, stop };
+    drives.set(key, current);
+    if (node.owner) runWithOwner(node.owner, () => onCleanup(() => drives.delete(key)));
+  }
+  return { ...config, progress: current.id };
+}
+const drives = new Map<string, { driver: UIMemo<number>; id: number; stop(): void }>();
+
+/**
+ * The surfaces' overlays, for views flying across parents. Every surface's, at the next commit: a
+ * node may not be in its surface yet (Solid inserts a screen into its root after the commit its
+ * props were set for). Registered before that commit, which makes the overlay: it may also start
+ * the first flight (this module loads lazily, with the first transition used), and native defers
+ * the lift until the overlay's own mutations (LayoutAnimator::liftPass).
+ */
+function useOverlay(): void {
+  if (overlaysPending) return;
+  overlaysPending = true;
+  beforeCommit(() => {
+    overlaysPending = false;
+    for (const overlay of surfaceOverlays()) {
+      if (overlays.has(overlay)) continue;
+      overlays.add(overlay);
+      getBridge().setTransitionOverlay(overlay.parent!.rootTag!, overlay.tag);
+    }
+  });
+}
+let overlaysPending = false;
+const overlays = new WeakSet<HostNode>();
+
 const configured = new WeakSet<HostNode>();
 
 registerPropHandler("layout", (node, value) => {
-  const config = layoutConfig(value);
+  const config = nodeConfig(node, "layout", value);
   if (config) keepNativeView(node);
+  if (config && config.overlay !== false) useOverlay();
   // A new node's config goes after its first commit, which doesn't animate anyway. That also
   // registers native's animator after the renderer's reparenting pass, which must see the
   // mutations first (it's registered when the renderer first commits).
@@ -166,6 +249,8 @@ interface Motion {
   spring: Omit<SpringConfig, "velocity">;
   delay: number;
   callback?: (finished: boolean) => void;
+  /** Follows this UI value (0 → 1) instead of animating; `.progress()`. */
+  driver?: UIMemo<number>;
 }
 
 /**
@@ -186,6 +271,12 @@ export interface TransitionBuilder {
   mass(mass: number): TransitionBuilder;
   /** Called on JS when it ends: `finished` is false if it was cut short (the node went away). */
   withCallback(callback: (finished: boolean) => void): TransitionBuilder;
+  /**
+   * Follows `value` (0 → 1, a UI value or memo; a gesture's progress) instead of a timing or
+   * spring, through the easing if there's one, and ends when it reaches 1. An exit can't be
+   * undone: the node is already gone for Solid.
+   */
+  progress(value: UIMemo<number>): TransitionBuilder;
 }
 
 /**
@@ -207,6 +298,7 @@ function builder(ranges: (values: TransitionValues) => TransitionRanges, motion:
   run.stiffness = (stiffness) => next({ type: "spring", spring: { ...motion.spring, stiffness } });
   run.mass = (mass) => next({ type: "spring", spring: { ...motion.spring, mass } });
   run.withCallback = (callback) => next({ callback });
+  run.progress = (driver) => next({ driver });
   return run;
 }
 
@@ -219,7 +311,16 @@ function start(context: EnterContext | ExitContext, ranges: (values: TransitionV
   if ("frame" in context) values.frame = context.frame;
   const style: Record<string, unknown> = {};
   const transform: Record<string, unknown>[] = [];
-  const progress = createUIValue(0);
+  const driver = motion.driver;
+  const easing = motion.easing;
+  const value = driver ? undefined : createUIValue(0);
+  const progress: UIMemo<number> = driver
+    ? createUIMemo(() => {
+        "worklet";
+        const p = Math.min(Math.max(driver(), 0), 1);
+        return easing ? easing(p) : p;
+      })
+    : value!;
   for (const [key, range] of Object.entries(ranges(values))) {
     if (!range) continue;
     const [from, to] = range;
@@ -234,17 +335,12 @@ function start(context: EnterContext | ExitContext, ranges: (values: TransitionV
   context.setStyle(style);
 
   // 1 when it finished, 2 when it was cancelled.
-  const ended = createUIValue(0);
-  const callback = (finished: boolean) => {
-    "worklet";
-    ended.set(finished ? 1 : 2);
-  };
-  let animation: UIAnimation<number> =
-    motion.type === "spring"
-      ? withSpring(1, motion.spring, callback)
-      : withTiming(1, motion.easing ? { duration: motion.duration, easing: motion.easing } : { duration: motion.duration }, callback);
-  if (motion.delay > 0) animation = withDelay(motion.delay, animation);
-  progress.set(animation);
+  const ended: UIMemo<number> = driver
+    ? createUIMemo(() => {
+        "worklet";
+        return driver() >= 1 ? 1 : 0;
+      })
+    : animate(value!, motion);
   let over = false;
   const finish = (finished: boolean) => {
     if (over) return;
@@ -256,6 +352,22 @@ function start(context: EnterContext | ExitContext, ranges: (values: TransitionV
   const stop = watchUI(ended, (state) => {
     if (state !== 0) finish(state === 1);
   });
+}
+
+/** Animates `progress` 0 → 1 with `motion`; the returned value turns 1 when it finished, 2 when it was cancelled. */
+function animate(progress: UIValue<number>, motion: Motion): UIMemo<number> {
+  const ended = createUIValue(0);
+  const callback = (finished: boolean) => {
+    "worklet";
+    ended.set(finished ? 1 : 2);
+  };
+  let animation: UIAnimation<number> =
+    motion.type === "spring"
+      ? withSpring(1, motion.spring, callback)
+      : withTiming(1, motion.easing ? { duration: motion.duration, easing: motion.easing } : { duration: motion.duration }, callback);
+  if (motion.delay > 0) animation = withDelay(motion.delay, animation);
+  progress.set(animation);
+  return ended;
 }
 
 function windowSize(): { width: number; height: number } {
@@ -316,7 +428,7 @@ type Rect = { x: number; y: number; width: number; height: number };
 
 registerPropHandler("sharedTransitionStyle", (node, value) => {
   const shared = sharedOf.get(node);
-  const style = layoutConfig(value) ?? SharedTransition.config;
+  const style = nodeConfig(node, "shared", value) ?? SharedTransition.config;
   if (shared) shared.style = style;
   else pendingStyles.set(node, style);
 });
@@ -330,6 +442,7 @@ registerPropHandler("sharedTransitionTag", (node, value) => {
   }
   if (typeof value !== "string") return;
   keepNativeView(node);
+  useOverlay();
   const shared: Shared = { name: value, style: pendingStyles.get(node) ?? SharedTransition.config };
   sharedOf.set(node, shared);
   let set = live.get(value);

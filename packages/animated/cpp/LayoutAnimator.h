@@ -37,6 +37,15 @@ namespace facebook::react {
  * lays out a copy of the tree to learn the view's natural size, and pins the view's Yoga size
  * to where its animation is. Each frame commits the next size; the last commit gives the view
  * its own size back. Its origin animates like position mode.
+ *
+ * Overlay: a view that arrives by an Insert with somewhere to fly from (a move to another parent,
+ * a shared transition) flies in the surface's overlay (a view the renderer keeps last in the
+ * root), so it draws above everything and outside its ancestors' clipping. An empty placeholder
+ * view takes its place in its parent, so Fabric's indices there still hold; it lands when its
+ * animation ends.
+ *
+ * Progress: a config with a `progress` id follows that value (0 to 1, set from the UI thread's
+ * graph) instead of time, for transitions a gesture drives. It ends when the value reaches 1.
  */
 class LayoutAnimator : public MountingOverrideDelegate,
                        public UIManagerCommitHook,
@@ -68,6 +77,10 @@ class LayoutAnimator : public MountingOverrideDelegate,
     bool positionOnly = false;
     /** Animates the size through layout (pinned each frame), and the origin as `positionOnly`. */
     bool reflow = false;
+    /** Flies in the surface's overlay when it arrives from elsewhere (see above). */
+    bool overlay = true;
+    /** Follows progress value `progress` (setProgress) instead of time; -1 for time. */
+    int progress = -1;
     static Config parse(const folly::dynamic &config);
   };
 
@@ -82,6 +95,8 @@ class LayoutAnimator : public MountingOverrideDelegate,
     void start(double fromValue, double toValue, double velocityNow);
     /** Moves to `elapsed` ms after its start. */
     void step(const Config &config, double elapsed);
+    /** Moves to `progress` of the way (0 to 1); done at 1. */
+    void track(double progress);
   };
 
   bool shouldOverridePullTransaction() const override;
@@ -100,6 +115,10 @@ class LayoutAnimator : public MountingOverrideDelegate,
       const ShadowTreeCommitOptions &commitOptions) noexcept override;
 
   void configure(Tag tag, std::optional<Config> config);
+  /** The value of progress `id` (UI thread). */
+  void setProgress(int id, double value);
+  /** The overlay view of `surfaceId`, where views fly (the renderer's, last in the root). */
+  void setOverlay(SurfaceId surfaceId, Tag tag);
   /** The rect `tag`'s counterpart had, in page coordinates: its next Insert animates from it. */
   void setSharedStart(Tag tag, Rect pageRect, Config config);
 
@@ -113,11 +132,14 @@ class LayoutAnimator : public MountingOverrideDelegate,
     uint64_t animating = 0;
     uint64_t reflows = 0;
     uint64_t reflowFrames = 0;
+    uint64_t lifted = 0;
   };
   Stats stats() const;
 
   /** The animator of the runtime's UIManager, registered on its surfaces on first use. */
   static std::shared_ptr<LayoutAnimator> forRuntime(jsi::Runtime &rt);
+  /** The latest runtime's animator, for calls from the UI runtime; null before any. */
+  static std::shared_ptr<LayoutAnimator> current();
 
  private:
   struct Animation {
@@ -128,6 +150,8 @@ class LayoutAnimator : public MountingOverrideDelegate,
     Config config;
     double start;
     Channel channels[4]; // x, y, width, height
+    /** Progress-driven: the progress update it started at (see `progressOf`). */
+    uint64_t armedAt = 0;
   };
 
   /** A view in reflow mode, and its size animation while it has one. */
@@ -139,6 +163,8 @@ class LayoutAnimator : public MountingOverrideDelegate,
     bool animating = false;
     double start = 0;
     Channel size[2]; // width, height
+    std::optional<Float> last[2]; // the last size committed
+    uint64_t armedAt = 0; // as Animation's
   };
   /** A size to commit for a reflow view: points per axis, or its own (from `base`) where empty. */
   struct Pin {
@@ -149,6 +175,24 @@ class LayoutAnimator : public MountingOverrideDelegate,
   static RootShadowNode::Unshared applyPins(const RootShadowNode &root, const std::unordered_set<std::shared_ptr<const ShadowNodeFamily>> &families, const Pins &pins);
   /** The pin for `reflow`'s current size; false once its animation is over. */
   static bool pinFor(Reflow &reflow, Pin &pin);
+
+  /** A view flying in the overlay, and the placeholder holding its place in its parent. */
+  struct Lift {
+    SurfaceId surfaceId;
+    Tag parentTag;
+    int index; // the placeholder's (Fabric's view of the lifted view's) index in the parent
+    ShadowView placeholder;
+  };
+  /**
+   * Progress `config` follows, eased; for time-driven configs, unused. 0 until an update newer
+   * than `armedAt`: the value set before an animation began belongs to the last one (a gesture
+   * that ended at 1), and the reset to 0 that goes with the commit may land after it mounts.
+   */
+  double progressOf(const Config &config, uint64_t armedAt) const;
+  /** The latest update of progress `id` (0: none yet), for `armedAt`. */
+  uint64_t progressSeqOf(int id) const;
+  /** Rewrites `mutations` for lifted views: lifts `toLift`, lands `landing`, keeps indices right. */
+  void liftPass(SurfaceId surfaceId, ShadowViewMutationList &mutations, const std::unordered_set<Tag> &toLift, const std::unordered_map<Tag, ShadowView> &landing) const;
 
   void begin(Animation &animation, const Rect &from, const Rect &to, double now, bool fresh) const;
   Rect frameAt(Animation &animation, double now) const;
@@ -166,6 +210,12 @@ class LayoutAnimator : public MountingOverrideDelegate,
   mutable std::unordered_map<Tag, std::pair<Rect, Config>> sharedStarts_;
   mutable std::unordered_map<Tag, Animation> animations_;
   mutable std::unordered_map<Tag, Reflow> reflows_;
+  mutable std::unordered_map<Tag, Lift> lifted_;
+  std::unordered_map<SurfaceId, Tag> overlays_;
+  mutable std::unordered_map<SurfaceId, std::vector<Tag>> overlayChildren_;
+  mutable Tag nextPlaceholder_ = 0x40000000;
+  std::unordered_map<int, std::pair<double, uint64_t>> progress_; // value, update number
+  uint64_t progressSeq_ = 0;
   mutable std::optional<CallbackId> callbackId_;
   mutable Stats stats_;
   mutable std::atomic<bool> active_{false};

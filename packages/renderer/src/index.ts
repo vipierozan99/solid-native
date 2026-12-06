@@ -14,6 +14,7 @@ export {
   observeCommits,
   registerPropHandler,
   setUIPropsHandler,
+  surfaceOverlays,
   uiEventType,
   type CommitStats,
   type EnterContext,
@@ -22,6 +23,7 @@ export {
   type ExitHandler,
   type HostNode,
   type LayoutRect,
+  type PresenceMode,
   type PropHandler,
   type UIPropsHandler,
 } from "./host";

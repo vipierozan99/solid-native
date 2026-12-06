@@ -29,7 +29,12 @@ import { FadeInLeft, FadeOutRight, LinearTransition } from "@solid-native/animat
 ```
 
 The example app's Transitions demo (`apps/example/src/TransitionsDemo.tsx`, Playground →
-Transitions) has three tabs: a list, an accordion with every layout mode, and shared tiles.
+Transitions) has five tabs:
+- a list;
+- an accordion with every layout mode;
+- shared tiles;
+- a card that a drag opens and closes (`.progress`);
+- the three `presenceMode`s side by side.
 
 ## API
 
@@ -48,6 +53,8 @@ another parent.
 | `.springify(config?)`, `.damping()`, `.stiffness()`, `.mass()` | a spring with `withSpring`'s parameters |
 | `.position()` | animates the origin only; the size snaps |
 | `.reflow()` | animates the size through layout: children and siblings lay out again each frame |
+| `.overlay(on = true)` | a view moving to another parent flies in the surface's overlay, above everything (default on) |
+| `.progress(value)` | follows a UI value (0 → 1, such as a gesture's progress) instead of a clock |
 
 The three modes:
 - **frame** (default): the origin and size animate, and children keep their final layout. A
@@ -62,6 +69,36 @@ The three modes:
 
 The view gets `collapsable: false`: it needs a native view of its own.
 
+**Overlay.** A view that moves to another parent, and a view arriving in a shared transition, is
+lifted while it flies. It goes into a view the renderer keeps over the whole surface, as its last
+child, so it draws above everything, outside its parents' clipping. A placeholder holds its index
+in the new parent, and it lands there when the animation ends. `.overlay(false)` keeps it in its
+parent.
+
+**Progress.** `.progress(value)` drives the transition from a UI value instead of a clock. The
+view sits between where it was and where it goes, at that fraction, through `.easing` if there
+is one. The transition ends when the value reaches 1. A frame change while it's partway keeps
+the view where it is. Typical use is a gesture that flips the state when it starts and drives the
+value. Values set before the transition began don't count, so set the value to 0 when the
+gesture starts:
+
+```tsx
+const progress = createUIValue(1);
+const drag = pan({
+  onStart: () => { "worklet"; progress.set(0); scheduleOnRN(toggle); },
+  onUpdate: (e) => { "worklet"; progress.set(Math.min(Math.abs(e.translationY) / 200, 1)); },
+  onEnd: () => {
+    "worklet";
+    if (progress() > 0.4) progress.set(withTiming(1));
+    else progress.set(withTiming(0, {}, (done) => { "worklet"; if (done) scheduleOnRN(toggle); }));
+  },
+});
+<View {...drag} layout={LinearTransition.progress(progress)} style={{ height: open() ? 320 : 100 }} />
+```
+
+To cancel, run the value back to 0, then flip the state back. At 0 the view is already where it
+started, so the reverse transition ends at once.
+
 ### `entering` and `exiting`
 
 | presets | |
@@ -72,8 +109,29 @@ The view gets `collapsable: false`: it needs a native view of its own.
 | `SlideOutLeft`, ... | to off the window |
 | `ZoomIn`, `ZoomOut` | scale from 0 to 1, and from 1 to 0 |
 
-Builders: `.duration(ms)`, `.easing(fn)`, `.delay(ms)`, `.springify(config?)`, `.damping()`,
-`.stiffness()`, `.mass()`, and `.withCallback((finished) => ...)`, which runs on JS.
+Builders:
+- `.duration(ms)`, `.easing(fn)`, `.delay(ms)`;
+- `.springify(config?)`, `.damping()`, `.stiffness()`, `.mass()`;
+- `.withCallback((finished) => ...)`, which runs on JS;
+- `.progress(value)`, which follows a UI value (0 → 1) instead of a timing, and ends at 1. An
+  exit that follows a gesture can't be undone: Solid has already removed the view.
+
+**Presence.** A parent's `presenceMode` prop decides how its exiting and entering children share
+it:
+
+| `presenceMode` | an exiting child | a new child |
+|---|---|---|
+| `popLayout` (default) | leaves the layout at once (pinned `position: absolute`); siblings move up | mounts and enters at once |
+| `sync` | stays in the layout until its exit ends | mounts and enters at once, beside it |
+| `wait` | stays in the layout until its exit ends | waits until every exit in the parent has ended, then mounts and enters |
+
+```tsx
+<View presenceMode="wait">
+  <Show when={step()} keyed>
+    {(s) => <View entering={FadeIn} exiting={FadeOut}>...</View>}
+  </Show>
+</View>
+```
 
 - **Custom transitions.** `createTransition(({ window, style, frame }) => ({ opacity: [0, 1],
   translateY: [40, 0] }))` builds one. It animates `opacity`, `translateX`, `translateY`,
@@ -141,6 +199,33 @@ any worklet easing.
     that rect, in page coordinates, with `setSharedTransitionStart`.
   - On its Insert, the animator converts the rect to the new parent's coordinates and animates
     from there.
+- **Overlay**: `LayoutAnimator::liftPass`, run at the end of each `pullTransaction`.
+  - The renderer keeps one overlay view per surface (`surfaceOverlays()`): absolute, filling the
+    root, `pointerEvents: "none"`, always the root's last child. The animated package creates it
+    once a transition prop is used, and registers its tag (`setTransitionOverlay`) before the
+    commit that makes it.
+  - An Insert that starts a flight (a new parent, or a shared start) is rewritten. A placeholder
+    is created (a plain View, fresh tag, empty frame) and inserted at the view's index. The view
+    is inserted into the overlay, with its frame shifted from the parent's coordinates to the
+    overlay's.
+  - The pass tracks the placeholder's index through later Inserts and Removes in that parent.
+    Frame Updates go to the overlay, shifted. A Remove or Delete of the lifted view takes it out
+    of the overlay, and the placeholder goes with it.
+  - When the animation ends, the view leaves the overlay and the placeholder goes. The view is
+    inserted back at the placeholder's index.
+- **Progress**: the graph's `drive` op is a watcher whose values go to native
+  (`UIApplier.progress`, then `LayoutAnimator::setProgress`), not to JS.
+  - A node using `.progress(value)` starts one drive under its owner, and its config names the
+    drive's id.
+  - Channels track `from + (to - from) * p` instead of stepping a clock. A retarget at progress
+    `p` sets `from = (current - target * p) / (1 - p)`, so the view stays where it is.
+- **Presence**: in the renderer.
+  - `popLayout` pins the ghost (decision 10). `sync` and `wait` don't pin it.
+  - `wait` holds back the parent's new children: a `held` child isn't built. Solid inserts a
+    replacement before it removes what it replaces, so the exit holds the parent's children that
+    have no ShadowNode yet. A child inserted while a ghost exists is held at insertion. The
+    entering of a new child in a `wait` parent is deferred to just before the commit.
+  - The last ghost's `done` releases the held children and runs their enterings.
 
 ## Decisions
 
@@ -203,13 +288,11 @@ Each entry gives what was chosen, why, and the alternative.
     - Keys without a default still send null and can hit the same bug.
     - *Alternative:* fix `AnimatedPropsRegistry::update` upstream so a null survives the pending
       merge. That would be the real fix.
-12. **Shared transitions measure in JS, before the commit**, and fly the new view in its own
-    parent. There is no overlay, and the source view is neither hidden nor copied.
+12. **Shared transitions measure in JS, before the commit.** The arriving view flies in the
+    overlay (decision 18). The source view is neither hidden nor copied.
     - It's simple, and it works for same-screen swaps, grid → detail and back.
-    - Limits: the flying view draws in its parent's z-order, so earlier siblings' content can
-      cover it. Its parent's clipping applies too.
-    - *Alternative:* research section E's root overlay, moving the live subtree into a carrier
-      the renderer owns. Native reparenting (a2c81b8) makes that feasible.
+    - A counterpart that stays mounted and flies back isn't lifted: it isn't inserted
+      (limitations).
 13. **The window's size is used for slides**, from `Dimensions`, not the parent's size.
     - *Alternative:* the parent's frame, which needs a measure per transition.
 14. **`measure` returns the final layout while a view animates.** Layout transitions only change
@@ -228,6 +311,39 @@ Each entry gives what was chosen, why, and the alternative.
     that set `sharedTransitionTag` were made. `registerPropHandler` walks the trees and moves
     such props from native to the handler.
 
+18. **Flights draw in a per-surface overlay, by rewriting mutations, not through the JS tree.**
+    The live native view moves into the overlay and back. Neither Fabric's shadow tree nor JS
+    sees it: the shadow tree keeps the view in its parent, and the mount layer is rewritten in
+    `liftPass` with a placeholder holding the index.
+    - Why: the view keeps its state, such as a ScrollView's offset (checked with the `moves`
+      scenario). Layout keeps running in the real parent. JS needs no extra tree.
+    - The overlay is a real view in the JS tree. Native can't create it, since only JS commits
+      grow the shadow tree. It's built last, so it draws above the dev overlay too.
+    - It's on by default for moves and shared arrivals. Without it, a view flying out of a
+      clipped parent or under later siblings is hidden.
+    - *Alternative:* a native overlay outside React (a decor view or window), with Android-only
+      code and no Fabric involvement. Mounting there would bypass Fabric's mount items.
+    - *Alternative:* moving the node into an overlay in the JS tree. That changes layout (the
+      parent loses the child for the whole flight) and needs coordinates computed in JS.
+19. **The overlay is registered before the commit that makes it.** The transitions module loads
+    lazily, so the first shared flight often comes in the same commit as the overlay. Native
+    then queues the inserts into the overlay after the overlay's own Create and Insert. With
+    registration after the commit, the first flight drew inside its parent.
+20. **Progress is a native drive per node, ids shared with the graph.** A `drive` op makes a
+    watcher that sends values to native instead of JS. Native keeps the latest value per id.
+    - Values from before an animation began don't count (`armedAt`). Otherwise the last
+      gesture's 1 ends the next transition at once: JS's reset to 0 goes with the JS commit, and
+      the graph may apply it after that commit mounts. On device, the auto scenario raced either
+      way.
+    - Progress is linear unless `.easing` is given; a spring has no meaning under a finger.
+    - *Alternative:* drive by JS commits (set a frame each move): a commit per touch move.
+21. **Presence is a prop on the parent, not a component.** `presenceMode` changes how the
+    renderer treats the parent's ghosts and new children, which only the renderer knows.
+    - Held children aren't built, so they're absent from the native tree and from layout. Solid
+      still sees them, and they keep their place.
+    - *Alternative:* a `<Presence>` component like Framer Motion's `AnimatePresence`. It would
+      need to own its children's mounting, which Solid's reconciler does here.
+
 ## Limitations
 
 - **iOS**: not built or checked. Everything here is Android only so far.
@@ -236,23 +352,47 @@ Each entry gives what was chosen, why, and the alternative.
   - A view whose `flex` decides its size can't be pinned; flex wins.
   - Reflow relies on `ShadowNodeFamily`'s parent link, which is set once, when the view is first
     appended. A view moved to another parent can't be pinned (no animation).
-- **Z-order**: views moving across parents, and shared transitions, draw in their parent's
-  order (decision 12).
+- **Overlay**:
+  - Only Inserts are lifted: a move to another parent, or a shared arrival. A shared counterpart
+    that stays mounted and flies back is drawn in its parent.
+  - Frame changes within a parent aren't lifted either.
+  - A lifted view takes no touches while it flies: the overlay is `pointerEvents: "none"`.
+  - A lifted view doesn't inherit its parents' opacity or transforms while it flies.
 - **Re-inserting a view while its ghost exits** makes a new view. The ghost finishes; the exit
   isn't reversed.
-- **`<Presence mode>`**: there is no exit-before-enter sequencing.
-- **Interactive transitions** (driven by a gesture's progress, predictive back): not done.
-  Research section E, step two.
+- **Presence**:
+  - Exits are only for views with a committed layout (decision 10), so `wait` doesn't wait for
+    a view that was never laid out.
+  - Held children get their `layout` config sent before they're built, which is harmless.
+  - A shared transition on a held child measures its counterpart at the hold, not at the
+    release.
+- **Progress**:
+  - A progress-driven transition keeps the frame loop running until its value reaches 1, even
+    when the value doesn't move. A transition that reverts ends at once.
+  - There's no predictive-back integration yet: the progress value has to come from a gesture
+    the app handles.
 
 ## Checking on device
 
 ```sh
 # release build: cd apps/example/android && ./gradlew installRelease
-adb shell am start -n com.solidexample/.MainActivity --es screen transitions --es scenario list        # or accordion, shared
+adb shell am start -n com.solidexample/.MainActivity --es screen transitions --es scenario list        # or accordion, shared, interactive, presence
 adb shell am start -n com.solidexample/.MainActivity --es screen transitions --es scenario list:manual # no timer
 adb shell am start -n com.solidexample/.MainActivity --es screen layout --es scenario moves           # reparenting + layout
 node apps/example/scripts/layout-bench.mjs                                                            # frames vs Reanimated
 ```
+
+Each timed scenario logs the animator's counters (`stats={...}`) when it ends. On the Android
+emulator, the overlay, progress and presence work was checked as follows, with no soft
+exceptions in any run:
+
+| scenario | result |
+|---|---|
+| `moves` | 4 moves, 4 lifts, 4 landings; screenshots mid-flight; the ScrollView keeps its offset |
+| `shared` | 3 lifts for 3 arrivals, the first included; the 3 fly-backs aren't lifted |
+| `interactive` (auto run) | the card's height sampled through a step: 100 → 108 → 124 → 149 → … → 320 dp |
+| `interactive` (`adb input swipe`) | a long drag opens; a short one reverts; a long one closes |
+| `presence` | per-pixel samples show `wait` fading the old card out, then the new one in |
 
 ## Cost
 

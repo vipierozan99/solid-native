@@ -51,6 +51,17 @@ export class HostNode {
   entered = false;
   /** Removed by Solid, still mounted while its exit runs. Solid never sees it again. */
   ghost = false;
+  /**
+   * How removed children with an exit and inserted ones share the parent (the `presenceMode`
+   * prop; docs/transitions.md, Presence): `popLayout` (default) pins exits out of the layout at
+   * once; `sync` keeps them in the layout until they end; `wait` also holds new children back
+   * until every exit has ended.
+   */
+  presenceMode: PresenceMode = "popLayout";
+  /** Inserted while its parent waits for exits (`presenceMode: "wait"`): not built until they end. */
+  held = false;
+  /** Surface roots only: the transition overlay, built after the root's children (see {@link surfaceOverlays}). */
+  overlay: HostNode | null = null;
 
   constructor(
     /** Fixed once built; before that `insertNode` may switch a text between RCTText and RCTVirtualText. */
@@ -110,6 +121,30 @@ export class HostNode {
     while (node.parent) node = node.parent;
     return node.viewName === ROOT;
   }
+}
+
+export type PresenceMode = "popLayout" | "sync" | "wait";
+
+/**
+ * Each surface's transition overlay, made on first use: a view over the whole surface, always
+ * its last child, that draws above everything and takes no touches. Native layout transitions
+ * lift views flying across parents into it (@solid-native/animated).
+ */
+export function surfaceOverlays(): HostNode[] {
+  return [...roots].map(overlayOf);
+}
+
+function overlayOf(root: HostNode): HostNode {
+  if (!root.overlay) {
+    const overlay = new HostNode("RCTView");
+    setProperty(overlay, "style", { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 });
+    setProperty(overlay, "pointerEvents", "none");
+    setProperty(overlay, "collapsable", false);
+    overlay.parent = root;
+    root.overlay = overlay;
+    childrenChanged(root);
+  }
+  return root.overlay;
 }
 
 export function createRoot(rootTag: number): HostNode {
@@ -280,11 +315,19 @@ export const hostOps = {
     if (index < 0) parent.children.push(node);
     else parent.children.splice(index, 0, node);
     node.parent = parent;
+    if (parent.presenceMode === "wait" && !node.shadow && !node.virtual && parent.children.some((child) => child.ghost)) {
+      node.held = true;
+    }
     if (!node.virtual) {
       childrenChanged(parent);
       devtoolsHook?.inserted(parent, node);
     }
-    if (node.entering && !node.entered && !node.shadow) startEnter(node);
+    if (node.entering && !node.entered && !node.shadow) {
+      // Solid inserts a replacement before it removes what it replaces: whether it waits for an
+      // exit is known at the commit.
+      if (parent.presenceMode === "wait") beforeCommit(() => !node.held && !node.entered && startEnter(node));
+      else startEnter(node);
+    }
   },
   removeNode(parent: HostNode, node: HostNode): void {
     if (node.ghost || node.parent !== parent) return;
@@ -313,6 +356,10 @@ function setProperty(node: HostNode, name: string, value: unknown): void {
   }
   if (name === "exiting") {
     node.exiting = typeof value === "function" ? (value as ExitHandler) : null;
+    return;
+  }
+  if (name === "presenceMode") {
+    node.presenceMode = value === "sync" || value === "wait" ? value : "popLayout";
     return;
   }
   if (name === "entering") {
@@ -422,12 +469,20 @@ function startExit(parent: HostNode, node: HostNode): boolean {
   });
   if (!frame || (frame.width === 0 && frame.height === 0)) return false;
   node.ghost = true;
+  const mode = parent.presenceMode;
   const style = node.userStyle;
-  const base: Record<string, unknown> = {};
-  for (const key in style) if (!key.startsWith("margin")) base[key] = style[key];
-  const pin = { position: "absolute", left: frame.x, top: frame.y, width: frame.width, height: frame.height, margin: 0 };
+  if (mode === "popLayout") {
+    const base: Record<string, unknown> = {};
+    for (const key in style) if (!key.startsWith("margin")) base[key] = style[key];
+    const pin = { position: "absolute", left: frame.x, top: frame.y, width: frame.width, height: frame.height, margin: 0 };
+    node.userStyle = { ...base, ...pin };
+  } else if (mode === "wait") {
+    // New children (inserted in this flush, not built yet) wait until every exit has ended.
+    for (const child of parent.children) {
+      if (!child.shadow && !child.ghost && !child.virtual && !child.held) child.held = true;
+    }
+  }
   // An entering animation still running stops with its owner; the exit starts from the node's own style.
-  node.userStyle = { ...base, ...pin };
   node.animStyle = null;
   applyStyle(node);
   // The node's owner is disposed (or about to be, in this flush): UI-thread bindings the exit
@@ -448,7 +503,11 @@ function startExit(parent: HostNode, node: HostNode): boolean {
       if (finished) return;
       finished = true;
       node.ghost = false;
-      if (node.parent) detach(node.parent, node);
+      const from = node.parent;
+      if (from) {
+        detach(from, node);
+        if (from.presenceMode === "wait") release(from);
+      }
       disposeOwner?.();
     },
   };
@@ -469,6 +528,19 @@ function startExit(parent: HostNode, node: HostNode): boolean {
     }
   });
   return true;
+}
+
+/** Builds the children a parent held back (`presenceMode: "wait"`) once its last exit has ended. */
+function release(parent: HostNode): void {
+  if (parent.children.some((child) => child.ghost)) return;
+  let any = false;
+  for (const child of parent.children) {
+    if (!child.held) continue;
+    child.held = false;
+    any = true;
+    if (child.entering && !child.entered) startEnter(child);
+  }
+  if (any) childrenChanged(parent);
 }
 
 /** Sends the node's effective style: its own, with an entering or exiting style over it. */
@@ -604,6 +676,7 @@ function commitRoot(root: HostNode, fabric: FabricUIManager): void {
   const start = commitObserver ? performance.now() : 0;
   created = cloned = 0;
   const children = buildChildren(root, root.rootTag!, fabric);
+  if (root.overlay) children.push(build(root.overlay, root.rootTag!, fabric));
   const built = commitObserver ? performance.now() : 0;
   fabric.completeRoot(root.rootTag!, children);
   root.dirty = false;
@@ -629,7 +702,7 @@ function build(node: HostNode, rootTag: number, fabric: FabricUIManager): Shadow
     created++;
     let count = 0;
     for (const child of node.children) {
-      if (!child.virtual) {
+      if (!child.virtual && !child.held) {
         fabric.appendChild(shadow, build(child, rootTag, fabric));
         count++;
       }
@@ -667,7 +740,7 @@ function build(node: HostNode, rootTag: number, fabric: FabricUIManager): Shadow
 
 function buildChildren(node: HostNode, rootTag: number, fabric: FabricUIManager): ShadowNode[] {
   const children: ShadowNode[] = [];
-  for (const child of node.children) if (!child.virtual) children.push(build(child, rootTag, fabric));
+  for (const child of node.children) if (!child.virtual && !child.held) children.push(build(child, rootTag, fabric));
   return children;
 }
 

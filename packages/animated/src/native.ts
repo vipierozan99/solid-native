@@ -22,6 +22,7 @@ interface SolidUIModule {
   setLayoutTransition(tag: number, config: object): void;
   clearLayoutTransition(tag: number): void;
   setSharedTransitionStart(tag: number, rect: object, config: object): void;
+  setTransitionOverlay(surfaceId: number, tag: number): void;
 }
 
 /**
@@ -113,6 +114,10 @@ const nativeBridge: UIBridge = {
   setSharedTransitionStart(tag, rect, config) {
     setUp();
     targetModule.setSharedTransitionStart(tag, rect, config);
+  },
+  setTransitionOverlay(surfaceId, tag) {
+    setUp();
+    targetModule.setTransitionOverlay(surfaceId, tag);
   },
 };
 

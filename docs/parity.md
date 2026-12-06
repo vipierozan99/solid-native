@@ -28,13 +28,13 @@ debug and release). **iOS has never been built.** Read every "Same" below as "Sa
 | Imperative APIs | RN's own (`Alert`, `Linking`, `Share`, `AppState`, …) from core, checked on device. The environment (`windowDimensions()`, `colorScheme()`, `fontScale()`) is signals. |
 | Styling | RN's keys, types and CSS-like strings (shadows, filters, gradients), `StyleSheet`, `PlatformColor`. No `aria-*` aliases. |
 | Touch and gestures | One gesture system (RNGH) for everything, by design. Pressable has focus but no ripple or hover. |
-| Animation | Reanimated's model and names on a Solid API. Transitions included. No `measure` or `scrollTo` in worklets. |
+| Animation | Reanimated's model and names on a Solid API. Transitions, refs in worklets (`measure`, `scrollTo`) and UI values in any prop included. |
 | Text input | Native-owned text, formatted on the UI thread. Ahead of RN for masks. No `value` prop. |
 | Lists | A recycling `List` that uses less CPU than FlatList. No sections, columns, horizontal lists, or sticky headers. |
-| Navigation | A native stack. No tabs, drawer, deep links, header buttons, or file-based routing. |
-| Native modules and Expo | Expo's tooling and imperative modules work. Native views go through `nativeComponent` and `requireNativeView`. React wrappers can't be used. |
+| Navigation | A native stack and native bottom tabs, with deep links. No drawer, header buttons, or file-based routing. |
+| Native modules and Expo | Expo's tooling and imperative modules work. Native views go through `nativeComponent` and `requireNativeView`. React wrappers can't be used; SVG has a Solid one. |
 | Dev tools | Fast refresh, error overlay, DevTools' JS tabs and an Elements tab. No Solid component tree. |
-| Testing | Fake-Fabric unit tests in the repo, but nothing packaged for apps. No E2E recipe. |
+| Testing | Apps get unit tests (`@solid-native/testing`: a Vitest plugin and a Testing Library API) and a Maestro flow. The repo also runs emulator scenario tests. |
 | Shipping | Nothing published to npm. Store builds, OTA updates, EAS, dev client and a physical device are untried. |
 
 ## Platform and runtime
@@ -140,9 +140,10 @@ docs/animated.md and docs/transitions.md have the details.
 | `withTiming`, `withSpring`, `withDecay`, `withDelay`, `withSequence`, `withRepeat`, `Easing`, `interpolate`, `interpolateColor` | Same | Same names and main options. | |
 | `runOnJS`, `useAnimatedReaction` | Different | `scheduleOnRN`, `toJS`. | |
 | Reading a shared value synchronously from JS | Missing | By design. `toJS` mirrors it to a signal. | |
-| `useAnimatedProps` | Partial | Style keys only. | M |
+| `useAnimatedProps` | Different | No hook: a UI value goes in any prop (`strokeDashoffset` on an SVG circle). | |
 | `entering`, `exiting`, `layout`, `sharedTransitionTag`, `Keyframe` | Same | Same props and builders, on a different mechanism. Limits are in transitions.md, "Limitations". | |
-| `useAnimatedKeyboard`, `useScrollViewOffset`, `measure`, `scrollTo` from a worklet | Missing | `onScrollUI` gives the offset. | M |
+| `useAnimatedKeyboard`, `useScrollViewOffset`, `useAnimatedRef`, `measure`, `scrollTo`, `dispatchCommand` | Different | `keyboardHeight()`, `keyboardProgress()`, `createScrollOffset(ref)`, `createUIRef()`; `measure`, `scrollTo` and `dispatchCommand` take the ref in a worklet (animated.md, "Refs"). | |
+| Swipe down to close the keyboard (keyboard-controller's `KeyboardGestureArea`) | Same | `KeyboardGestureArea`, Android 11+ (animated.md, "Swipe to dismiss"). | |
 | Cost | Same | Even with Reanimated up to 400 animated boxes; fewer dropped frames at 800 and 1,600 (benchmark.md, "Animations against Reanimated"). | |
 
 ## Text input
@@ -181,9 +182,9 @@ docs/navigation.md has the details.
 |---|---|---|---|
 | Native stack (react-native-screens): push, pop, replace, options, Back, swipe back, modal presentations | Same | Options follow React Navigation's names. | |
 | Header buttons, custom header views, search bar | Missing | `RNSScreenStackHeaderSubview`. | M |
-| Tabs (bottom, native) | Missing | | M |
+| Tabs (bottom, native) | Partial | `Tabs` on react-native-screens' native tabs (a Material bar on Android): icons, badges, colors, lazy tabs, Back to the first tab, reselect pops the stack inside. No JS tab bar or top tabs. | M |
 | Drawer | Missing | | M |
-| Deep links, linking config | Missing | | M |
+| Deep links, linking config | Partial | `linking` on `Stack` and `Tabs`: prefixes, path patterns with params and `parse`, query strings, nested navigators, the URL the app opened with. No custom `getStateFromPath`. | S |
 | State persistence | Missing | | S |
 | Freezing hidden screens | Missing | | S |
 | File-based routing (Expo Router) | Missing | | L |
@@ -197,7 +198,8 @@ docs/dx.md, "Libraries" and "Expo", has the details.
 |---|---|---|---|
 | TurboModules and autolinking | Same | | |
 | Libraries that import `react-native` for imperative APIs | Same | Through the shim. React APIs read as `undefined`. | |
-| Libraries whose API is React components or hooks | Missing | For example `react-native-svg`, bottom sheets, `react-native-mmkv`'s hooks (its imperative API works). Each needs a Solid wrapper. | per library |
+| Libraries whose API is React components or hooks | Missing | For example bottom sheets, `react-native-mmkv`'s hooks (its imperative API works). Each needs a Solid wrapper. | per library |
+| `react-native-svg` | Partial | `@solid-native/svg` (svg.md): shapes, text, gradients, clip paths, masks, `Use`, UI values in number props. No `Image`, `Pattern`, `Marker`, filters, `SvgXml`/`SvgUri`, or touch on shapes. | M |
 | Expo CLI: `expo start`, `prebuild`, config plugins, `export:embed` | Same | | |
 | Expo modules with an imperative API | Same | `expo-constants`, `expo-file-system` and `expo-keep-awake` were checked. | |
 | Expo modules' native views | Different | `requireNativeView`. `expo-image` and `expo-linear-gradient` were checked. | |
@@ -224,9 +226,9 @@ docs/dx.md and docs/devtools.md have the details.
 
 | Feature | Status | Notes | Effort |
 |---|---|---|---|
-| Unit tests with a fake native side (Jest + RN's preset) | Partial | The repo's tests run on a fake Fabric binding (`@solid-native/renderer/testing`). It isn't packaged or documented for apps. | M |
-| Testing Library (`render`, `screen`, `fireEvent`) | Missing | | M |
-| E2E (Maestro, Detox) | Missing | Device checks are adb scripts for now. Maestro should work unchanged; untried. | S |
+| Unit tests with a fake native side (Jest + RN's preset) | Different | Vitest, not Jest: `@solid-native/testing/vitest` sets it up (testing.md, "Testing an app"). New apps have it, with a test. | |
+| Testing Library (`render`, `screen`, `fireEvent`) | Partial | `render`, `screen`, the `getBy`/`queryBy`/`findBy` queries by testID, text, placeholder and label, `fireEvent` (press, long press, text, scroll, layout, any event), `waitFor`, `act`. No role queries or jest-native matchers. | S |
+| E2E (Maestro, Detox) | Partial | New apps get a Maestro flow. `testID` reaches the accessibility tree, which Maestro reads; Maestro itself is unrun. The repo's emulator scenario tests (testing.md, L3) aren't packaged for apps. | S |
 
 ## Shipping
 
@@ -245,20 +247,20 @@ In priority order.
    scheduler, the UI graph and the transitions were made on Android only.
 2. **npm packages and `create-solid-native --expo`** (M). This makes the first run as short as
    `create-expo-app`'s, with no `vendor/` tarballs.
-3. **Navigation breadth** (M each). Header buttons, tabs, deep links; then a file-based layer.
+3. **Navigation breadth** (M each). Header buttons, drawer; then a file-based layer.
    Shared transitions across screens are done (docs/transitions.md, decisions 28 to 31);
    Android predictive back can't scrub them until react-native-screens supports it.
 4. **List breadth** (M). Horizontal lists, sections, sticky headers, `inverted`, anchoring when
    scrolling up.
-5. **Ecosystem wrappers** (per library). SVG, bottom sheets.
-6. **Testing for apps** (M). Package the fake Fabric with a Testing Library-style API, and write
-   a Maestro recipe.
+5. **Ecosystem wrappers** (per library). Bottom sheets; SVG's remaining elements and `SvgXml`.
+6. **Testing** (S each). Run the Maestro flow; the CI emulator job (testing.md, "Order").
 7. **Pressable feedback** (M). `android_ripple` and hover; Touchable and Button wrappers for
    ports.
 8. **DevTools' Solid tree** (L). devtools.md, "Plan".
 9. **Shipping** (M). A physical device, a store build, OTA updates, the dev client.
-10. **Swipe to dismiss the keyboard** (S, about half a day). Wrap react-native-keyboard-controller's
-    `KeyboardGestureArea`; animated.md, "TODO: swipe to dismiss".
 
 Done since this list was first written: RN's imperative APIs, the environment as signals,
-`StyleSheet`, `PlatformColor` and RN's style types (styling.md); safe areas in core.
+`StyleSheet`, `PlatformColor` and RN's style types (styling.md); safe areas in core; refs in
+worklets, UI values in any prop and swipe to close the keyboard (animated.md); native bottom
+tabs and deep links (navigation.md); SVG (svg.md); testing for apps (testing.md, "Testing an
+app").

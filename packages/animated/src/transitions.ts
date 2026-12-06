@@ -2,6 +2,7 @@ import {
   afterCommit,
   beforeCommit,
   registerPropHandler,
+  setNativeComponent,
   setProp,
   surfaceOverlays,
   type EnterContext,
@@ -11,6 +12,7 @@ import {
 import { onCleanup, runWithOwner } from "solid-js";
 import Dimensions from "react-native/Libraries/Utilities/Dimensions";
 import {
+  Easing,
   easingDescriptor,
   withDelay,
   withSpring,
@@ -19,6 +21,7 @@ import {
   type SpringConfig,
   type UIAnimation,
 } from "./animations";
+import { interpolateColor, parseColor } from "./colors";
 import { createUIMemo, createUIValue, driveNative, getBridge, watchUI, type UIMemo, type UIValue } from "./core";
 
 /**
@@ -159,6 +162,17 @@ function keepNativeView(node: HostNode): void {
 }
 
 /**
+ * A View with a transition prop is built as a SolidView (specs/SolidViewNativeComponent.ts): a
+ * View whose transition props are typed, so they reach native on every props object it gets,
+ * whoever made it, and on a view created again (docs/transitions.md, decision 25). Only before
+ * it's built: one that gets a transition prop later stays a View, whose props native reads as
+ * raw props (Android only, with limits), as it does for other components.
+ */
+function useSolidView(node: HostNode): void {
+  setNativeComponent(node, "SolidView");
+}
+
+/**
  * What native gets for `value` on `node`: with a progress driver, the node drives native with it
  * (under its owner) and the config names it. A node keeps its drive while the driver is the same.
  */
@@ -211,9 +225,10 @@ let installed = false;
 const configured = new WeakSet<HostNode>();
 
 // The config travels with the commit, as a native prop the mount pipeline reads in the
-// transaction it belongs to (cpp/LayoutAnimator.cpp, `transitionPropOf`). A view deleted for good
-// loses it natively.
+// transaction it belongs to (cpp/LayoutAnimator.cpp, `transitionPropOf`).
 registerPropHandler("layout", (node, value) => {
+  // Even when it's undefined: the view may get one later.
+  useSolidView(node);
   const config = nodeConfig(node, "layout", value);
   if (!config && !configured.has(node)) return;
   installTransitions();
@@ -284,12 +299,37 @@ export interface TransitionBuilder {
  * end. Entering presets end at the node's own values; exiting ones start from them.
  */
 export function createTransition(ranges: (values: TransitionValues) => TransitionRanges): TransitionBuilder {
-  return builder(ranges, { type: "timing", duration: 300, spring: {}, delay: 0 });
+  return builder(rangeStyle(ranges), { type: "timing", duration: 300, spring: {}, delay: 0 });
 }
 
-function builder(ranges: (values: TransitionValues) => TransitionRanges, motion: Motion): TransitionBuilder {
-  const run = ((context: EnterContext | ExitContext) => start(context, ranges, motion)) as TransitionBuilder;
-  const next = (change: Partial<Motion>) => builder(ranges, { ...motion, ...change });
+/**
+ * The style a transition lays over the node, given its progress (0 → 1, a spring may overshoot):
+ * UI memos of it, transforms in `transform`.
+ */
+type TransitionStyle = (values: TransitionValues, progress: UIMemo<number>) => Record<string, unknown>;
+
+function rangeStyle(ranges: (values: TransitionValues) => TransitionRanges): TransitionStyle {
+  return (values, progress) => {
+    const style: Record<string, unknown> = {};
+    const transform: Record<string, unknown>[] = [];
+    for (const [key, range] of Object.entries(ranges(values))) {
+      if (!range) continue;
+      const [from, to] = range;
+      const value = createUIMemo(() => {
+        "worklet";
+        return from + (to - from) * progress();
+      });
+      if (TRANSFORM_KEYS.has(key)) transform.push({ [key]: value });
+      else style[key] = value;
+    }
+    if (transform.length > 0) style.transform = transform;
+    return style;
+  };
+}
+
+function builder(styleOf: TransitionStyle, motion: Motion): TransitionBuilder {
+  const run = ((context: EnterContext | ExitContext) => start(context, styleOf, motion)) as TransitionBuilder;
+  const next = (change: Partial<Motion>) => builder(styleOf, { ...motion, ...change });
   run.duration = (duration) => next({ type: "timing", duration });
   run.easing = (easing) => next({ type: "timing", easing });
   run.delay = (delay) => next({ delay });
@@ -304,13 +344,11 @@ function builder(ranges: (values: TransitionValues) => TransitionRanges, motion:
 
 /**
  * Runs a transition: one progress value goes 0 → 1 (a spring may overshoot), and each style key
- * is a UI memo of it, laid over the node's style until the end.
+ * is a UI memo of it (`styleOf`), laid over the node's style until the end.
  */
-function start(context: EnterContext | ExitContext, ranges: (values: TransitionValues) => TransitionRanges, motion: Motion): void {
+function start(context: EnterContext | ExitContext, styleOf: TransitionStyle, motion: Motion): void {
   const values: TransitionValues = { window: windowSize(), style: context.style };
   if ("frame" in context) values.frame = context.frame;
-  const style: Record<string, unknown> = {};
-  const transform: Record<string, unknown>[] = [];
   const driver = motion.driver;
   const easing = motion.easing;
   const value = driver ? undefined : createUIValue(0);
@@ -321,18 +359,7 @@ function start(context: EnterContext | ExitContext, ranges: (values: TransitionV
         return easing ? easing(p) : p;
       })
     : value!;
-  for (const [key, range] of Object.entries(ranges(values))) {
-    if (!range) continue;
-    const [from, to] = range;
-    const value = createUIMemo(() => {
-      "worklet";
-      return from + (to - from) * progress();
-    });
-    if (TRANSFORM_KEYS.has(key)) transform.push({ [key]: value });
-    else style[key] = value;
-  }
-  if (transform.length > 0) style.transform = transform;
-  context.setStyle(style);
+  context.setStyle(styleOf(values, progress));
 
   // 1 when it finished, 2 when it was cancelled.
   const ended: UIMemo<number> = driver
@@ -410,6 +437,167 @@ export const ZoomIn = enter(() => ({ scale: [0, 1] }));
 export const ZoomOut = exit(() => ({ scale: [1, 0] }));
 
 // ---------------------------------------------------------------------------------------------
+// Keyframes
+
+/** A keyframe: style values at that point, and the easing of the segment that ends there. */
+export interface KeyframeStyle {
+  /** The easing from the previous keyframe to this one (default linear). */
+  easing?: EasingFunction;
+  /** Transforms, one key each: `translateX`, `scale`, `rotate: "45deg"`, `skewX`... */
+  transform?: Readonly<Record<string, number | string>>[];
+  /** Any other style key: a number, an angle, or a color. */
+  [key: string]: unknown;
+}
+
+/** Keyframes by percent of the duration, 0 to 100 (`from` and `to` for 0 and 100). */
+export type KeyframeDefinitions = { from?: KeyframeStyle; to?: KeyframeStyle } & { [percent: number]: KeyframeStyle };
+
+/** A keyframe animation, for `entering` and `exiting`. Each method returns a new one. */
+export interface KeyframeBuilder {
+  (context: EnterContext | ExitContext): void;
+  /** The whole animation's length. Default 500. */
+  duration(ms: number): KeyframeBuilder;
+  delay(ms: number): KeyframeBuilder;
+  /** Called on JS when it ends: `finished` is false if it was cut short. */
+  withCallback(callback: (finished: boolean) => void): KeyframeBuilder;
+  /** Follows `value` (0 → 1) through the keyframes instead of a timing; ends at 1. */
+  progress(value: UIMemo<number>): KeyframeBuilder;
+}
+
+/**
+ * Keyframes, as Reanimated's `Keyframe`: `new Keyframe({ 0: { opacity: 0, transform: [{ rotate:
+ * "-45deg" }] }, 60: { opacity: 1, easing: Easing.out(Easing.quad) }, 100: { transform: [{ rotate:
+ * "0deg" }] } }).duration(600)`.
+ *
+ * Each style key moves through the keyframes it's in, and holds its last value after them. A key
+ * missing at 0 starts from the node's own value (its style; 1 for opacity and scales, 0 for the
+ * other transforms). Values are numbers, angles (`"45deg"`, `"1rad"`) or colors; one key keeps
+ * one kind. Transforms are applied in the order they first appear.
+ */
+export const Keyframe = function Keyframe(definitions: KeyframeDefinitions): KeyframeBuilder {
+  // Linear in time: the keyframes' own easings shape it.
+  const motion: Motion = { type: "timing", duration: 500, easing: Easing.linear, spring: {}, delay: 0 };
+  return keyframeBuilder(keyframeStyle(parseKeyframes(definitions)), motion);
+} as unknown as new (definitions: KeyframeDefinitions) => KeyframeBuilder;
+
+function keyframeBuilder(styleOf: TransitionStyle, motion: Motion): KeyframeBuilder {
+  const run = ((context: EnterContext | ExitContext) => start(context, styleOf, motion)) as KeyframeBuilder;
+  const next = (change: Partial<Motion>) => keyframeBuilder(styleOf, { ...motion, ...change });
+  run.duration = (duration) => next({ duration });
+  run.delay = (delay) => next({ delay });
+  run.withCallback = (callback) => next({ callback });
+  run.progress = (driver) => next({ driver });
+  return run;
+}
+
+type KeyframeValue = { kind: "number"; value: number } | { kind: "angle"; value: number } | { kind: "color"; value: string };
+
+/** One style key's keyframes: times (0 to 1), values, and each segment's easing (by its end). */
+interface Track {
+  key: string;
+  transform: boolean;
+  kind: KeyframeValue["kind"];
+  times: number[];
+  values: KeyframeValue[];
+  easings: (EasingFunction | undefined)[];
+}
+
+function parseKeyframes(definitions: KeyframeDefinitions): Track[] {
+  const frames: { time: number; style: KeyframeStyle }[] = [];
+  for (const [name, style] of Object.entries(definitions as Record<string, KeyframeStyle>)) {
+    const percent = name === "from" ? 0 : name === "to" ? 100 : Number(name);
+    if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
+      throw new Error(`Keyframe: "${name}" isn't a keyframe: use 0 to 100, "from" or "to".`);
+    }
+    frames.push({ time: percent / 100, style });
+  }
+  frames.sort((a, b) => a.time - b.time);
+  const tracks = new Map<string, Track>();
+  for (const { time, style } of frames) {
+    const set = (key: string, raw: unknown, transform: boolean) => {
+      const value = keyframeValue(key, raw);
+      let track = tracks.get(key);
+      if (!track) tracks.set(key, (track = { key, transform, kind: value.kind, times: [], values: [], easings: [] }));
+      if (track.kind !== value.kind) throw new Error(`Keyframe: "${key}" mixes ${track.kind} and ${value.kind} values.`);
+      track.times.push(time);
+      track.values.push(value);
+      track.easings.push(style.easing);
+    };
+    for (const [key, raw] of Object.entries(style)) {
+      if (key === "easing") continue;
+      if (key === "transform") {
+        for (const item of (raw as KeyframeStyle["transform"]) ?? []) for (const [name, value] of Object.entries(item)) set(name, value, true);
+      } else set(key, raw, false);
+    }
+  }
+  return [...tracks.values()];
+}
+
+function keyframeValue(key: string, raw: unknown): KeyframeValue {
+  if (typeof raw === "number") return { kind: "number", value: raw };
+  if (typeof raw === "string") {
+    const angle = /^(-?[\d.]+(?:e-?\d+)?)(deg|rad)$/.exec(raw);
+    if (angle) return { kind: "angle", value: angle[2] === "rad" ? (Number(angle[1]) * 180) / Math.PI : Number(angle[1]) };
+    if (parseColor(raw) !== null) return { kind: "color", value: raw };
+  }
+  throw new Error(`Keyframe: "${key}" has ${JSON.stringify(raw)}: use a number, an angle ("45deg") or a color.`);
+}
+
+/** A key's own value, where its keyframes don't start at 0. */
+function ownValue(track: Track, style: Readonly<Record<string, unknown>>): KeyframeValue {
+  if (track.transform) {
+    const identity = track.key.startsWith("scale") ? 1 : 0;
+    return track.kind === "angle" ? { kind: "angle", value: 0 } : { kind: "number", value: identity };
+  }
+  const own = style[track.key];
+  if (track.kind === "color") return { kind: "color", value: typeof own === "string" && parseColor(own) !== null ? own : "transparent" };
+  return { kind: track.kind, value: typeof own === "number" ? own : track.key === "opacity" ? 1 : 0 };
+}
+
+function keyframeStyle(tracks: Track[]): TransitionStyle {
+  return (values, progress) => {
+    const style: Record<string, unknown> = {};
+    const transform: Record<string, unknown>[] = [];
+    for (const track of tracks) {
+      let times = track.times;
+      let all = track.values;
+      let easings = track.easings;
+      if (times[0]! > 0) {
+        times = [0, ...times];
+        all = [ownValue(track, values.style), ...all];
+        easings = [undefined, ...easings];
+      }
+      const kind = track.kind;
+      const numbers = all.map((v) => (v.kind === "color" ? 0 : v.value));
+      const colors = all.map((v) => (v.kind === "color" ? v.value : ""));
+      const value = createUIMemo(() => {
+        "worklet";
+        const p = progress();
+        const last = times.length - 1;
+        // Before the first keyframe or after the last, its value; else the segment's eased mix.
+        let i = 1;
+        while (i < last && p > times[i]!) i++;
+        let local = 1;
+        if (last > 0) {
+          const span = times[i]! - times[i - 1]!;
+          local = span > 0 ? Math.min(Math.max((p - times[i - 1]!) / span, 0), 1) : 1;
+          const easing = easings[i];
+          if (easing) local = easing(local);
+        }
+        const from = last > 0 ? i - 1 : 0;
+        if (kind === "color") return interpolateColor(local, [0, 1], [colors[from]!, colors[i > last ? last : i]!]);
+        const at = numbers[from]! + (numbers[i > last ? last : i]! - numbers[from]!) * local;
+        return kind === "angle" ? `${at}deg` : at;
+      });
+      if (track.transform) transform.push({ [track.key]: value });
+      else style[track.key] = value;
+    }
+    if (transform.length > 0) style.transform = transform;
+    return style;
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
 // Shared transitions
 
 /** 350 ms ease-in-out: shared transitions' default (`sharedTransitionStyle` changes it). */
@@ -441,6 +629,7 @@ registerPropHandler("sharedTransitionTag", (node, value) => {
     sharedOf.delete(node);
   }
   if (typeof value !== "string") return;
+  useSolidView(node);
   keepNativeView(node);
   useOverlay();
   const shared: Shared = { name: value, style: pendingStyles.get(node) ?? SharedTransition.config };

@@ -1,5 +1,6 @@
 #include "LayoutAnimator.h"
 
+#include <react/renderer/components/SolidUISpec/ShadowNodes.h>
 #include <react/renderer/components/root/RootShadowNode.h>
 #include <react/renderer/components/view/YogaStylableProps.h>
 #include <react/renderer/core/LayoutableShadowNode.h>
@@ -10,6 +11,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <unordered_set>
 
 namespace facebook::react {
@@ -94,23 +96,46 @@ constexpr const char *kLayoutProp = "solidLayoutTransition";
 constexpr const char *kSharedProp = "solidSharedFrom";
 
 /**
- * Transition prop `name` as `view` got it, or null if its latest props update didn't set it.
+ * The value of transition prop `name` that mutation `m` brings, or nullptr if it brings none. A
+ * null value means the view has none.
  *
- * Android keeps each view's raw props in C++ (`Props::rawProps`, under RN_SERIALIZABLE_STATE):
- * those of the update that made the props object, or all of them with
- * `enableAccumulatedUpdatesInRawPropsAndroid`. Android pulls a transaction at every commit, so
- * each update that sets the prop is seen. iOS doesn't keep raw props: there this needs another
- * way in (docs/transitions-review.md), and only this changes.
+ * - SolidView (specs/SolidViewNativeComponent.ts), which the renderer makes every view that has
+ *   a transition prop when it's first built: the props are typed, so they're on every props
+ *   object the view gets, whoever cloned it (the AnimationBackend's commit hook), and on a
+ *   Create of a view deleted before. A Create brings the value; an Update brings it if it changed.
+ * - Any other view: Android keeps its raw props in C++ (`Props::rawProps`, under
+ *   RN_SERIALIZABLE_STATE), those of the update that made the props object (or all of them with
+ *   `enableAccumulatedUpdatesInRawPropsAndroid`). Android pulls a transaction at every commit, so
+ *   each update that sets the prop is seen, unless something clones the props in between. iOS
+ *   doesn't keep raw props. This covers views that got the prop after they were built, and other
+ *   components (Text, Image); docs/transitions.md, limitations.
  */
-const folly::dynamic *transitionPropOf(const ShadowView &view, const char *name) {
+const folly::dynamic *transitionPropOf(const ShadowViewMutation &m, const char *name) {
+  const auto &view = m.newChildShadowView;
+  if (!view.props) {
+    return nullptr;
+  }
+  auto isSolidView = [](const ShadowView &v) { return v.componentHandle == SolidViewShadowNode::Handle() && v.props; };
+  if (isSolidView(view)) {
+    bool layout = std::strcmp(name, kLayoutProp) == 0;
+    auto field = [&](const ShadowView &v) -> const folly::dynamic & {
+      // static_cast, as RN does: RTTI doesn't match across the libraries.
+      const auto &props = static_cast<const SolidViewProps &>(*v.props);
+      return layout ? props.solidLayoutTransition : props.solidSharedFrom;
+    };
+    const auto &value = field(view);
+    if (m.type == ShadowViewMutation::Update && isSolidView(m.oldChildShadowView) &&
+        field(m.oldChildShadowView) == value) {
+      return nullptr;
+    }
+    return &value;
+  }
 #ifdef RN_SERIALIZABLE_STATE
-  if (!view.props || !view.props->rawProps.isObject()) {
+  if (!view.props->rawProps.isObject()) {
     return nullptr;
   }
   return view.props->rawProps.get_ptr(name);
 #else
-  (void)view;
-  (void)name;
   return nullptr;
 #endif
 }
@@ -400,7 +425,7 @@ void LayoutAnimator::readProps(const ShadowViewMutationList &mutations) const {
     }
     const auto &view = m.newChildShadowView;
     auto tag = view.tag;
-    if (const auto *c = transitionPropOf(view, kLayoutProp)) {
+    if (const auto *c = transitionPropOf(m, kLayoutProp)) {
       if (c->isObject()) {
         auto config = Config::parse(*c);
         configs_[tag] = config;
@@ -415,7 +440,7 @@ void LayoutAnimator::readProps(const ShadowViewMutationList &mutations) const {
         reflows_.erase(tag);
       }
     }
-    if (const auto *from = transitionPropOf(view, kSharedProp); from != nullptr && from->isObject()) {
+    if (const auto *from = transitionPropOf(m, kSharedProp); from != nullptr && from->isObject()) {
       auto n = from->getDefault("n", 0).asDouble();
       auto seen = sharedSeen_.find(tag);
       if (seen != sharedSeen_.end() && seen->second == n) {
@@ -609,14 +634,14 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
         }
       }
     }
-    // A view deleted for good stops, and its config goes. (Solid could insert the node again,
-    // but its props would no longer carry the config: see transitionPropOf.)
+    // A view deleted for good stops, and its config goes. (Solid may create it again: a SolidView's
+    // Create brings its config back; see transitionPropOf.) The last shared start it saw stays,
+    // a number per view that had one: that Create brings the start too, already played.
     for (auto tag : deleted) {
       if (!inserted.contains(tag)) {
         animations_.erase(tag);
         configs_.erase(tag);
         reflows_.erase(tag);
-        sharedSeen_.erase(tag);
         flying_.erase(tag);
       }
     }

@@ -10,6 +10,7 @@ import {
   createTransition,
   FadeIn,
   FadeOut,
+  Keyframe,
   LinearTransition,
   SharedTransition,
   SlideInLeft,
@@ -71,6 +72,21 @@ describe("layout", () => {
     await nextCommit();
     expect(fabric.findByTestID(ROOT, "box").props.solidLayoutTransition).toBeUndefined(); // native got null
     expect("solidLayoutTransition" in fabric.findByTestID(ROOT, "plain").props).toBe(false);
+  });
+
+  it("builds a View with a transition prop as a SolidView, even an undefined one", async () => {
+    await mount(() => (
+      <View>
+        <View testID="box" layout={LinearTransition} />
+        <View testID="maybe" layout={undefined} />
+        <View testID="shared" sharedTransitionTag="photo" />
+        <View testID="plain" />
+      </View>
+    ));
+    expect(fabric.findByTestID(ROOT, "box").viewName).toBe("SolidView");
+    expect(fabric.findByTestID(ROOT, "maybe").viewName).toBe("SolidView");
+    expect(fabric.findByTestID(ROOT, "shared").viewName).toBe("SolidView");
+    expect(fabric.findByTestID(ROOT, "plain").viewName).toBe("RCTView");
   });
 
   it("describes easings for native, and refuses custom ones", () => {
@@ -209,6 +225,54 @@ describe("entering", () => {
     await nextCommit();
     expect(runs).toBe(2);
     expect(uiProps(fabric.findByTestID(ROOT, "b").tag)).toMatchObject({ opacity: 0 });
+  });
+});
+
+describe("keyframes", () => {
+  const angle = (v: unknown) => parseFloat(String(v));
+
+  it("moves each key through its keyframes, with each segment's easing", async () => {
+    const fade = new Keyframe({
+      0: { opacity: 0, transform: [{ rotate: "-90deg" }, { scale: 0.5 }] },
+      50: { opacity: 1, easing: Easing.linear },
+      to: { transform: [{ rotate: "0deg" }, { scale: 1 }], easing: Easing.in(Easing.quad) },
+    }).duration(100);
+    await mount(() => <View testID="box" entering={fade} />);
+    const box = fabric.findByTestID(ROOT, "box");
+    expect(uiProps(box.tag)).toMatchObject({ opacity: 0, transform: [{ rotate: "-90deg" }, { scale: 0.5 }] });
+
+    ui.frame(); // starts the timing
+    ui.frame(25);
+    let props = uiProps(box.tag);
+    expect(props.opacity).toBeCloseTo(0.5);
+    // 25% through rotate's one segment, eased in: 0.0625 of the way.
+    expect(angle((props.transform as Record<string, unknown>[])[0]!.rotate)).toBeCloseTo(-90 + 90 * 0.0625);
+    ui.frame(50);
+    props = uiProps(box.tag);
+    expect(props.opacity).toBe(1); // held after its last keyframe
+    expect((props.transform as Record<string, unknown>[])[1]!.scale).toBeCloseTo(0.5 + 0.5 * 0.5625);
+  });
+
+  it("starts a key missing at 0 from the node's own value, and mixes colors", async () => {
+    const pulse = new Keyframe({ 50: { opacity: 0.2, backgroundColor: "#0000ff" }, 100: { opacity: 0.6 } }).duration(100);
+    await mount(() => <View testID="box" style={{ opacity: 0.6, backgroundColor: "#ff0000" }} entering={pulse} />);
+    const box = fabric.findByTestID(ROOT, "box");
+    expect(uiProps(box.tag).opacity).toBe(0.6);
+    ui.frame();
+    ui.frame(25);
+    expect(uiProps(box.tag).opacity).toBeCloseTo(0.4);
+    expect(uiProps(box.tag).backgroundColor).toBe(0xff800080 | 0); // halfway red → blue, as native gets it
+  });
+
+  it("calls back when done, and refuses values it can't animate", async () => {
+    const calls: boolean[] = [];
+    await mount(() => <View testID="box" entering={new Keyframe({ from: { opacity: 0 }, to: { opacity: 1 } }).duration(50).withCallback((f) => calls.push(f))} />);
+    ui.frames();
+    await settle();
+    expect(calls).toEqual([true]);
+    expect(() => new Keyframe({ 0: { opacity: "lots" } })).toThrow(/number, an angle/);
+    expect(() => new Keyframe({ 120: { opacity: 1 } })).toThrow(/0 to 100/);
+    expect(() => new Keyframe({ 0: { rotate: 0 }, 100: { rotate: "90deg" } })).toThrow(/mixes/);
   });
 });
 

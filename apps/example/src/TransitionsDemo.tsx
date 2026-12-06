@@ -4,13 +4,17 @@ import { Pressable, Text, View } from "@solid-native/core";
 import {
   createUIValue,
   pan,
+  withRepeat,
   withTiming,
   FadeIn,
   FadeInLeft,
   FadeOut,
   FadeOutRight,
+  Easing,
+  Keyframe,
   LinearTransition,
   ZoomIn,
+  type LayoutTransition,
   type TransitionBuilder,
 } from "@solid-native/animated";
 
@@ -18,9 +22,9 @@ import {
  * Transitions (docs/transitions.md): `layout`, `entering`, `exiting` and `sharedTransitionTag`.
  * Tabs: a list whose rows enter, exit and move; an accordion (frame vs position mode); a grid of
  * tiles that open into a detail view with shared transitions; a card a drag opens and closes
- * (`LinearTransition.progress`); `presenceMode` side by side.
+ * (`LinearTransition.progress`); `presenceMode` side by side; config that has to survive (`config`).
  *
- * `scenario` (`--es scenario list|accordion|shared|interactive|presence`) opens that tab and drives it from a timer,
+ * `scenario` (`--es scenario list|accordion|shared|interactive|presence|config|keyframes`) opens that tab and drives it from a timer,
  * for device checks; logs go to logcat as `[Transitions] ...`. `list:manual` (and so on) opens the
  * tab without the timer.
  */
@@ -31,7 +35,7 @@ export function TransitionsDemo(props: { scenario?: string }) {
   return (
     <View style={{ flex: 1, backgroundColor: "white", paddingTop: 48 }}>
       <View style={{ flexDirection: "row", paddingHorizontal: 12, marginBottom: 8 }}>
-        <For each={["list", "accordion", "shared", "interactive", "presence"]}>
+        <For each={["list", "accordion", "shared", "interactive", "presence", "config", "keyframes"]}>
           {(name) => (
             <Pressable onPress={() => setTab(name)} style={{ marginRight: 8 }}>
               <Text style={{ padding: 8, color: tab() === name ? "#2b6cb0" : "#4a5568", fontWeight: tab() === name ? "bold" : "normal" }}>
@@ -55,6 +59,12 @@ export function TransitionsDemo(props: { scenario?: string }) {
       </Show>
       <Show when={tab() === "presence"}>
         <PresenceTab auto={auto} />
+      </Show>
+      <Show when={tab() === "config"}>
+        <ConfigTab auto={auto} />
+      </Show>
+      <Show when={tab() === "keyframes"}>
+        <KeyframesTab auto={auto} />
       </Show>
     </View>
   );
@@ -280,6 +290,111 @@ function PresenceTab(props: { auto: boolean }) {
         {column("sync")}
         {column("wait")}
       </View>
+    </View>
+  );
+}
+
+/**
+ * Transition config native must not lose (docs/transitions.md, decision 25):
+ * - A, whose opacity the UI thread animates (so the AnimationBackend's commit hook clones its
+ *   props on every React commit), gets its `layout` in a commit of its own, then resizes.
+ * - B, a node Solid keeps, resizes (an update without its config), is removed (deleted
+ *   natively) and inserted again, then resizes.
+ * Each resize should start one transition: `started` goes 0, 0, 1, 2, 2, 2, 3.
+ */
+function ConfigTab(props: { auto: boolean }) {
+  const [config, setConfig] = createSignal<LayoutTransition | undefined>(undefined);
+  const [wideA, setWideA] = createSignal(false);
+  const [wideB, setWideB] = createSignal(false);
+  const [showB, setShowB] = createSignal(true);
+  const pulse = createUIValue(1);
+  pulse.set(withRepeat(withTiming(0.4, { duration: 400 }), -1, true));
+  const b = (
+    <View layout={LinearTransition} style={{ width: wideB() ? 300 : 150, height: 60, borderRadius: 8, backgroundColor: COLORS[5], marginTop: 12 }}>
+      <Text style={{ color: "white", padding: 8 }}>B: re-inserted</Text>
+    </View>
+  );
+  const steps = [
+    () => setWideA(true),
+    () => setConfig(LinearTransition),
+    () => setWideA(false),
+    () => setWideB(true),
+    () => setShowB(false),
+    () => setShowB(true),
+    () => setWideB(false),
+  ];
+  if (props.auto) {
+    const base = solidUI?.layoutTransitionStats().started ?? 0;
+    every(1200, steps.length, (i) => {
+      steps[i]!();
+      setTimeout(() => log(`config step ${i} started=${(solidUI?.layoutTransitionStats().started ?? 0) - base}`), 600);
+    });
+  }
+  return (
+    <View style={{ flex: 1, paddingHorizontal: 12 }}>
+      <View style={{ flexDirection: "row", marginBottom: 12 }}>
+        <Button title="Config A" onPress={() => setConfig(config() ? undefined : LinearTransition)} />
+        <Button title="Resize A" onPress={() => setWideA(!wideA())} />
+        <Button title="Toggle B" onPress={() => setShowB(!showB())} />
+        <Button title="Resize B" onPress={() => setWideB(!wideB())} />
+      </View>
+      <View layout={config()} style={{ width: wideA() ? 300 : 150, height: 60, borderRadius: 8, backgroundColor: COLORS[0], opacity: pulse }}>
+        <Text style={{ color: "white", padding: 8 }}>A: animated, config later</Text>
+      </View>
+      <Show when={showB()}>{b}</Show>
+    </View>
+  );
+}
+
+/** `Keyframe` entering and exiting: a spin, a pop and a color through the keyframes. */
+function KeyframesTab(props: { auto: boolean }) {
+  let next = 1;
+  let ended = 0;
+  const [items, setItems] = createSignal<number[]>([]);
+  const done = (finished: boolean) => {
+    ended++;
+    log(`keyframes ended finished=${finished} total=${ended}`);
+  };
+  const enter = new Keyframe({
+    0: { opacity: 0, backgroundColor: "#805ad5", transform: [{ rotate: "-180deg" }, { scale: 0.2 }] },
+    60: { opacity: 1, transform: [{ rotate: "20deg" }, { scale: 1.15 }], easing: Easing.out(Easing.cubic) },
+    100: { backgroundColor: "#38a169", transform: [{ rotate: "0deg" }, { scale: 1 }], easing: Easing.inOut(Easing.quad) },
+  })
+    .duration(700)
+    .withCallback(done);
+  const exit = new Keyframe({
+    0: { opacity: 1, transform: [{ translateX: 0 }, { scale: 1 }] },
+    30: { transform: [{ translateX: -20 }, { scale: 1.05 }] },
+    100: { opacity: 0, transform: [{ translateX: 300 }, { scale: 0.6 }], easing: Easing.in(Easing.quad) },
+  })
+    .duration(500)
+    .withCallback(done);
+  const add = () => setItems([...items(), next++]);
+  const remove = () => setItems(items().slice(1));
+  if (props.auto) {
+    every(900, 6, (i) => {
+      (i < 4 ? add : remove)();
+      log(`keyframes step ${i} items=${items().join(",")}`);
+    });
+  }
+  return (
+    <View style={{ flex: 1, paddingHorizontal: 12 }}>
+      <View style={{ flexDirection: "row", marginBottom: 12 }}>
+        <Button title="Add" onPress={add} />
+        <Button title="Remove first" onPress={remove} />
+      </View>
+      <For each={items()}>
+        {(item) => (
+          <View
+            layout={LinearTransition}
+            entering={enter}
+            exiting={exit}
+            style={{ height: 56, marginBottom: 8, borderRadius: 8, backgroundColor: "#38a169", justifyContent: "center", paddingHorizontal: 16 }}
+          >
+            <Text style={{ color: "white", fontSize: 18 }}>Keyframes {item}</Text>
+          </View>
+        )}
+      </For>
     </View>
   );
 }

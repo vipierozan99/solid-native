@@ -13,6 +13,7 @@ export {
   beforeCommit,
   observeCommits,
   registerPropHandler,
+  setNativeComponent,
   setUIPropsHandler,
   surfaceOverlays,
   uiEventType,

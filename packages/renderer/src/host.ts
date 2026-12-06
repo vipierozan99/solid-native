@@ -201,6 +201,18 @@ export function beforeCommit(callback: () => void): void {
 }
 
 /**
+ * Builds `node`, a View, as native component `viewName`: a View with props of its own, such as
+ * SolidView (@solid-native/animated), whose transition props are typed. Only before the node is
+ * first built; returns whether it is (or already was) one.
+ */
+export function setNativeComponent(node: HostNode, viewName: string): boolean {
+  if (node.viewName === viewName) return true;
+  if (node.shadow || node.viewName !== "RCTView") return false;
+  node.viewName = viewName;
+  return true;
+}
+
+/**
  * Handles prop `name` instead of sending it to native: for props a package implements, such
  * as `layout` and `sharedTransitionTag` (@solid-native/animated). `value` is `undefined` when
  * the prop is removed.

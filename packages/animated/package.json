@@ -11,6 +11,7 @@
   },
   "files": [
     "src",
+    "android",
     "cpp",
     "ios",
     "specs",
@@ -29,7 +30,7 @@
   },
   "codegenConfig": {
     "name": "SolidUISpec",
-    "type": "modules",
+    "type": "all",
     "jsSrcsDir": "specs",
     "android": {
       "javaPackageName": "dev.solidnative.animated"

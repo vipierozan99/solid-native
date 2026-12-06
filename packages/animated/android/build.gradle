@@ -1,0 +1,22 @@
+// @solid-native/animated's Android library: SolidView's view manager (a plain View on Android:
+// the transition props are read in C++), and codegen for specs/ (the SolidUI module's spec and
+// SolidView's props, shadow node and descriptor, built with cpp/ through autolinking).
+apply plugin: "com.android.library"
+apply plugin: "org.jetbrains.kotlin.android"
+apply plugin: "com.facebook.react"
+
+def safeExtGet(prop, fallback) {
+  rootProject.ext.has(prop) ? rootProject.ext.get(prop) : fallback
+}
+
+android {
+  namespace "dev.solidnative.animated"
+  compileSdk safeExtGet("compileSdkVersion", 36)
+  defaultConfig {
+    minSdk safeExtGet("minSdkVersion", 24)
+  }
+}
+
+dependencies {
+  implementation "com.facebook.react:react-android"
+}

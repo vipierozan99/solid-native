@@ -1,10 +1,38 @@
 import { createSignal } from "solid-js";
 import { ScrollView, Text, View } from "@solid-native/core";
 import { createUIMemo, createUIValue, withTiming } from "@solid-native/animated";
-import { Circle, Defs, G, LinearGradient, Path, Polygon, Rect, Stop, Svg, Text as SvgText, TSpan } from "@solid-native/svg";
+import {
+  Circle,
+  Defs,
+  FeDropShadow,
+  FeGaussianBlur,
+  Filter,
+  G,
+  Image as SvgImage,
+  LinearGradient,
+  Marker,
+  Path,
+  Pattern,
+  Polygon,
+  Rect,
+  Stop,
+  Svg,
+  SvgUri,
+  SvgXml,
+  Symbol,
+  Text as SvgText,
+  TextPath,
+  TSpan,
+  Use,
+} from "@solid-native/svg";
 import { Button, Row, styles } from "./App";
 
 const RING = 2 * Math.PI * 40;
+
+/** A star icon as markup, for SvgXml. */
+const STAR = `<svg viewBox="0 0 24 24"><path fill="#805ad5" d="M12 2l3 7h7l-5.5 4.5L18.5 21 12 16.5 5.5 21l2-7.5L2 9h7z"/></svg>`;
+/** A green square as a data URI, for SvgUri. */
+const SQUARE = `data:image/svg+xml;utf8,${encodeURIComponent('<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="#38a169"/></svg>')}`;
 
 /**
  * SVG (docs/svg.md): shapes, a gradient and text from @solid-native/svg on react-native-svg's
@@ -15,13 +43,14 @@ export function SvgDemo() {
   const progress = createUIValue(0.25);
   const [target, setTarget] = createSignal(0.25);
   const [star, setStar] = createSignal(false);
+  const [taps, setTaps] = createSignal(0);
   const go = (to: number) => {
     setTarget(to);
     progress.set(withTiming(to, { duration: 400 }));
   };
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 16 }}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 96, gap: 16 }}>
       <Text style={styles.title}>SVG</Text>
 
       <Text style={styles.muted}>Shapes: a red square, a blue circle, a path and a polygon</Text>
@@ -81,6 +110,63 @@ export function SvgDemo() {
         <Button testID="svg-half" label="50%" onPress={() => go(0.5)} />
         <Button testID="svg-full" label="100%" onPress={() => go(1)} />
       </Row>
+
+      <Text style={styles.muted}>Tap the circle (not the square around it)</Text>
+      <Svg testID="svg-tap" width={100} height={100}>
+        <Rect width={100} height={100} fill="#e2e8f0" />
+        <Circle testID="svg-tap-circle" cx={50} cy={50} r={30} fill={taps() % 2 ? "#dd6b20" : "#2b6cb0"} onPress={() => setTaps(taps() + 1)} />
+      </Svg>
+      <Text testID="svg-taps" style={styles.muted}>{`taps ${taps()}`}</Text>
+
+      <Text style={styles.muted}>A pattern, a marker, a symbol used twice</Text>
+      <Svg testID="svg-defs" width={300} height={60}>
+        <Defs>
+          <Pattern id="stripes" width={8} height={8} patternUnits="userSpaceOnUse">
+            <Rect width={4} height={8} fill="#2b6cb0" />
+          </Pattern>
+          <Marker id="arrow" viewBox="0 0 10 10" refX={5} refY={5} markerWidth={6} markerHeight={6} orient="auto">
+            <Path d="M0 0 L10 5 L0 10z" fill="#e53e3e" />
+          </Marker>
+          <Symbol id="dot" viewBox="0 0 10 10">
+            <Circle cx={5} cy={5} r={5} fill="#38a169" />
+          </Symbol>
+        </Defs>
+        <Rect testID="svg-pattern" width={60} height={60} fill="url(#stripes)" />
+        <Path d="M80 30 L170 30" stroke="#2d3748" strokeWidth={3} markerEnd="url(#arrow)" />
+        <Use href="#dot" x={200} y={10} width={40} height={40} />
+        <Use href="#dot" x={250} y={10} width={40} height={40} />
+      </Svg>
+
+      <Text style={styles.muted}>Filters: a blur, a drop shadow</Text>
+      <Svg testID="svg-filters" width={300} height={100}>
+        <Defs>
+          <Filter id="blur">
+            <FeGaussianBlur stdDeviation={6} />
+          </Filter>
+          <Filter id="shadow" x="-50%" y="-50%" width="200%" height="200%">
+            <FeDropShadow dx={8} dy={8} stdDeviation={2} floodColor="#2d3748" floodOpacity={1} />
+          </Filter>
+        </Defs>
+        <Rect x={20} y={20} width={60} height={60} fill="#e53e3e" filter="url(#blur)" />
+        <Rect x={160} y={10} width={60} height={60} fill="#ecc94b" filter="url(#shadow)" />
+      </Svg>
+
+      <Text style={styles.muted}>An image, text on a path</Text>
+      <Svg testID="svg-image" width={300} height={80}>
+        <SvgImage href={require("./assets/orange.png")} x={0} y={0} width={60} height={60} />
+        <Defs>
+          <Path id="curve" d="M80 60 Q170 0 260 60" />
+        </Defs>
+        <SvgText fontSize={18} fill="#2d3748">
+          <TextPath href="#curve">Along a curve</TextPath>
+        </SvgText>
+      </Svg>
+
+      <Text style={styles.muted}>Markup: SvgXml (purple star) and SvgUri (green square)</Text>
+      <View style={{ flexDirection: "row", gap: 16 }}>
+        <SvgXml testID="svg-xml" xml={STAR} width={60} height={60} />
+        <SvgUri testID="svg-uri" uri={SQUARE} width={60} height={60} />
+      </View>
     </ScrollView>
   );
 }

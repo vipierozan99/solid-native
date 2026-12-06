@@ -39,8 +39,16 @@ app so react-native-svg's native code is linked.
 | `LinearGradient`, `RadialGradient`, `Stop` | `RNSVGLinearGradient`, … | Used by `fill="url(#id)"` or `stroke`. A `Stop` draws nothing: its gradient reads it, and follows changes to it. |
 | `ClipPath`, `Mask` | `RNSVGClipPath`, `RNSVGMask` | Used by `clipPath="url(#id)"`, `mask="url(#id)"`. |
 | `Use` | `RNSVGUse` | Draws `href="#id"` again. |
+| `Symbol` | `RNSVGSymbol` | Drawn only where a `Use` refers to it, scaled from its `viewBox`. |
+| `Pattern` | `RNSVGPattern` | A tile for `fill="url(#id)"` or `stroke`. |
+| `Marker` | `RNSVGMarker` | Drawn at a path's vertices: `markerStart`, `markerMid`, `markerEnd`, `marker`. |
+| `Image` | `RNSVGImage` | `href`: `require("./a.png")`, `{ uri }` or a URL. `onLoad`. |
+| `TextPath` | `RNSVGTextPath` | Text along `href="#path"`, inside a `Text`. |
+| `ForeignObject` | `RNSVGForeignObject` | Solid Native views inside the drawing. |
+| `Filter` and `FeBlend`, `FeColorMatrix`, `FeComposite`, `FeDropShadow`, `FeFlood`, `FeGaussianBlur`, `FeMerge` (`FeMergeNode`), `FeOffset` | `RNSVGFilter`, `RNSVGFe…` | Used by `filter="url(#id)"`. The primitives react-native-svg draws natively; `FeDropShadow` is made of the others, as in react-native-svg. |
+| `SvgXml`, `SvgUri` | | SVG markup, from a string or a URL ("Markup"). |
 
-Every element also takes `fill`, `fillOpacity`, `fillRule`, `stroke` and the other stroke props,
+Every shape also takes `onPress`, `onPressIn`, `onPressOut`, `onLongPress` ("Touch"), `fill`, `fillOpacity`, `fillRule`, `stroke` and the other stroke props,
 `opacity`, `transform` (an SVG transform string, an RN-style list or a matrix), `translate`,
 `scale`, `rotation`, `origin`, `id`, `clipPath`, `mask`, `marker*`, `display`, `style` (merged
 under the props, as in react-native-svg) and `testID`. Prop names and values are
@@ -53,15 +61,55 @@ component and the same native props. The prop conversion is react-native-svg's o
 from its sources (`react-native-svg/src/lib/extract/*`): fill and stroke become brushes, transform
 props become a matrix, a viewBox becomes its parts. Those files are plain TypeScript that only
 needs `processColor` from `react-native`, which the app's React-free `react-native` provides
-(docs/dx.md, "Libraries"). The responder code (touch handling) and the gradient code use React,
-so the package has its own versions: no touch handling, and gradients read their stops as
-described above.
+(docs/dx.md, "Libraries"). The responder code (touch handling), the gradient and filter code and the
+markup parser use React, so the package has its own versions of them.
 
 A component reruns its conversion when a prop it reads changes. It sends native only the props
 whose values changed: a rebuilt brush or matrix that equals the last one isn't sent again.
 
 The components also apply react-native-svg's `defaultProps`. Without them native crashes: it reads
 a missing length (a `Rect` with no `x`) as null.
+
+## Touch
+
+A shape with a press handler (`onPress`, `onPressIn`, `onPressOut`, `onLongPress`) takes taps on
+the shape itself, not on its bounding box: tapping the corner of a square around a circle doesn't
+press the circle.
+
+```tsx
+<Circle cx={50} cy={50} r={30} fill="#2b6cb0" onPress={() => setCount(count() + 1)} />
+```
+
+SVG elements are drawn inside the `Svg`'s single native view, so a gesture can't be attached to
+one. Native finds the shape under a finger instead, for shapes marked `responsible`, and React
+Native sends that shape the touch events (`topTouchStart`, …). The package sets `responsible`
+while a shape has a press handler, and makes presses from the touch events, as react-native-svg's
+responder code does: press in, then press (or long press after `delayLongPress`, 500 ms) and press
+out; a move of more than 10 dp cancels. `disabled` turns it off.
+
+These are touch events, not a gesture: a ScrollView around the drawing doesn't wait for them. A
+drag that starts on a shape scrolls the ScrollView and doesn't press the shape (checked on the
+emulator: the finger moves past the slop, or the touch is cancelled). For a press with
+Pressable's feedback, wrap the `Svg` in a `Pressable`.
+
+## Markup
+
+`SvgXml` draws a string of SVG; `SvgUri` fetches one (an `http(s)` or `file` URL, or a
+`data:image/svg+xml` URI). Props given to them override the root `<svg>`'s:
+
+```tsx
+<SvgXml xml={`<svg viewBox="0 0 24 24"><path d="M12 2l3 7h7…"/></svg>`} width={48} height={48} fill="#805ad5" />
+<SvgUri uri="https://example.com/logo.svg" width={120} height={40} onError={console.warn} fallback={<Text>…</Text>} />
+```
+
+The parser is react-native-svg's, ported: attributes become props (camelCased, `stroke-width`
+→ `strokeWidth`, numbers as numbers), `style="…"` becomes a style object, and each tag becomes
+the component of the same name. Tags with no component (`<title>`, `<desc>`, `<metadata>`) draw
+nothing. `parse(xml)` and `SvgAst` are exported for markup you want to change before drawing.
+
+Not supported: `<style>` elements and `class` selectors (react-native-svg's `SvgCss` needs a CSS
+engine, `css-select` and `css-tree`), and the filters react-native-svg doesn't draw natively
+(`feTurbulence`, `feMorphology`, lighting, …), which it skips with a warning.
 
 ## Animating
 
@@ -97,15 +145,21 @@ the view's `transform` style.
 
 | | react-native-svg (React) | @solid-native/svg |
 | --- | --- | --- |
-| Elements | All of SVG 1.1's common ones, plus `Image`, `Pattern`, `Marker`, `Symbol`, `ForeignObject`, `TextPath`, filters | Those in the table above |
-| `SvgXml`, `SvgUri`, `SvgCss` (draw an SVG file's markup) | Yes | Not yet |
-| Touch on shapes (`onPress` on a `Path`) | Yes, through its responder code | No: wrap the `Svg` in a `Pressable` |
+| Elements | All of the above | The same |
+| Filters | Those it draws natively; others warn | The same |
+| `SvgXml`, `SvgUri` | Yes | Yes |
+| `SvgCss`, `SvgCssUri` (`<style>` and classes) | Yes | No |
+| `LocalSvg` (an `.svg` asset by `require`) | Yes | No |
+| Touch on shapes (`onPress` on a `Path`) | Yes, through its responder code | Yes ("Touch") |
 | Animated props | Reanimated's `useAnimatedProps` | A UI value in the prop |
-| `.svg` files as components | react-native-svg-transformer | Not yet |
+| `.svg` files as components | react-native-svg-transformer | No |
+| Refs' methods (`getBBox`, `isPointInFill`, `toDataURL`, …) | Yes | No |
 
 ## iOS
 
 Unbuilt, as the rest of iOS (CLAUDE.md). Nothing here is Android-only by design: the other
 elements have the same native names on iOS, and the UI-value path is the shared C++ one. One thing
 changes: on iOS, the root view is `RNSVGSvgView`, not `RNSVGSvgViewAndroid`, so `Svg` needs a
-platform switch when iOS is built.
+platform switch when iOS is built. Touch on shapes uses the same `responsible` flag and native
+hit-testing there (`RNSVGSvgView`'s `hitTest`), with UIKit's touches reaching React Native's
+touch events as on Android; unchecked.

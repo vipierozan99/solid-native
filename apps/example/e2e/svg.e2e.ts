@@ -66,3 +66,61 @@ test("a UI value in strokeDashoffset fills the ring", async () => {
   await app.tap("svg-empty");
   expect((await app.snapshot("svg-ring")).count(RING)).toBeLessThan(atQuarter / 10);
 });
+
+test("a shape with onPress takes taps on it, not around it", async () => {
+  await app.open("svg");
+  const area = await app.reveal("svg-tap");
+  const [x, y, w, h] = area.rect!;
+  // A corner: inside the Svg, outside the circle (r = 30 around the center of 100 × 100).
+  await app.tapAt(x + 5, y + 5);
+  expect((await app.query("svg-taps")).text).toBe("taps 0");
+  await app.tapAt(x + w / 2, y + h / 2);
+  expect((await app.waitFor("svg-taps", (n) => n.text === "taps 1")).text).toBe("taps 1");
+  // The press re-colored the circle.
+  expect((await app.snapshot("svg-tap")).count(hex("#dd6b20"))).toBeGreaterThan(1000);
+});
+
+test("patterns, markers and symbols draw", async () => {
+  await app.open("svg");
+  await app.reveal("svg-defs");
+  const image = await app.snapshot("svg-defs");
+  const third = image.width / 5;
+  // The pattern: blue stripes with gaps between them, in the first 60 of 300.
+  const pattern = image.crop(0, 0, third, image.height);
+  const blue = pattern.count(hex("#2b6cb0"));
+  expect(blue).toBeGreaterThan(0.3 * pattern.width * pattern.height);
+  expect(blue).toBeLessThan(0.7 * pattern.width * pattern.height);
+  // The marker: a red arrowhead at the line's end.
+  expect(image.count(hex("#e53e3e"))).toBeGreaterThan(100);
+  // The symbol, used twice: two green dots.
+  const right = image.crop(image.width * (2 / 3), 0, image.width / 3, image.height);
+  expect(right.count(hex("#38a169"))).toBeGreaterThan(0.4 * right.width * right.height);
+});
+
+test("filters blur and shadow", async () => {
+  await app.open("svg");
+  await app.reveal("svg-filters");
+  const image = await app.snapshot("svg-filters");
+  const left = image.crop(0, 0, image.width / 2, image.height);
+  const solidRed = left.count(hex("#e53e3e"), 8);
+  const anyRed = left.count(hex("#e53e3e"), 120);
+  // Blurred: a band of in-between colors around the red.
+  expect(anyRed - solidRed).toBeGreaterThan(500);
+  // The shadow: the dark color, offset from the yellow square.
+  const right = image.crop(image.width / 2, 0, image.width / 2, image.height);
+  expect(right.count(hex("#ecc94b"))).toBeGreaterThan(1000);
+  expect(right.count(hex("#2d3748"))).toBeGreaterThan(300);
+});
+
+test("an image, text on a path, and markup from a string and a URI draw", async () => {
+  await app.open("svg");
+  await app.reveal("svg-image");
+  const image = await app.snapshot("svg-image");
+  expect(image.count(hex("#dd6b20"))).toBeGreaterThan(0.8 * (image.width / 5) * (image.height * 0.75));
+  expect(image.count(hex("#2d3748"))).toBeGreaterThan(200);
+  await app.reveal("svg-uri");
+  expect((await app.snapshot("svg-xml")).count(hex("#805ad5"))).toBeGreaterThan(500);
+  const uri = await app.waitFor("svg-uri");
+  expect(uri.rect).toBeTruthy();
+  expect((await app.snapshot("svg-uri")).count(hex("#38a169"))).toBeGreaterThan(0.9 * 60 * 60);
+});

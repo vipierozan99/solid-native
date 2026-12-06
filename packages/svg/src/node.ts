@@ -1,5 +1,6 @@
 import { createElement, effect, insert, ref, registerViewProps, setProp, type HostNode, type JSX } from "@solid-native/renderer";
 import type { Props } from "./extract";
+import { createPress, type PressProps } from "./press";
 
 const registered = new Set<string>();
 
@@ -22,11 +23,11 @@ function same(a: unknown, b: unknown): boolean {
 /**
  * A react-native-svg native node (`RNSVGPath`, …) whose native props `build` computes from the
  * component's props. It reruns when a prop it read changes, and only the native props whose
- * values changed are sent.
+ * values changed are sent. Press props (`onPress`, …) make it respond to touches (./press.ts).
  */
 export function svgNode(
   viewName: string,
-  props: { ref?: (node: HostNode) => void },
+  props: { ref?: (node: HostNode) => void } & PressProps,
   build: () => Props,
   children?: () => unknown,
 ): JSX.Element {
@@ -36,7 +37,13 @@ export function svgNode(
     registerViewProps(viewName, { colors: ["color"] });
   }
   const node = createElement(viewName);
-  effect(build, (next: Props, prev?: Props) => {
+  const press = createPress(props);
+  const withPress = () => {
+    const out = build();
+    press(out);
+    return out;
+  };
+  effect(withPress, (next: Props, prev?: Props) => {
     for (const key in next) {
       if (!same(next[key], prev?.[key])) setProp(node, key, next[key], prev?.[key]);
     }

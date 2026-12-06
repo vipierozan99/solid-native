@@ -1,4 +1,5 @@
 import { children as resolveChildren, For, Show } from "solid-js";
+import resolveAssetSource from "react-native/Libraries/Image/resolveAssetSource";
 import { flattenStyle, processColor, type JSX } from "@solid-native/renderer";
 import {
   extractCommon,
@@ -13,6 +14,7 @@ import {
   units,
   type Props,
 } from "./extract";
+import { idOf } from "./extract";
 import { svgNode } from "./node";
 import type * as T from "./types";
 
@@ -327,5 +329,125 @@ export function TSpan(props: T.TextProps): JSX.Element {
         <For each={kids.toArray()}>{(child) => (isText(child) ? <TSpan>{String(child)}</TSpan> : (child as JSX.Element))}</For>
       </Show>
     ),
+  );
+}
+
+// The component is exported as `Symbol`; named so here, it would shadow the global `Symbol`.
+export { SvgSymbol as Symbol };
+
+// --- Reusable content ---------------------------------------------------------------------------
+
+/** A drawing drawn only where a `Use` refers to it, scaled from its `viewBox` to the Use's size. */
+function SvgSymbol(props: T.SymbolProps): JSX.Element {
+  return svgNode(
+    "RNSVGSymbol",
+    props,
+    () => ({
+      name: props.id,
+      ...(extractViewBox({ viewBox: props.viewBox, preserveAspectRatio: props.preserveAspectRatio }) ?? {}),
+    }),
+    () => props.children,
+  );
+}
+
+/** A tile that fills or strokes a shape, repeated: `fill="url(#id)"`. */
+export function Pattern(props: T.PatternProps): JSX.Element {
+  return svgNode(
+    "RNSVGPattern",
+    props,
+    () => {
+      const matrix = extractTransform(props.patternTransform ?? props.transform ?? props);
+      return {
+        x: props.x ?? "0%",
+        y: props.y ?? "0%",
+        width: props.width ?? "100%",
+        height: props.height ?? "100%",
+        name: props.id,
+        matrix,
+        patternTransform: matrix,
+        patternUnits: (props.patternUnits && units[props.patternUnits]) || 0,
+        patternContentUnits: props.patternContentUnits ? units[props.patternContentUnits] : 1,
+        ...(extractViewBox({ viewBox: props.viewBox, preserveAspectRatio: props.preserveAspectRatio }) ?? {}),
+      };
+    },
+    () => props.children,
+  );
+}
+
+/** A drawing at a path's vertices (`markerStart`, `markerMid`, `markerEnd`, or `marker` for all). */
+export function Marker(props: T.MarkerProps): JSX.Element {
+  return svgNode(
+    "RNSVGMarker",
+    props,
+    () => ({
+      name: props.id,
+      refX: props.refX ?? 0,
+      refY: props.refY ?? 0,
+      markerUnits: props.markerUnits ?? "strokeWidth",
+      orient: String(props.orient ?? "0"),
+      markerWidth: props.markerWidth ?? 3,
+      markerHeight: props.markerHeight ?? 3,
+      ...(extractViewBox({ viewBox: props.viewBox, preserveAspectRatio: props.preserveAspectRatio }) ?? {}),
+    }),
+    () => props.children,
+  );
+}
+
+const ALIGNS = new Set(["xMinYMin", "xMidYMin", "xMaxYMin", "xMinYMid", "xMidYMid", "xMaxYMid", "xMinYMax", "xMidYMax", "xMaxYMax", "none"]);
+const MEET_OR_SLICE: Record<string, number> = { meet: 0, slice: 1, none: 2 };
+
+/** A bitmap in the drawing: `href` is `require("./a.png")`, `{ uri }` or a URL. */
+export function Image(props: T.ImageProps): JSX.Element {
+  return svgNode("RNSVGImage", props, () => {
+    const [align, meetOrSlice] = (props.preserveAspectRatio ?? "").trim().split(/\s+/);
+    const href = props.href ?? props.xlinkHref;
+    return {
+      ...common(props, true),
+      x: props.x ?? 0,
+      y: props.y ?? 0,
+      width: props.width ?? 0,
+      height: props.height ?? 0,
+      onLoad: props.onLoad,
+      meetOrSlice: (meetOrSlice && MEET_OR_SLICE[meetOrSlice]) || 0,
+      align: align && ALIGNS.has(align) ? align : "xMidYMid",
+      src: href == null ? null : resolveAssetSource(typeof href === "string" ? { uri: href } : href),
+    };
+  });
+}
+
+/** Text along a path: `href="#path"`, inside a `Text`. */
+export function TextPath(props: T.TextPathProps): JSX.Element {
+  const kids = resolveChildren(() => props.children);
+  return svgNode(
+    "RNSVGTextPath",
+    props,
+    () => ({
+      ...common(props, true),
+      font: {},
+      href: idOf("href", props.href ?? props.xlinkHref),
+      startOffset: props.startOffset ?? 0,
+      method: props.method,
+      spacing: props.spacing,
+      side: props.side,
+      alignmentBaseline: props.alignmentBaseline,
+      midLine: props.midLine,
+    }),
+    () => <For each={kids.toArray()}>{(child) => (isText(child) ? <TSpan>{String(child)}</TSpan> : (child as JSX.Element))}</For>,
+  );
+}
+
+/** React Native views inside the drawing, in a box at `x`, `y`. */
+export function ForeignObject(props: T.ForeignObjectProps): JSX.Element {
+  return svgNode(
+    "RNSVGForeignObject",
+    props,
+    () => ({
+      ...common(props, true),
+      x: props.x ?? "0%",
+      y: props.y ?? "0%",
+      width: props.width ?? "100%",
+      height: props.height ?? "100%",
+    }),
+    () => props.children,
   );
 }

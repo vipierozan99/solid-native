@@ -199,7 +199,7 @@ docs/dx.md, "Libraries" and "Expo", has the details.
 | TurboModules and autolinking | Same | | |
 | Libraries that import `react-native` for imperative APIs | Same | Through the shim. React APIs read as `undefined`. | |
 | Libraries whose API is React components or hooks | Missing | For example bottom sheets, `react-native-mmkv`'s hooks (its imperative API works). Each needs a Solid wrapper. | per library |
-| `react-native-svg` | Partial | `@solid-native/svg` (svg.md): shapes, text, gradients, clip paths, masks, `Use`, UI values in number props. No `Image`, `Pattern`, `Marker`, filters, `SvgXml`/`SvgUri`, or touch on shapes. | M |
+| `react-native-svg` | Same | `@solid-native/svg` (svg.md): every element and filter react-native-svg draws, touch on shapes, `SvgXml` and `SvgUri`, UI values in number props. No `SvgCss` (`<style>` and classes), `LocalSvg`, or the elements' ref methods (`getBBox`, `toDataURL`). | |
 | Expo CLI: `expo start`, `prebuild`, config plugins, `export:embed` | Same | | |
 | Expo modules with an imperative API | Same | `expo-constants`, `expo-file-system` and `expo-keep-awake` were checked. | |
 | Expo modules' native views | Different | `requireNativeView`. `expo-image` and `expo-linear-gradient` were checked. | |
@@ -252,7 +252,7 @@ In priority order.
    Android predictive back can't scrub them until react-native-screens supports it.
 4. **List breadth** (M). Horizontal lists, sections, sticky headers, `inverted`, anchoring when
    scrolling up.
-5. **Ecosystem wrappers** (per library). Bottom sheets; SVG's remaining elements and `SvgXml`.
+5. **Ecosystem wrappers** (per library). Bottom sheets.
 6. **Testing** (S). The CI emulator job (testing.md, "Order").
 7. **Pressable feedback** (M). `android_ripple` and hover; Touchable and Button wrappers for
    ports.

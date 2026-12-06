@@ -16,7 +16,7 @@ export type Props = Record<string, unknown>;
 /** `url(#id)` or `#id` → `id`. */
 const idPattern = /#([^)]+)'?\)?$/;
 
-function idOf(prop: string, value: unknown): string | undefined {
+export function idOf(prop: string, value: unknown): string | undefined {
   if (!value) return undefined;
   const matched = String(value).match(idPattern);
   if (!matched) {

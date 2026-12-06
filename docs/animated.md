@@ -140,6 +140,27 @@ const progress = keyboardProgress();
   `keyboardDismissMode="interactive"`; the library adds it with its `KeyboardGestureArea` view,
   which isn't wrapped. iOS isn't built.
 
+### TODO: swipe to dismiss
+
+About half a day; parity.md, "What to do next".
+- `KeyboardGestureArea` is the library's native view group. It watches the touches going to its
+  children (it doesn't consume them) and moves the keyboard with the finger through Android
+  11's `WindowInsetsAnimationController`, flinging it open or shut on release by velocity. The
+  drag comes out as `topKeyboardMoveInteractive`, which `KeyboardProvider` already listens to:
+  `keyboardHeight()`, the avoiding view and anything else that reads it follow with no change.
+- To do: a `KeyboardGestureArea` component in this package (`nativeComponent`, props
+  `enableSwipeToDismiss`, `showOnSwipeUp`, `offset`, `interpolator`); `ScrollView`'s
+  `keyboardDismissMode="interactive"` turning it on below a `KeyboardProvider`, so it reads like
+  RN's iOS prop; a test; the Keyboard screen; a 60 fps recording of an `adb shell input swipe`
+  drag, tracked frame by frame like the open and close.
+- Risk: our `ScrollView` and presses are RNGH gestures under the gesture root view. The area
+  only watches touches, so they should coexist (the list scrolls while the keyboard follows,
+  as in the library), but that needs the device. If they don't, the area becomes a gesture in
+  our system instead of a touch-watching view: a day or more.
+- Limits: Android 11+ (older versions keep the plain show and hide); the library calls the
+  Android drag's interpolators close to iOS's, not the same. iOS's scroll view drags the
+  keyboard natively and the library reports it: expected to work, unchecked.
+
 ## Compared with Reanimated
 
 Solid Native doesn't use Reanimated. This package is built on the same base

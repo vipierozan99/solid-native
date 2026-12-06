@@ -258,3 +258,5 @@ In priority order. This list replaces architecture.md §13's "Next" list.
    ports.
 9. **DevTools' Solid tree** (L). devtools.md, "Plan".
 10. **Shipping** (M). A physical device, a store build, OTA updates, the dev client.
+11. **Swipe to dismiss the keyboard** (S, about half a day). Wrap react-native-keyboard-controller's
+    `KeyboardGestureArea`; animated.md, "TODO: swipe to dismiss".

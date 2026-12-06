@@ -191,6 +191,9 @@ LayoutAnimator::Config LayoutAnimator::Config::parse(const folly::dynamic &c) {
   if (auto it = c.find("progress"); it != c.items().end() && it->second.isNumber()) {
     config.progress = static_cast<int>(it->second.asDouble());
   }
+  if (auto it = c.find("crossfade"); it != c.items().end() && it->second.isBool()) {
+    config.crossfade = it->second.asBool();
+  }
   if (auto it = c.find("mode"); it != c.items().end() && it->second.isString()) {
     config.reflow = it->second.asString() == "reflow";
     config.positionOnly = config.reflow || it->second.asString() == "position";
@@ -419,6 +422,19 @@ std::optional<LayoutAnimator::Visual> LayoutAnimator::visualOf(const ShadowView 
   return visual;
 }
 
+ShadowView LayoutAnimator::withRaw(const ShadowView &view, folly::dynamic raw, const ComponentDescriptor &descriptor) const {
+  // Over the view's own raw props: unless React Native accumulates them
+  // (enableAccumulatedUpdatesInRawPropsAndroid), a clone's raw props are only the ones given,
+  // and Android creates a view from its raw props: one created with only these had no
+  // background.
+  folly::dynamic merged = view.props && view.props->rawProps.isObject() ? view.props->rawProps : folly::dynamic::object();
+  merged.update(raw);
+  PropsParserContext context{view.surfaceId, *uiManager_->getContextContainer()};
+  ShadowView out = view;
+  out.props = descriptor.cloneProps(context, view.props, RawProps(std::move(merged)));
+  return out;
+}
+
 ShadowView LayoutAnimator::withVisual(
     const ShadowView &view, const Visual &from, const Visual &to, double t, const ComponentDescriptor &descriptor) const {
   t = std::clamp(t, 0.0, 1.0);
@@ -447,10 +463,22 @@ ShadowView LayoutAnimator::withVisual(
   if (raw.empty() || uiManager_ == nullptr) {
     return view;
   }
-  PropsParserContext context{view.surfaceId, *uiManager_->getContextContainer()};
-  ShadowView out = view;
-  out.props = descriptor.cloneProps(context, view.props, RawProps(std::move(raw)));
-  return out;
+  return withRaw(view, std::move(raw), descriptor);
+}
+
+ShadowView LayoutAnimator::scaledTo(const ShadowView &view, const Rect &rect, double opacity, const ComponentDescriptor &descriptor) const {
+  const auto &own = view.layoutMetrics.frame;
+  double s = own.size.width > 0 ? rect.size.width / own.size.width : 1;
+  // About the center (the default transform origin): its top left ends at the rect's.
+  double tx = rect.origin.x + own.size.width * s / 2 - (own.origin.x + own.size.width / 2);
+  double ty = rect.origin.y + own.size.height * s / 2 - (own.origin.y + own.size.height / 2);
+  if (uiManager_ == nullptr) {
+    return view;
+  }
+  folly::dynamic transform = folly::dynamic::array(
+      folly::dynamic::object("translateX", tx), folly::dynamic::object("translateY", ty), folly::dynamic::object("scale", s));
+  folly::dynamic raw = folly::dynamic::object("transform", std::move(transform))("opacity", std::clamp(opacity, 0.0, 1.0));
+  return withRaw(view, std::move(raw), descriptor);
 }
 
 void LayoutAnimator::setSharedStart(
@@ -507,6 +535,19 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
   auto now = nowMs();
   auto relevant = [&](Tag tag) { return configs_.contains(tag) || animations_.contains(tag); };
 
+  // Updates hiding counterparts Fabric deletes now that native still draws (a popped screen's,
+  // which react-native-screens keeps for the exit): first in the transaction.
+  ShadowViewMutationList hides;
+  std::unordered_set<Tag> keptNow; // crossfade partners kept this transaction: no frame yet
+  auto hide = [&](const ShadowView &view, const ComponentDescriptor &descriptor) {
+    auto parent = requests.nativeParent ? requests.nativeParent(view.tag) : std::nullopt;
+    auto visual = visualOf(view);
+    if (parent && visual) {
+      auto hidden = *visual;
+      hidden.opacity = 0;
+      hides.push_back(ShadowViewMutation::UpdateMutation(view, withVisual(view, *visual, hidden, 1, descriptor), *parent));
+    }
+  };
   // A shared counterpart as it was before this transaction: from its Update's or Delete's old
   // view (JS may hide it in this commit), else from the tree. `deleted`: it goes in this one.
   struct Source {
@@ -547,6 +588,82 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
     anim.descriptor = &family->getComponentDescriptor();
     anim.channels[4].start(0, 1, 0);
   };
+  // A crossfade's partner, when its flight ends early (replaced, or the view deleted): back where
+  // it's mounted, as it is there, or, if it was kept, gone.
+  auto dropPartner = [&](Animation &anim) {
+    if (!anim.partner) {
+      return;
+    }
+    auto &p = *anim.partner;
+    if (p.kept) {
+      requests.release.push_back(p.tag);
+    } else {
+      mutations.push_back(ShadowViewMutation::UpdateMutation(p.current, p.final, p.parentTag));
+      requests.land.emplace_back(p.tag, p.final);
+    }
+    anim.partner.reset();
+  };
+  // A shared flight that crossfades (Config::crossfade): its counterpart flies with it in the
+  // overlay, lifted from where it's mounted, or kept there if Fabric deletes it now (a popped
+  // screen's). `page`: the counterpart's rect; `parentOrigin`: this view's parent's, on the page.
+  auto setCrossfade = [&](Animation &anim, Tag tag, const std::shared_ptr<const ShadowNodeFamily> &source, const Rect &page, Point parentOrigin) {
+    anim.crossfade = false;
+    dropPartner(anim);
+    auto family = families_.contains(tag) ? families_.at(tag).lock() : nullptr;
+    if (!anim.config.crossfade || !anim.config.overlay || !source || !family) {
+      return;
+    }
+    auto from = sourceView(source->getTag());
+    if (!from) {
+      return;
+    }
+    Animation::Partner p{.tag = source->getTag(), .descriptor = &source->getComponentDescriptor()};
+    auto visual = visualOf(from->view);
+    p.opacity = visual ? visual->opacity : 1;
+    auto parentTag = requests.nativeParent ? requests.nativeParent(p.tag) : std::nullopt;
+    if (from->deleted) {
+      p.kept = true;
+      p.parentTag = parentTag.value_or(-1);
+      p.final = withFrame(from->view, page);
+      p.current = p.final;
+      p.toPartner = parentOrigin;
+      requests.keep.emplace_back(p.tag, p.final);
+      keptNow.insert(p.tag);
+      hide(from->view, *p.descriptor);
+    } else {
+      auto partnerOrigin = parentTag ? originOf(surfaceId, *parentTag) : std::nullopt;
+      if (!partnerOrigin) {
+        return;
+      }
+      p.parentTag = *parentTag;
+      Rect own = page;
+      own.origin.x -= partnerOrigin->x;
+      own.origin.y -= partnerOrigin->y;
+      // It lands with its props as on the tree now (JS hides it until the flight's end).
+      ShadowView latest = from->view;
+      if (uiManager_ != nullptr) {
+        uiManager_->getShadowTreeRegistry().visit(surfaceId, [&](const ShadowTree &tree) {
+          if (auto node = findNode(tree.getCurrentRevision().rootShadowNode, p.tag)) {
+            latest = ShadowView(*node);
+          }
+        });
+      }
+      p.final = withFrame(latest, own);
+      p.current = withFrame(from->view, own);
+      p.toPartner = {parentOrigin.x - partnerOrigin->x, parentOrigin.y - partnerOrigin->y};
+      requests.liftMounted.emplace_back(p.tag, p.current);
+    }
+    anim.partner = p;
+    anim.crossfade = true;
+    anim.morph.reset();
+    anim.descriptor = &family->getComponentDescriptor();
+    auto own = visualOf(anim.final);
+    anim.opacity = own ? own->opacity : 1;
+    anim.channels[4].start(0, 1, 0);
+  };
+  // The props a view starts a flight with go on its Create too: Android applies props there,
+  // not on the Insert.
+  std::unordered_map<Tag, ShadowView> initial;
 
   if (!mutations.empty()) {
     // A moved view's Update carries its old frame; its Remove already carries the new one.
@@ -585,6 +702,8 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
       std::optional<Config> config; // a shared transition's own
       bool across = false; // from another parent, or a shared counterpart: may fly in the overlay
       std::shared_ptr<const ShadowNodeFamily> source; // a shared counterpart, for the morph
+      Rect page{}; // a shared start's rect, in page coordinates
+      Point parentOrigin{}; // the new parent's, on the page
     };
     std::unordered_map<Tag, Start> starts;
     for (const auto &m : mutations) {
@@ -611,7 +730,7 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
           auto from = s->second.rect;
           from.origin.x -= newOrigin->x;
           from.origin.y -= newOrigin->y;
-          starts[tag] = Start{from, s->second.config, true, s->second.source.lock()};
+          starts[tag] = Start{from, s->second.config, true, s->second.source.lock(), s->second.rect, *newOrigin};
           stats_.shared++;
           sharedFlights_.insert(tag);
         }
@@ -712,13 +831,25 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
         } else {
           continue;
         }
-        m.newChildShadowView = withFrame(m.newChildShadowView, s->second.frame);
-        a->second.current = m.newChildShadowView;
-        setMorph(a->second, tag, s->second.source);
-        if (a->second.morph) {
-          m.newChildShadowView = withVisual(m.newChildShadowView, a->second.morph->first, a->second.morph->second, 0, *a->second.descriptor);
-          a->second.current = m.newChildShadowView;
+        if (s->second.source && config.crossfade && s->second.across) {
+          setCrossfade(a->second, tag, s->second.source, s->second.page, s->second.parentOrigin);
+        } else {
+          a->second.crossfade = false;
+          dropPartner(a->second);
         }
+        if (a->second.crossfade) {
+          // At its own frame, scaled to where it starts, transparent.
+          m.newChildShadowView = scaledTo(m.newChildShadowView, s->second.frame, 0, *a->second.descriptor);
+          initial[tag] = m.newChildShadowView;
+        } else {
+          m.newChildShadowView = withFrame(m.newChildShadowView, s->second.frame);
+          setMorph(a->second, tag, s->second.source);
+          if (a->second.morph) {
+            m.newChildShadowView = withVisual(m.newChildShadowView, a->second.morph->first, a->second.morph->second, 0, *a->second.descriptor);
+            initial[tag] = m.newChildShadowView;
+          }
+        }
+        a->second.current = m.newChildShadowView;
         if (s->second.across && config.overlay) {
           requests.lift.insert(tag);
           flying_.insert(tag);
@@ -729,6 +860,10 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
     // again, and its view is created again with the same tag (`sweep` drops it once it's gone).
     for (auto tag : deleted) {
       if (!inserted.contains(tag)) {
+        // Its crossfade's partner goes back (or, if kept, goes).
+        if (auto a = animations_.find(tag); a != animations_.end()) {
+          dropPartner(a->second);
+        }
         animations_.erase(tag);
         reflows_.erase(tag);
         flying_.erase(tag);
@@ -738,7 +873,6 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
 
   // Shared starts for views already mounted (a counterpart that went away; they fly back from
   // where it was). A view still to be inserted isn't in the tree yet: its start waits.
-  ShadowViewMutationList hides;
   for (auto it = sharedStarts_.begin(); it != sharedStarts_.end();) {
     auto tag = it->first;
     std::shared_ptr<const ShadowNode> node, parent;
@@ -780,22 +914,26 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
     }
     a->second.current = withFrame(view, from);
     auto source = it->second.source.lock();
-    setMorph(a->second, tag, source);
-    if (a->second.morph) {
-      a->second.current = withVisual(a->second.current, a->second.morph->first, a->second.morph->second, 0, *a->second.descriptor);
+    if (source && a->second.config.crossfade) {
+      setCrossfade(a->second, tag, source, it->second.rect, *origin);
+    } else {
+      a->second.crossfade = false;
+      dropPartner(a->second);
+    }
+    if (a->second.crossfade) {
+      a->second.current = scaledTo(view, from, 0, *a->second.descriptor);
+    } else {
+      setMorph(a->second, tag, source);
+      if (a->second.morph) {
+        a->second.current = withVisual(a->second.current, a->second.morph->first, a->second.morph->second, 0, *a->second.descriptor);
+      }
     }
     // The counterpart it flies from, deleted in this transaction (a screen popped): native keeps
     // drawing it while the screen goes (react-native-screens keeps its views for the exit), and
-    // JS can't change its props any more, so it's hidden here, before its Delete.
-    if (auto gone = source ? sourceView(source->getTag()) : std::nullopt; gone && gone->deleted) {
-      auto goneParent = requests.nativeParent ? requests.nativeParent(gone->view.tag) : std::nullopt;
-      auto goneVisual = visualOf(gone->view);
-      if (goneParent && goneVisual) {
-        auto hidden = *goneVisual;
-        hidden.opacity = 0;
-        hides.push_back(ShadowViewMutation::UpdateMutation(
-            gone->view, withVisual(gone->view, *goneVisual, hidden, 1, source->getComponentDescriptor()), *goneParent));
-      }
+    // JS can't change its props any more, so it's hidden here, before its Delete. A crossfade
+    // keeps it in the overlay instead.
+    if (auto gone = source && !a->second.crossfade ? sourceView(source->getTag()) : std::nullopt; gone && gone->deleted) {
+      hide(gone->view, source->getComponentDescriptor());
     }
     // It flies over everything, as an arriving view does: lifted from where it's mounted, before
     // this Update (which then goes to the overlay too).
@@ -809,6 +947,26 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
     it = sharedStarts_.erase(it);
   }
   mutations.insert(mutations.begin(), hides.begin(), hides.end());
+  // Fabric's Updates of a crossfade's partner (JS hiding it) keep it as it flies: what it
+  // lands with changes.
+  std::unordered_map<Tag, Animation::Partner *> partners;
+  for (auto &[_, a] : animations_) {
+    if (a.partner && !a.partner->kept) {
+      partners[a.partner->tag] = &*a.partner;
+    }
+  }
+  for (auto &m : mutations) {
+    if (m.type == ShadowViewMutation::Create) {
+      if (auto i = initial.find(m.newChildShadowView.tag); i != initial.end()) {
+        m.newChildShadowView.props = i->second.props;
+      }
+    } else if (m.type == ShadowViewMutation::Update && !partners.empty()) {
+      if (auto p = partners.find(m.newChildShadowView.tag); p != partners.end()) {
+        p->second->final.props = m.newChildShadowView.props;
+        m.newChildShadowView = p->second->current;
+      }
+    }
+  }
 
   // The frame: every animation on this surface moves on.
   for (auto it = animations_.begin(); it != animations_.end();) {
@@ -822,7 +980,28 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
     for (const auto &channel : a.channels) {
       done = done && channel.done;
     }
-    if (a.morph) {
+    if (a.crossfade && a.descriptor) {
+      auto t = a.channels[4].value;
+      auto next = done ? a.final : scaledTo(a.final, frame, a.opacity * t, *a.descriptor);
+      mutations.push_back(ShadowViewMutation::UpdateMutation(a.current, next, a.parentTag));
+      a.current = next;
+      stats_.frames++;
+      if (auto &p = a.partner) {
+        if (done && p->kept) {
+          requests.release.push_back(p->tag);
+        } else if (!keptNow.contains(p->tag)) { // a kept copy starts as it was
+          Rect r = frame;
+          r.origin.x += p->toPartner.x;
+          r.origin.y += p->toPartner.y;
+          auto pn = done ? p->final : scaledTo(p->final, r, p->opacity * (1 - t), *p->descriptor);
+          mutations.push_back(ShadowViewMutation::UpdateMutation(p->current, pn, p->parentTag));
+          p->current = pn;
+          if (done) {
+            requests.land.emplace_back(p->tag, p->final);
+          }
+        }
+      }
+    } else if (a.morph) {
       // Its own props once it's there.
       auto next = done ? a.final : withVisual(withFrame(a.final, frame), a.morph->first, a.morph->second, a.channels[4].value, *a.descriptor);
       mutations.push_back(ShadowViewMutation::UpdateMutation(a.current, next, a.parentTag));

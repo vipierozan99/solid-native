@@ -57,6 +57,11 @@ struct FT {
   static void setParentTag(FM &m, int p) { m.parent = p; }
   static void setNewView(FM &m, const FView &v) { m.newV = v; }
   static FView placeholder(const FView & /*like*/, int tag) { return FView{.tag = tag, .placeholder = true}; }
+  static FView withTag(const FView &view, int tag) {
+    FView copy = view;
+    copy.tag = tag;
+    return copy;
+  }
   static FView shifted(FView v, double dx, double dy) {
     v.x += dx;
     v.y += dy;
@@ -455,7 +460,13 @@ struct LiftFixture {
     native.add(200, ROOT);
     native.add(OVERLAY, ROOT);
   }
-  void run(std::vector<FM> ms, std::unordered_set<int> lift = {}, std::vector<std::pair<int, FView>> land = {}, std::vector<std::pair<int, FView>> liftMounted = {}) {
+  void run(
+      std::vector<FM> ms,
+      std::unordered_set<int> lift = {},
+      std::vector<std::pair<int, FView>> land = {},
+      std::vector<std::pair<int, FView>> liftMounted = {},
+      std::vector<std::pair<int, FView>> keep = {},
+      std::vector<int> release = {}) {
     lifts.rewrite(
         ms, OVERLAY, lift, land, offsetOf,
         [&] {
@@ -463,7 +474,7 @@ struct LiftFixture {
           nextPlaceholder += 10;
           return tag;
         },
-        liftMounted);
+        liftMounted, keep, release, {-3, -4});
     native.apply(ms);
   }
 };
@@ -529,6 +540,47 @@ void testLiftMounted() {
   // Asking again for a view not in the tree, or already lifted, does nothing.
   f.run({}, {}, {}, {{42, v(42)}});
   check(f.native.errors.empty() && f.lifts.empty(), "mounted lift: an unknown view isn't lifted");
+}
+
+void testKeep() {
+  LiftFixture f;
+  // 100 holds 4, 5 (with children 50 and 51, and 52 under 50) and 6.
+  f.run({FT::create(v(4)), FT::insert(100, v(4), 0), FT::create(v(5)), FT::insert(100, v(5), 1), FT::create(v(50)), FT::insert(5, v(50), 0),
+         FT::create(v(51)), FT::insert(5, v(51), 1), FT::create(v(52)), FT::insert(50, v(52), 0), FT::create(v(6)), FT::insert(100, v(6), 2)});
+  // 100 goes with everything in it (a popped screen); 5 is kept, at page (10, 20).
+  f.run({FT::remove(ROOT, v(100), 0), FT::erase(v(100)), FT::erase(v(4)), FT::erase(v(5)), FT::erase(v(50)), FT::erase(v(51)), FT::erase(v(52)),
+         FT::erase(v(6))},
+        {}, {}, {}, {{5, FView{.tag = 5, .x = 10, .y = 20}}});
+  check(f.native.errors.empty(), "keep: no native errors\n" + (f.native.errors.empty() ? "" : f.native.errors[0]));
+  check(!f.native.nodes.contains(5) && !f.native.nodes.contains(100), "keep: Fabric's views are deleted");
+  auto &overlay = f.native.nodes[OVERLAY].children;
+  check(overlay.size() == 1, "keep: a copy is in the overlay");
+  if (overlay.size() != 1) return;
+  int copy = overlay[0];
+  check(f.native.nodes[copy].view.x == 7 && f.native.nodes[copy].view.y == 16, "keep: its frame is page coordinates, shifted into the overlay's");
+  auto kids = f.native.nodes[copy].children;
+  check(kids.size() == 2 && f.native.nodes[kids[0]].children.size() == 1, "keep: its subtree is copied, in order");
+  // Updates of 5 go to the copy, in page coordinates.
+  f.run({FT::update(v(5), FView{.tag = 5, .x = 30, .y = 40, .rev = 1}, 100)});
+  check(f.native.errors.empty() && f.native.nodes[copy].view.x == 27 && f.native.nodes[copy].view.y == 36 && f.native.nodes[copy].view.rev == 1,
+        "keep: an Update goes to the copy, shifted\n" + (f.native.errors.empty() ? "" : f.native.errors[0]));
+  f.run({}, {}, {}, {}, {}, {5});
+  check(f.native.errors.empty(), "keep, released: no native errors\n" + (f.native.errors.empty() ? "" : f.native.errors[0]));
+  check(f.native.nodes[OVERLAY].children.empty() && !f.native.nodes.contains(copy) && !f.native.nodes.contains(kids[0]), "keep, released: the copies are deleted");
+  check(f.lifts.empty(), "keep, released: nothing left");
+}
+
+void testKeepFromLiveParent() {
+  LiftFixture f;
+  f.run({FT::create(v(4)), FT::insert(100, v(4), 0), FT::create(v(5)), FT::insert(100, v(5), 1), FT::create(v(6)), FT::insert(100, v(6), 2)});
+  f.run({FT::remove(100, v(5), 1), FT::erase(v(5)), FT::create(v(7)), FT::insert(100, v(7), 2)}, {}, {}, {}, {{5, FView{.tag = 5}}});
+  check(f.native.errors.empty(), "keep from a live parent: no native errors\n" + (f.native.errors.empty() ? "" : f.native.errors[0]));
+  check(f.native.nodes[100].children == std::vector<int>({4, 6, 7}) && f.native.nodes[OVERLAY].children.size() == 1, "keep from a live parent: a copy flies");
+  // Not deleted by Fabric in this transaction: nothing to copy.
+  f.run({}, {}, {}, {}, {{4, FView{.tag = 4}}});
+  check(f.native.nodes[OVERLAY].children.size() == 1, "keep: a view Fabric doesn't delete isn't kept");
+  f.run({}, {}, {}, {}, {}, {5});
+  check(f.native.errors.empty() && f.native.nodes[OVERLAY].children.empty(), "keep from a live parent, released");
 }
 
 void testOverlayCreatedInTheSameTransaction() {
@@ -768,6 +820,8 @@ int main(int argc, char **argv) {
   testLiftedViewDeletedWithParent();
   testOverlayCreatedInTheSameTransaction();
   testLiftMounted();
+  testKeep();
+  testKeepFromLiveParent();
   for (int s = 0; s < seeds && failures < 3; s++) randomMoves(static_cast<unsigned>(s));
   for (int s = 0; s < seeds && failures < 6; s++) randomLifts(static_cast<unsigned>(s));
   std::printf("%d checks, %d failures\n", checks, failures);

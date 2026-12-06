@@ -60,6 +60,12 @@ export interface LayoutTransitionConfig {
    * (default true; the mount pipeline's `OverlayLifts`).
    */
   overlay?: boolean;
+  /**
+   * Shared transitions: both views fly in the overlay, each scaled (not laid out again) to the
+   * flight's rect, the counterpart fading out as this one fades in. Default false: the view
+   * morphs, its frame, opacity, background color and corner radii going from the counterpart's.
+   */
+  crossfade?: boolean;
   /** Set per node from `LayoutTransition.progress`: the id of the UI value native follows. */
   progress?: number;
 }
@@ -136,6 +142,15 @@ export class LayoutTransition {
    */
   overlay(on = true): LayoutTransition {
     return this.with({ overlay: on });
+  }
+
+  /**
+   * For `sharedTransitionStyle`: both views fly over everything, each scaled to the flight's
+   * rect (content scales, as on the web, rather than laying out again), the counterpart fading
+   * out as this one fades in. Without it the view morphs from its counterpart.
+   */
+  crossfade(on = true): LayoutTransition {
+    return this.with({ crossfade: on });
   }
 
   /**

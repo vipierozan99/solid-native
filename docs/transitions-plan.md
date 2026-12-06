@@ -61,6 +61,25 @@ Notes for docs/transitions.md once the plan is done.
   transaction (the popped screen's) gets an Update to opacity 0 before its Delete: native keeps
   drawing it while the screen slides out. Checked on the emulator (stack scenario): the avatar
   stays round, and only one shows on pop.
+- **Step 3, crossfade: done, opt-in** (`LinearTransition.crossfade()`; the default waits for
+  step 4). Both views fly in the overlay along the same path: each keeps its own layout and is
+  scaled to the flight's rect by a transform (uniform, by width, about its center), the
+  arriving one fading in, its counterpart fading out. A mounted counterpart is lifted and lands
+  back with its props as on the tree. One that Fabric deletes in the transaction (a popped
+  screen's) is kept as copies: new tags, Created from its subtree's views and Inserted into the
+  overlay; its own views stay where they are, hidden, and go with the screen. Alternative: move
+  the view itself into the overlay. It can't be on Android: react-native-screens' removal
+  transition (`startViewTransition`) keeps a popped screen's views attached to their parent, so
+  inserting one elsewhere throws ("already has a parent"). A custom overlay view calling
+  `endViewTransition` could take it, at the cost of reaching into react-native-screens' views.
+  A flight replaced or deleted early puts its counterpart back (or releases the copies).
+- Found with the crossfade: props cloned with `RawProps` have only the given raw props unless
+  React Native accumulates them (`enableAccumulatedUpdatesInRawPropsAndroid`, off here), and
+  Android creates a view from its raw props. A view created by a flight had no background. The
+  animator now clones over the view's own raw props.
+- Known: halfway through, two identical views at half opacity each show through (about 75%
+  coverage). The web blends with `plus-lighter` to avoid it; Android Views have no such blend
+  mode across siblings. Acceptable for now.
 
 ## Not possible for now
 

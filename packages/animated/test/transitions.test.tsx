@@ -141,6 +141,11 @@ describe("overlay", () => {
     expect(fabric.root(ROOT)).toHaveLength(1);
     expect(LinearTransition.overlay(false).config).toEqual({ type: "timing", duration: 300, overlay: false });
   });
+
+  it("asks native to crossfade a shared flight", () => {
+    expect(LinearTransition.duration(350).crossfade().config).toEqual({ type: "timing", duration: 350, crossfade: true });
+    expect(LinearTransition.crossfade().crossfade(false).config.crossfade).toBe(false);
+  });
 });
 
 describe("progress", () => {

@@ -21,7 +21,8 @@
  *     `update(oldView, newView, parentTag)`, `erase(view)` (a Delete);
  *   - `setParentTag(m, tag)`, `setNewView(m, view)`;
  *   - `placeholder(like, tag)`: an empty plain view with `like`'s place and a new tag;
- *   - `shifted(view, dx, dy)`: the view with its frame moved.
+ *   - `shifted(view, dx, dy)`: the view with its frame moved;
+ *   - `withTag(view, tag)`: the view (props, state, frame) with another tag.
  */
 namespace solidnative {
 
@@ -261,6 +262,15 @@ std::vector<typename T::Mutation> keepMovedViews(std::vector<typename T::Mutatio
  *     inserted in the overlay. Where it is comes from the native tree as this class has sent it
  *     (`tree_`): Fabric's mutations name a view's parent and index only when it moves, and a
  *     flattened parent isn't the native one.
+ *   - A tag in `keep` (a view Fabric deletes in this transaction, as it was, its frame in page
+ *     coordinates): a copy of it and its subtree (new tags, the same props and state, from the
+ *     transaction's Deletes) goes in the overlay; Fabric deletes the originals. Updates of the
+ *     tag in later transactions go to the copy, their frames in page coordinates (shifted by
+ *     `pageToOverlay`); in this one, to the original (to hide it where it still draws). A tag in
+ *     `release` deletes the copy. A view flying a shared transition's crossfade out after its
+ *     screen went. A copy, not the view: Android keeps a view in a parent that's under a
+ *     removal transition (react-native-screens starts one on a popped screen's views), so the
+ *     view can't move to the overlay.
  * An overlay created in the same transaction gets its inserts after its own Create and Insert.
  *
  * Every transaction goes through `rewrite`, lifted views or not, so the native tree stays known.
@@ -274,7 +284,7 @@ class OverlayLifts {
 
   /** Nothing lifted. */
   bool empty() const {
-    return lifted_.empty();
+    return lifted_.empty() && kept_.empty();
   }
   /**
    * `tag`'s parent in the native tree: where a lifted view lands, else its parent as sent. Not
@@ -321,8 +331,11 @@ class OverlayLifts {
       const std::vector<std::pair<Tag, View>> &land,
       Offset offset,
       NextTag nextPlaceholder,
-      const std::vector<std::pair<Tag, View>> &liftMounted = {}) {
-    if (lift.empty() && land.empty() && lifted_.empty() && liftMounted.empty()) {
+      const std::vector<std::pair<Tag, View>> &liftMounted = {},
+      const std::vector<std::pair<Tag, View>> &keep = {},
+      const std::vector<Tag> &release = {},
+      std::pair<double, double> pageToOverlay = {0, 0}) {
+    if (lift.empty() && land.empty() && lifted_.empty() && liftMounted.empty() && keep.empty() && kept_.empty()) {
       observe(mutations);
       return;
     }
@@ -379,6 +392,55 @@ class OverlayLifts {
       lifted_[tag] = Lift{parentTag, index, placeholder};
       count_++;
     }
+    // Views Fabric deletes in this transaction, kept: a copy of each, with its subtree, in the
+    // overlay. The views as they were come from the transaction's Deletes. This transaction's
+    // Updates of them still go to them (hiding the original).
+    std::unordered_set<Tag> keptNow;
+    if (!keep.empty()) {
+      std::unordered_map<Tag, View> gone;
+      for (const auto &m : mutations) {
+        if (T::kind(m) == MutationKind::Delete) {
+          gone.emplace(T::tagOf(T::oldView(m)), T::oldView(m));
+        }
+      }
+      for (const auto &[tag, view] : keep) {
+        if (kept_.contains(tag) || !gone.contains(tag)) {
+          continue;
+        }
+        Kept k;
+        std::unordered_map<Tag, Tag> copyOf;
+        // Parents before children: each copy is created, then inserted into its parent's copy.
+        std::vector<Tag> order = {tag};
+        for (size_t n = 0; n < order.size(); n++) {
+          for (auto child : children_of(order[n])) {
+            if (gone.contains(child)) {
+              order.push_back(child);
+            }
+          }
+        }
+        for (auto t : order) {
+          auto copy = T::withTag(t == tag ? view : gone.at(t), nextPlaceholder());
+          copyOf[t] = T::tagOf(copy);
+          out.push_back(T::create(copy));
+          k.copies.push_back(copy);
+        }
+        for (auto t : order) {
+          int index = 0;
+          for (auto child : children_of(t)) {
+            if (copyOf.contains(child)) {
+              out.push_back(T::insert(copyOf.at(t), k.copies[std::find(order.begin(), order.end(), child) - order.begin()], index++));
+            }
+          }
+        }
+        k.pageToOverlay = pageToOverlay;
+        k.last = T::shifted(k.copies[0], pageToOverlay.first, pageToOverlay.second);
+        (overlayNew ? late : out).push_back(T::insert(overlay, *k.last, static_cast<int>(children_.size())));
+        children_.push_back(T::tagOf(*k.last));
+        kept_.emplace(tag, std::move(k));
+        keptNow.insert(tag);
+        count_++;
+      }
+    }
     for (auto &m : mutations) {
       switch (T::kind(m)) {
         case MutationKind::Insert: {
@@ -417,6 +479,13 @@ class OverlayLifts {
           break;
         }
         case MutationKind::Update: {
+          if (auto k = kept_.find(T::tagOf(T::newView(m))); k != kept_.end() && !keptNow.contains(k->first)) {
+            // To the copy, in page coordinates.
+            auto next = T::withTag(T::shifted(T::newView(m), k->second.pageToOverlay.first, k->second.pageToOverlay.second), T::tagOf(*k->second.last));
+            out.push_back(T::update(*k->second.last, next, overlay));
+            k->second.last = next;
+            continue;
+          }
           auto it = lifted_.find(T::tagOf(T::newView(m)));
           if (it != lifted_.end()) {
             if (auto d = offset(it->second.parentTag)) {
@@ -432,6 +501,19 @@ class OverlayLifts {
       out.push_back(std::move(m));
     }
     out.insert(out.end(), std::make_move_iterator(late.begin()), std::make_move_iterator(late.end()));
+    for (auto tag : release) {
+      auto k = kept_.find(tag);
+      if (k == kept_.end()) {
+        continue;
+      }
+      auto at = overlayIndex(T::tagOf(*k->second.last));
+      out.push_back(T::remove(overlay, *k->second.last, at));
+      children_.erase(children_.begin() + at);
+      for (const auto &copy : k->second.copies) {
+        out.push_back(T::erase(copy));
+      }
+      kept_.erase(k);
+    }
     for (const auto &[tag, view] : land) {
       auto it = lifted_.find(tag);
       if (it == lifted_.end()) {
@@ -505,6 +587,13 @@ class OverlayLifts {
     int index; // the placeholder's (Fabric's view of the lifted view's) index in the parent
     View placeholder;
   };
+  /** A kept view's copy in the overlay (`keep`), by the view's tag. */
+  struct Kept {
+    std::vector<View> copies; // the view's first, then its subtree's
+    std::optional<View> last; // the copy as on screen, in the overlay
+    std::pair<double, double> pageToOverlay{0, 0};
+  };
+  std::unordered_map<Tag, Kept> kept_;
   std::unordered_map<Tag, Lift> lifted_;
   std::vector<Tag> children_; // the overlay's children, in order
   // The native tree, as sent: each parent's children, and each child's parent.

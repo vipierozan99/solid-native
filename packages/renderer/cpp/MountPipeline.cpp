@@ -99,7 +99,13 @@ std::optional<MountingTransaction> MountPipeline::pullTransaction(
           nextPlaceholder_ += 10;
           return tag;
         },
-        requests.liftMounted);
+        requests.liftMounted,
+        requests.keep,
+        requests.release,
+        [&]() -> std::pair<double, double> {
+          auto at = origin(overlay);
+          return at ? std::pair<double, double>{-at->x, -at->y} : std::pair<double, double>{0, 0};
+        }());
     stats_.lifted += lifts.liftedCount() - before;
   }
 

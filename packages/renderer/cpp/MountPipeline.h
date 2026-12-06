@@ -80,6 +80,11 @@ struct FabricMutations {
     m.newChildShadowView = view;
   }
   /** A plain empty View: no props of its own, no events, no state, no size. */
+  static View withTag(const View &view, Tag tag) {
+    View copy = view;
+    copy.tag = tag;
+    return copy;
+  }
   static View placeholder(const View &like, Tag tag) {
     View view = like;
     view.tag = tag;
@@ -121,6 +126,13 @@ class MountStage {
      * parent in the shadow tree, and native frames are relative to it.
      */
     std::function<std::optional<Tag>(Tag)> nativeParent;
+    /**
+     * Views Fabric deletes in this transaction to keep drawing in the overlay, with the view as
+     * it was and its frame in page coordinates; their Updates' frames are in page coordinates
+     * too. They and their subtree are deleted when in `release`.
+     */
+    std::vector<std::pair<Tag, ShadowView>> keep;
+    std::vector<Tag> release;
   };
 
   virtual ~MountStage() = default;

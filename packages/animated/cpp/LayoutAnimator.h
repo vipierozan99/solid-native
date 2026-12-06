@@ -86,6 +86,11 @@ class LayoutAnimator : public MountStage,
     bool overlay = true;
     /** Follows progress value `progress` (setProgress) instead of time; -1 for time. */
     int progress = -1;
+    /**
+     * A shared transition: both views fly in the overlay, scaled (not laid out again) to the
+     * flight's rect, the counterpart fading out as this one fades in. Else the view morphs.
+     */
+    bool crossfade = false;
     static Config parse(const folly::dynamic &config);
   };
 
@@ -166,7 +171,10 @@ class LayoutAnimator : public MountStage,
   /** `view`'s Visual; nullopt if it isn't a view. */
   static std::optional<Visual> visualOf(const ShadowView &view);
   /** `view` with the props of `from` and `to` that differ, at `t` (0 to 1) of the way. */
+  ShadowView withRaw(const ShadowView &view, folly::dynamic raw, const ComponentDescriptor &descriptor) const;
   ShadowView withVisual(const ShadowView &view, const Visual &from, const Visual &to, double t, const ComponentDescriptor &descriptor) const;
+  /** `view`, at its own frame, scaled to `rect`'s width and placed at its origin, at `opacity`. */
+  ShadowView scaledTo(const ShadowView &view, const Rect &rect, double opacity, const ComponentDescriptor &descriptor) const;
 
   struct SharedStart {
     Rect rect; // page coordinates
@@ -184,7 +192,21 @@ class LayoutAnimator : public MountStage,
     Channel channels[5]; // x, y, width, height, and progress (0 to 1) for a morph
     /** A shared flight's props besides the frame, from its counterpart's to its own. */
     std::optional<std::pair<Visual, Visual>> morph;
-    const ComponentDescriptor *descriptor = nullptr; // for `morph`'s props
+    const ComponentDescriptor *descriptor = nullptr; // for `morph`'s and `crossfade`'s props
+    /** Crossfading (Config::crossfade): the counterpart flying with it, fading out. */
+    struct Partner {
+      Tag tag;
+      Tag parentTag;
+      ShadowView final; // at its own frame (page coordinates when kept), to land with
+      ShadowView current;
+      Point toPartner; // from this view's parent's coordinates to the partner's
+      bool kept = false; // deleted by Fabric: kept in the overlay until released
+      const ComponentDescriptor *descriptor = nullptr;
+      Float opacity = 1;
+    };
+    bool crossfade = false;
+    std::optional<Partner> partner;
+    Float opacity = 1; // its own, which it fades in to
     /** Progress-driven: the progress update it started at (see `progressOf`). */
     uint64_t armedAt = 0;
   };

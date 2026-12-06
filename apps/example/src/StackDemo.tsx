@@ -65,7 +65,7 @@ function Avatar(props: { id: number; size: number }) {
   return (
     <View
       sharedTransitionTag={`avatar-${props.id}`}
-      sharedTransitionStyle={LinearTransition.duration(350)}
+      sharedTransitionStyle={LinearTransition.duration(350).crossfade()}
       style={{ width: props.size, height: props.size, borderRadius: props.size / 2, backgroundColor: AVATAR_COLORS[props.id % AVATAR_COLORS.length] }}
     />
   );

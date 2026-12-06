@@ -76,18 +76,12 @@ const height = createUIMemo(() => {
   `changedTouches`, ... for touches). A touch on a descendant counts. A non-touch event
   (`topScroll`, ...) with no JS handler of the same name on the node stops there: JS doesn't
   wake for it. With one (`onScroll` next to `onScrollUI`), it goes on to JS too; adding or
-  removing the JS handler later switches this. Touches always go on to JS, whose responder
-  system (`Pressable`) needs the whole sequence.
-- **`pan(config)`**: a one-finger pan recognized from those touch events, on the UI thread:
-  `<View {...pan({ minDistance, axis, onStart, onUpdate, onEnd })} />`, with translation,
-  absolute position and velocity in dp. With `axis: "x"` (or `"y"`) it starts only once the
-  finger has moved `minDistance` (default 10 dp) along that axis, more than across, and fails
-  for the touch if it moves that far across first: a horizontal pan in a vertical list leaves
-  vertical drags to the list. Once started it claims the touch (`claim`, default true), with
-  the native call RN's responder system makes on a grant (`setIsJSResponder`): a parent scroll
-  view can't take it over. Before it starts (under `minDistance`) the parent still can, and
-  then the pan never starts. With `claim: false` the parent can take it at any time, and the
-  pan ends, cancelled.
+  removing the JS handler later switches this. Touches always go on to JS.
+- **Gestures** are `@solid-native/gestures` (docs/gestures.md): a gesture whose callbacks are
+  worklets runs them on the UI thread, through the same event listener. This package's own
+  `pan` was removed for it: one gesture system, in which scroll views and presses take part.
+  `pan({ axis: "x", onStart, onEnd })` is now `createPanGesture({ activeOffsetX: [-10, 10],
+  failOffsetY: [-10, 10], onActivate, onDeactivate })` in a `GestureDetector`.
 - **`ScrollView`** (in `@solid-native/core`): RN's host structure (scroll view and content
   view, with RN's base styles), so far without its JS features (sticky headers, `scrollTo`).
 
@@ -192,6 +186,9 @@ resets the prop and makes the registry forget it.
   wave (red at the low end, blue at the high end), and a `toJS` readout of the wave, rounded,
   follows it. "Spring" moves a box 250 dp with `withSpring` from JS: it overshoots (to 830 px
   for a 677 px target) and settles on the target; "Timing" eases it with `withTiming`.
+The demos below were first recorded with `pan`; they now use `createPanGesture` (rechecks in
+docs/gestures.md, Status).
+
 - **Gestures** (`--es screen gestures`, `src/GesturesDemo.tsx`): a list's `onScrollUI` shrinks
   the header above it from 160 to 56 dp over the first 300 dp of scroll (420 → 327 → 147 px on
   screen), also while JS is blocked for 3 s. A card follows a `pan` (dragged by 390 × 450 px,

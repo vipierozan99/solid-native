@@ -9,7 +9,6 @@ import { RegistryLeak } from "./RegistryLeak";
 import { BoxesBench } from "./BoxesBench";
 import { ListBench } from "./ListBench";
 import { findDemo, Playground } from "./Playground";
-import { RnghSpike } from "./RnghSpike";
 
 /**
  * The registered component. Its props are the launch intent's string extras (MainActivity), e.g.
@@ -40,7 +39,6 @@ export function Root(props: RootProps) {
   if (props.screen === "frame") return <SameFrame mode={props.scenario} />;
   if (props.screen === "leak") return <RegistryLeak mode={props.scenario} />;
   if (props.screen === "boxes") return <BoxesBench n={props.scenario} />;
-  if (props.screen === "rngh") return <RnghSpike />;
   if (props.screen === "listbench") return <ListBench n={props.scenario} />;
   // A demo by its id (Playground.tsx), opened in the playground so Back leads to the menu; else the menu.
   return <Playground initial={findDemo(props.screen)} />;

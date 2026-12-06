@@ -1,7 +1,8 @@
 import { createSignal, For } from "solid-js";
 import { scheduleOnRN } from "react-native-worklets";
 import { Pressable, ScrollView, Text, View } from "@solid-native/core";
-import { createUIValue, pan, withSpring, withTiming } from "@solid-native/animated";
+import { createUIValue, withSpring, withTiming } from "@solid-native/animated";
+import { createPanGesture, GestureDetector } from "@solid-native/gestures";
 
 /** How far an open row slides, showing its Delete button; dp. */
 const OPEN = -96;
@@ -9,8 +10,8 @@ const OPEN = -96;
 const REMOVE_AT = -200;
 
 /**
- * Swipe rows (architecture §13, M3's demo): each row of a vertical list has a horizontal `pan`
- * (`axis: "x"`), so vertical drags still scroll the list. Swipe a row left: let go past 48 dp
+ * Swipe rows (architecture §13, M3's demo): each row of a vertical list has a horizontal pan
+ * gesture (`activeOffsetX`, `failOffsetY`), so vertical drags still scroll the list. Swipe a row left: let go past 48 dp
  * and it stays open on its Delete button; past 200 dp, or flung, it slides out and is removed
  * from the JS list (the animation's callback calls JS with `scheduleOnRN`). Launch with
  * `--es screen swipe`.
@@ -35,9 +36,11 @@ function SwipeRow(props: { id: number; onRemove: (id: number) => void }) {
   const from = createUIValue(0);
   const id = props.id;
   const removeRow = () => props.onRemove(id);
-  const swipe = pan({
-    axis: "x",
-    onStart: () => {
+  const swipe = createPanGesture({
+    // Horizontal: vertical drags fail it, and scroll the list.
+    activeOffsetX: [-10, 10],
+    failOffsetY: [-10, 10],
+    onActivate: () => {
       "worklet";
       // Picks the row up where it is, open or mid-animation.
       from.set(x());
@@ -46,7 +49,7 @@ function SwipeRow(props: { id: number; onRemove: (id: number) => void }) {
       "worklet";
       x.set(Math.min(0, from() + event.translationX));
     },
-    onEnd: (event) => {
+    onDeactivate: (event) => {
       "worklet";
       const at = x();
       if (at < REMOVE_AT || event.velocityX < -1500) {
@@ -72,20 +75,21 @@ function SwipeRow(props: { id: number; onRemove: (id: number) => void }) {
       >
         <Text style={{ color: "white", fontWeight: "600" }}>Delete</Text>
       </Pressable>
-      <View
-        style={{
-          flex: 1,
-          justifyContent: "center",
-          paddingHorizontal: 16,
-          backgroundColor: "white",
-          borderBottomWidth: 1,
-          borderColor: "#e2e8f0",
-          transform: [{ translateX: x }],
-        }}
-        {...swipe}
-      >
-        <Text>Row {id} · swipe left</Text>
-      </View>
+      <GestureDetector gesture={swipe}>
+        <View
+          style={{
+            flex: 1,
+            justifyContent: "center",
+            paddingHorizontal: 16,
+            backgroundColor: "white",
+            borderBottomWidth: 1,
+            borderColor: "#e2e8f0",
+            transform: [{ translateX: x }],
+          }}
+        >
+          <Text>Row {id} · swipe left</Text>
+        </View>
+      </GestureDetector>
     </View>
   );
 }

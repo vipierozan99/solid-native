@@ -8,6 +8,7 @@ import { KitDemo } from "./KitDemo";
 import { AnimatedDemo } from "./AnimatedDemo";
 import { GesturesDemo } from "./GesturesDemo";
 import { SwipeDemo } from "./SwipeDemo";
+import { ArbitrationDemo } from "./ArbitrationDemo";
 import { MotionDemo } from "./MotionDemo";
 import { SheetDemo } from "./SheetDemo";
 import { GalleryDemo } from "./GalleryDemo";
@@ -110,14 +111,20 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
       {
         id: "gestures",
         title: "Scroll and pan",
-        detail: "onScrollUI collapsing header, a pan that springs back with its velocity, a pan that claims its touch from the list",
+        detail: "onScrollUI collapsing header, a pan gesture that springs back with its velocity, and one inside the list that wins over its scroll",
         render: () => <GesturesDemo />,
       },
       {
         id: "swipe",
         title: "Swipe rows",
-        detail: "pan({ axis: \"x\" }) in a vertical list: open on Delete, or swipe out and remove the row from JS",
+        detail: "A horizontal pan gesture (failOffsetY) in a vertical list: open on Delete, or swipe out and remove the row from JS",
         render: () => <SwipeDemo />,
+      },
+      {
+        id: "arbitration",
+        title: "Arbitration",
+        detail: "Presses, a switch and swipes in a scrolling list, pressable text spans, a pan in a modal: one gesture system",
+        render: () => <ArbitrationDemo />,
       },
       {
         id: "motion",
@@ -128,7 +135,7 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
       {
         id: "sheet",
         title: "Bottom sheet",
-        detail: "A pan with snap points and springs, a backdrop dimmed by a UI memo, and the snap index sent to JS with toJS",
+        detail: "A pan gesture with snap points and springs, a backdrop dimmed by a UI memo, and the snap index sent to JS with toJS",
         render: () => <SheetDemo />,
       },
       {

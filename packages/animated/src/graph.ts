@@ -40,8 +40,6 @@ export interface UIApplier {
   unlisten(target: object, type: string): void;
   /** The next event native queued for `dispatchNative`, or undefined. */
   takeEvent(): UIEventRecord | undefined;
-  /** Makes the node JS's responder, blocking native ones (parent scroll views), or clears it. */
-  setResponder(target: object, on: boolean): void;
   /**
    * Sets a text input's text and selection from the UI thread (its `setTextAndSelection`
    * command, queued for the next frame, before it's drawn). `eventCount` is the change event's:
@@ -122,8 +120,6 @@ export interface UIGraph {
   dispatch(event: UIEventRecord): void;
   /** Runs the handlers of the events native queued; native calls it when events arrive. */
   dispatchNative(): void;
-  /** Makes node `tag` (one with UI event handlers) JS's responder, or clears it. */
-  setResponder(tag: number, on: boolean): void;
   /** Sets the text of node `tag` (a text input with UI event handlers); see `UIApplier.setText`. */
   setText(tag: number, eventCount: number, text: string, start: number, end: number): void;
   /** Lays out node `tag` (one with UI event handlers) again at the next frame; see `UIApplier.relayout`. */
@@ -656,11 +652,6 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     for (let event = applier.takeEvent(); event !== undefined; event = applier.takeEvent()) dispatch(event);
   }
 
-  function setResponder(tag: number, on: boolean): void {
-    const entry = handlers.get(tag);
-    if (entry) applier.setResponder(entry.target, on);
-  }
-
   function setText(tag: number, eventCount: number, text: string, start: number, end: number): void {
     const entry = handlers.get(tag);
     if (entry) applier.setText(entry.target, eventCount, text, start, end);
@@ -774,7 +765,6 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     // Native runs it on the UI runtime when events arrive; a handler's sets flush when the
     // runtime drains its microtasks, right after.
     dispatchNative,
-    setResponder,
     setText,
     relayout,
     get size() {

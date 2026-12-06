@@ -1,9 +1,9 @@
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import { scheduleOnRN } from "react-native-worklets";
 import { Pressable, Text, View } from "@solid-native/core";
+import { createPanGesture, GestureDetector } from "@solid-native/gestures";
 import {
   createUIValue,
-  pan,
   withRepeat,
   withTiming,
   FadeIn,
@@ -214,9 +214,10 @@ function InteractiveTab(props: { auto: boolean }) {
   const toggle = () => setOpen(!open());
   const progress = createUIValue(1);
   const transition = LinearTransition.progress(progress);
-  const drag = pan({
-    axis: "y",
-    onStart: () => {
+  const drag = createPanGesture({
+    activeOffsetY: [-10, 10],
+    failOffsetX: [-10, 10],
+    onActivate: () => {
       "worklet";
       progress.set(0);
       scheduleOnRN(toggle);
@@ -225,7 +226,7 @@ function InteractiveTab(props: { auto: boolean }) {
       "worklet";
       progress.set(Math.min(Math.abs(event.translationY) / 200, 1));
     },
-    onEnd: () => {
+    onDeactivate: () => {
       "worklet";
       if (progress() > 0.4) progress.set(withTiming(1, { duration: 200 }));
       else
@@ -249,13 +250,14 @@ function InteractiveTab(props: { auto: boolean }) {
   return (
     <View style={{ flex: 1, paddingHorizontal: 12 }}>
       <Text style={{ marginBottom: 8, color: "#4a5568" }}>Drag the card up or down</Text>
-      <View
-        {...drag}
-        layout={transition}
-        style={{ height: open() ? 320 : 100, borderRadius: 12, backgroundColor: "#3182ce", padding: 16, overflow: "hidden" }}
-      >
-        <Text style={{ color: "white", fontSize: 20 }}>{open() ? "Open" : "Closed"}</Text>
-      </View>
+      <GestureDetector gesture={drag}>
+        <View
+          layout={transition}
+          style={{ height: open() ? 320 : 100, borderRadius: 12, backgroundColor: "#3182ce", padding: 16, overflow: "hidden" }}
+        >
+          <Text style={{ color: "white", fontSize: 20 }}>{open() ? "Open" : "Closed"}</Text>
+        </View>
+      </GestureDetector>
       <View layout={transition} style={{ marginTop: 12, height: 80, borderRadius: 12, backgroundColor: "#a0aec0" }} />
     </View>
   );

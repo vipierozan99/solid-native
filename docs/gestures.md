@@ -5,8 +5,7 @@ Solid through `@solid-native/gestures`. Every built-in interactive component (`P
 `ScrollView`, `<Text onPress>`, `Switch`) is a gesture in that system, so they all arbitrate
 with each other, and with your gestures, in one place: natively.
 
-This page is the plan and the design record. Sections marked *(plan)* describe work in
-progress; the status table at the end says what's done.
+This page is the design record; the status table at the end says what's done and checked.
 
 [react-native-gesture-handler]: https://docs.swmansion.com/react-native-gesture-handler/
 
@@ -148,38 +147,56 @@ const tap = createTapGesture({ numberOfTaps: 2, onActivate: () => setLiked(true)
 - `GestureDetector` takes one gesture (single or composed) and one child.
 - `GestureStateManager.activate/fail/deactivate(handlerTag)` for manual activation.
 
-### Built-ins on top *(plan)*
+### Built-ins on top
 
-- **Pressable**: a LongPress gesture that never activates on its own (`minDuration` and
-  `maxDistance` at INT32_MAX), as RNGH's `StatefulPressable` does: its touch events drive a
-  press state machine (press in after `unstable_pressDelay`, press out when the finger leaves
-  the retention rect and back in when it returns, long press after `delayLongPress`). If any
-  other gesture activates (a scroll, a swipe), RNGH cancels it, and the press ends without
-  `onPress`. The touch stays with RNGH's recognizers, so a press can't fire after a pan has
-  taken over.
-- **ScrollView**: its scroll view is the only child of a detector holding a Native gesture
-  (yours, through `gesture`, or its own). RNGH's Native handler is what makes a native scroll
-  view a gesture other gestures can relate to.
-- **Text onPress**: an intercepting detector on the outer text, and a virtual child
-  (`virtualChildren: [{viewTag, handlerTags}]`) per nested span that has a handler; RNGH hit
-  tests the spans natively. A Text with `onPress` and no nested pressable spans gets a plain
-  detector.
-- **Modal**: the content view is RNGH's root view on Android.
-- **Switch**: a Native gesture with `disallowInterruption`, replacing its responder props.
+- **Pressable** (`createPress` in `packages/core/src/press.ts`): a Tap gesture that never fails
+  on its own (`maxDuration` at INT32_MAX, `shouldCancelWhenOutside: false`). Its begin and
+  touch events drive RN's press state machine: press in after `unstable_pressDelay`, press out
+  when the finger leaves the retention rect and back in when it returns, long press after
+  `delayLongPress`, a 130 ms minimum pressed state. The tap recognizing on release is
+  `onPress`. If any other gesture activates (a scroll, a swipe, a switch), RNGH cancels the
+  tap and the press ends without `onPress`: a press can't fire after something else took the
+  touch. `simultaneousWith`, `requireToFail` and `block` props relate it to your gestures.
+- **Nested presses**: RNGH begins every tap under the finger, so a pressable inside another
+  would press both. Each press provides a scope to the presses inside it; one that begins makes
+  the ones around it yield for that touch, whichever began first. Only the innermost presses,
+  as with RN's responder.
+- **ScrollView**: the scroll view is the only child of a detector with a Native gesture (yours,
+  through `gesture`, or `createScrollGesture()`), with `disallowInterruption` and
+  `shouldCancelWhenOutside: false` (spike findings). On Android with a `RefreshControl`, the
+  detector's child is the refresh layout, and RNGH attaches the gesture to the scroll view in
+  it; the refresh layout gets a Native gesture of its own, as a virtual child, which blocks the
+  scroll's, as RNGH's `RefreshControl` does (RNGH fails it once the list scrolls).
+- **Text onPress**: an intercepting detector around the outer text, and a virtual child
+  (`virtualChildren: [{viewTag, handlerTags}]`) per nested span with a press handler: RNGH hit
+  tests the spans natively. The detector is there only while the text or one of its spans
+  presses.
+- **Modal**: its content is in a root view of its own (a separate native window).
+- **Switch**: a Native gesture that activates on touch (`shouldActivateOnStart`,
+  `disallowInterruption`), so a scroll or swipe around doesn't take its drag.
+- **Every surface** renders in a root view, the dev overlay included (decision 4).
 
-### What changes elsewhere *(plan)*
+### What changed elsewhere
 
 - `@solid-native/animated`'s `pan` and the `setResponder` path it used are removed; its demos
-  move to `createPanGesture`.
+  use `createPanGesture`.
 - `@solid-native/core` depends on `@solid-native/gestures`, which peers on
-  `react-native-gesture-handler` `~3.5.1`. Apps (and the template) add RNGH; Expo Go ships it.
-- The test harness gets a fake RNGH module (`@solid-native/gestures/testing`): it records
-  handlers, configs and relations, and emits state changes and touches through the detector,
-  as native would.
+  `react-native-gesture-handler` `~3.5.1`, as a peer (like the renderer): apps (and the
+  template) list `@solid-native/gestures` and RNGH themselves, and autolinking builds RNGH's
+  native side. Expo Go isn't supported anyway (docs/dx.md); a development build includes RNGH
+  like any native dependency.
+- The test harness has a fake RNGH module (`@solid-native/gestures/testing`,
+  `FakeGestureHandler`), installed for every test file. It records handlers, configs and
+  relations, and emits state changes and touches through the detectors, as native would:
+  `gh.press(node)`, `gh.pressIn(node)` / `gh.release(node)`, `gh.setState(tag, state, data)`,
+  `gh.update`, `gh.touches`. A protocol test pins the hashes of the RNGH files this package
+  mirrors (specs, states, event handler, config whitelist), so an RNGH upgrade fails it until
+  someone reviews the diff.
 
 ## Spike findings
 
-Run on the Android emulator (`--es screen rngh`), RNGH 3.5.1, driven by hand:
+Run on the Android emulator, RNGH 3.5.1, driven by hand through its module and host
+components (the spike screen, since replaced by `--es screen arbitration`):
 
 - A pan with `dispatchesReanimatedEvents: true` and an `onGestureHandlerReanimatedStateChangeUI`
   / `...EventUI` worklet on the detector drags a box on the UI thread; the events are consumed
@@ -194,6 +211,39 @@ Run on the Android emulator (`--es screen rngh`), RNGH 3.5.1, driven by hand:
   sets both.
 - A horizontal pan in a vertical list should also have `failOffsetY`, so it fails (and lets the
   list have the touch) as soon as the drag is vertical.
+
+## Device checks
+
+Android emulator, release build, `--es screen arbitration` (`src/ArbitrationDemo.tsx`): rows of a
+`ScrollView`, each a horizontal pan holding a `Pressable` and a `Switch`.
+
+- A tap on a row pressed it; a tap on each of two `<Text onPress>` spans inside one paragraph
+  pressed that span.
+- A horizontal swipe on a row moved it and logged the swipe, with no press.
+- A tap on a row's switch toggled it, with no press of the row around it.
+- A vertical drag starting on a row scrolled the list (632 px for a 600 px drag, with momentum),
+  with neither a press nor a swipe.
+- In a `Modal`, a card on a pan followed the finger and sprang back; JS heard the drop
+  (`scheduleOnRN`).
+
+The demos moved off `pan` (docs/animated.md) behave as before: swipe rows open slowly, go on a
+fast swipe, and Delete removes an open row; the card inside the gestures demo's list drags
+without scrolling it; the sheet snaps to half, opens on a flick, and closes on a backdrop tap;
+the interactive transition card follows its drag and finishes open past 40%.
+
+Found on the way, both invisible to unit tests, which load the TypeScript as it is:
+
+- **Metro's inline requires make re-exports lazy.** The package's index re-exported the root
+  view module, whose top level registered the surface wrapper: requiring the index never ran
+  it, and no surface had a root view (so nothing but native views recognized). The index now
+  calls `installRootView()`. A detector rendering with no root view warns in dev.
+- **The worklets plugin turns a worklet into a factory called at module load** with what it
+  closes over, so a worklet using one declared after it gets `undefined`. The event router
+  used two helpers declared below it. `test/worklets.test.ts` compiles the package's worklet
+  modules with the plugin and runs them.
+- The renderer requires `@solid-native/gestures` optionally, and from `packages/renderer` the
+  app's packages didn't resolve (workspace links; pnpm's store would be the same).
+  `withSolidNative` adds the app's node_modules to Metro's lookup paths.
 
 ## Decisions
 
@@ -237,14 +287,35 @@ Run on the Android emulator (`--es screen rngh`), RNGH 3.5.1, driven by hand:
 - **Alternative: document `GestureHandlerRootView`.** Rejected: forgetting it (or forgetting it
   in a modal) silently breaks every gesture, which is RNGH's most common support issue.
 
+### 5. A press is a Tap that never fails, not a LongPress that never activates
+
+- **Chosen:** a Tap with `maxDuration` at INT32_MAX. RNGH activates and ends it when the finger
+  lifts without another gesture having taken the touch: that is exactly `onPress`, so the
+  press reads it from the gesture's own state (`onActivate`), and a cancel is `onFinalize`
+  without it.
+- **Alternative: RNGH's `StatefulPressable` approach**, a LongPress that never activates, with
+  the press read from raw touch events (up = press). Rejected: whether an up is a press then
+  depends on the press logic tracking cancels itself; with a Tap, RNGH's arbitration decides it.
+  Both keep the touch with RNGH, so a press can't fire late.
+
+### 6. Nested presses: a scope, not relations
+
+- **Chosen:** each press provides a scope (context) to presses inside it; a press that begins
+  makes the presses around it yield for that touch.
+- **Alternative: relations** (`requireToFail` from the outer tap to every inner one). Rejected:
+  the outer press would wait for the inner taps to fail before it presses in, so its pressed
+  state would show late, and the relations would have to follow every mount and unmount inside.
+- **Alternative: `exclusive` between parent and child.** Same delay, and composition only works
+  inside one detector.
+
 ## Status
 
 | Step | State |
 |---|---|
 | Plan (this page) | done |
-| Spike: RNGH in the example app, a UI-thread pan and a JS tap through raw host components (`apps/example/src/RnghSpike.tsx`) | done, Android |
-| `@solid-native/gestures`: gestures, relations, composition, detector, root view, testing fake, protocol test | |
-| Core: Pressable, ScrollView, Text onPress, Modal, Switch on gestures | |
-| Remove `pan`; move demos | |
-| Device checks: press in a horizontal pan in a ScrollView, Text onPress spans, a gesture in a Modal | |
-| Template and docs | |
+| Spike: RNGH in the example app, a UI-thread pan and a JS tap through raw host components | done, Android (then removed) |
+| `@solid-native/gestures`: gestures, relations, composition, detector, root view, testing fake, protocol test | done |
+| Core: Pressable, ScrollView, Text onPress, Modal, Switch on gestures | done |
+| Remove `pan`; move demos | done |
+| Device checks: press in a horizontal pan in a ScrollView, Text onPress spans, a gesture in a Modal | done, Android |
+| Template and docs | done |

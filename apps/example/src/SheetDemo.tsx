@@ -1,6 +1,7 @@
 import { For } from "solid-js";
 import { Pressable, Text, View } from "@solid-native/core";
-import { createUIMemo, createUIValue, interpolate, pan, toJS, withSpring } from "@solid-native/animated";
+import { createUIMemo, createUIValue, interpolate, toJS, withSpring } from "@solid-native/animated";
+import { createPanGesture, GestureDetector } from "@solid-native/gestures";
 import { Button, Row, styles } from "./App";
 
 const SHEET = 560;
@@ -10,7 +11,7 @@ const NAMES = ["closed", "half", "open"];
 const SPRING = { damping: 24, stiffness: 240 };
 
 /**
- * A bottom sheet on the UI thread: a `pan` drags it, and on release it springs to the snap point
+ * A bottom sheet on the UI thread: a pan gesture drags it, and on release it springs to the snap point
  * nearest to where its velocity is taking it. The backdrop dims with a UI memo of its position;
  * JS hears only the snap index (`toJS`), which turns the backdrop's touches on and off. Drags and
  * springs don't wait for JS: try it with "Block JS 3 s". Launch with `--es screen sheet`.
@@ -27,9 +28,10 @@ export function SheetDemo() {
     snap.set(i);
     y.set(withSpring(SNAPS[i]!, { ...SPRING, velocity }));
   };
-  const drag = pan({
-    axis: "y",
-    onStart: () => {
+  const drag = createPanGesture({
+    activeOffsetY: [-10, 10],
+    failOffsetX: [-10, 10],
+    onActivate: () => {
       "worklet";
       from.set(y());
       // Caught mid-spring: hold it where it is.
@@ -41,7 +43,7 @@ export function SheetDemo() {
       // Past the top it resists: a third of the finger's travel.
       y.set(raw < 0 ? raw / 3 : Math.min(raw, SNAPS[0]!));
     },
-    onEnd: (event) => {
+    onDeactivate: (event) => {
       "worklet";
       // Where it's heading: 150 ms more at the release velocity.
       const projected = y() + event.velocityY * 0.15;
@@ -88,37 +90,38 @@ export function SheetDemo() {
       >
         <View style={{ flex: 1, backgroundColor: "black", opacity: dim }} />
       </Pressable>
-      <View
-        testID="sheet"
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          // 200 more below the screen: what shows when it's pulled past the top.
-          bottom: -200,
-          height: SHEET + 200,
-          borderTopLeftRadius: 20,
-          borderTopRightRadius: 20,
-          backgroundColor: "white",
-          paddingHorizontal: 20,
-          transform: [{ translateY: y }],
-        }}
-        {...drag}
-      >
-        <View style={{ alignSelf: "center", width: 40, height: 5, borderRadius: 3, backgroundColor: "#cbd5e0", marginVertical: 10 }} />
-        <Text style={{ fontSize: 20, fontWeight: "600", color: "#111", marginBottom: 8 }}>Drag me</Text>
-        <Text style={styles.muted}>
-          Snaps to closed, half and open; a flick carries it to the next one. Tap the dimmed
-          backdrop to close.
-        </Text>
-        <For each={["Share", "Duplicate", "Move to folder", "Rename", "Delete"]}>
-          {(label) => (
-            <View style={{ height: 52, justifyContent: "center", borderBottomWidth: 1, borderColor: "#edf2f7" }}>
-              <Text style={{ fontSize: 17, color: label === "Delete" ? "#c53030" : "#111" }}>{label}</Text>
-            </View>
-          )}
-        </For>
-      </View>
+      <GestureDetector gesture={drag}>
+        <View
+          testID="sheet"
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            // 200 more below the screen: what shows when it's pulled past the top.
+            bottom: -200,
+            height: SHEET + 200,
+            borderTopLeftRadius: 20,
+            borderTopRightRadius: 20,
+            backgroundColor: "white",
+            paddingHorizontal: 20,
+            transform: [{ translateY: y }],
+          }}
+        >
+          <View style={{ alignSelf: "center", width: 40, height: 5, borderRadius: 3, backgroundColor: "#cbd5e0", marginVertical: 10 }} />
+          <Text style={{ fontSize: 20, fontWeight: "600", color: "#111", marginBottom: 8 }}>Drag me</Text>
+          <Text style={styles.muted}>
+            Snaps to closed, half and open; a flick carries it to the next one. Tap the dimmed
+            backdrop to close.
+          </Text>
+          <For each={["Share", "Duplicate", "Move to folder", "Rename", "Delete"]}>
+            {(label) => (
+              <View style={{ height: 52, justifyContent: "center", borderBottomWidth: 1, borderColor: "#edf2f7" }}>
+                <Text style={{ fontSize: 17, color: label === "Delete" ? "#c53030" : "#111" }}>{label}</Text>
+              </View>
+            )}
+          </For>
+        </View>
+      </GestureDetector>
     </View>
   );
 }

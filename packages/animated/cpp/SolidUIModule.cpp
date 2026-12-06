@@ -58,7 +58,7 @@ AnimationMutation mutation(const Target &target, folly::dynamic props, bool viaC
 
 /**
  * `apply(updates, commit)` and `collect(surfaces, updates)`, called by the UI graph (and
- * `listen`, `unlisten`, `takeEvent`, `setResponder`, `setText`, `relayout` for UI-thread events, below) (src/graph.ts, UIApplier). Each update is
+ * `listen`, `unlisten`, `takeEvent`, `setText`, `relayout` for UI-thread events, below) (src/graph.ts, UIApplier). Each update is
  * `[target, props, layout]`, with props as raw props, which reach the view on both of the
  * backend's paths (Android's mount ignores typed non-layout props on the commit path;
  * docs/ui-thread-spike.md, "Same frame").
@@ -110,16 +110,6 @@ class Applier : public jsi::HostObject {
             if (auto animator = LayoutAnimator::current()) {
               animator->setProgress(static_cast<int>(args[0].asNumber()), args[1].asNumber());
             }
-            return jsi::Value::undefined();
-          });
-    }
-    if (property == "setResponder") {
-      return jsi::Function::createFromHostFunction(
-          rt, name, 2, [state = state_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
-            if (count < 2) {
-              throw jsi::JSError(rt, "setResponder(target, on): expected two arguments");
-            }
-            state->setResponder(*args[0].asObject(rt).getHostObject<Target>(rt), args[1].getBool());
             return jsi::Value::undefined();
           });
     }
@@ -242,17 +232,6 @@ class Applier : public jsi::HostObject {
       it->second.types.erase(type);
       if (it->second.types.empty()) {
         listening.erase(it);
-      }
-    }
-
-    /**
-     * Makes the node JS's responder, blocking native ones (a parent scroll view can't take the
-     * touch), or clears it: what RN's responder system does on a grant, through the same
-     * UIManager call (Android: `requestDisallowInterceptTouchEvent`, applied at the next frame).
-     */
-    void setResponder(const Target &target, bool on) {
-      if (auto node = currentNode(target)) {
-        uiManager->setIsJSResponder(node, on, true);
       }
     }
 

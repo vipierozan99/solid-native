@@ -276,7 +276,7 @@ function SwipeRow(props: { contact: Contact }) {
 
   const pan = createPanGesture({
     onUpdate: (e) => { "worklet"; x.set(e.translationX); },
-    onEnd: (e) => {
+    onDeactivate: (e) => {
       "worklet";
       if (e.translationX < -120) {
         x.set(withSpring(-400));
@@ -294,9 +294,11 @@ function SwipeRow(props: { contact: Contact }) {
   });
 
   return (
-    <View gesture={pan} style={{ transform: [{ translateX: x }], opacity }}>
-      <Text>{props.contact.name}</Text>
-    </View>
+    <GestureDetector gesture={pan}>
+      <View style={{ transform: [{ translateX: x }], opacity }}>
+        <Text>{props.contact.name}</Text>
+      </View>
+    </GestureDetector>
   );
 }
 ```
@@ -369,7 +371,7 @@ function SwipeRow(props: { contact: Contact }) {
 
 - UI graph on `react-native-worklets`: `createUIValue`, `createUIMemo`, `toUI`, `toJS`, `withSpring`, `withTiming`, `withDecay`.
 - Layout vs non-layout prop routing per frame.
-- Gesture API over react-native-gesture-handler's native recognizers.
+- Gestures: `@solid-native/gestures`, a Solid API over react-native-gesture-handler's native recognizers, which core's built-ins use too (docs/gestures.md).
 - Entering/exiting, layout and shared transitions: docs/transitions.md (Android so far).
 - Babel plugin: worklet transform + compile-time error when a JS signal is captured in a worklet.
 
@@ -420,7 +422,7 @@ function SwipeRow(props: { contact: Contact }) {
 
 1. **M1, prove the pipeline (Strategy A).** One surface, `View`/`Text`, events via own dispatcher, one batched `completeRoot` per flush. Counter + list update correctly.
 2. **M2, C++ binding (Strategy B).** Mutable handles, single commit per flush, event loop alignment, sync flush for discrete events and layout reads. Profile against M1.
-3. **M3, UI graph.** Worklets-based `createUIValue`/`createUIMemo`, non-layout fast path, layout batching, commit hook. Swipe row + collapsing header demo. *Built on Android (docs/animated.md): the graph, `toJS`, timing and spring animations, colors, UI-thread scroll and touch handlers with a pan, and the §9.3 Babel check. Collapsing header, drag and swipe-row demos run on the emulator; iOS unbuilt.*
+3. **M3, UI graph.** Worklets-based `createUIValue`/`createUIMemo`, non-layout fast path, layout batching, commit hook. Swipe row + collapsing header demo. *Built on Android (docs/animated.md): the graph, `toJS`, timing and spring animations, colors, UI-thread scroll and touch handlers, and the §9.3 Babel check; gestures since moved to RNGH (docs/gestures.md). Collapsing header, drag and swipe-row demos run on the emulator; iOS unbuilt.*
 4. **M4, TextInput.** UI-thread `format`, native-owned text. *Built on Android (docs/textinput.md): `TextInput` in core with commands, `format` run on the UI thread in the change event and written back before the next frame; the raw keystroke was never drawn on the emulator. iOS unbuilt.*
 5. **M5, lists.** Recycling list primitive. *Built (docs/list.md): `List` in core, plain Solid over `ScrollView`, recycling row slots between two spacers, measured or fixed heights, `onEndReached`, `scrollToIndex`. Checked on the Android emulator.*
 6. **M6, DX.** Metro config, fast refresh, error overlay, CLI template, Expo prebuild and modules (docs/dx.md).

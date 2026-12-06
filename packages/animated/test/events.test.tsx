@@ -4,7 +4,6 @@ import { render } from "@solid-native/renderer";
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
 import { ScrollView, TextInput, View } from "@solid-native/core";
 import { createUIValue, type UIValue } from "../src/core";
-import { pan, type PanEvent } from "../src/gestures";
 import { installTestUIThread, type TestUIThread } from "../src/testing";
 
 const ROOT = 11;
@@ -80,91 +79,6 @@ describe("UI-thread events", () => {
     });
     expect(ui.listening.at(-1)).toEqual(["unlisten", list.tag, "topScroll"]);
     expect(ui.graph.size.listening).toBe(0);
-  });
-
-  it("recognizes a pan from touches, past minDistance, with velocity", async () => {
-    let x!: UIValue<number>;
-    const seen: string[] = [];
-    await mount(() => {
-      x = createUIValue(0);
-      return (
-        <View
-          testID="card"
-          style={{ transform: [{ translateX: x }] }}
-          {...pan({
-            minDistance: 10,
-            onStart: () => void seen.push("start"),
-            onUpdate: (e: PanEvent) => x.set(e.translationX),
-            onEnd: (e: PanEvent, cancelled: boolean) => void seen.push(`end ${e.translationX} ${e.velocityX} ${cancelled}`),
-          })}
-        />
-      );
-    });
-    const card = fabric.findByTestID(ROOT, "card").tag;
-    expect(ui.listening.map(([, , type]) => type).sort()).toEqual([
-      "topTouchCancel",
-      "topTouchEnd",
-      "topTouchMove",
-      "topTouchStart",
-    ]);
-
-    ui.emit(card, "topTouchStart", touch(1, 100, 100, 0));
-    ui.emit(card, "topTouchMove", touch(1, 105, 100, 16));
-    expect(seen).toEqual([]);
-    ui.emit(card, "topTouchMove", touch(1, 120, 100, 32));
-    ui.emit(card, "topTouchMove", touch(1, 140, 100, 48));
-    await tick();
-    expect(lastApplied("transform")).toEqual([{ translateX: 40 }]);
-    ui.emit(card, "topTouchEnd", touch(1, 140, 100, 64));
-    expect(seen).toEqual(["start", "end 40 1250 false"]);
-    // Claimed when it started (past minDistance), released at the end; touches always reach JS.
-    expect(ui.responder).toEqual([
-      [card, true],
-      [card, false],
-    ]);
-    expect(ui.listening.every(([, , , consume]) => consume === false)).toBe(true);
-
-    // Another finger's events don't move it; a new touch starts over.
-    ui.emit(card, "topTouchStart", touch(2, 0, 0, 100));
-    ui.emit(card, "topTouchCancel", touch(3, 50, 0, 116));
-    ui.emit(card, "topTouchMove", touch(2, 30, 0, 132));
-    ui.emit(card, "topTouchCancel", touch(2, 30, 0, 148));
-    expect(seen.at(-1)).toBe("end 30 937.5 true");
-  });
-
-  it("with an axis, starts only along it and fails for the touch when it moves across first", async () => {
-    const seen: string[] = [];
-    await mount(() => (
-      <View
-        testID="row"
-        {...pan({
-          axis: "x",
-          onStart: (e: PanEvent) => void seen.push(`start ${e.translationX}`),
-          onEnd: (e: PanEvent) => void seen.push(`end ${e.translationX}`),
-        })}
-      />
-    ));
-    const row = fabric.findByTestID(ROOT, "row").tag;
-
-    // Mostly vertical: fails at 10 dp across, and stays failed when it then moves sideways.
-    ui.emit(row, "topTouchStart", touch(1, 100, 100, 0));
-    ui.emit(row, "topTouchMove", touch(1, 104, 112, 16));
-    ui.emit(row, "topTouchMove", touch(1, 160, 112, 32));
-    ui.emit(row, "topTouchEnd", touch(1, 160, 112, 48));
-    expect(seen).toEqual([]);
-    expect(ui.responder).toEqual([]);
-
-    // Mostly horizontal: starts at the default 10 dp along x.
-    ui.emit(row, "topTouchStart", touch(2, 100, 100, 100));
-    ui.emit(row, "topTouchMove", touch(2, 106, 103, 116));
-    expect(seen).toEqual([]);
-    ui.emit(row, "topTouchMove", touch(2, 88, 104, 132));
-    ui.emit(row, "topTouchEnd", touch(2, 60, 104, 148));
-    expect(seen).toEqual(["start -12", "end -40"]);
-    expect(ui.responder).toEqual([
-      [row, true],
-      [row, false],
-    ]);
   });
 
   it("formats a TextInput's text on the UI thread, and JS gets the same text without a write of its own", async () => {

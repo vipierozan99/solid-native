@@ -1,10 +1,10 @@
 import { For } from "solid-js";
 import { Text, View } from "@solid-native/core";
+import { createPanGesture, GestureDetector } from "@solid-native/gestures";
 import {
   createUIMemo,
   createUIValue,
   Easing,
-  pan,
   toJS,
   withDecay,
   withDelay,
@@ -54,8 +54,8 @@ export function MotionDemo() {
   const fromY = createUIValue(0);
   const BOUND_X = 130;
   const BOUND_Y = 110;
-  const fling = pan({
-    onStart: () => {
+  const fling = createPanGesture({
+    onActivate: () => {
       "worklet";
       // Catch it mid-flight: setting the value cancels the decay.
       fromX.set(x());
@@ -68,7 +68,7 @@ export function MotionDemo() {
       x.set(Math.min(BOUND_X, Math.max(-BOUND_X, fromX() + event.translationX)));
       y.set(Math.min(BOUND_Y, Math.max(-BOUND_Y, fromY() + event.translationY)));
     },
-    onEnd: (event) => {
+    onDeactivate: (event) => {
       "worklet";
       x.set(withDecay({ velocity: event.velocityX, clamp: [-BOUND_X, BOUND_X] }));
       y.set(withDecay({ velocity: event.velocityY, clamp: [-BOUND_Y, BOUND_Y] }));
@@ -111,17 +111,18 @@ export function MotionDemo() {
       </Section>
       <Section title="Fling: withDecay, clamped to the box">
         <View style={{ height: 300, backgroundColor: "white", borderRadius: 12, alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-          <View
-            testID="flingCard"
-            style={{
-              width: 72,
-              height: 72,
-              borderRadius: 14,
-              backgroundColor: "#38a169",
-              transform: [{ translateX: x }, { translateY: y }],
-            }}
-            {...fling}
-          />
+          <GestureDetector gesture={fling}>
+            <View
+              testID="flingCard"
+              style={{
+                width: 72,
+                height: 72,
+                borderRadius: 14,
+                backgroundColor: "#38a169",
+                transform: [{ translateX: x }, { translateY: y }],
+              }}
+            />
+          </GestureDetector>
         </View>
         <Text testID="flingAt" style={[styles.muted, { marginTop: 6 }]}>
           At {where()} (toJS)

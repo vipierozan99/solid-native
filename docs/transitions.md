@@ -84,16 +84,18 @@ gesture starts:
 
 ```tsx
 const progress = createUIValue(1);
-const drag = pan({
-  onStart: () => { "worklet"; progress.set(0); scheduleOnRN(toggle); },
+const drag = createPanGesture({
+  onActivate: () => { "worklet"; progress.set(0); scheduleOnRN(toggle); },
   onUpdate: (e) => { "worklet"; progress.set(Math.min(Math.abs(e.translationY) / 200, 1)); },
-  onEnd: () => {
+  onDeactivate: () => {
     "worklet";
     if (progress() > 0.4) progress.set(withTiming(1));
     else progress.set(withTiming(0, {}, (done) => { "worklet"; if (done) scheduleOnRN(toggle); }));
   },
 });
-<View {...drag} layout={LinearTransition.progress(progress)} style={{ height: open() ? 320 : 100 }} />
+<GestureDetector gesture={drag}>
+  <View layout={LinearTransition.progress(progress)} style={{ height: open() ? 320 : 100 }} />
+</GestureDetector>
 ```
 
 To cancel, run the value back to 0, then flip the state back. At 0 the view is already where it

@@ -36,6 +36,16 @@ export interface Spec extends TurboModule {
   /** Counters, for tests and benchmarks. */
   layoutTransitionStats(): Object;
   /**
+   * Starts (true) or stops recording the layout animator's and the mount pipeline's trace, for
+   * the end-to-end tests (docs/testing.md). Stopping drops what wasn't taken.
+   */
+  setLayoutTrace(enabled: boolean): void;
+  /**
+   * The trace since the last call, oldest first: flights' `start`, `frame` and `end`, and the
+   * overlay's children when they change (`overlay`).
+   */
+  takeLayoutTrace(): Array<Object>;
+  /**
    * A shared transition started by `setSharedStart` ended, with the view's tag: it landed, or
    * its view was deleted. JS shows the view it flew from again (it hides it for the flight).
    */

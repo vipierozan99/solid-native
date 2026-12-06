@@ -71,12 +71,25 @@ What's built:
   `__SOLID_NATIVE_TEST__`: `queryAll`, `busy`, `inputs`, `idle`, `probe`. Packages register what
   makes the app busy with `addIdleCheck` (animated: UI animations and layout transitions;
   navigation: a screen transition) and what tests can read with `addTestProbe` (animated:
-  `layoutTransitions`, the animator's counters).
-- **Driver**: `apps/example/e2e/driver/` (`app.ts`, `adb.ts`, `cdp.ts`, `global-setup.ts`).
-  `open`, `idle`, `queryAll`/`query`/`waitFor`, `tap`, `back`, `probe`, `busy`.
-- **Test**: `apps/example/e2e/stack.e2e.ts`, the stack demo's push and pop of message 1. It fails
-  if the inbox's avatar stays hidden after the flight (checked by breaking `show` in
-  transitions.ts).
+  `layoutTransitions`, the animator's counters; `layoutTrace`, below).
+- **Driver**: `apps/example/e2e/driver/` (`app.ts`, `adb.ts`, `cdp.ts`, `trace.ts`,
+  `global-setup.ts`). `open`, `idle`, `queryAll`/`query`/`waitFor`, `tap`, `back`, `probe`,
+  `busy`, `startTrace`/`takeTrace`.
+- **Trace**: what native drew, recorded by the LayoutAnimator and the mount pipeline while a test
+  asks (SolidUI's `setLayoutTrace`/`takeLayoutTrace`; off, it costs a branch per step):
+  - `start`: a flight's kind (frame, morph, crossfade), what drives it (clock, progress, its
+    screen), whether it's shared and lifted, its crossfade partner and whether that's kept.
+  - `frame`: every step, its rect and the props a flight sets (opacity, transform, typed and
+    raw), and its partner's.
+  - `end`: whether it landed, with the props it lands with; a partner's end too.
+  - `overlay`: the overlay's children bottom to top whenever they change, with which are copies
+    of kept views.
+- **Tests**: `apps/example/e2e/stack.e2e.ts`, the stack demo's push and pop of message 1: the
+  crossfade's order (the counterpart stays opaque until the last fifth), the z-order in the
+  overlay (the counterpart, or the popped screen's copy, under the arriving view), every prop a
+  flight set put back on landing (`transform: null` sent), the overlay empty afterwards, and the
+  inbox's avatar shown again. Checked by breaking each: a symmetric crossfade, a landing without
+  `transform: null`, and `show` in transitions.ts each fail them. About 5 s a test.
 
 ### Shape
 
@@ -165,9 +178,9 @@ both copies.
 
 This is the committed state on the JS side, not what native draws. For what native draws, two
 sources:
-- **Animator events.** The agent subscribes to flight start and land (the animator already calls
-  `setOnSharedEnd`). A per-frame log of a flight's rect and opacity, enabled only while a test asks
-  for it, is the precise way to check a transition frame by frame.
+- **The trace** (above): the animator's starts, frames and ends, and the overlay's order,
+  recorded natively while a test asks and taken in one call. Polled, not pushed: a flight's
+  frames arrive in a batch after it, which is what a test wants anyway.
 - **Pixels**, below.
 
 ### Input
@@ -277,8 +290,9 @@ Not built (CLAUDE.md). What carries over and what doesn't:
 
 1. **Done.** Agent: `idle()` and `query` over CDP, with the driver's `open`, `tap`, `back` and the
    runner. One test: the stack demo's push and pop.
-2. Animator events and the per-frame flight log, through the agent. Move the throwaway transition
-   checks (z-order of kept copies, props restored on landing, crossfade order) into tests.
+2. **Done.** The trace, through the agent, and the stack's transition checks (z-order of kept
+   copies, props restored on landing, crossfade order) as tests. Next in this vein: the
+   Transitions demo's scenarios (moves, list, accordion, presence) as tests.
 3. Screenshots and stored images.
 4. CI emulator job running L2 and L3.
 5. L4 smoke flows, if wanted.

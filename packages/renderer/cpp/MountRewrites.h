@@ -350,6 +350,20 @@ class OverlayLifts {
   uint64_t liftedCount() const {
     return count_;
   }
+  /** The overlay's children, bottom to top: lifted views by their tags, kept views by their copies'. */
+  const std::vector<Tag> &overlayChildren() const {
+    return children_;
+  }
+  /** Each kept view's copy in the overlay, as (copy's tag, view's tag). */
+  std::vector<std::pair<Tag, Tag>> keptCopies() const {
+    std::vector<std::pair<Tag, Tag>> out;
+    for (const auto &[tag, k] : kept_) {
+      if (k.last) {
+        out.emplace_back(T::tagOf(*k.last), tag);
+      }
+    }
+    return out;
+  }
 
   /**
    * `offset(parentTag)`: the vector from `parentTag`'s coordinates to the overlay's, or nullopt

@@ -1,8 +1,10 @@
 import type { TestNode } from "@solid-native/renderer";
 import { Adb } from "./adb";
 import { Cdp, targets } from "./cdp";
+import { Trace, type TraceEvent } from "./trace";
 
 export type { TestNode };
+export { Trace };
 
 const PACKAGE = "com.solidexample";
 const ACTIVITY = `${PACKAGE}/.MainActivity`;
@@ -136,9 +138,19 @@ export class App {
     throw new Error(`waitFor("${testID}"): ${seen.length === 0 ? "no node has it" : `${seen.length} nodes have it, none matched`} after ${timeout} ms.`);
   }
 
-  /** A probe's value (`addTestProbe` in the app), e.g. `layoutTransitions`. */
-  probe<T = Record<string, number>>(name: string): Promise<T> {
-    return this.call("probe", name);
+  /** Calls a probe (`addTestProbe` in the app), e.g. `layoutTransitions` for the animator's counters. */
+  probe<T = Record<string, number>>(name: string, ...args: unknown[]): Promise<T> {
+    return this.call("probe", name, ...args);
+  }
+
+  /** Starts recording the layout animator's and the overlay's trace, dropping anything before. */
+  async startTrace(): Promise<void> {
+    await this.probe("layoutTrace", "start");
+  }
+
+  /** What was recorded since `startTrace` or the last take. Recording goes on. */
+  async takeTrace(): Promise<Trace> {
+    return new Trace(await this.probe<TraceEvent[]>("layoutTrace", "take"));
   }
 
   /** What keeps the app from idle right now, by name. */

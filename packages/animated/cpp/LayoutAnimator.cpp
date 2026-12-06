@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <utility>
 #include <unordered_set>
 
 namespace facebook::react {
@@ -741,6 +742,7 @@ void LayoutAnimator::frameChanged(Pass &pass, ShadowViewMutation &m) const {
       if (auto c = configs_.find(tag); c != configs_.end()) {
         anim.config = c->second;
       }
+      traceStart(pass, tag, anim, true, anim.current.layoutMetrics.frame);
       begin(anim, anim.current.layoutMetrics.frame, to, pass.now, false);
     }
     m.oldChildShadowView = anim.current;
@@ -752,6 +754,7 @@ void LayoutAnimator::frameChanged(Pass &pass, ShadowViewMutation &m) const {
     begin(anim, m.oldChildShadowView.layoutMetrics.frame, to, pass.now, true);
     m.newChildShadowView = withFrame(m.newChildShadowView, m.oldChildShadowView.layoutMetrics.frame);
     anim.current = m.newChildShadowView;
+    traceStart(pass, tag, anim, false, m.oldChildShadowView.layoutMetrics.frame);
     animations_.emplace(tag, std::move(anim));
   }
 }
@@ -760,6 +763,7 @@ void LayoutAnimator::arrive(Pass &pass, ShadowViewMutation &m, const Start &star
   auto tag = m.newChildShadowView.tag;
   const auto &to = m.newChildShadowView.layoutMetrics.frame;
   auto a = animations_.find(tag);
+  const bool retarget = a != animations_.end();
   auto config = start.config ? *start.config
       : configs_.contains(tag) ? configs_.at(tag)
       : a != animations_.end() ? a->second.config
@@ -801,6 +805,7 @@ void LayoutAnimator::arrive(Pass &pass, ShadowViewMutation &m, const Start &star
     pass.requests.lift.insert(tag);
     anim.lifted = true;
   }
+  traceStart(pass, tag, anim, retarget, start.frame);
 }
 
 ShadowView LayoutAnimator::dress(
@@ -861,7 +866,8 @@ void LayoutAnimator::startMounted(Pass &pass) const {
     from.origin.y -= origin->y;
     auto a = animations_.find(tag);
     auto onScreen = a != animations_.end() ? a->second.current : view;
-    if (a == animations_.end()) {
+    const bool retarget = a != animations_.end();
+    if (!retarget) {
       Animation anim{.surfaceId = pass.surfaceId, .parentTag = *parentTag, .final = view, .config = it->second.config};
       a = animations_.emplace(tag, std::move(anim)).first;
       withScreen(pass, a->second, tag);
@@ -892,6 +898,7 @@ void LayoutAnimator::startMounted(Pass &pass) const {
     pass.mutations.push_back(ShadowViewMutation::UpdateMutation(onScreen, anim.current, *parentTag));
     stats_.shared++;
     anim.shared = true;
+    traceStart(pass, tag, anim, retarget, from);
     it = sharedStarts_.erase(it);
   }
 }
@@ -953,15 +960,21 @@ void LayoutAnimator::stepFrame(Pass &pass) const {
     for (const auto &channel : a.channels) {
       done = done && channel.done;
     }
+    bool stepped = false;
+    folly::dynamic partnerTrace = nullptr;
     if (a.partner && a.descriptor) {
       auto t = a.channels[4].value;
       auto next = done ? settled(a.final, *a.descriptor) : scaledTo(a.final, frame, a.opacity * t, *a.descriptor);
       mutations.push_back(ShadowViewMutation::UpdateMutation(a.current, next, a.parentTag));
       a.current = next;
       stats_.frames++;
+      stepped = true;
       auto &p = a.partner;
       if (done && p->kept) {
         pass.requests.release.push_back(p->tag);
+        if (tracing_) {
+          trace(now, folly::dynamic::object("type", "end")("tag", p->tag)("partnerOf", it->first)("kept", true)("landed", false));
+        }
       } else if (!pass.keptNow.contains(p->tag)) { // a kept copy starts as it was
         Rect r = frame;
         r.origin.x += p->toPartner.x;
@@ -973,8 +986,15 @@ void LayoutAnimator::stepFrame(Pass &pass) const {
         auto pn = done ? settled(p->final, *p->descriptor) : scaledTo(p->final, r, p->opacity * under, *p->descriptor);
         mutations.push_back(ShadowViewMutation::UpdateMutation(p->current, pn, p->parentTag));
         p->current = pn;
+        if (tracing_) {
+          partnerTrace = folly::dynamic::object("tag", p->tag)("kept", p->kept)(
+              "rect", folly::dynamic::array(r.origin.x, r.origin.y, r.size.width, r.size.height))("view", traceView(pn));
+        }
         if (done) {
           pass.requests.land.emplace_back(p->tag, pn);
+          if (tracing_) {
+            trace(now, folly::dynamic::object("type", "end")("tag", p->tag)("partnerOf", it->first)("kept", p->kept)("landed", true)("view", traceView(pn)));
+          }
         }
       }
     } else if (a.morph) {
@@ -984,11 +1004,22 @@ void LayoutAnimator::stepFrame(Pass &pass) const {
       mutations.push_back(ShadowViewMutation::UpdateMutation(a.current, next, a.parentTag));
       a.current = next;
       stats_.frames++;
+      stepped = true;
     } else if (frame != a.current.layoutMetrics.frame) {
       auto next = withFrame(a.final, frame);
       mutations.push_back(ShadowViewMutation::UpdateMutation(a.current, next, a.parentTag));
       a.current = next;
       stats_.frames++;
+      stepped = true;
+    }
+    if (stepped && tracing_) {
+      folly::dynamic event = folly::dynamic::object("type", "frame")("tag", it->first)(
+          "rect", folly::dynamic::array(frame.origin.x, frame.origin.y, frame.size.width, frame.size.height))("t", a.channels[4].value)(
+          "view", traceView(a.current));
+      if (!partnerTrace.isNull()) {
+        event["partner"] = std::move(partnerTrace);
+      }
+      trace(now, std::move(event));
     }
     if (done) {
       stats_.finished++;
@@ -1008,6 +1039,10 @@ std::unordered_map<Tag, LayoutAnimator::Animation>::iterator LayoutAnimator::fin
   const auto &a = it->second;
   if (land && a.lifted) {
     pass.requests.land.emplace_back(it->first, a.partner || a.morph ? a.current : a.final);
+  }
+  if (tracing_) {
+    trace(pass.now, folly::dynamic::object("type", "end")("tag", it->first)("shared", a.shared)("landed", land)("lifted", a.lifted)(
+                        "view", traceView(land && (a.partner || a.morph) ? a.current : land ? a.final : a.current)));
   }
   if (a.shared) {
     pass.ended.push_back(it->first);
@@ -1477,6 +1512,67 @@ RootShadowNode::Unshared LayoutAnimator::shadowTreeWillCommit(
 LayoutAnimator::Stats LayoutAnimator::stats() const {
   std::lock_guard lock(mutex_);
   return stats_;
+}
+
+void LayoutAnimator::setTracing(bool on) {
+  std::lock_guard lock(mutex_);
+  tracing_ = on;
+  if (!on) {
+    trace_.clear();
+  }
+}
+
+std::vector<folly::dynamic> LayoutAnimator::takeTrace() {
+  std::lock_guard lock(mutex_);
+  return std::exchange(trace_, {});
+}
+
+void LayoutAnimator::trace(double now, folly::dynamic event) const {
+  // A test that forgets to take it doesn't grow it without end.
+  constexpr size_t kCap = 20000;
+  if (!tracing_ || trace_.size() >= kCap) {
+    return;
+  }
+  event["time"] = now;
+  trace_.push_back(std::move(event));
+}
+
+folly::dynamic LayoutAnimator::traceView(const ShadowView &view) {
+  const auto &f = view.layoutMetrics.frame;
+  folly::dynamic out = folly::dynamic::object("frame", folly::dynamic::array(f.origin.x, f.origin.y, f.size.width, f.size.height));
+  if (view.props && view.traits.check(ShadowNodeTraits::Trait::ViewKind)) {
+    const auto &props = static_cast<const BaseViewProps &>(*view.props);
+    out["opacity"] = props.opacity;
+    out["transformIdentity"] = props.transform == Transform::Identity();
+    // What Android applies: raw props are an update, so a key that's absent keeps its last value.
+    folly::dynamic raw = folly::dynamic::object();
+    if (view.props->rawProps.isObject()) {
+      for (const char *key : {"opacity", "transform"}) {
+        if (const auto *value = view.props->rawProps.get_ptr(key)) {
+          raw[key] = *value;
+        }
+      }
+    }
+    out["raw"] = std::move(raw);
+  }
+  return out;
+}
+
+void LayoutAnimator::traceStart(const Pass &pass, Tag tag, const Animation &anim, bool retarget, const Rect &from) const {
+  if (!tracing_) {
+    return;
+  }
+  const auto &to = anim.final.layoutMetrics.frame;
+  folly::dynamic event = folly::dynamic::object("type", "start")("tag", tag)("surface", pass.surfaceId)("parent", anim.parentTag)(
+      "shared", anim.shared)("lifted", anim.lifted)("retarget", retarget)(
+      "kind", anim.partner ? "crossfade" : anim.morph ? "morph" : "frame")(
+      "driver", anim.awaitingScreen ? "screen" : anim.config.progress >= kScreenProgress ? "screen" : anim.config.progress >= 0 ? "progress" : "clock")(
+      "from", folly::dynamic::array(from.origin.x, from.origin.y, from.size.width, from.size.height))(
+      "to", folly::dynamic::array(to.origin.x, to.origin.y, to.size.width, to.size.height));
+  if (anim.partner) {
+    event["partner"] = folly::dynamic::object("tag", anim.partner->tag)("kept", anim.partner->kept);
+  }
+  trace(pass.now, std::move(event));
 }
 
 namespace {

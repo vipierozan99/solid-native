@@ -32,6 +32,8 @@ interface SolidUIModule {
   onSharedEnd(listener: (tag: number) => void): { remove(): void };
   /** The mount pipeline's and LayoutAnimator's counters; `animating` is the animations running. */
   layoutTransitionStats(): Record<string, number>;
+  setLayoutTrace(enabled: boolean): void;
+  takeLayoutTrace(): object[];
 }
 
 /**
@@ -148,3 +150,11 @@ addIdleCheck("animations", () => {
 });
 addIdleCheck("layout transitions", () => ready && (targetModule.layoutTransitionStats().animating ?? 0) > 0);
 addTestProbe("layoutTransitions", () => (ready ? targetModule.layoutTransitionStats() : null));
+// The animator's and the pipeline's trace: "start" records (anew), "take" returns what's been
+// recorded since the last take, "stop" stops.
+addTestProbe("layoutTrace", (action: "start" | "take" | "stop") => {
+  setUp();
+  if (action === "take") return targetModule.takeLayoutTrace();
+  targetModule.setLayoutTrace(action === "start");
+  return null;
+});

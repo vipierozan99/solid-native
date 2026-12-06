@@ -1,7 +1,9 @@
 #include "SolidUIModule.h"
 #include "LayoutAnimator.h"
 
+#include <algorithm>
 #include <deque>
+#include <iterator>
 #include <mutex>
 #include <optional>
 #include <unordered_set>
@@ -505,6 +507,30 @@ jsi::Object SolidUIModule::layoutTransitionStats(jsi::Runtime &rt) {
   out.setProperty(rt, "reflows", static_cast<double>(s.reflows));
   out.setProperty(rt, "reflowFrames", static_cast<double>(s.reflowFrames));
   out.setProperty(rt, "animating", static_cast<double>(s.animating));
+  return out;
+}
+
+void SolidUIModule::setLayoutTrace(jsi::Runtime &rt, bool enabled) {
+  MountPipeline::instance().setTracing(enabled);
+  if (auto animator = LayoutAnimator::forRuntime(rt)) {
+    animator->setTracing(enabled);
+  }
+}
+
+jsi::Array SolidUIModule::takeLayoutTrace(jsi::Runtime &rt) {
+  auto events = MountPipeline::instance().takeTrace();
+  if (auto animator = LayoutAnimator::forRuntime(rt)) {
+    auto own = animator->takeTrace();
+    events.insert(events.end(), std::make_move_iterator(own.begin()), std::make_move_iterator(own.end()));
+  }
+  // One clock: within a transaction the animator's step comes before the overlay it leads to.
+  std::stable_sort(events.begin(), events.end(), [](const folly::dynamic &a, const folly::dynamic &b) {
+    return a["time"].asDouble() < b["time"].asDouble();
+  });
+  auto out = jsi::Array(rt, events.size());
+  for (size_t i = 0; i < events.size(); i++) {
+    out.setValueAtIndex(rt, i, jsi::valueFromDynamic(rt, events[i]));
+  }
   return out;
 }
 

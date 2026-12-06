@@ -29,7 +29,7 @@ let inputs = 0;
 export function noteInput(): void {
   inputs++;
 }
-const probes = new Map<string, () => unknown>();
+const probes = new Map<string, (...args: never[]) => unknown>();
 
 /**
  * Tells the tests' `idle()` that the app isn't idle while `busy()` returns true: an animation
@@ -42,9 +42,12 @@ export function addIdleCheck(name: string, busy: () => boolean): () => void {
   return () => checks.delete(check);
 }
 
-/** Lets a test read `read()` by `name` (`app.probe(name)`), e.g. the layout animator's counters. */
-export function addTestProbe(name: string, read: () => unknown): void {
-  probes.set(name, read);
+/**
+ * Lets a test call `fn` by `name` (`app.probe(name, ...args)`): to read state (the layout
+ * animator's counters) or to drive a recorder (its trace). Arguments and result go as JSON.
+ */
+export function addTestProbe<A extends unknown[]>(name: string, fn: (...args: A) => unknown): void {
+  probes.set(name, fn as (...args: never[]) => unknown);
 }
 
 /** What a test sees of a host node. Props are the committed ones, style keys among them. */
@@ -168,9 +171,11 @@ const api = {
     };
     nextFrame(tick);
   },
-  /** A probe's current value (`addTestProbe`), or undefined if none has that name. */
-  probe(name: string): unknown {
-    return probes.get(name)?.();
+  /** Calls a probe (`addTestProbe`); throws if none has that name. */
+  probe(name: string, ...args: unknown[]): unknown {
+    const probe = probes.get(name);
+    if (!probe) throw new Error(`No test probe "${name}" (${[...probes.keys()].join(", ") || "none registered"}).`);
+    return (probe as (...args: unknown[]) => unknown)(...args);
   },
 };
 

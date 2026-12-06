@@ -154,6 +154,16 @@ class LayoutAnimator : public MountStage,
   };
   Stats stats() const;
 
+  /**
+   * Starts (true) or stops recording a trace of the flights, for the end-to-end tests
+   * (docs/testing.md): each animation's start, every frame it steps (its rect and the props a
+   * flight sets, its crossfade partner's too), and its end, with the props it lands with.
+   * Stopping drops what wasn't taken. Off, recording costs a branch per step.
+   */
+  void setTracing(bool on);
+  /** The trace recorded since the last call, oldest first: folly objects with a `type`. */
+  std::vector<folly::dynamic> takeTrace();
+
   /** The animator of the runtime's UIManager, added to the mount pipeline on first use. */
   static std::shared_ptr<LayoutAnimator> forRuntime(jsi::Runtime &rt);
   /** The latest runtime's animator, for calls from the UI runtime; null before any. */
@@ -401,6 +411,13 @@ class LayoutAnimator : public MountStage,
   uint64_t progressSeq_ = 0;
   mutable std::optional<CallbackId> callbackId_;
   mutable Stats stats_;
+  bool tracing_ = false;
+  mutable std::vector<folly::dynamic> trace_;
+  /** Appends `event` (with `time` set to `now`) while tracing, up to a cap. */
+  void trace(double now, folly::dynamic event) const;
+  /** A view as the trace shows it: its frame, and the props a flight sets (typed and raw). */
+  static folly::dynamic traceView(const ShadowView &view);
+  void traceStart(const Pass &pass, Tag tag, const Animation &anim, bool retarget, const Rect &from) const;
 };
 
 } // namespace facebook::react

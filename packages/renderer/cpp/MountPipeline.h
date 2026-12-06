@@ -2,6 +2,7 @@
 
 #include <functional>
 
+#include <folly/dynamic.h>
 #include <jsi/jsi.h>
 #include <react/renderer/components/view/ViewShadowNode.h>
 #include <react/renderer/mounting/MountingOverrideDelegate.h>
@@ -164,6 +165,14 @@ class MountPipeline : public MountingOverrideDelegate {
   Stats stats() const;
 
   /**
+   * Starts (true) or stops recording the overlay's children whenever a transaction changes them,
+   * for the end-to-end tests (docs/testing.md). Stopping drops what wasn't taken.
+   */
+  void setTracing(bool on);
+  /** What was recorded since the last call, oldest first: `{type: "overlay", time, surface, children, copies}`. */
+  std::vector<folly::dynamic> takeTrace();
+
+  /**
    * Adds `stage`, or replaces the one added under `name` (an animator for a new runtime replaces
    * the old one's). Held weakly: a stage that's gone is skipped.
    */
@@ -180,6 +189,7 @@ class MountPipeline : public MountingOverrideDelegate {
 
  private:
   std::optional<Point> pageOrigin(SurfaceId surfaceId, Tag tag) const;
+  void traceOverlay(SurfaceId surfaceId) const;
 
   mutable std::mutex mutex_;
   std::weak_ptr<UIManagerBinding> binding_;
@@ -193,6 +203,10 @@ class MountPipeline : public MountingOverrideDelegate {
    */
   mutable Tag nextPlaceholder_ = 1000000003;
   mutable Stats stats_;
+  bool tracing_ = false;
+  mutable std::vector<folly::dynamic> trace_;
+  /** The overlay's children last recorded, by surface. */
+  mutable std::unordered_map<SurfaceId, std::vector<Tag>> tracedOverlay_;
 };
 
 } // namespace facebook::react

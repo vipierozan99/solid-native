@@ -5,9 +5,16 @@
 #include <react/renderer/mounting/ShadowTree.h>
 #include <react/renderer/uimanager/UIManagerBinding.h>
 
+#include <chrono>
+
 namespace facebook::react {
 
 namespace {
+
+double nowMs() {
+  // The LayoutAnimator's clock, so their traces merge in order.
+  return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 
 const ShadowNode *findNode(const ShadowNode &root, Tag tag) {
   std::vector<const ShadowNode *> stack{&root};
@@ -104,6 +111,9 @@ std::optional<MountingTransaction> MountPipeline::pullTransaction(
         }());
     stats_.lifted += lifts.liftedCount() - before;
   }
+  if (tracing_) {
+    traceOverlay(surfaceId);
+  }
 
   return MountingTransaction{surfaceId, number, std::move(mutations), telemetry};
 }
@@ -132,6 +142,41 @@ std::optional<Point> MountPipeline::pageOrigin(SurfaceId surfaceId, Tag tag) con
 MountPipeline::Stats MountPipeline::stats() const {
   std::lock_guard lock(mutex_);
   return stats_;
+}
+
+void MountPipeline::setTracing(bool on) {
+  std::lock_guard lock(mutex_);
+  tracing_ = on;
+  trace_.clear();
+  tracedOverlay_.clear();
+}
+
+std::vector<folly::dynamic> MountPipeline::takeTrace() {
+  std::lock_guard lock(mutex_);
+  return std::exchange(trace_, {});
+}
+
+void MountPipeline::traceOverlay(SurfaceId surfaceId) const {
+  auto l = lifts_.find(surfaceId);
+  if (l == lifts_.end() || trace_.size() >= 20000) {
+    return;
+  }
+  const auto &children = l->second.overlayChildren();
+  auto &last = tracedOverlay_[surfaceId];
+  if (children == last) {
+    return;
+  }
+  last = children;
+  folly::dynamic list = folly::dynamic::array();
+  for (auto tag : children) {
+    list.push_back(tag);
+  }
+  folly::dynamic copies = folly::dynamic::object();
+  for (auto [copy, tag] : l->second.keptCopies()) {
+    copies[std::to_string(copy)] = tag;
+  }
+  trace_.push_back(folly::dynamic::object("type", "overlay")("time", nowMs())("surface", surfaceId)("children", std::move(list))(
+      "copies", std::move(copies)));
 }
 
 void MountPipeline::setStage(const std::string &name, std::weak_ptr<const MountStage> stage) {

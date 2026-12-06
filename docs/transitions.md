@@ -607,7 +607,8 @@ node apps/example/scripts/layout-bench.mjs                                      
 npm run test:cpp                                                                                      # the mount rewrites, on the emulator
 ```
 
-Each timed scenario logs the animator's counters (`stats={...}`) when it ends. Latest results on
+The stack's push and pop are end-to-end tests (`pnpm test:e2e`, docs/testing.md): crossfade order,
+z-order in the overlay, props restored on landing. Each timed scenario logs the animator's counters (`stats={...}`) when it ends. Latest results on
 the Android emulator: `moves` and `shared` after decision 27 (129b8cc), the rest after decision
 26 (fd53ddd). No errors or soft exceptions in any scenario.
 

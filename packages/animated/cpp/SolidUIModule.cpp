@@ -61,7 +61,7 @@ AnimationMutation mutation(const Target &target, folly::dynamic props, bool viaC
  * `listen`, `unlisten`, `takeEvent`, `setText`, `relayout` for UI-thread events, below) (src/graph.ts, UIApplier). Each update is
  * `[target, props, layout]`, with props as raw props, which reach the view on both of the
  * backend's paths (Android's mount ignores typed non-layout props on the commit path;
- * docs/ui-thread-spike.md, "Same frame").
+ * docs/animated.md, "Same frame").
  *
  * Every update is committed to the shadow tree, layout or not, in one commit per `apply`, as
  * Reanimated does by default. The backend's other path, writing non-layout props straight to

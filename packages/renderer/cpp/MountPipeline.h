@@ -129,7 +129,7 @@ class MountStage {
 /**
  * The renderer's mount pipeline: the only `MountingOverrideDelegate` on its surfaces, so the
  * order of what rewrites Fabric's mutations is fixed here, not by registration order
- * (docs/transitions-review.md). Per transaction:
+ * (docs/transitions.md, decision 22). Per transaction:
  *   1. moves across parents keep their native views (`keepMovedViews`, MountRewrites.h);
  *   2. each stage runs, in the order they were added;
  *   3. views fly in, and land from, the surface's overlay (`OverlayLifts`, MountRewrites.h).

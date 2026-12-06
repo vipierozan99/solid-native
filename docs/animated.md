@@ -1,8 +1,8 @@
 # @solid-native/animated: values on the UI thread
 
-M3 (architecture §6, §10). UI values live on the UI thread, update every frame without
-JS, and drive view props directly. JS hands values over with `toUI`; they reach the screen in
-the same frame as the JS changes made alongside them (§9.1).
+UI values live on the UI thread, update every frame without JS, and drive view props. JS hands
+values over with `toUI`; they reach the screen in the same frame as the JS changes made alongside
+them. Design: docs/architecture.md §6. Built and checked on Android; iOS isn't built.
 
 Layout, entering/exiting and shared transitions (`layout`, `entering`, `exiting`,
 `sharedTransitionTag`) are built on this package: docs/transitions.md.
@@ -83,11 +83,8 @@ const height = createUIMemo(() => {
   `pan` was removed for it: one gesture system, in which scroll views and presses take part.
   `pan({ axis: "x", onStart, onEnd })` is now `createPanGesture({ activeOffsetX: [-10, 10],
   failOffsetY: [-10, 10], onActivate, onDeactivate })` in a `GestureDetector`.
-- **`ScrollView`** (in `@solid-native/core`): RN's host structure (scroll view and content
-  view, with RN's base styles), so far without its JS features (sticky headers, `scrollTo`).
 
-Colors that aren't strings (`PlatformColor`) aren't
-supported in UI values.
+Colors that aren't strings (`PlatformColor`) aren't supported in UI values.
 
 ## Keyboard
 
@@ -203,13 +200,23 @@ Under the hood it differs in two ways that show:
 
 ## Setup
 
-The app needs `react-native-worklets` 0.14 (its Babel plugin, after this package's) and two React Native feature
-flags, set before React Native starts (`apps/example/.../MainApplication.kt`):
-`useSharedAnimatedBackend`, which creates RN's C++ `AnimationBackend`, and, on Android,
-`cxxNativeAnimatedEnabled`, without which direct view writes are dropped. Without the
-backend, the first UI value throws. The package's C++ module, SolidUI, is autolinked like
-the renderer's. Worklets' import of `react-native`'s index needs the Metro redirect in
-`apps/example/metro.config.js`, or React gets bundled.
+The app needs `react-native-worklets` 0.14 (its Babel plugin, after this package's) and two
+React Native feature flags, set before React Native starts (`MainApplication.kt`; Expo apps get
+them from `@solid-native/expo`'s config plugin):
+- `useSharedAnimatedBackend` creates RN's C++ `AnimationBackend` (`Scheduler.cpp`). Without the
+  backend, the first UI value throws.
+- `cxxNativeAnimatedEnabled` (Android): without it, Android's binding drops the backend's
+  non-layout updates. It also switches RN's Animated to its C++ implementation, which a
+  React-free app doesn't use.
+
+They're set with `dangerouslyForceOverride`, after `loadReactNative`, with a provider that
+delegates to the stable defaults. RN names both "unstable"/"experimental": pin the RN version.
+The package's C++ module, SolidUI, is autolinked like the renderer's.
+
+Worklets has no React imports, but imports `TurboModuleRegistry` from `react-native`'s index,
+which can load all of RN, React included. `@solid-native/metro-config` resolves that import to
+its React-free `react-native` (docs/dx.md, "Libraries"). Worklets adds about 400 KB to the
+release bundle.
 
 Import the package once in the app's entry, after the renderer's setup (`import
 '@solid-native/animated'`, as `apps/example/index.js` does). Importing it installs the UI
@@ -232,18 +239,32 @@ reader on the UI runtime (`src/native.ts`).
 **Native** (`cpp/SolidUIModule.cpp`). The graph hands `[target, props, layout]` updates, as raw
 props, to RN's `AnimationBackend`, and the applier commits all of them, layout or not, to the
 shadow tree: one commit per flush, mounted at once, as Reanimated does by default. The
-backend's registry and commit hook keep UI values over later JS commits
-(docs/ui-thread-spike.md). The backend's other path, writing non-layout props straight to the
-views, was used until the benchmark against Reanimated showed what it costs on Android (see
-"Two React Native behaviors" below).
+backend's other path, writing non-layout props straight to the views, was used until the
+benchmark against Reanimated showed what it costs on Android (see "Two React Native behaviors"
+below).
 
-**JS to UI** (§9.1). JS's changes (`set`, `toUI`, new and changed bindings) wait for the
-renderer's commit. Then, in the same rendering update (the renderer's `afterCommit`), they're
-delivered with `runOnUISync`, which runs the graph on the JS thread while holding the UI
-runtime's lock (it doesn't switch threads). They go through one commit, which also mounts
-the JS commit they follow: they land in the same frame.
+**RN's AnimationBackend** (`react/renderer/animationbackend`, RN 0.88) does the native work, so
+there's no commit hook or frame loop of our own:
+- `AnimationBackend::start(callback)` calls back on the UI thread every frame
+  (`AndroidAnimationChoreographer` on Android) with mutations: node family, tag, props, and
+  whether they affect layout.
+- Updates are committed to the shadow tree from the UI thread (`ShadowTree::commit` with
+  `cloneMultiple`), so Yoga lays them out.
+- An `AnimatedPropsRegistry` keeps the latest animated props per node, and a
+  `UIManagerCommitHook` applies them to every commit. That's why a JS commit built from the
+  renderer's mirror, which knows nothing of UI values, doesn't reset them.
+- `pushAnimationMutations(callback)` applies one batch at once, on the calling thread.
+- It works on `ShadowNodeFamily`, which stays the same across clones, so a binding can target a
+  `HostNode` once it has a ShadowNode.
 
-A task that only sets UI values still gets a rendering update.
+Every API used is exported from `libreactnative.so`, with headers in the prefab.
+
+**JS to UI** (architecture §9.1). JS's changes (`set`, `toUI`, new and changed bindings) wait
+for the renderer's commit. Then, in the same rendering update (the renderer's `afterCommit`),
+they're delivered with `runOnUISync`, which runs the graph on the JS thread while holding the UI
+runtime's lock (it doesn't switch threads). They go through one commit, which also mounts the JS
+commit they follow: they land in the same frame ("Same frame" below). A task that only sets UI
+values still gets a rendering update.
 
 **UI to JS** (`toJS`). A watcher in the graph reruns like a binding; when its value changed, it
 goes back with the flush's others through one `scheduleOnRN`.
@@ -306,22 +327,67 @@ resets the prop and makes the registry forget it.
   asserts the UI thread in debug builds and doesn't check at all in release. An early applier
   wrote JS's non-layout values directly from the JS thread (inside `runOnUISync`): in release
   it worked, touching Android views off the main thread.
-- **On Android, the commit path only carries layout props and raw props**
-  (docs/ui-thread-spike.md, "Same frame"). Everything is sent as raw props.
+- **On Android, the commit path only carries layout props and raw props.** A typed non-layout
+  prop (`AnimatedPropsBuilder::setTransform`) changes the C++ props, but Android's mount sends
+  views the raw props, so the view never sees it. Raw props (`AnimatedPropsBuilder::rawProps`)
+  and layout props arrive, and the commit hook keeps raw props too. Everything is sent as raw
+  props.
+
+## Same frame
+
+A value JS hands to the UI graph must reach the screen in the same frame as the commit that goes
+with it (architecture §9.1). Checked with the `frame` screen (`src/SameFrame.tsx`) and a
+per-frame sampler (`FrameSampler.kt`):
+
+```bash
+adb shell am start -n com.solidexample/.MainActivity --es screen frame --es scenario <when>:<kind>[:busy<ms>]
+adb logcat -s FrameSampler:I
+```
+
+Every 20–60 ms (400 steps), one JS task changes box A's opacity through an ordinary commit and box
+B's translateX or width through the path under test. Both encode the same step. The sampler reads
+both views right before every drawn frame (`OnPreDrawListener`, after that frame's mounting) and
+logs a `MISMATCH` when they disagree. `busy<ms>` keeps the task running after its changes. The
+`toUI` scenarios (`--es scenario toUI[:width][:busy<ms>]`) test the package itself. The others
+push through the backend from a measurement module in the example (`SolidUISpike.cpp`, with
+`src/UISpike.tsx`), which also showed that UI-thread values keep moving while JS is blocked and
+survive JS commits.
+
+Emulator, release build, mismatched drawn frames over 400 steps (the 100 ms runs stopped after
+271), 2026-12-05 (9b818da):
+
+| When B is pushed | What | Work after the push | Mismatches |
+|---|---|---|---|
+| Control: B is an ordinary prop in the commit | translateX | 0 / 8 / 100 ms | 0 / 0 / 0 |
+| During the task, before the commit | typed translateX | 0 | 380, B never moves |
+| During the task, before the commit | raw translateX, width | 0 / 8 ms | 0 / 0 |
+| During the task, before the commit | width | 16 / 32 / 100 ms | 394 / 400 / 271 (every step) |
+| During the task, before the commit | raw translateX | 100 ms | 271 (every step) |
+| In the rendering update, after the commit | raw translateX, width | 0 / 8 / 100 ms | 0 / 0 / 0 |
+
+- **Pushing during the task is a race.** The backend mounts at once, and the JS commit follows at
+  the end of the task. When the rest of the task takes more than about a frame, B is drawn a
+  frame ahead of A.
+- **Pushing right after the renderer's commit, in the same rendering update, holds.** The push
+  mounts the latest revision, which already includes the JS commit. That's what `toUI` does; its
+  scenarios showed no mismatch at 0, 8 and 100 ms of work, before and after the move of every UI
+  update to the commit path.
 
 ## Checked on the emulator
 
 - **Demo** (`--es screen animated`, `src/AnimatedDemo.tsx`): a header whose height is a UI memo
   of a `toUI` value and a UI value moved every frame by a worklet, and a box whose translateX
-  and opacity follow the same value. Height and translateX stayed in step on every screenshot. Toggling `compact` from JS, blocking JS for 3 s, and
+  and opacity follow the same value. Height and translateX stayed in step on every screenshot.
+  Toggling `compact` from JS, blocking JS for 3 s, and
   removing and re-adding the box all behave. "Stop at 0" sets the box's value from JS after
   the UI thread has written it every frame: the box stops at x = 0 and stays there over later
   JS commits. The red box's color is an `interpolateColor` of the
   wave (red at the low end, blue at the high end), and a `toJS` readout of the wave, rounded,
   follows it. "Spring" moves a box 250 dp with `withSpring` from JS: it overshoots (to 830 px
   for a 677 px target) and settles on the target; "Timing" eases it with `withTiming`.
-The demos below were first recorded with `pan`; they now use `createPanGesture` (rechecks in
-docs/gestures.md, Status).
+
+The demos below were first recorded with animated's own `pan`, since removed; they now use
+`createPanGesture` and were checked again (docs/gestures.md, "Device checks").
 
 - **Gestures** (`--es screen gestures`, `src/GesturesDemo.tsx`): a list's `onScrollUI` shrinks
   the header above it from 160 to 56 dp over the first 300 dp of scroll (420 → 327 → 147 px on
@@ -358,14 +424,7 @@ docs/gestures.md, Status).
   `interpolateColor` memo driving a bar's color as its width grows, each looping with
   `withRepeat(withSequence(...))`. With JS blocked, a 100 ms JS tick counter stayed at 53 over
   three screenshots 0.5 s apart while the dots, springs and colors moved on in each.
-- **Same frame** (`--es screen frame --es scenario toUI[:width][:busy<ms>]`): box B's translateX
-  or width is a `toUI` of the step that changes box A's opacity in the JS commit. No drawn frame
-  disagreed, for 0, 8 and 100 ms of work after the change (400 steps; 271 at 100 ms), before
-  and after the move of JS's non-layout values to the commit path.
-- **No regressions** in `pnpm bench`: one commit and one mount per scenario; startup about
-  85 ms, clearing 1,000 rows about 13 ms. Creating them measured about 195 ms against M1's
-  167 ms, but the M3 core commit (`e9402e6`) measures the same today, before any of the later
-  changes: the emulator drifted, the code didn't.
+- **Same frame**: see "Same frame" above.
 
 ## Costs and limits
 
@@ -400,6 +459,8 @@ docs/gestures.md, Status).
   the UI thread writes to its native view, and Fabric would otherwise flatten a view whose
   committed props don't form one. A `borderRadius` with a UI `backgroundColor` was drawn
   square: the radius alone doesn't form a view, and the color landed without it.
-- iOS: the podspec and provider are written but have never compiled, and whether iOS needs the
-  same split of paths is unknown.
+- iOS: the podspec and provider are written but have never compiled. Unchecked there: whether
+  the backend drives frames as `AndroidAnimationChoreographer` does, whether the same-frame
+  result holds (iOS mounts differently and reads typed props, so the typed-prop gap may not
+  exist), and whether iOS needs the same split of paths.
 - Touches with a UI handler still reach JS, which wakes for each (see UI-thread events).

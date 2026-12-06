@@ -4,7 +4,7 @@ import { Text, View } from "@solid-native/core";
 import { toUI } from "@solid-native/animated";
 
 /**
- * Same-frame check (architecture §9.1, docs/ui-thread-spike.md "Same frame"). Each step, one
+ * Same-frame check (architecture §9.1, docs/animated.md "Same frame"). Each step, one
  * JS task changes box A's opacity through an ordinary commit and box B's translateX through
  * the path under test; both encode the step. FrameSampler.kt reads both before every drawn
  * frame and logs a MISMATCH when they disagree, which is the one-frame inconsistency §9.1 is

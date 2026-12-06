@@ -143,8 +143,9 @@ the app, its Android application id and its Kotlin package.
   gives libraries a React-free `react-native` (see "Libraries" below). `root` is for a monorepo.
 - `@solid-native/babel-preset`: RN's preset without its React JSX transforms, Solid's JSX
   compiler (universal, targeting `@solid-native/renderer`) for the app's files and the
-  `@solid-native` packages' (they ship TypeScript source), `process.env.EXPO_OS` inlined, and
-  the worklet plugins when `@solid-native/animated` is installed.
+  `@solid-native` packages' (they ship TypeScript source), `process.env.EXPO_OS` inlined, the
+  worklet plugins when `@solid-native/animated` is installed, and `static-styles.cjs`, which
+  makes a `StyleSheet.create` sheet's styles static in JSX (docs/styling.md).
 
 **Checked on the emulator** (debug, x86_64): an app created in a folder outside the repo
 installed, built and ran. A tap sprang the box, an edit to `App.tsx` applied without a reload, a

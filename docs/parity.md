@@ -25,8 +25,8 @@ debug and release). **iOS has never been built.** Read every "Same" below as "Sa
 | Platform | Android only. iOS is the biggest gap and the riskiest one. |
 | Rendering | Fabric, through our own renderer. Even with React or faster (benchmark.md). |
 | Core components | The common ones exist. The long tail is missing: SectionList, ImageBackground, Touchables, horizontal lists. |
-| Imperative APIs | `Keyboard` is ours. Most of the others (`Alert`, `Linking`, `Dimensions`, …) can be imported from `react-native` through the shim, but none has been tried. There are no reactive hooks for them. |
-| Styling | RN's style props, Yoga and style arrays. No `StyleSheet`, `PlatformColor`, or `aria-*` aliases. |
+| Imperative APIs | RN's own (`Alert`, `Linking`, `Share`, `AppState`, …) from core, checked on device. The environment (`windowDimensions()`, `colorScheme()`, `fontScale()`) is signals. |
+| Styling | RN's keys, types and CSS-like strings (shadows, filters, gradients), `StyleSheet`, `PlatformColor`. No `aria-*` aliases. |
 | Touch and gestures | One gesture system (RNGH) for everything, by design. Pressable has focus but no ripple or hover. |
 | Animation | Reanimated's model and names on a Solid API. Transitions included. No `measure` or `scrollTo` in worklets. |
 | Text input | Native-owned text, formatted on the UI thread. Ahead of RN for masks. No `value` prop. |
@@ -86,19 +86,18 @@ docs/components.md has the details.
 
 ## Imperative APIs
 
-The React-free `react-native` shim (`packages/metro-config/react-native-without-react.js`)
-serves every bare `react-native` import outside RN itself. That includes the app's own
-imports. So `import { Alert } from "react-native"` resolves. None of the APIs marked
-"Unchecked" below has been called from a Solid app.
+docs/styling.md has the details. Core exports RN's own modules, each loaded on first use. The
+React-free `react-native` shim (`packages/metro-config/react-native-without-react.js`) also
+serves `import { Alert } from "react-native"`, in the app's code as in libraries'.
 
 | RN | Status | Notes | Effort |
 |---|---|---|---|
-| `Platform`, `PixelRatio`, `NativeModules`, `TurboModuleRegistry`, event emitters | Same | Used by core and by libraries. | |
+| `Platform`, `PixelRatio`, `NativeModules`, `TurboModuleRegistry`, event emitters | Same | | |
 | `Keyboard` | Same | Core's own, a reactive observer. | |
 | `BackHandler` | Same | Used by navigation. | |
-| `Dimensions` | Unchecked | Through the shim. `useWindowDimensions` is missing; it would be a signal. | S |
-| `Appearance` | Unchecked | Through the shim. `useColorScheme` (a signal) is missing. | S |
-| `Alert`, `Linking`, `Share`, `Vibration`, `ToastAndroid`, `PermissionsAndroid`, `AppState`, `I18nManager` | Unchecked | Through the shim. A check on device and a line in components.md would settle them. | S |
+| `Dimensions`, `useWindowDimensions` | Same | Plus `windowDimensions()`, `screenDimensions()` and `fontScale()` as signals; `useWindowDimensions` is the first. Rotation and font scale checked. | |
+| `Appearance`, `useColorScheme` | Same | Plus `colorScheme()` as a signal; `useColorScheme` is the same. App override and system night mode checked. | |
+| `Alert`, `Linking`, `Share`, `Vibration`, `ToastAndroid`, `PermissionsAndroid`, `AppState`, `I18nManager` | Same | Checked on device, debug and release. `Vibration` and `Linking.canOpenURL` need the manifest entries any RN app needs. | |
 | `AccessibilityInfo`, `Clipboard`, `Settings`, `ActionSheetIOS`, `LayoutAnimation`, `UIManager`, `findNodeHandle` | Missing | Not in the shim. `LayoutAnimation` is covered by `layout` transitions. `findNodeHandle` is a `ref` to a host node. | S each |
 | `Animated`, `PanResponder`, `Easing` (RN's) | Different | `@solid-native/animated` and `@solid-native/gestures` replace them. | |
 
@@ -107,9 +106,11 @@ imports. So `import { Alert } from "react-native"` resolves. None of the APIs ma
 | Feature | Status | Notes | Effort |
 |---|---|---|---|
 | Style props, Yoga layout, transforms | Same | Passed to Fabric as RN's. | |
+| CSS-like values: `boxShadow`, `filter`, gradients, transform and `transformOrigin` strings, `aspectRatio: "16/9"` | Same | RN's converters, run by the renderer. Before, the string forms crashed the view manager. | |
+| Typed styles | Same | RN's `ViewStyle`, `TextStyle`, `ImageStyle`; any value may also be a UI value. | |
 | Style arrays, falsy entries | Same | Flattened in the renderer. | |
-| `StyleSheet.create`, `hairlineWidth`, `absoluteFill`, `compose` | Missing | Plain objects work. A small module would help ports. | S |
-| `PlatformColor`, `DynamicColorIOS` | Missing | A TODO in `renderer/src/props.ts`. | S |
+| `StyleSheet.create`, `flatten`, `compose`, `hairlineWidth`, `absoluteFill` | Same | No `setStyleAttributePreprocessor`. A sheet's styles cost nothing per element (the Babel preset makes them static). | |
+| `PlatformColor`, `DynamicColorIOS` | Same | RN's. `PlatformColor` checked on Android; `DynamicColorIOS` unbuilt (iOS). | |
 | `accessible`, `accessibilityLabel`, `accessibilityRole`, … | Same | Passed to native. Not audited with TalkBack. | M |
 | `aria-*`, `role`, `id` aliases | Missing | RN maps these in JS. | S |
 | `testID`, `nativeID`, `onLayout`, `pointerEvents` | Same | | |
@@ -244,9 +245,9 @@ In priority order. This list replaces architecture.md §13's "Next" list.
    scheduler, the UI graph and the transitions were made on Android only.
 2. **npm packages and `create-solid-native --expo`** (M). This makes the first run as short as
    `create-expo-app`'s, with no `vendor/` tarballs.
-3. **Check the shim's APIs, and add the small reactive ones** (S). Call `Alert`, `Linking`,
-   `Share`, `Dimensions` and `Appearance` on device, then add `useWindowDimensions` and
-   `useColorScheme` as signals, `StyleSheet`, and `PlatformColor`.
+3. ~~**The shim's APIs and the small reactive ones.**~~ Done (docs/styling.md): RN's
+   imperative APIs from core, the environment as signals, `StyleSheet`, `PlatformColor`, RN's
+   style types and CSS-like values.
 4. **Navigation breadth** (M each). Header buttons, tabs, deep links; then a file-based layer.
 5. **List breadth** (M). Horizontal lists, sections, sticky headers, `inverted`, anchoring when
    scrolling up.

@@ -9,6 +9,8 @@
  *   plugin owns JSX. In dev the preset's jsx-self/jsx-source would add `__self` (the global
  *   object) and `__source` to every element; Solid passes them on as props, and native OOMs
  *   converting them.
+ * - `static-styles.cjs`: `style={styles.box}` with `styles` from `StyleSheet.create` is marked
+ *   static, so Solid's compiler doesn't make an effect for it (docs/styling.md).
  * - Solid's JSX compiler, universal mode, targeting @solid-native/renderer, for the app's own
  *   .jsx/.tsx files and @solid-native's, which ship as source (not other node_modules: RN's
  *   sources hold React JSX, never bundled).
@@ -33,7 +35,7 @@ module.exports = function solidNativePreset(api, options = {}) {
     overrides: [
       {
         test: (/** @type {string | undefined} */ file) => !!file && /\.[jt]sx$/.test(file) && (!/[\\/]node_modules[\\/]/.test(file) || /[\\/]node_modules[\\/]@solid-native[\\/]/.test(file)),
-        plugins: [[require.resolve('@solidjs/babel-plugin'), { moduleName: '@solid-native/renderer', generate: 'universal' }]],
+        plugins: [require.resolve('./static-styles.cjs'), [require.resolve('@solidjs/babel-plugin'), { moduleName: '@solid-native/renderer', generate: 'universal' }]],
       },
     ],
   };

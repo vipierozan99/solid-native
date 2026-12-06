@@ -65,10 +65,23 @@ const viewProps = new Map<string, { colors: Set<string>; process?: (key: string,
 export function processColor(color: unknown): number | object | null {
   // `PlatformColor`/`DynamicColorIOS` objects: RN's turns them into what native reads.
   if (color !== null && typeof color === "object") return (processColorRN(color) as object | null | undefined) ?? null;
-  if (typeof color !== "string" && typeof color !== "number") return null;
-  const rgba = normalizeColor(color);
-  if (typeof rgba !== "number") return null;
-  return ((rgba << 24) | (rgba >>> 8)) | 0;
+  if (typeof color === "number") return toArgb(normalizeColor(color));
+  if (typeof color !== "string") return null;
+  // A style's colors are mostly the same few strings, parsed on every mount: about 2.5 µs each
+  // on Hermes (docs/styling.md). Capped, for colors made per frame (`rgba(${…})`).
+  let argb = colorCache.get(color);
+  if (argb === undefined) {
+    if (colorCache.size >= COLOR_CACHE_SIZE) colorCache.clear();
+    colorCache.set(color, (argb = toArgb(normalizeColor(color))));
+  }
+  return argb;
+}
+
+const COLOR_CACHE_SIZE = 512;
+const colorCache = new Map<string, number | null>();
+
+function toArgb(rgba: number | object | null): number | null {
+  return typeof rgba === "number" ? ((rgba << 24) | (rgba >>> 8)) | 0 : null;
 }
 
 // From RN's ReactNativeStyleAttributes: the style keys processed with `processColor`.

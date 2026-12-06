@@ -1,8 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { transformAsync } from "@babel/core";
 import { defineConfig, type Plugin } from "vitest/config";
+
+const staticStyles = createRequire(import.meta.url)("./packages/babel-preset/static-styles.cjs");
 
 // Compiles JSX the same way Metro will: Solid's universal transform targeting our renderer.
 function solidUniversal(): Plugin {
@@ -18,6 +21,7 @@ function solidUniversal(): Plugin {
         sourceMaps: true,
         presets: [["@babel/preset-typescript", { isTSX: true, allExtensions: true }]],
         plugins: [
+          staticStyles,
           ["@solidjs/babel-plugin", { moduleName: "@solid-native/renderer", generate: "universal" }],
         ],
       });

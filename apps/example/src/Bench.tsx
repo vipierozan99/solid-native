@@ -1,5 +1,5 @@
 import { createSignal, For, onCleanup, untrack, type Accessor } from "solid-js";
-import { Pressable, Text, View } from "@solid-native/core";
+import { Pressable, StyleSheet, Text, View } from "@solid-native/core";
 import { observeCommits, type CommitStats, type JSX } from "@solid-native/renderer";
 
 /**
@@ -149,6 +149,50 @@ function RowList(props: { rows: Row[] }) {
   );
 }
 
+/** `RowList` with its styles from `StyleSheet.create`, hoisted as RN recommends (docs/styling.md). */
+function SheetRowList(props: { rows: Row[] }) {
+  return (
+    <View>
+      <For each={props.rows}>
+        {(row) => (
+          <View style={sheet.row}>
+            <Text style={sheet.id}>{row.id}</Text>
+            <Text style={sheet.label}>{row.label()}</Text>
+          </View>
+        )}
+      </For>
+    </View>
+  );
+}
+
+/** `SheetRowList` with three colors per row: what converting colors costs per mount. */
+function ColorRowList(props: { rows: Row[] }) {
+  return (
+    <View>
+      <For each={props.rows}>
+        {(row) => (
+          <View style={colors.row}>
+            <Text style={colors.id}>{row.id}</Text>
+            <Text style={colors.label}>{row.label()}</Text>
+          </View>
+        )}
+      </For>
+    </View>
+  );
+}
+
+const colors = StyleSheet.create({
+  row: { flexDirection: "row", paddingVertical: 1, backgroundColor: "#eef1f5", borderBottomColor: "rgba(0,0,0,0.1)" },
+  id: { width: 60, fontSize: 9, color: "#555" },
+  label: { fontSize: 9, color: "rgb(20, 30, 40)" },
+});
+
+const sheet = StyleSheet.create({
+  row: { flexDirection: "row", paddingVertical: 1 },
+  id: { width: 60, fontSize: 9 },
+  label: { fontSize: 9 },
+});
+
 /** A list scenario over `initial` rows; `step` gets the current rows and returns the next. */
 function listScenario(
   name: string,
@@ -221,6 +265,38 @@ const SCENARIOS: Scenario[] = [
           const create = i % 2 === 0;
           setRows(create ? makeRows(ROWS) : []);
           return create ? "list-create-1k" : "list-clear-1k";
+        },
+      };
+    },
+  },
+  {
+    // list-create-clear with hoisted styles (StyleSheet.create) instead of inline literals.
+    name: "sheet-create-clear",
+    gap: 600,
+    setup() {
+      const [rows, setRows] = createSignal<Row[]>([]);
+      return {
+        view: () => <SheetRowList rows={rows()} />,
+        step(i) {
+          const create = i % 2 === 0;
+          setRows(create ? makeRows(ROWS) : []);
+          return create ? "sheet-create-1k" : "sheet-clear-1k";
+        },
+      };
+    },
+  },
+  {
+    // sheet-create-clear with colors in the styles (see ColorRowList).
+    name: "color-create-clear",
+    gap: 600,
+    setup() {
+      const [rows, setRows] = createSignal<Row[]>([]);
+      return {
+        view: () => <ColorRowList rows={rows()} />,
+        step(i) {
+          const create = i % 2 === 0;
+          setRows(create ? makeRows(ROWS) : []);
+          return create ? "color-create-1k" : "color-clear-1k";
         },
       };
     },

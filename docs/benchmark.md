@@ -462,3 +462,27 @@ mounts and clears 200 `Pressable`s, each with a label.
   pressables-create-200 at 55–66 ms js and 75–81 ms total over two runs, against 65 and 100
   with the detector. The emulator's spread between runs is about 10 ms on these.
 - **Startup** is within noise.
+
+## Styles
+
+docs/styling.md, steps 8 and 9. Three scenarios render the same 1,000 rows as
+`list-create-clear` (a row view and two texts): `sheet-create-clear` with their styles from a
+module-level `StyleSheet.create` instead of inline literals, and `color-create-clear` with four
+colors a row on top. Flush (JS from the write to Fabric's commit), median of 30, release build
+on the emulator, three alternating runs a column on one build:
+
+| create 1,000 rows, flush ms | inline | sheet | sheet + colors |
+|---|---|---|---|
+| before the Babel plugin and the color cache | 80, 64, 77 | 86, 87, 97 | 83, 86, 74 (vs sheet 62, 61, 81 that build) |
+| after | 80, 74, 81 | 66, 62, 62 | 72, 65, 63 (vs sheet 62, 79, 60) |
+
+- A hoisted style was a getter, so one effect per element: about 16 ms per 1,000 rows to
+  create, 2.5 ms to clear. The preset's `static-styles.cjs` makes it a plain value; sheets now
+  cost no more than inline literals (a little less: no object per mount).
+- Colors were parsed on every mount, about 2.5 µs each on Hermes. `processColor`'s cache of
+  the last 512 strings made the colored rows cost what the plain ones do.
+- Run to run, the same scenario on the same build varies by about ±15% here
+  (`list-create-1k` flush: 62, 74, 77 ms), hence alternating runs rather than one each.
+
+`benchmarks/styling-before-emulator.json` is the full benchmark before this work (commit
+1461772); `benchmarks/styling-after-emulator.json` after, with the new scenarios.

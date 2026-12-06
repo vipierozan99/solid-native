@@ -9,6 +9,14 @@ describe("processColor", () => {
     expect(processColor("transparent")).toBe(0);
   });
 
+  it("gives the same result from its cache, past its size too", () => {
+    expect(processColor("#336699")).toBe(processColor("#336699"));
+    for (let i = 0; i < 600; i++) expect(processColor(`rgba(${i % 256}, 0, 0, 1)`)).toBe((0xff000000 | ((i % 256) << 16)) | 0);
+    expect(processColor("#336699")).toBe(0xff336699 | 0);
+    expect(processColor("not-a-color")).toBeNull();
+    expect(processColor("not-a-color")).toBeNull();
+  });
+
   it("returns null for values it can't parse", () => {
     expect(processColor("not-a-color")).toBeNull();
     expect(processColor({})).toBeNull();

@@ -351,6 +351,10 @@ Each entry gives what was chosen, why, and the alternative.
     `@solid-native/animated`'s transitions module at its first use, which can come after views
     that set `sharedTransitionTag` were made. `registerPropHandler` walks the trees and moves
     such props from native to the handler.
+    - The module loads with the package, from `native.ts` (`import "./transitions"`). Without
+      that, a screen that set the props but used none of the module's exports never loaded it,
+      and its props did nothing. The import can't go in `index.ts`: Babel's lazy imports merge
+      it with index's re-exports from the module into one lazy require.
 
 18. **Flights draw in a per-surface overlay, by rewriting mutations, not through the JS tree.**
     The live native view moves into the overlay and back. Neither Fabric's shadow tree nor JS

@@ -20,6 +20,11 @@ import type { JSX, NativeSyntheticEvent } from "@solid-native/renderer";
  * through BackHandler.
  */
 
+// react-native-screens' module, which its own JS loads on import. On Android it installs the
+// listener that tells a popped screen it's going before Fabric removes its views, so the screen
+// keeps them for its exit animation; without it, a popped screen slides out empty.
+void (globalThis as { nativeModuleProxy?: Record<string, unknown> }).nativeModuleProxy?.RNSModule;
+
 const ScreenStack = nativeComponent("RNSScreenStack");
 const Screen = nativeComponent("RNSScreen");
 const ScreenContentWrapper = nativeComponent("RNSScreenContentWrapper");

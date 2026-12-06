@@ -58,6 +58,11 @@ RNSScreenStack
     RNSScreenStackHeaderConfig    the header; never a screen's first child
 ```
 
+The package also loads react-native-screens' module (`RNSModule`), as its own JS does on import.
+On Android the module installs a mounting listener that tells a popped screen it's going before
+Fabric removes its views, so the screen keeps them for its exit animation. Without it, a popped
+screen slid out empty.
+
 JS owns the stack. A push or pop changes the entries (a signal), `<For>` adds or removes one
 screen, and native animates the change; the screens below stay mounted. What native pops on its
 own comes back as events: iOS's back button, swipe back and modal swipe-down as `onDismissed`,

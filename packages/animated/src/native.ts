@@ -10,6 +10,11 @@ import {
 import type { HostNode } from "@solid-native/renderer";
 import { receiveFromUI, setUIBridge, type UIBridge } from "./core";
 import { installUIGraph, type UIApplier, type UIOp, type UIRefData } from "./graph";
+// Registers the `layout`, `entering`, `exiting` and `sharedTransitionTag` prop handlers when the
+// app imports the package. Here, not in index.ts: Babel's lazy imports merge a side-effect import
+// there with index's re-exports from the module, and a screen can set the props without using
+// any of those exports, so the module never loaded and the props did nothing.
+import "./transitions";
 
 /**
  * The app's UI bridge: the graph runs on the worklets UI runtime, and the SolidUI C++ module

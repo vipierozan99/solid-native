@@ -184,30 +184,38 @@ const progress = keyboardProgress();
 - The demo pads its composer by the safe-area bottom inset less the keyboard's height
   (`toUI(() => insets().bottom)` in a memo with `keyboardHeight()`): clear of the navigation
   bar while the keyboard is down, flush with it when it's up.
-- Not here yet: dragging the keyboard down on Android. RN's Android `ScrollView` has no
-  `keyboardDismissMode="interactive"`; the library adds it with its `KeyboardGestureArea` view,
-  which isn't wrapped. iOS isn't built.
 
-### TODO: swipe to dismiss
+### Swipe to dismiss
 
-About half a day; parity.md, "What to do next".
-- `KeyboardGestureArea` is the library's native view group. It watches the touches going to its
-  children (it doesn't consume them) and moves the keyboard with the finger through Android
-  11's `WindowInsetsAnimationController`, flinging it open or shut on release by velocity. The
-  drag comes out as `topKeyboardMoveInteractive`, which `KeyboardProvider` already listens to:
-  `keyboardHeight()`, the avoiding view and anything else that reads it follow with no change.
-- To do: a `KeyboardGestureArea` component in this package (`nativeComponent`, props
-  `enableSwipeToDismiss`, `showOnSwipeUp`, `offset`, `interpolator`); `ScrollView`'s
-  `keyboardDismissMode="interactive"` turning it on below a `KeyboardProvider`, so it reads like
-  RN's iOS prop; a test; the Keyboard screen; a 60 fps recording of an `adb shell input swipe`
-  drag, tracked frame by frame like the open and close.
-- Risk: our `ScrollView` and presses are RNGH gestures under the gesture root view. The area
-  only watches touches, so they should coexist (the list scrolls while the keyboard follows,
-  as in the library), but that needs the device. If they don't, the area becomes a gesture in
-  our system instead of a touch-watching view: a day or more.
-- Limits: Android 11+ (older versions keep the plain show and hide); the library calls the
-  Android drag's interpolators close to iOS's, not the same. iOS's scroll view drags the
-  keyboard natively and the library reports it: expected to work, unchecked.
+`KeyboardGestureArea` drags the keyboard with the finger on Android 11+, as iOS's
+`keyboardDismissMode="interactive"` does: swipe down over a chat's messages and the keyboard
+follows, then flings shut or back open on release. It's react-native-keyboard-controller's
+native view group: it watches the touches going to its children without consuming them, so the
+list inside still scrolls and its rows still press (they're gestures in our system). The drag
+comes out as `topKeyboardMoveInteractive`, which `KeyboardProvider` listens to:
+`keyboardHeight()` and the avoiding view follow it.
+
+```tsx
+<KeyboardProvider>
+  <KeyboardGestureArea style={{ flex: 1 }} offset={64}>   {/* offset: the composer's height */}
+    <ScrollView keyboardDismissMode="interactive">…</ScrollView>
+  </KeyboardGestureArea>
+  <Composer />
+</KeyboardProvider>
+```
+
+- Props: `interpolator` (`"ios"`, the default: the keyboard moves once the finger reaches it;
+  `"linear"`: with any drag in the area), `enableSwipeToDismiss` (default true),
+  `showOnSwipeUp`, `offset` (dp above the keyboard where the finger already moves it),
+  `textInputNativeID` (only while that input is focused).
+- It's a wrapper, not something `ScrollView`'s `keyboardDismissMode="interactive"` turns on by
+  itself: wrapping the scroll view for you would take its place in the layout, and its style
+  (a fixed height, margins) would land on the wrong view. On iOS the scroll view's own prop does
+  it natively; there, the area does nothing.
+- Checked on the emulator (`apps/example/e2e/keyboard.e2e.ts`, the Keyboard demo): a 900 ms drag
+  from the list's top down past the keyboard closed it (height 336 dp to 0); a 60 dp drag that
+  didn't reach it left it open. With `enableSwipeToDismiss` forced off, the first test fails.
+- Android 10 and older keep the plain show and hide.
 
 ## Compared with Reanimated
 

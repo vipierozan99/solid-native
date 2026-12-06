@@ -290,6 +290,12 @@ fails. Two runs on one emulator interfere (both launch the app and tap), so a ru
 file under the scratch folder for the serial and fails fast if it's held. That also covers an
 agent or a person testing by hand on the same emulator, if their tools take the same lock.
 
+The keyboard tests need Gboard to show its soft keyboard. An emulator with a hardware keyboard
+(`hw.keyboard=yes`, the default AVD) can put Gboard into its physical-keyboard mode, where a
+focused input shows only a floating toolbar and the keyboard's height stays 0. Seen after a run
+of the other tests; `adb shell pm clear com.google.android.inputmethod.latin` (Gboard's settings
+back to defaults), then focusing an input once by hand, brought the soft keyboard back.
+
 ### CI
 
 A second job on `ubuntu-latest` (KVM is available): an x86_64 emulator through

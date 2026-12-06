@@ -2,6 +2,7 @@ import { createSignal, For } from "solid-js";
 import {
   createUIMemo,
   interpolate,
+  KeyboardGestureArea,
   keyboardHeight,
   keyboardProgress,
   KeyboardProvider,
@@ -92,10 +93,14 @@ function Chat() {
             </For>
           </Row>
         </View>
+        {/* Swipe down over the messages to drag the keyboard shut (Android 11+). */}
+        <KeyboardGestureArea testID="keyboard-area" style={{ flex: 1 }} offset={64}>
         <ScrollView
+          testID="messages"
           style={{ flex: 1 }}
           contentContainerStyle={{ padding: 16, gap: 8 }}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
         >
           <For each={messages()}>
             {(message) => (
@@ -113,6 +118,7 @@ function Chat() {
             )}
           </For>
         </ScrollView>
+        </KeyboardGestureArea>
         {/* Later siblings draw on top: this dims everything drawn before it (the header and the
             messages) as the keyboard rises, while the composer and the riding button, drawn
             after it, stay bright. It takes no touches. */}

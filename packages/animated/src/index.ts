@@ -32,7 +32,14 @@ export {
   type UIAnimation,
 } from "./animations";
 export { interpolate, interpolateColor } from "./colors";
-export { keyboardHeight, keyboardProgress, KeyboardProvider, type KeyboardProviderProps } from "./keyboard";
+export {
+  KeyboardGestureArea,
+  keyboardHeight,
+  keyboardProgress,
+  KeyboardProvider,
+  type KeyboardGestureAreaProps,
+  type KeyboardProviderProps,
+} from "./keyboard";
 export {
   createTransition,
   FadeIn,

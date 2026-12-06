@@ -39,6 +39,56 @@ const KeyboardControllerView = nativeComponent<{
   onKeyboardMoveInteractiveUI?: MoveHandler;
 }>("KeyboardControllerView");
 
+const NativeGestureArea = nativeComponent<{
+  interpolator?: "linear" | "ios";
+  showOnSwipeUp?: boolean;
+  enableSwipeToDismiss?: boolean;
+  offset?: number;
+  textInputNativeID?: string;
+}>("KeyboardGestureArea");
+
+export interface KeyboardGestureAreaProps {
+  /**
+   * How the keyboard follows the finger: `"ios"` (default) moves it only once the finger reaches
+   * it, as iOS's interactive dismissal does; `"linear"` moves it with any drag in the area.
+   */
+  interpolator?: "linear" | "ios";
+  /** Default true: dragging down closes the keyboard, flung shut or open on release. */
+  enableSwipeToDismiss?: boolean;
+  /** Swiping up in the area opens the keyboard (for the focused input). Default false. */
+  showOnSwipeUp?: boolean;
+  /** Dp above the keyboard where the finger already starts moving it (the composer's height). */
+  offset?: number;
+  /** Only while the input with this `nativeID` is focused. */
+  textInputNativeID?: string;
+  style?: Style;
+  testID?: string;
+  children?: JSX.Element;
+}
+
+/**
+ * Drags the keyboard with the finger on Android 11+ (react-native-keyboard-controller's native
+ * view): swipe down over its children (a chat's list) to close the keyboard, as iOS's
+ * `keyboardDismissMode="interactive"` does. It only watches touches, so its children scroll and
+ * press as usual. `keyboardHeight()` and the avoiding view follow the drag. Below a
+ * `KeyboardProvider`. On iOS, a scroll view's own `keyboardDismissMode="interactive"` does it.
+ */
+export function KeyboardGestureArea(props: KeyboardGestureAreaProps): JSX.Element {
+  return (
+    <NativeGestureArea
+      style={props.style}
+      testID={props.testID}
+      interpolator={props.interpolator ?? "ios"}
+      enableSwipeToDismiss={props.enableSwipeToDismiss !== false}
+      showOnSwipeUp={props.showOnSwipeUp === true}
+      offset={props.offset}
+      textInputNativeID={props.textInputNativeID}
+    >
+      {props.children}
+    </NativeGestureArea>
+  );
+}
+
 interface Keyboard {
   height: UIMemo<number>;
   progress: UIMemo<number>;

@@ -19,11 +19,13 @@ const MESSAGES = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, from: ["Ada"
 /**
  * A native stack (@solid-native/navigation on react-native-screens): native header, transitions
  * and Back. Each message's avatar has a `sharedTransitionTag`, so it flies between the inbox and
- * the message screen. `scenario="shared"` (`--es screen stack --es scenario shared`) pushes and
- * pops message 1 from a timer and logs the transition stats.
+ * the message screen, and to the compose modal (its recipient). `scenario="shared"`
+ * (`--es screen stack --es scenario shared`) pushes and pops message 1 from a timer and logs the
+ * transition stats; `scenario="modal"` does the same with the compose modal.
  */
 export function StackDemo(props: { scenario?: string }) {
-  if (props.scenario === "shared") driveShared();
+  if (props.scenario === "shared") driveShared(() => ["message", { id: 1 }]);
+  if (props.scenario === "modal") driveShared(() => ["compose", undefined]);
   return (
     <Stack<Routes>
       initial="inbox"
@@ -43,7 +45,7 @@ const solidUI = (globalThis as { nativeModuleProxy?: Record<string, any> }).nati
   | { layoutTransitionStats(): Record<string, number> }
   | undefined;
 
-function driveShared() {
+function driveShared(route: () => [name: "message", params: { id: number }] | [name: "compose", params: undefined]) {
   driver = (nav) => {
     let i = 0;
     const timer = setInterval(() => {
@@ -55,7 +57,7 @@ function driveShared() {
         return;
       }
       console.log(`[Stack] step ${i} ${i % 2 ? "push" : "pop"}`);
-      if (i % 2) nav.push("message", { id: 1 });
+      if (i % 2) nav.push(...(route() as ["message", { id: number }]));
       else nav.pop();
     }, 2000);
     onCleanup(() => clearInterval(timer));
@@ -134,6 +136,10 @@ function Compose() {
   const [text, setText] = createSignal("");
   return (
     <View testID="compose-screen" style={screen}>
+      <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 12 }}>
+        <Avatar id={1} size={64} />
+        <Text style={{ marginLeft: 12 }}>To Ada</Text>
+      </View>
       <Text style={styles.sectionTitle}>Body</Text>
       <TextInput testID="body" multiline value={text()} onChangeText={setText} style={{ minHeight: 120, backgroundColor: "white", borderRadius: 8, padding: 12, marginBottom: 12, textAlignVertical: "top" }} />
       <Row>

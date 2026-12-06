@@ -97,6 +97,10 @@ Notes for docs/transitions.md once the plan is done.
   is a group where everything below matches. Between two screens, a flight crossfades unless
   its style sets `crossfade` either way. The context lives in core because navigation doesn't
   depend on animated.
+- **Step 5, checked: nothing to do on Android.** A modal in the stack (`presentation: "modal"`)
+  is a fragment in the same hierarchy, under the surface's root, so the overlay draws above
+  it. The stack demo's `modal` scenario flies the avatar into the compose modal and back, over
+  the sliding sheet both ways, following its transition (step 2).
 - Known: halfway through, two identical views at half opacity each show through (about 75%
   coverage). The web blends with `plus-lighter` to avoid it; Android Views have no such blend
   mode across siblings. Acceptable for now.

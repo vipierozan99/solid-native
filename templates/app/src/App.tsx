@@ -1,18 +1,29 @@
 import { createSignal } from "solid-js";
-import { Pressable, Text, View } from "@solid-native/core";
+import { Pressable, SafeAreaProvider, safeAreaInsets, Text, View } from "@solid-native/core";
 import { createUIValue, withSpring } from "@solid-native/animated";
+
+/** The root: a SafeAreaProvider, so screens below can read the insets of the system bars. */
+export function App() {
+  return (
+    <SafeAreaProvider>
+      <Home />
+    </SafeAreaProvider>
+  );
+}
 
 /**
  * Your app. Edit it and save: fast refresh swaps the component in place, and errors show over
  * the app until the fix is saved.
  */
-export function App() {
+function Home() {
   const [count, setCount] = createSignal(0);
   // A UI-thread value: its spring runs on the UI thread, without JS, every frame.
   const x = createUIValue(0);
+  // A signal: the padding follows the insets when they change (rotation, a cutout).
+  const insets = safeAreaInsets();
 
   return (
-    <View style={{ flex: 1, paddingTop: 96, paddingHorizontal: 24, backgroundColor: "#f6f7f9" }}>
+    <View style={{ flex: 1, paddingTop: insets().top + 48, paddingHorizontal: 24, backgroundColor: "#f6f7f9" }}>
       <Text style={{ fontSize: 32, fontWeight: "700", color: "#111" }}>Hello, Solid Native</Text>
       <Text style={{ fontSize: 16, color: "#4a5568", marginTop: 8 }}>Edit src/App.tsx and save.</Text>
 

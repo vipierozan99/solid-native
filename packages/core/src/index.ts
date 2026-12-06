@@ -290,7 +290,22 @@ export type { KeyboardShouldPersistTaps } from "./keyboard-taps";
 export { KeyboardAvoidingView, type KeyboardAvoidingViewProps } from "./keyboard-avoiding-view";
 export { Modal, type ModalProps } from "./modal";
 export { RefreshControl, type RefreshControlProps } from "./refresh-control";
-export { SafeAreaView } from "./safe-area-view";
+export {
+  initialWindowMetrics,
+  safeAreaFrame,
+  safeAreaInsets,
+  SafeAreaProvider,
+  SafeAreaView,
+  useSafeAreaFrame,
+  useSafeAreaInsets,
+  type Edge,
+  type EdgeInsets,
+  type EdgeMode,
+  type Metrics,
+  type Rect as SafeAreaFrame,
+  type SafeAreaProviderProps,
+  type SafeAreaViewProps,
+} from "./safe-area";
 export { StatusBar, type StatusBarAnimation, type StatusBarProps, type StatusBarStyle } from "./status-bar";
 export { Switch, type SwitchProps } from "./switch";
 

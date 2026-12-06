@@ -9,7 +9,9 @@ import {
   KeyboardAvoidingView,
   Modal,
   RefreshControl,
+  SafeAreaProvider,
   SafeAreaView,
+  safeAreaInsets,
   ScrollView,
   StatusBar,
   Switch,
@@ -165,9 +167,64 @@ describe("RefreshControl", () => {
 });
 
 describe("SafeAreaView", () => {
-  it("is an RCTSafeAreaView", async () => {
+  it("is safe-area-context's view, with all four edges by default", async () => {
     await mount(() => <SafeAreaView testID="safe" style={{ flex: 1 }} />);
-    expect(fabric.findByTestID(ROOT, "safe")).toMatchObject({ viewName: "RCTSafeAreaView", props: { flex: 1 } });
+    expect(fabric.findByTestID(ROOT, "safe")).toMatchObject({
+      viewName: "RNCSafeAreaView",
+      props: { flex: 1, edges: { top: "additive", right: "additive", bottom: "additive", left: "additive" } },
+    });
+  });
+
+  it("sends every edge, off when not listed, and follows the prop", async () => {
+    const [edges, setEdges] = createSignal<("top" | "bottom")[]>(["top"]);
+    await mount(() => <SafeAreaView testID="safe" edges={edges()} mode="margin" />);
+    expect(fabric.findByTestID(ROOT, "safe")!.props).toMatchObject({ mode: "margin", edges: { top: "additive", right: "off", bottom: "off", left: "off" } });
+    setEdges(["bottom"]);
+    await nextCommit();
+    expect(fabric.findByTestID(ROOT, "safe")!.props.edges).toEqual({ top: "off", right: "off", bottom: "additive", left: "off" });
+  });
+});
+
+describe("SafeAreaProvider", () => {
+  it("gives its insets as a signal, updated by native's onInsetsChange", async () => {
+    let reads = 0;
+    function Header() {
+      const insets = safeAreaInsets();
+      return <View testID="header" style={{ paddingTop: (reads++, insets().top) }} />;
+    }
+    await mount(() => (
+      <SafeAreaProvider initialMetrics={{ insets: { top: 24, right: 0, bottom: 0, left: 0 }, frame: { x: 0, y: 0, width: 400, height: 800 } }}>
+        <Header />
+      </SafeAreaProvider>
+    ));
+    const provider = byView("RNCSafeAreaProvider")[0]!;
+    expect(provider.props).toMatchObject({ flex: 1 });
+    expect(fabric.findByTestID(ROOT, "header")!.props.paddingTop).toBe(24);
+
+    const metrics = (top: number) => ({ insets: { top, right: 0, bottom: 16, left: 0 }, frame: { x: 0, y: 0, width: 400, height: 800 } });
+    fabric.dispatchEvent(provider, "topInsetsChange", metrics(32));
+    await nextCommit();
+    expect(fabric.findByTestID(ROOT, "header")!.props.paddingTop).toBe(32);
+    const before = reads;
+    fabric.dispatchEvent(provider, "topInsetsChange", metrics(32));
+    await nextCommit();
+    expect(reads).toBe(before);
+  });
+
+  it("starts a nested provider from its parent's insets", async () => {
+    let top = -1;
+    function Read() {
+      top = safeAreaInsets()().top;
+      return <View />;
+    }
+    await mount(() => (
+      <SafeAreaProvider initialMetrics={{ insets: { top: 24, right: 0, bottom: 0, left: 0 }, frame: { x: 0, y: 0, width: 1, height: 1 } }}>
+        <SafeAreaProvider>
+          <Read />
+        </SafeAreaProvider>
+      </SafeAreaProvider>
+    ));
+    expect(top).toBe(24);
   });
 });
 

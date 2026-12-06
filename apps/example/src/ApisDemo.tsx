@@ -10,6 +10,7 @@ import {
   Linking,
   PermissionsAndroid,
   PixelRatio,
+  safeAreaInsets,
   Platform,
   ScrollView,
   Share,
@@ -29,6 +30,7 @@ export function ApisDemo() {
   const subscription = AppState.addEventListener("change", (state) => setAppState((history) => `${history}→${state}`));
   onCleanup(() => subscription.remove());
   const dark = () => colorScheme() === "dark";
+  const insets = safeAreaInsets();
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: dark() ? "#111" : "#f6f7f9" }} contentContainerStyle={{ padding: 16, paddingTop: 48 }}>
@@ -38,6 +40,9 @@ export function ApisDemo() {
         <Text style={styles.sectionTitle}>Environment (signals)</Text>
         <Text testID="env" style={dark() && local.light}>
           {`window ${Math.round(windowDimensions().width)}×${Math.round(windowDimensions().height)} · fontScale ${fontScale()} · ${colorScheme()}`}
+        </Text>
+        <Text testID="insets" style={dark() && local.light}>
+          {`safe area: top ${Math.round(insets().top)} · bottom ${Math.round(insets().bottom)} · left ${Math.round(insets().left)} · right ${Math.round(insets().right)}`}
         </Text>
         <Text testID="static" style={dark() && local.light}>
           {`${Platform.OS} · PixelRatio ${PixelRatio.get()} · screen ${Math.round(Dimensions.get("screen").width)} · RTL ${I18nManager.isRTL} · AppState ${appState()}`}

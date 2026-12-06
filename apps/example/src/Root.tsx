@@ -8,6 +8,7 @@ import { SameFrame } from "./SameFrame";
 import { RegistryLeak } from "./RegistryLeak";
 import { BoxesBench } from "./BoxesBench";
 import { ListBench } from "./ListBench";
+import { SafeAreaProvider } from "@solid-native/core";
 import { findDemo, Playground } from "./Playground";
 
 /**
@@ -41,7 +42,11 @@ export function Root(props: RootProps) {
   if (props.screen === "boxes") return <BoxesBench n={props.scenario} />;
   if (props.screen === "listbench") return <ListBench n={props.scenario} />;
   // A demo by its id (Playground.tsx), opened in the playground so Back leads to the menu; else the menu.
-  return <Playground initial={findDemo(props.screen)} />;
+  return (
+    <SafeAreaProvider>
+      <Playground initial={findDemo(props.screen)} />
+    </SafeAreaProvider>
+  );
 }
 
 /** Same clock and format as MountLogger.kt's `schedule`/`mount` lines. */

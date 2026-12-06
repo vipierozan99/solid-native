@@ -31,8 +31,9 @@ const styles = StyleSheet.create({
 - RN's imperative APIs come from core: `Alert`, `Linking`, `Share`, `Vibration`, `AppState`,
   `Appearance`, `Dimensions`, `PixelRatio`, `Platform`, `ToastAndroid`, `PermissionsAndroid`,
   `I18nManager`, `BackHandler`.
-- Not here: safe-area insets (they need `react-native-safe-area-context`), theming beyond the
-  signals (a `createStyles` layer is a possible next step).
+- Safe areas come from react-native-safe-area-context's native side, wrapped in core:
+  `SafeAreaView` (`edges`, `mode`), `SafeAreaProvider`, and `safeAreaInsets()` as a signal.
+- Not here: theming beyond the signals (a `createStyles` layer is a possible next step).
 
 ## Where it started
 
@@ -138,8 +139,7 @@ effect. So hoisting a style, as RN recommends, cost one effect per element. Meas
      both switched `colorScheme()`, and the screen restyled in place.
    - `font_scale 1.3` set `fontScale()` to 1.3, and rotating swapped the window's width and
      height.
-   - Safe-area insets need `react-native-safe-area-context`'s native module; they're left for
-     the ecosystem wrappers.
+   - Safe-area insets came later, from react-native-safe-area-context ("Safe areas" below).
 7. **The imperative APIs from core.** *Done* (`core/src/apis.ts`): `Platform`, `PixelRatio`,
    `Dimensions`, `Appearance`, `I18nManager`, `AppState`, `BackHandler`, `Linking`, `Alert`,
    `Vibration`, `Share`, `ToastAndroid`, `PermissionsAndroid`, with RN's types. Each is a proxy
@@ -217,6 +217,41 @@ effect. So hoisting a style, as RN recommends, cost one effect per element. Meas
 - **`StyleSheet.setStyleAttributePreprocessor(key, process)`** replaces the converter for a key
   (RN's converter, or the color conversion) for values set from then on
   (`setStyleProcessor` in `renderer/src/style.ts`).
+
+### Safe areas
+
+Core depends on react-native-safe-area-context (a peer dependency, as RNGH is: the app installs
+it, so autolinking builds its native code). Only its native views and module are used; the JS
+is core's (`core/src/safe-area.tsx`):
+
+```tsx
+<SafeAreaProvider>                        {/* once, at the root; and in a Modal that reads insets */}
+  <App />
+</SafeAreaProvider>
+
+const insets = safeAreaInsets();          // below a provider
+<View style={{ paddingTop: insets().top + 8 }} />
+<SafeAreaView edges={["top"]} style={{ flex: 1 }} />   // native padding, no provider needed
+```
+
+- `safeAreaInsets()` and `safeAreaFrame()` are the nearest provider's signals: a style that
+  reads one updates that view when the insets change, and nothing else runs. Equal insets
+  don't notify. `useSafeAreaInsets()` and `useSafeAreaFrame()` give the current value, for
+  ports.
+- A provider starts from its parent's metrics, or at the root from the native module's
+  `initialWindowMetrics()`, and renders its children at once. The library's provider renders
+  nothing until native reports, unless given `initialMetrics`.
+- Outside a provider, `safeAreaInsets()` gives the window's insets at launch, which don't
+  update, and warns in dev. The library throws.
+- `SafeAreaView` replaces RN's (`RCTSafeAreaView`, deprecated in RN 0.81). Without `edges` it
+  insets all four, as RN's did. It measures natively in the layout pass, so it doesn't jump a
+  frame, and needs no provider.
+- On the emulator (release): the APIs screen showed top 51.8 and bottom 24 (status and
+  navigation bars) in portrait; rotated, left 51.8 (the cutout) and top 28.2, updated in
+  place. The kit screen's full-screen `Modal` form, in a `SafeAreaView`, cleared both bars.
+- Alternative: a provider around every surface (as the gesture root is), so insets work with
+  no setup. It costs a native view on every surface, and a `Modal`'s window still needs its
+  own. Not done; the explicit provider is what RN apps already write.
 
 ### Styles with animations
 

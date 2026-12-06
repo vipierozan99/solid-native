@@ -74,7 +74,7 @@ docs/components.md has the details.
 | `Switch` | Same | | |
 | `ActivityIndicator` | Same | | |
 | `Modal` | Same | | |
-| `SafeAreaView` | Same | RN's (deprecated in RN itself). `react-native-safe-area-context` isn't wrapped. | M |
+| `SafeAreaView` | Same | react-native-safe-area-context's, with `edges` and `mode` (RN deprecated its own). `SafeAreaProvider`, and the insets and frame as signals (`safeAreaInsets()`, `useSafeAreaInsets` for ports). No `SafeAreaListener`, `withSafeAreaInsets`. | |
 | `StatusBar` | Same | | |
 | `KeyboardAvoidingView` | Same | | |
 | `RefreshControl` | Same | Android checked. iOS half written, not run. | |
@@ -197,7 +197,7 @@ docs/dx.md, "Libraries" and "Expo", has the details.
 |---|---|---|---|
 | TurboModules and autolinking | Same | | |
 | Libraries that import `react-native` for imperative APIs | Same | Through the shim. React APIs read as `undefined`. | |
-| Libraries whose API is React components or hooks | Missing | For example `react-native-svg`, bottom sheets, `react-native-safe-area-context`'s hooks, `react-native-mmkv`'s hooks (its imperative API works). Each needs a Solid wrapper. | per library |
+| Libraries whose API is React components or hooks | Missing | For example `react-native-svg`, bottom sheets, `react-native-mmkv`'s hooks (its imperative API works). Each needs a Solid wrapper. | per library |
 | Expo CLI: `expo start`, `prebuild`, config plugins, `export:embed` | Same | | |
 | Expo modules with an imperative API | Same | `expo-constants`, `expo-file-system` and `expo-keep-awake` were checked. | |
 | Expo modules' native views | Different | `requireNativeView`. `expo-image` and `expo-linear-gradient` were checked. | |
@@ -251,7 +251,7 @@ In priority order. This list replaces architecture.md §13's "Next" list.
 4. **Navigation breadth** (M each). Header buttons, tabs, deep links; then a file-based layer.
 5. **List breadth** (M). Horizontal lists, sections, sticky headers, `inverted`, anchoring when
    scrolling up.
-6. **Ecosystem wrappers** (per library). Safe area context, SVG, bottom sheets.
+6. **Ecosystem wrappers** (per library). SVG, bottom sheets. (Safe area context: done, in core.)
 7. **Testing for apps** (M). Package the fake Fabric with a Testing Library-style API, and write
    a Maestro recipe.
 8. **Pressable feedback** (M). `android_ripple` and hover; Touchable and Button wrappers for

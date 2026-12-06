@@ -49,6 +49,26 @@ export interface UIBridge {
   setTransition(node: HostNode, shadow: object, config: object | null): void;
   /** Where `node` starts a shared transition from (`{x, y, width, height, config}`): taken once. */
   setSharedStart(node: HostNode, shadow: object, start: object): void;
+  /**
+   * Whether `fn` was compiled into a worklet. Only the app's bridge knows; elsewhere every
+   * function runs where it's called.
+   */
+  isWorklet?(fn: unknown): boolean;
+}
+
+declare const __DEV__: boolean | undefined;
+
+/**
+ * In dev, a clear error for a plain function where a worklet must go. Serialized for the UI
+ * runtime, a plain function crashed the app with no message (a segfault in Hermes).
+ */
+export function assertWorklet(fn: unknown, where: string): void {
+  if (typeof __DEV__ === "undefined" || !__DEV__ || !bridge?.isWorklet || bridge.isWorklet(fn)) return;
+  throw new Error(
+    `@solid-native/animated: ${where} takes a worklet. Make "worklet" the function's first statement, or pass it as a literal ` +
+      `where the Babel plugin (@solid-native/animated/babel) sees it: given straight to createUIMemo or an on<Event>UI prop, ` +
+      `with createUIMemo imported from "@solid-native/animated".`,
+  );
 }
 
 export function setUIBridge(next: UIBridge): void {
@@ -73,6 +93,7 @@ export function createUIValue<T>(initial: T): UIValue<T> {
  * dynamically: what it read last time is what it depends on.
  */
 export function createUIMemo<T>(fn: () => T): UIMemo<T> {
+  assertWorklet(fn, "createUIMemo");
   const data: UIRefData = { id: ++nextId, fn };
   const handle = makeHandle<T>(data);
   disposeWithOwner(data.id);
@@ -176,7 +197,11 @@ export function getBridge(): UIBridge {
 
 // JS's changes for the UI thread, delivered right after the commit of the task that made them.
 const pending: (UIOp | PendingBind)[] = [];
+/** `deliver` runs after the next commit... */
 let deliveryScheduled = false;
+/** ...and that commit has been asked for. */
+let commitRequested = false;
+const noop = () => {};
 
 interface PendingBind {
   node: HostNode;
@@ -189,13 +214,16 @@ interface PendingBind {
 function queue(op: UIOp | PendingBind): void {
   pending.push(op);
   if (!deliveryScheduled) {
-    deliveryScheduled = true;
+    deliveryScheduled = commitRequested = true;
     afterCommit(deliver);
+  } else if (!commitRequested) {
+    commitRequested = true;
+    afterCommit(noop);
   }
 }
 
 function deliver(): void {
-  deliveryScheduled = false;
+  deliveryScheduled = commitRequested = false;
   const ops: UIOp[] = [];
   const waiting: PendingBind[] = [];
   for (const op of pending.splice(0)) {
@@ -207,7 +235,17 @@ function deliver(): void {
     else waiting.push(op);
   }
   if (ops.length > 0) getBridge().deliver(ops);
-  for (const op of waiting) queue(op);
+  // A node that isn't in the committed tree yet: its insertion asks for the commit that mounts
+  // it. Asking for one here would ask again after every commit for a node that never mounts
+  // (removed in the task that made it, or under a root whose render threw): an endless loop
+  // of commits in microtasks, with the JS thread stuck in it.
+  if (waiting.length > 0) {
+    pending.push(...waiting);
+    if (!deliveryScheduled) {
+      deliveryScheduled = true;
+      afterCommit(deliver, false);
+    }
+  }
 }
 
 const handler = {
@@ -221,6 +259,7 @@ const handler = {
     if (handler !== null && typeof handler !== "function") {
       throw new Error(`${name} takes a worklet, got ${typeof handler}.`);
     }
+    if (handler !== null) assertWorklet(handler, name);
     uiEventHandlers(node).set(name, handler);
     queueListen(node, name);
     unbindWithOwner(node);
@@ -256,6 +295,11 @@ function unbindWithOwner(node: HostNode): void {
 
 function unbind(node: HostNode): void {
   boundNodes.delete(node);
+  // Binds still waiting for the node's first commit: it won't have one now.
+  for (let i = pending.length - 1; i >= 0; i--) {
+    const op = pending[i]!;
+    if (!Array.isArray(op) && op.node === node) pending.splice(i, 1);
+  }
   queue(["unbind", node.tag]);
 }
 

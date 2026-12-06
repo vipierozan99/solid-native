@@ -244,11 +244,12 @@ export type PropHandler = (node: HostNode, value: unknown) => void;
  * Runs `callback` right after the next commit, in the same rendering update, and makes sure
  * there is one even if nothing in the tree changes. Values handed to the UI thread must be
  * delivered there to mount with the commit they belong to (architecture §9.1,
- * docs/ui-thread-spike.md, "Same frame").
+ * docs/ui-thread-spike.md, "Same frame"). With `force` false it waits for a commit something
+ * else asks for, and doesn't ask for one.
  */
-export function afterCommit(callback: () => void): void {
+export function afterCommit(callback: () => void, force = true): void {
   afterCommitCallbacks.push(callback);
-  if (!scheduled) {
+  if (force && !scheduled) {
     scheduled = true;
     scheduleCommit();
   }

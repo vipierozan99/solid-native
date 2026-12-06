@@ -1,6 +1,7 @@
 import {
   createSerializable,
   getUIRuntimeHolder,
+  isWorkletFunction,
   registerCustomSerializable,
   runOnUISync,
   scheduleOnRN,
@@ -117,6 +118,7 @@ const nativeBridge: UIBridge = {
     setUp();
     targetModule.setSharedStart(shadow, start);
   },
+  isWorklet: (fn) => isWorkletFunction(fn),
 };
 
 setUIBridge(nativeBridge);

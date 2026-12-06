@@ -657,6 +657,12 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
       begin(a->second, from, view.layoutMetrics.frame, now, false);
     }
     a->second.current = withFrame(view, from);
+    // It flies over everything, as an arriving view does: lifted from where it's mounted, before
+    // this Update (which then goes to the overlay too).
+    if (a->second.config.overlay) {
+      requests.liftMounted.emplace_back(tag, onScreen);
+      flying_.insert(tag);
+    }
     mutations.push_back(ShadowViewMutation::UpdateMutation(onScreen, a->second.current, parent->getTag()));
     stats_.shared++;
     it = sharedStarts_.erase(it);

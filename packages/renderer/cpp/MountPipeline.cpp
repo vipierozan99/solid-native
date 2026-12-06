@@ -64,10 +64,12 @@ std::optional<MountingTransaction> MountPipeline::pullTransaction(
     }
   }
 
-  // 3. The overlay.
+  // 3. The overlay. Every transaction goes through `lifts`, which keeps a copy of the native tree.
+  auto &lifts = lifts_[surfaceId];
   auto ov = overlays_.find(surfaceId);
-  if (ov != overlays_.end()) {
-    auto &lifts = lifts_[surfaceId];
+  if (ov == overlays_.end()) {
+    lifts.observe(mutations);
+  } else {
     Tag overlay = ov->second;
     auto origin = [&](Tag tag) -> std::optional<Point> {
       for (const auto &stage : live) {
@@ -95,7 +97,8 @@ std::optional<MountingTransaction> MountPipeline::pullTransaction(
           auto tag = nextPlaceholder_;
           nextPlaceholder_ += 10;
           return tag;
-        });
+        },
+        requests.liftMounted);
     stats_.lifted += lifts.liftedCount() - before;
   }
 

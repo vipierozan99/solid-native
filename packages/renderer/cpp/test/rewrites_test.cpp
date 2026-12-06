@@ -455,12 +455,15 @@ struct LiftFixture {
     native.add(200, ROOT);
     native.add(OVERLAY, ROOT);
   }
-  void run(std::vector<FM> ms, std::unordered_set<int> lift = {}, std::vector<std::pair<int, FView>> land = {}) {
-    lifts.rewrite(ms, OVERLAY, lift, land, offsetOf, [&] {
-      auto tag = nextPlaceholder;
-      nextPlaceholder += 10;
-      return tag;
-    });
+  void run(std::vector<FM> ms, std::unordered_set<int> lift = {}, std::vector<std::pair<int, FView>> land = {}, std::vector<std::pair<int, FView>> liftMounted = {}) {
+    lifts.rewrite(
+        ms, OVERLAY, lift, land, offsetOf,
+        [&] {
+          auto tag = nextPlaceholder;
+          nextPlaceholder += 10;
+          return tag;
+        },
+        liftMounted);
     native.apply(ms);
   }
 };
@@ -503,6 +506,27 @@ void testLiftedViewDeletedWithParent() {
   f.run({FT::remove(200, v(50), 0), FT::erase(v(50)), FT::erase(v(5))});
   check(f.native.errors.empty(), "deleted with its parent: no native errors\n" + (f.native.errors.empty() ? "" : f.native.errors[0]));
   check(!f.native.nodes.contains(5) && f.native.nodes[OVERLAY].children.empty(), "deleted with its parent: out of the overlay");
+}
+
+void testLiftMounted() {
+  LiftFixture f;
+  f.run({FT::create(v(5)), FT::insert(100, v(5), 0), FT::create(v(6)), FT::insert(100, v(6), 1), FT::create(v(7)), FT::insert(100, v(7), 2)});
+  check(f.lifts.locate(6) == std::make_pair(100, 1), "mounted lift: the copy of the native tree knows where 6 is");
+  // 6 flies from where it is: lifted with no Insert of its own, and its Update in the same
+  // transaction goes to the overlay.
+  f.run({FT::update(v(6), FView{.tag = 6, .x = 4}, 100)}, {}, {}, {{6, v(6)}});
+  check(f.native.errors.empty(), "mounted lift: no native errors\n" + (f.native.errors.empty() ? "" : f.native.errors[0]));
+  check(f.native.nodes[6].parent == OVERLAY && f.native.nodes[6].view.x == 104, "mounted lift: 6 is in the overlay, its Update shifted");
+  auto kids = f.native.nodes[100].children;
+  check(kids.size() == 3 && kids[0] == 5 && f.native.nodes[kids[1]].view.placeholder && kids[2] == 7, "mounted lift: a placeholder holds 6's index");
+  // Fabric still counts 6 at index 1: removing 7 at 2 and inserting 8 at 0 work around it.
+  f.run({FT::remove(100, v(7), 2), FT::erase(v(7)), FT::create(v(8)), FT::insert(100, v(8), 0)});
+  f.run({}, {}, {{6, v(6)}});
+  check(f.native.errors.empty(), "mounted lift, landed: no native errors");
+  check(f.native.nodes[100].children == std::vector<int>({8, 5, 6}), "mounted lift, landed: 6 is back at its index");
+  // Asking again for a view not in the tree, or already lifted, does nothing.
+  f.run({}, {}, {}, {{42, v(42)}});
+  check(f.native.errors.empty() && f.lifts.empty(), "mounted lift: an unknown view isn't lifted");
 }
 
 void testOverlayCreatedInTheSameTransaction() {
@@ -632,14 +656,32 @@ void randomLifts(unsigned seed) {
     for (auto t : live()) {
       if (lifts.lifted(t) && pick(3) == 0) land.emplace_back(t, fabric.nodes[t].view);
     }
+    // A mounted view flies from where it is (a shared counterpart flying back), as on screen
+    // before this transaction, which may also move or remove it.
+    std::vector<std::pair<int, FView>> liftMounted;
+    if (pick(3) == 0) {
+      std::vector<int> mounted;
+      for (auto t : live()) {
+        if (!lifts.lifted(t) && fabric.nodes[t].parent >= 0) mounted.push_back(t);
+      }
+      if (!mounted.empty()) {
+        int t = mounted[pick(static_cast<int>(mounted.size()))];
+        liftMounted.emplace_back(t, fabric.nodes[t].view);
+        // Not landed in the same transaction.
+        land.erase(std::remove_if(land.begin(), land.end(), [&](const auto &l) { return l.first == t; }), land.end());
+      }
+    }
 
     fabric.apply(ms);
     auto rewritten = ms;
-    lifts.rewrite(rewritten, OVERLAY, lift, land, offsetOf, [&] {
-      auto tag = nextPlaceholder;
-      nextPlaceholder += 10;
-      return tag;
-    });
+    lifts.rewrite(
+        rewritten, OVERLAY, lift, land, offsetOf,
+        [&] {
+          auto tag = nextPlaceholder;
+          nextPlaceholder += 10;
+          return tag;
+        },
+        liftMounted);
     native.apply(rewritten);
     history.emplace_back(ms, rewritten);
     // A landing's frame is the Fabric view given; apply it to Fabric's tree too.
@@ -723,6 +765,7 @@ int main(int argc, char **argv) {
   testLiftedViewRemoved();
   testLiftedViewDeletedWithParent();
   testOverlayCreatedInTheSameTransaction();
+  testLiftMounted();
   for (int s = 0; s < seeds && failures < 3; s++) randomMoves(static_cast<unsigned>(s));
   for (int s = 0; s < seeds && failures < 6; s++) randomLifts(static_cast<unsigned>(s));
   std::printf("%d checks, %d failures\n", checks, failures);

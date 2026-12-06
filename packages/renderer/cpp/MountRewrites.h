@@ -256,7 +256,14 @@ std::vector<typename T::Mutation> keepMovedViews(std::vector<typename T::Mutatio
  *     deleted. A Delete without a Remove (its parent went) takes it out first too.
  *   - A tag in `land`: back from the overlay into its parent, at the placeholder's index, with the
  *     given view; the placeholder goes.
+ *   - A tag in `liftMounted` (a view already mounted, with the view as it is on screen): taken
+ *     out of its parent before the transaction's mutations, a placeholder put at its index, and
+ *     inserted in the overlay. Where it is comes from the native tree as this class has sent it
+ *     (`tree_`): Fabric's mutations name a view's parent and index only when it moves, and a
+ *     flattened parent isn't the native one.
  * An overlay created in the same transaction gets its inserts after its own Create and Insert.
+ *
+ * Every transaction goes through `rewrite`, lifted views or not, so the native tree stays known.
  */
 template <class T>
 class OverlayLifts {
@@ -265,9 +272,22 @@ class OverlayLifts {
   using View = typename T::View;
   using Mutation = typename T::Mutation;
 
-  /** Nothing lifted: a transaction with nothing to lift or land needs no pass. */
+  /** Nothing lifted. */
   bool empty() const {
     return lifted_.empty();
+  }
+  /** `tag`'s parent and index in the native tree, as sent; nullopt if it isn't in one. */
+  std::optional<std::pair<Tag, int>> locate(Tag tag) const {
+    auto p = parentOf_.find(tag);
+    if (p == parentOf_.end()) {
+      return std::nullopt;
+    }
+    const auto &kids = children_of(p->second);
+    auto at = std::find(kids.begin(), kids.end(), tag);
+    if (at == kids.end()) {
+      return std::nullopt;
+    }
+    return std::pair<Tag, int>{p->second, static_cast<int>(at - kids.begin())};
   }
   bool lifted(Tag tag) const {
     return lifted_.contains(tag);
@@ -287,8 +307,10 @@ class OverlayLifts {
       const std::unordered_set<Tag> &lift,
       const std::vector<std::pair<Tag, View>> &land,
       Offset offset,
-      NextTag nextPlaceholder) {
-    if (lift.empty() && land.empty() && lifted_.empty()) {
+      NextTag nextPlaceholder,
+      const std::vector<std::pair<Tag, View>> &liftMounted = {}) {
+    if (lift.empty() && land.empty() && lifted_.empty() && liftMounted.empty()) {
+      observe(mutations);
       return;
     }
     auto overlayIndex = [&](Tag tag) {
@@ -319,7 +341,31 @@ class OverlayLifts {
     });
     std::vector<Mutation> late;
     std::vector<Mutation> out;
-    out.reserve(mutations.size() + 4 * (lift.size() + land.size()));
+    out.reserve(mutations.size() + 4 * (lift.size() + land.size() + liftMounted.size()));
+    // Views already mounted: out of their parent, before the transaction's own mutations, whose
+    // indices in that parent count the view where the placeholder now is.
+    for (const auto &[tag, view] : liftMounted) {
+      if (lifted_.contains(tag)) {
+        continue;
+      }
+      auto where = locate(tag);
+      if (!where) {
+        continue;
+      }
+      auto [parentTag, index] = *where;
+      auto d = offset(parentTag);
+      if (!d) {
+        continue;
+      }
+      auto placeholder = T::placeholder(view, nextPlaceholder());
+      out.push_back(T::remove(parentTag, view, index));
+      out.push_back(T::create(placeholder));
+      out.push_back(T::insert(parentTag, placeholder, index));
+      (overlayNew ? late : out).push_back(T::insert(overlay, T::shifted(view, d->first, d->second), static_cast<int>(children_.size())));
+      children_.push_back(tag);
+      lifted_[tag] = Lift{parentTag, index, placeholder};
+      count_++;
+    }
     for (auto &m : mutations) {
       switch (T::kind(m)) {
         case MutationKind::Insert: {
@@ -382,9 +428,65 @@ class OverlayLifts {
       out.push_back(T::insert(l.parentTag, view, l.index));
     }
     mutations = std::move(out);
+    observe(mutations);
+  }
+
+  /**
+   * Applies a transaction sent to the surface to the native tree's copy, as Android's mount layer
+   * runs it (Deletes last). `rewrite` does it; call it for a transaction sent without `rewrite`.
+   */
+  void observe(const std::vector<Mutation> &mutations) {
+    std::vector<Tag> deletes;
+    for (const auto &m : mutations) {
+      switch (T::kind(m)) {
+        case MutationKind::Insert: {
+          auto tag = T::tagOf(T::newView(m));
+          auto &kids = tree_[T::parentTag(m)];
+          auto index = std::clamp(T::index(m), 0, static_cast<int>(kids.size()));
+          kids.insert(kids.begin() + index, tag);
+          parentOf_[tag] = T::parentTag(m);
+          break;
+        }
+        case MutationKind::Remove: {
+          auto tag = T::tagOf(T::oldView(m));
+          auto p = tree_.find(T::parentTag(m));
+          if (p != tree_.end()) {
+            auto &kids = p->second;
+            auto index = T::index(m);
+            if (index >= 0 && index < static_cast<int>(kids.size()) && kids[index] == tag) {
+              kids.erase(kids.begin() + index);
+            } else {
+              kids.erase(std::remove(kids.begin(), kids.end(), tag), kids.end());
+            }
+          }
+          parentOf_.erase(tag);
+          break;
+        }
+        case MutationKind::Delete:
+          deletes.push_back(T::tagOf(T::oldView(m)));
+          break;
+        default:
+          break;
+      }
+    }
+    for (auto tag : deletes) {
+      if (auto p = parentOf_.find(tag); p != parentOf_.end()) {
+        if (auto kids = tree_.find(p->second); kids != tree_.end()) {
+          kids->second.erase(std::remove(kids->second.begin(), kids->second.end(), tag), kids->second.end());
+        }
+        parentOf_.erase(p);
+      }
+      tree_.erase(tag);
+    }
   }
 
  private:
+  const std::vector<Tag> &children_of(Tag tag) const {
+    static const std::vector<Tag> none;
+    auto it = tree_.find(tag);
+    return it == tree_.end() ? none : it->second;
+  }
+
   struct Lift {
     Tag parentTag;
     int index; // the placeholder's (Fabric's view of the lifted view's) index in the parent
@@ -392,6 +494,9 @@ class OverlayLifts {
   };
   std::unordered_map<Tag, Lift> lifted_;
   std::vector<Tag> children_; // the overlay's children, in order
+  // The native tree, as sent: each parent's children, and each child's parent.
+  std::unordered_map<Tag, std::vector<Tag>> tree_;
+  std::unordered_map<Tag, Tag> parentOf_;
   uint64_t count_ = 0;
 };
 

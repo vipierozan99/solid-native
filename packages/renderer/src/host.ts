@@ -559,6 +559,16 @@ function release(parent: HostNode): void {
   if (any) childrenChanged(parent);
 }
 
+/**
+ * Lays `style` over the node's own, as an entering or exiting transition does (`null` takes it
+ * off). For transitions that change a view that isn't the one entering or exiting, such as
+ * hiding a shared view whose counterpart flies in its place.
+ */
+export function setTransitionStyle(node: HostNode, style: Record<string, unknown> | null): void {
+  node.animStyle = style ? flattenStyle(style) : null;
+  applyStyle(node);
+}
+
 /** Sends the node's effective style: its own, with an entering or exiting style over it. */
 function applyStyle(node: HostNode): void {
   const anim = node.animStyle;

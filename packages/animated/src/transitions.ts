@@ -3,6 +3,7 @@ import {
   beforeCommit,
   registerPropHandler,
   setProp,
+  setTransitionStyle,
   surfaceOverlays,
   type EnterContext,
   type ExitContext,
@@ -671,10 +672,18 @@ function depart(node: HostNode): void {
   const rect = { x: measured.pageX, y: measured.pageY, width: measured.width, height: measured.height };
   departed.set(shared.name, { node, rect });
   beforeCommit(() => {
-    // A counterpart that stays (the screen below, going back): it flies back from here.
+    // A counterpart that stays (the screen below, going back): it flies back from here, over
+    // everything (lifted into the overlay where it's mounted).
+    let flies = false;
     for (const other of live.get(shared.name) ?? []) {
-      if (other.shadow && other.isAttached) sharedFrom(other, rect, shared.style);
+      if (other.shadow && other.isAttached) {
+        sharedFrom(other, rect, shared.style);
+        flies = true;
+      }
     }
+    // This view is still drawn when an ancestor exits (a screen fading out): hidden at once, so
+    // only the counterpart flying from here shows, not both.
+    if (flies && node.isAttached) setTransitionStyle(node, { opacity: 0 });
   });
   afterCommit(() => {
     if (departed.get(shared.name)?.node === node) departed.delete(shared.name);

@@ -320,8 +320,11 @@ Each entry gives what was chosen, why, and the alternative.
 12. **Shared transitions measure in JS, before the commit.** The arriving view flies in the
     overlay (decision 18). The source view is neither hidden nor copied.
     - It's simple, and it works for same-screen swaps, grid → detail and back.
-    - A counterpart that stays mounted and flies back isn't lifted: it isn't inserted
-      (limitations).
+    - A counterpart that stays mounted and flies back is lifted too (decision 27), and the view
+      it flies from is hidden at once (`setTransitionStyle`, opacity 0). That view is still
+      drawn when an ancestor exits, as a detail screen fading out does; before, the fly-back
+      went under that screen and under the tile's later siblings, while the departing tile
+      faded with its screen: two copies, one half hidden, which flickered.
 13. **The window's size is used for slides**, from `Dimensions`, not the parent's size.
     - *Alternative:* the parent's frame, which needs a measure per transition.
 14. **`measure` returns the final layout while a view animates.** Layout transitions only change
@@ -436,6 +439,21 @@ Each entry gives what was chosen, why, and the alternative.
       of `ViewShadowNode`'s flattening rules to keep view flattening.
     - *Alternative:* `enableAccumulatedUpdatesInRawPropsAndroid`: Android only, an app-wide flag.
 
+27. **The pipeline keeps a copy of the native tree** (`OverlayLifts::observe`, every
+    transaction, before the overlay exists too), built from the mutations it sends. Lifting a
+    view that's already mounted needs its native parent and index: Fabric's mutations give them
+    only on an Insert or Remove, and the shadow tree's parent can be a flattened view that isn't
+    native. With the copy, `liftMounted` takes the view out of its parent, leaves a placeholder
+    at its index and inserts it in the overlay, before the transaction's own mutations.
+    - Cost: a vector of children per native parent and a parent per view, updated per
+      mutation.
+    - Checked by the C++ tests: a hand-written case, and mounted lifts at random in the
+      randomized lifts (the same invariants: native matches Fabric, placeholders at the lifted
+      views' indices).
+    - *Alternative:* find the parent in the shadow tree and skip flattened ancestors by
+      Fabric's rules. That repeats Fabric's flattening logic, and still needs the index among
+      native siblings, placeholders included.
+
 ## Limitations
 
 - **iOS**: not built or checked. Everything here is Android only so far. The config table needs
@@ -446,8 +464,9 @@ Each entry gives what was chosen, why, and the alternative.
   - Reflow relies on `ShadowNodeFamily`'s parent link, which is set once, when the view is first
     appended. A view moved to another parent can't be pinned (no animation).
 - **Overlay**:
-  - Only Inserts are lifted: a move to another parent, or a shared arrival. A shared counterpart
-    that stays mounted and flies back is drawn in its parent.
+  - Lifted: a move to another parent, a shared arrival, and a shared counterpart flying back.
+  - The source of a shared arrival stays visible under the flying view (Reanimated hides it
+    during the flight). Hiding it until the flight lands needs the landing reported to JS.
   - Frame changes within a parent aren't lifted either.
   - A lifted view takes no touches while it flies: the overlay is `pointerEvents: "none"`.
   - A lifted view doesn't inherit its parents' opacity or transforms while it flies.
@@ -504,6 +523,12 @@ and 22 on this one.) And:
 |---|---|
 | `config` | `started+` per step: 0, 0, 1, 1, 1, 1, 1, 0, 1, 1. A (UI-animated opacity) animates after getting its config in a commit of its own; B after a remove and re-insert (with raw props, under decision 23, it didn't: its Create's raw props held only `width`); C after getting `layout` once built; D, a Text, when B leaves and comes back and when its text grows |
 | `keyframes` | 6 keyframe animations (4 in, 2 out) end with `finished=true` at 700 and 500 ms; screenshots mid-entry show the rotation, scale and purple → green |
+
+With fly-backs lifted (decision 27): `shared` 6 lifts for 6 starts (3 before), `moves` 4 moves
+and 4 lifts (7 hoisted), every scenario without errors or soft exceptions. A recording of
+`shared` (screenrecord, frames compared one by one): each close shows one tile flying over the
+fading detail screen into its slot. Before, the tile flew under the screen and its siblings, the
+detail's tile faded with the screen, and one frame dropped it while the screen still showed.
 
 ## Cost
 

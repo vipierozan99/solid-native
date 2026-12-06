@@ -106,6 +106,11 @@ class MountStage {
   struct Requests {
     /** Views whose Insert in this transaction should fly in the overlay. */
     std::unordered_set<Tag> lift;
+    /**
+     * Views already mounted to fly in the overlay from now, with the view as it is on screen
+     * (a shared counterpart flying back). The pipeline knows where they are natively.
+     */
+    std::vector<std::pair<Tag, ShadowView>> liftMounted;
     /** Views to land back in their parent, with the view to mount there; not-lifted ones are ignored. */
     std::vector<std::pair<Tag, ShadowView>> land;
   };

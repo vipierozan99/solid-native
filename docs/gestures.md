@@ -6,8 +6,8 @@ Solid through `@solid-native/gestures`. Every built-in interactive component (`P
 with each other, and with your gestures, in one place: natively.
 
 This page has how touch works now, how it differs from React Native with RNGH and Reanimated,
-then the design record: how it was built, what was checked on device, the decisions with their
-alternatives, and a status table.
+how it's built, what was checked on device, and the decisions with their alternatives. Built and
+checked on Android; iOS isn't built.
 
 [react-native-gesture-handler]: https://docs.swmansion.com/react-native-gesture-handler/
 
@@ -289,15 +289,12 @@ a context:
   requires the keyboard module would otherwise load at its first use, after the keyboard came
   up, and `isVisible` would be false). Found on the release build; debug had loaded it earlier.
 
-### What changed elsewhere
+### Packaging and tests
 
-- `@solid-native/animated`'s `pan` and the `setResponder` path it used are removed; its demos
-  use `createPanGesture`.
-- `@solid-native/core` depends on `@solid-native/gestures`, which peers on
-  `react-native-gesture-handler` `~3.5.1`, as a peer (like the renderer): apps (and the
-  template) list `@solid-native/gestures` and RNGH themselves, and autolinking builds RNGH's
-  native side. Expo Go isn't supported anyway (docs/dx.md); a development build includes RNGH
-  like any native dependency.
+- `@solid-native/core` depends on `@solid-native/gestures` as a peer (like the renderer), and
+  that peers on `react-native-gesture-handler` `~3.5.1`: apps (and the template) list both, and
+  autolinking builds RNGH's native side. Expo Go isn't supported (docs/dx.md, "Expo"); a
+  development build includes RNGH like any native dependency.
 - The test harness has a fake RNGH module (`@solid-native/gestures/testing`,
   `FakeGestureHandler`), installed for every test file. It records handlers, configs and
   relations, and emits state changes and touches through the detectors, as native would:
@@ -327,63 +324,43 @@ components (the spike screen, since replaced by `--es screen arbitration`):
 
 ## Device checks
 
-Android emulator, release build, `--es screen arbitration` (`src/ArbitrationDemo.tsx`): rows of a
-`ScrollView`, each a horizontal pan holding a `Pressable` and a `Switch`.
+Android emulator. The latest round is from d300e8c and d1ff44b (`Pressable` on the gesture host,
+`keyboardDismissMode`, the switch in `never` mode, focus), release build unless noted.
 
-- A tap on a row pressed it; a tap on each of two `<Text onPress>` spans inside one paragraph
-  pressed that span.
-- A horizontal swipe on a row moved it and logged the swipe, with no press.
-- A tap on a row's switch toggled it, with no press of the row around it.
-- A vertical drag starting on a row scrolled the list (632 px for a 600 px drag, with momentum),
-  with neither a press nor a swipe.
-- In a `Modal`, a card on a pan followed the finger and sprang back; JS heard the drop
-  (`scheduleOnRN`).
-
-The demos moved off `pan` (docs/animated.md) behave as before: swipe rows open slowly, go on a
-fast swipe, and Delete removes an open row; the card inside the gestures demo's list drags
-without scrolling it; the sheet snaps to half, opens on a flick, and closes on a backdrop tap;
-the interactive transition card follows its drag and finishes open past 40%.
-
-Then, after the gesture host and the responder's removal (`857a4c3`):
-
-- **Spans on the gesture host**, release build: a tap on each of the two spans pressed that
-  span; a tap on the paragraph's plain words pressed nothing.
-- **Debug build with Metro**: gestures work (span, row press, row swipe on the UI thread). A
-  fast refresh of `ArbitrationDemo.tsx` remounted it with the change, and spans, presses and
-  swipes still worked; so did they after a full reload (`POST /reload`), the modal's pan
-  included. No warnings beyond RN's deep-import notices. With the dev menu's Element Inspector
-  on, a tap on a row or a span selected it and pressed nothing; the inspector's component path
-  leaves out the gesture root.
-- **A horizontal `ScrollView` in a vertical one** (`--es screen components`): a horizontal drag
-  on the swatches scrolled them and not the page; a vertical drag starting on them scrolled the
-  page; a tap picked a swatch; no drag picked one.
+- **Arbitration** (`--es screen arbitration`, `src/ArbitrationDemo.tsx`: rows of a `ScrollView`,
+  each a horizontal pan holding a `Pressable` and a `Switch`): a tap pressed a row; its switch
+  toggled without pressing the row; a horizontal swipe moved a row with no press; a vertical drag
+  starting on a row scrolled the list with neither a press nor a swipe; a tap on each of two
+  `<Text onPress>` spans pressed that span, and a tap on the plain words pressed nothing. In a
+  `Modal`, a card on a pan followed the finger and sprang back, JS heard the drop
+  (`scheduleOnRN`), and Close (a pressable on the modal window's own host) closed it.
+- **Presses** (`--es screen components`): a tap gave pressIn, press, pressOut; a hold gave
+  pressIn, longPress, pressOut. A horizontal `ScrollView` in a vertical one: a horizontal drag
+  on the swatches scrolled them and not the page, a vertical drag starting on them scrolled the
+  page, a tap picked a swatch, no drag picked one.
+- **Focus** (keyboard events through `adb`): Tab focused the button and the next Tab moved focus
+  to a swatch, each reported (`focus`, `blur`); Enter picked the focused swatch; Enter and the
+  D-pad's center on the button each fired `onPress` once.
+- **Keyboard taps** (`--es screen textinput`, "Taps" switches the mode), with the keyboard up:
+  - `never`: a tap on a button hid the keyboard and didn't press it, and the next tap pressed; a
+    tap on the switch hid the keyboard and didn't toggle it; a drag scrolled and left the
+    keyboard up; a tap on another input moved focus with the keyboard up.
+  - `handled`: a button pressed and the keyboard stayed; a tap on blank space hid it; the switch
+    toggled.
+  - `always`: the button pressed, and neither it nor blank space hid the keyboard.
+  - `keyboardDismissMode="on-drag"`: a scroll hid the keyboard; with `none`, it stayed.
 - **Navigation stack** (`--es screen stack`): after scrolling the inbox, a press opened a
-  message; presses in the pushed screen (star, which sets the header title, and next) worked;
-  Android's edge back swipe popped one screen and the Back key another; in the modal compose
-  screen, the input took text and Send popped it.
-- **Keyboard taps** (`--es screen textinput`, the "Taps" button switches the mode): with the
-  keyboard up, `never`: a tap on a button hid the keyboard and didn't press it, and the next
-  tap pressed; a drag scrolled and left the keyboard up; a tap on another input moved focus
-  with the keyboard up. `handled`: a button pressed and the keyboard stayed; a tap on blank
-  space hid it. `always`: the button pressed, and neither it nor blank space hid it.
+  message; presses in the pushed screen worked; Android's edge back swipe popped one screen and
+  the Back key another.
+- **Demos on gestures**: swipe rows open slowly, go on a fast swipe, and Delete removes an open
+  row; the card inside the gestures demo's list drags without scrolling it; the sheet snaps to
+  half, opens on a flick, and closes on a backdrop tap; the interactive transition card follows
+  its drag and finishes open past 40%.
+- **Debug build with Metro** (857a4c3): spans, presses and UI-thread swipes work; after a fast
+  refresh of `ArbitrationDemo.tsx` and after a full reload, they still did. With the dev menu's
+  Element Inspector on, a tap selected a row or span and pressed nothing.
 
-Then, with `Pressable` on the gesture host, `keyboardDismissMode` and the switch in `never`
-mode, release build:
-
-- Arbitration: a row pressed; its switch toggled without pressing the row; a row swiped; the
-  list scrolled; a span pressed; in the modal, the card dragged and Close (a pressable on the
-  modal window's own host) closed it.
-- Components: a tap gave pressIn, press, pressOut; a hold gave pressIn, longPress, pressOut; a
-  swatch picked.
-- Focus (Components screen, keyboard events through `adb`): a tap pressed the button once;
-  Tab focused it and the next Tab moved focus to a swatch (Android's focus highlight on it),
-  each reported (`focus`, `blur`); Enter picked the focused swatch; Shift+Tab focused the button
-  again, and Enter and the D-pad's center each fired `onPress` once.
-- Keyboard: in `never`, a tap on the switch hid the keyboard and didn't toggle it; with the
-  keyboard down it toggled. With `on-drag`, a scroll hid the keyboard; with `none`, it stayed.
-  In `handled`, a press kept it up, a blank tap hid it, the switch toggled.
-
-Found on the way, both invisible to unit tests, which load the TypeScript as it is:
+Found on the way, invisible to unit tests, which load the TypeScript as it is:
 
 - **Metro's inline requires make re-exports lazy.** The package's index re-exported the root
   view module, whose top level registered the surface wrapper: requiring the index never ran
@@ -468,9 +445,9 @@ Found on the way, both invisible to unit tests, which load the TypeScript as it 
   (`ReactCompoundView.reactTagForTouch`), not from where the detector is, and uses the
   detector only to send the events. A text that doesn't press costs nothing.
 - **Alternative: an intercepting detector around each outer text** that has pressable spans,
-  found through a context. Rejected after the bench (docs/benchmark.md, "Mount cost of
-  gestures"): every text with dynamic children had to provide the context and watch for spans,
-  which made a 1000-row list mount 70% slower.
+  found through a context. Rejected after the bench (docs/benchmark.md, "Decisions the
+  renderer benchmark drove"): every text with dynamic children had to provide the context and
+  watch for spans, which made a 1000-row list mount 70% slower.
 - **`Pressable` attaches the same way**, to its view, which is kept out of Fabric's view
   flattening (`collapsable: false`): one host node per pressable, not two. 200 pressables
   mount in about 75–80 ms total against 100 with a detector each (docs/benchmark.md). Outside
@@ -491,20 +468,8 @@ Found on the way, both invisible to unit tests, which load the TypeScript as it 
 - **Alternative: blocking every press** with a relation from the scroll view's gesture.
   Rejected: relations are fixed when handlers attach, and the keyboard comes and goes.
 
-## Status
+## Not done
 
-| Step | State |
-|---|---|
-| Plan (this page) | done |
-| Spike: RNGH in the example app, a UI-thread pan and a JS tap through raw host components | done, Android (then removed) |
-| `@solid-native/gestures`: gestures, relations, composition, detector, root view, testing fake, protocol test | done |
-| Core: Pressable, ScrollView, Text onPress, Modal, Switch on gestures | done |
-| Remove `pan`; move demos | done |
-| Device checks: press in a horizontal pan in a ScrollView, Text onPress spans, a gesture in a Modal | done, Android |
-| Mount cost (docs/benchmark.md), pressable text on the gesture host, the responder removed | done |
-| `keyboardShouldPersistTaps`, the switch in `never` mode, `keyboardDismissMode` | done, Android |
-| `Pressable` on the gesture host (no detector node) | done, Android |
-| `Pressable` focus (`focusable`, `onFocus`, `onBlur`, keyboard press) | done, Android |
-| `Pressable`'s `android_ripple`, hover | not started |
-| Device checks: debug build, fast refresh and reload, nested horizontal scroll, navigation stack and back swipe, keyboard taps | done, Android |
-| Template and docs | done |
+- `Pressable`'s `android_ripple` and hover (see "How it behaves differently").
+- iOS: never built. RNGH's iOS side attaches its root recognizer to the RN surface by itself, so
+  the root view wrapper is Android only.

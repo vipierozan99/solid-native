@@ -1,4 +1,7 @@
-# Developer experience (M6)
+# Developer experience
+
+Fast refresh, the error overlay, owners and module scope, new apps, libraries and Expo. Built and
+checked on the Android emulator; iOS isn't built. Debugging with DevTools: docs/devtools.md.
 
 ## Fast refresh
 
@@ -50,8 +53,9 @@ signals and native views start over.
 ## Error overlay
 
 In a debug build, errors are drawn over the app instead of going only to logcat. RN's LogBox
-is a React surface, so it was stubbed out until now: compile errors and uncaught errors were
-dropped silently, and a component that threw halted Solid with the screen frozen as it was.
+is a React surface, so the renderer stubs it out and draws its own overlay. Without one, compile
+errors and uncaught errors were dropped silently, and a component that threw halted Solid with
+the screen frozen as it was.
 
 **What it shows.**
 - **Compile errors:** Metro's syntax and resolution errors on save, with its code frame. The
@@ -98,9 +102,9 @@ dropped silently, and a component that threw halted Solid with the screen frozen
   the fix closed the overlay.
 - In an app made by `create-solid-native`: a throw on `App`'s first line showed `src/App.tsx`'s
   code frame and `App (src/App.tsx:10:41)`, with 48 framework frames folded. A throw in a
-  `setTimeout` from a tap handler showed as "Uncaught error" with its code frame. Before the fix
-  to `surface.ts`, the first case drew nothing: the app threw before it loaded
-  `@solid-native/core`, which registers the overlay; the surface now loads it.
+  `setTimeout` from a tap handler showed as "Uncaught error" with its code frame. The first case
+  needs the surface to load `@solid-native/core` itself (`surface.ts`): the app threw before it
+  loaded core, which registers the overlay.
 - A throw in `ListDemo`'s body showed as "Render error" with its stack, and Solid didn't halt.
   Saving the fix rendered the screen again.
 
@@ -216,12 +220,6 @@ throw in `App` showed the overlay, and saving the fix rendered the app again.
 
 **Not done.** iOS; publishing the packages to npm, which would replace `vendor/`; a
 `create-solid-native --expo`.
-
-## Devtools
-
-See docs/devtools.md: RN DevTools' JS debugger (console, sources, breakpoints) works; Solid's dev
-build reports reactivity mistakes; the element inspector and an Elements tab are our own. React
-DevTools' component tree doesn't apply.
 
 ## Libraries
 

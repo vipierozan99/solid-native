@@ -244,7 +244,7 @@ export type PropHandler = (node: HostNode, value: unknown) => void;
  * Runs `callback` right after the next commit, in the same rendering update, and makes sure
  * there is one even if nothing in the tree changes. Values handed to the UI thread must be
  * delivered there to mount with the commit they belong to (architecture §9.1,
- * docs/ui-thread-spike.md, "Same frame"). With `force` false it waits for a commit something
+ * docs/animated.md, "Same frame"). With `force` false it waits for a commit something
  * else asks for, and doesn't ask for one.
  */
 export function afterCommit(callback: () => void, force = true): void {
@@ -473,7 +473,7 @@ function startEnter(node: HostNode): void {
 }
 
 /**
- * Experimental exit (docs/layout-animations-research.md, design A): keeps a node Solid removed
+ * An exit (docs/transitions.md, decision 10): keeps a node Solid removed
  * mounted as a ghost, pinned `position: absolute` at its last frame so its siblings reflow at
  * once, until its exit handler calls `done`. Its owner is already disposed: its content is
  * frozen. False, removing it now, if it has no committed layout.

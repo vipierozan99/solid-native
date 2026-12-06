@@ -1,4 +1,4 @@
-// RN's imperative APIs, from core, with RN's types (docs/styling.md, step 7). They need no
+// RN's imperative APIs, from core, with RN's types (docs/styling.md, "Imperative APIs"). They need no
 // React: the same modules the React-free `react-native` shim gives libraries
 // (packages/metro-config/react-native-without-react.js). Each loads on first use, as RN's index
 // does: a module that reads a native module at load shouldn't run before it's needed, and the

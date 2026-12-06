@@ -9,7 +9,7 @@ import android.view.ViewTreeObserver
 import kotlin.math.roundToInt
 
 /**
- * Same-frame check (docs/ui-thread-spike.md, "Same frame"), with the `frame` screen
+ * Same-frame check (docs/animated.md, "Same frame"), with the `frame` screen
  * (src/SameFrame.tsx). JS changes two views in one task: `frameA`'s opacity through an
  * ordinary commit and `frameB`'s translateX or width through the path under test. Both encode the same
  * step, so on every frame they're drawn with, they must agree.

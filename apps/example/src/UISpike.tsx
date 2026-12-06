@@ -4,7 +4,7 @@ import { Text, View } from "@solid-native/core";
 import type { HostNode } from "@solid-native/renderer";
 
 /**
- * M3 spike (docs/ui-thread-spike.md): a box whose translateX or width is driven from the UI
+ * M3 spike (docs/animated.md, "How it works" and "Same frame"): a box whose translateX or width is driven from the UI
  * thread by SolidUISpike.cpp, while JS recolors the same box every 400 ms (each a commit that
  * clones it) and, for 3 s, blocks the JS thread. Logs `[UISpike]` lines for the script that
  * reads screenshots.

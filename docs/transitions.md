@@ -6,10 +6,10 @@ Four props animate the structure of the UI. They come from `@solid-native/animat
 - `exiting` animates a view out when Solid removes it.
 - `sharedTransitionTag` flies a view from where another view with the same tag was.
 
-The API follows Reanimated's builders, so code ports across. The design is in
-docs/layout-animations-research.md (sections A–F) and the spikes behind it are in
-docs/layout-spike.md. This page covers what shipped, how it works, and every decision made
-along the way, with the alternatives, so a different path can be picked later.
+The API follows Reanimated's builders, so code ports across. This page covers what shipped, how
+it works, and every decision made along the way, with the alternatives, so a different path can
+be picked later. "Background" at the end has how other frameworks do this, the spike that chose
+the approach, and a review of what's fragile. Built and checked on Android; iOS isn't built.
 
 ```tsx
 import { FadeInLeft, FadeOutRight, LinearTransition } from "@solid-native/animated";
@@ -265,7 +265,7 @@ any worklet easing.
 Each entry gives what was chosen, why, and the alternative.
 
 1. **Layout transitions are stepped in C++, not in worklets.** The spike measured Reanimated's
-   per-view worklet stepping as most of its cost (docs/layout-spike.md, "Cost").
+   per-view worklet stepping as most of its cost ("Background", "Spike").
    - Cost of this choice: easings must be described (decision 2), and custom curves aren't
      supported.
    - *Alternative:* step every view from one worklet call per frame. That would allow any
@@ -281,7 +281,7 @@ Each entry gives what was chosen, why, and the alternative.
    - *Alternative:* scale the remaining timing duration by distance (iOS-like).
 5. **Frame mode is the default.** Children snap to their final layout and the view's frame
    animates. This is Reanimated's `LinearTransition`.
-   - `position()` and `reflow()` are opt-in, from research section D.
+   - `position()` and `reflow()` are opt-in ("Background", "How others do it": patterns 1–3).
 6. **Reflow pins Yoga sizes through its own commit hook, not through the AnimationBackend's
    registry.** The registry can't forget a prop reliably (decision 11), so pins would stay
    forever.
@@ -304,7 +304,9 @@ Each entry gives what was chosen, why, and the alternative.
    - An exit starts from the view's own style. It doesn't continue an entering animation that's
      still running.
    - *Alternative:* continue from the presented values, which needs reading UI values back.
-10. **Exits are ghosts in the renderer** (research section A), pinned `position: absolute`.
+10. **Exits are ghosts in the renderer**, pinned `position: absolute`. The renderer owns the
+    tree, so it keeps the removed node instead of inferring exits from Fabric's mutations, as
+    Reanimated must ("Background").
     Siblings reflow at once (Motion's `popLayout`).
     - *Alternative:* keep the ghost in the flow until it ends, so siblings move when it's gone
       (`wait`). That would make a `<Presence mode>` option.
@@ -390,7 +392,7 @@ Each entry gives what was chosen, why, and the alternative.
     - *Alternative:* a `<Presence>` component like Framer Motion's `AnimatePresence`. It would
       need to own its children's mounting, which Solid's reconciler does here.
 
-22. **One mount pipeline, owned by the renderer** (docs/transitions-review.md). Fabric runs
+22. **One mount pipeline, owned by the renderer** ("Background", "Review"). Fabric runs
     `MountingOverrideDelegate`s in registration order, and two of them (reparenting, then the
     animator with its overlay pass) depended on that order and each kept its own idea of where
     native views were. The pipeline is the only delegate; the order is written in
@@ -399,17 +401,12 @@ Each entry gives what was chosen, why, and the alternative.
       keeps state across transactions. Merging them into one loop wouldn't make either simpler.
     - *Alternative:* keep two delegates and an ordering API. That keeps two models of the native
       tree.
-23. **Superseded by decision 26.** **Transition config travels in the commit, as props** (`solidLayoutTransition`,
-    `solidSharedFrom`), read from `Props::rawProps`, which Android keeps in C++.
-    - Why: the config belongs to the commit that sets it. As TurboModule calls by tag, it had to
-      be ordered against commits by hand (`afterCommit`, the overlay's early registration, the
-      owner cleanup that cleared it).
-    - Android pulls a transaction at every commit, and `rawProps` holds what that commit's update
-      set, so every change is seen (or all props, with `enableAccumulatedUpdatesInRawPropsAndroid`).
-    - iOS doesn't keep raw props. Decision 26 replaced this.
-    - Progress stays a separate channel (`armedAt`, decision 20): it comes from the UI thread.
-    - *Alternative:* keep the TurboModule calls and queue them to apply with the next commit's
-      transaction number. That's a second channel with an ordering protocol.
+23. **Superseded by decision 26.** Transition config travelled in the commit as props
+    (`solidLayoutTransition`, `solidSharedFrom`), read from `Props::rawProps`, which Android keeps
+    in C++. It replaced TurboModule calls by tag, which had to be ordered against commits by hand
+    (`afterCommit`, the overlay's early registration, owner cleanup). It failed because
+    `rawProps` holds only what the latest update set, so a re-inserted view lost its config, and
+    iOS doesn't keep raw props at all.
 24. **The reparenting rewrite was fixed by randomized tests.** The C++ tests run the rewrites
     against random trees and moves, diffed like Fabric (each parent's Removes descending, then
     Inserts ascending), on a fake Android mount layer: a view with a parent can't be inserted, a
@@ -417,15 +414,11 @@ Each entry gives what was chosen, why, and the alternative.
     - a moved view's Update came before its Insert, while it was still in its old parent;
     - Removes hoisted ahead of an Insert used stale indices when the parent had already gained a
       child. They now go before the first Insert into that parent.
-25. **Superseded by decision 26.** A View with a transition prop was a SolidView (a codegen'd
-    View whose transition props were typed), built as one if it had the prop before its first
-    commit. It fixed a re-inserted view losing its config (the `config` scenario showed the loss
-    with raw props), but the component type is fixed when the node is made: Views configured
-    later, and Text or Image, still needed raw props. It also made `@solid-native/animated` an
-    Android library (a view manager for the name), and iOS would have needed a component view.
-    - Checked while doing it: the limit "the AnimationBackend's commit hook drops raw props" was
-      read from the code, not seen. On 0.88.1 a React commit on a view with a UI-animated opacity
-      kept the config in raw props (`opacity,solidLayoutTransition`).
+25. **Superseded by decision 26.** A View with a transition prop was a SolidView, a codegen'd
+    View with typed transition props. It fixed the re-insert, but a node's component type is
+    fixed when it's made, so Views configured later, and Text or Image, still needed raw props.
+    It also made `@solid-native/animated` an Android library, and iOS would have needed a
+    component view.
 26. **Transition config is a native table keyed by the node's ShadowNodeFamily**
     (`LayoutAnimator::setTransition`, `setSharedStart`), written by synchronous calls from JS.
     - Why: Fabric has no channel for a library's per-view data. Props belong to a component
@@ -507,40 +500,20 @@ node apps/example/scripts/layout-bench.mjs                                      
 npm run test:cpp                                                                                      # the mount rewrites, on the emulator
 ```
 
-Each timed scenario logs the animator's counters (`stats={...}`) when it ends. On the Android
-emulator, the overlay, progress and presence work was checked as follows, with no soft
-exceptions in any run:
+Each timed scenario logs the animator's counters (`stats={...}`) when it ends. Latest results on
+the Android emulator: `moves` and `shared` after decision 27 (129b8cc), the rest after decision
+26 (fd53ddd). No errors or soft exceptions in any scenario.
 
 | scenario | result |
 |---|---|
-| `moves` | 4 moves, 4 lifts, 4 landings; screenshots mid-flight; the ScrollView keeps its offset |
-| `shared` | 3 lifts for 3 arrivals, the first included; the 3 fly-backs aren't lifted |
-| `interactive` (auto run) | the card's height sampled through a step: 100 → 108 → 124 → 149 → … → 320 dp |
-| `interactive` (`adb input swipe`) | a long drag opens; a short one reverts; a long one closes |
-| `presence` | per-pixel samples show `wait` fading the old card out, then the new one in |
-
-After the mount pipeline and config props (decisions 22–24), the same runs gave the same
-counters: `moves` 4 moves and 4 lifts (192 views kept across parents, 7 Removes hoisted);
-`shared` 3 lifts for 6 starts; `list` 37 animations, 9 moves; `accordion` 4 reflows;
-`presence` 8; `interactive` 100 → 103 → 116 → 137 → … → 320 dp. No soft exceptions, and Android
-ignores the two unknown props.
-
-With the config table (decision 26): `shared` 3 lifts for 6 starts, `presence` 8, `moves` 4
-moves and 4 lifts (192 kept, 7 hoisted), `interactive` 8, and the same per-step counts as the
-commit before it for `list` (33 started, 9 moves) and `accordion` (22, 4 reflows). (`list` and
-`accordion` were 37 and 27 on earlier versions of the demo screen; the previous commit gives 33
-and 22 on this one.) And:
-
-| scenario | result |
-|---|---|
-| `config` | `started+` per step: 0, 0, 1, 1, 1, 1, 1, 0, 1, 1. A (UI-animated opacity) animates after getting its config in a commit of its own; B after a remove and re-insert (with raw props, under decision 23, it didn't: its Create's raw props held only `width`); C after getting `layout` once built; D, a Text, when B leaves and comes back and when its text grows |
+| `moves` | 4 moves, 4 lifts, 4 landings (192 views kept across parents, 7 Removes hoisted); the ScrollView keeps its offset |
+| `shared` | 6 lifts for 6 starts (arrivals and fly-backs). A screen recording, frame by frame: each close shows one tile flying over the fading detail screen into its slot |
+| `list` | 33 animations started, 9 moves |
+| `accordion` | 22 animations, 4 reflows |
+| `presence` | 8; per-pixel samples show `wait` fading the old card out, then the new one in |
+| `interactive` | the card's height through a step: 100 → 103 → 116 → 137 → … → 320 dp; with `adb input swipe`, a long drag opens, a short one reverts, a long one closes |
+| `config` | `started+` per step: 0, 0, 1, 1, 1, 1, 1, 0, 1, 1. A (UI-animated opacity) animates after getting its config in a commit of its own; B after a remove and re-insert; C after getting `layout` once built; D, a Text, when B leaves and comes back and when its text grows |
 | `keyframes` | 6 keyframe animations (4 in, 2 out) end with `finished=true` at 700 and 500 ms; screenshots mid-entry show the rotation, scale and purple → green |
-
-With fly-backs lifted (decision 27): `shared` 6 lifts for 6 starts (3 before), `moves` 4 moves
-and 4 lifts (7 hoisted), every scenario without errors or soft exceptions. A recording of
-`shared` (screenrecord, frames compared one by one): each close shows one tile flying over the
-fading detail screen into its slot. Before, the tile flew under the screen and its siblings, the
-detail's tile faded with the screen, and one frame dropped it while the screen still showed.
 
 ## Cost
 
@@ -563,12 +536,170 @@ Setup: Android emulator, release builds, RN 0.88.1, 8 s windows. Times are in ms
 | react | 800 | 37.8 | 37.1% | 33.5/50.2 | 14.1/15.1 | 28/35.8 | 76.4% | 97.9% |
 
 **What the table shows:**
-- **Same as the spike.** These are within noise of the spike's figures (docs/layout-spike.md,
-  "Cost"). Making it a product (configs by tag, retargeting, moves, shared starts) added nothing
-  measurable.
+- **The mount path is cheap.** At 800 boxes the animator's whole frame (pull and mount) was about
+  2 ms on the main thread in the spike, about 2.4 µs per view. Reanimated's cost is in stepping
+  each view's animation in a worklet. The product measures within noise of the spike.
 - **800 boxes:** solid stays on 16.9 ms frames. Reanimated drops to every second or third vsync.
 - **Without transitions,** both apps idle at about 2–9% CPU.
 
 **Not measured:**
 - reflow mode, which costs a commit and a layout per frame by design;
 - iOS.
+
+## Background
+
+How the design was reached. Condensed from the research (Reanimated 4.5.1's and RN 0.88's
+source, the web, native toolkits), the layout spike (833e25d retired it), and the architecture
+review after the overlay landed (1bdf5fd). Their full text is in git history:
+`docs/layout-animations-research.md`, `docs/layout-spike.md`, `docs/transitions-review.md`.
+
+### How others do it
+
+Patterns every toolkit uses:
+
+1. **Lay out once at the target, then interpolate frames** (Core Animation, SwiftUI, Android
+   `ChangeBounds`, Reanimated, RN's `LayoutAnimation`). Cheap, retargets naturally; descendants
+   jump to their final layout inside the moving view. This is frame mode.
+2. **Real layout every frame** (Compose `animateBounds`, Flutter `AnimatedContainer`). Siblings and
+   text reflow, at a layout pass per frame. This is reflow mode.
+3. **Clip or scale rather than reflow** (`animateContentSize`, Motion's projection). Scaling
+   distorts borders and text unless children are counter-scaled.
+4. **An overlay for exiting and shared elements** (Android `ViewOverlay`, Flutter's Navigator
+   overlay, Compose's `SharedTransitionLayout`, the web's `::view-transition`). Escapes parent
+   clipping and z-order. This is the per-surface overlay.
+5. **The framework owns removal deferral** (SwiftUI, Compose, Motion `AnimatePresence`, Svelte,
+   Vue, Reanimated). Re-inserting a view while it exits should revive it; SwiftUI and Svelte
+   reverse from the current progress.
+6. **Retarget, don't restart**, and keep the velocity (SwiftUI springs, UIKit).
+7. **Navigation is a seekable transition**: shared elements hang off one progress value (Compose
+   with predictive back, Flutter Hero, react-native-screens' `onTransitionProgress`).
+
+**Reanimated** is a `MountingOverrideDelegate` on each surface. A worklet per view steps each
+animation and reports it to C++ every frame; once per frame `notifyDelegatesOfUpdates()` makes a
+mount-only pull (no commit, no layout, no diff), and the delegate appends an `Update` with the
+interpolated frame for each animating tag. React owns the tree, so Reanimated infers intent from
+the mutation stream: exits are a `Remove` with a `Delete`, held back as ghosts, which forces it to
+shift every later index from the diff; entering configs go through `nativeID` because React has
+no tag before the commit; a cancel can arrive before its start on Android. Shared elements copy
+one `ShadowView`, not a subtree, behind a compile-time flag, and sync with the native stack only
+on iOS.
+
+**RN 0.88's `ViewTransitionModule`** (behind `viewTransitionEnabled`, off) captures layouts and
+takes Android bitmap snapshots but drives no animation. Worth watching, not building on.
+
+**Solid** has no animation primitive. Its `<ViewTransition>` proposal (read Dec 2026) is
+browser-only, snapshot-based, and unscheduled, so `layout`, `entering` and `exiting` don't depend
+on it. If it ships, keep names compatible (`enter`, `exit`, `update`, `share`) and ask for a
+renderer adapter in place of the hard-coded browser call.
+
+**What's different here:** the renderer owns the tree. Solid tells it exactly which nodes are
+inserted and removed, so exits and entering live in the renderer (decisions 8, 10), with no index
+fix-ups and no `nativeID` bridge. Only `layout` needs the mount override. And the UI graph already
+has springs that keep velocity.
+
+What not to do:
+- Don't take `UIManager::setAnimationDelegate` (one slot; it disables RN's `LayoutAnimation`).
+- Don't use bitmap snapshots for same-screen work: they lose live content.
+- Don't re-append ghosts at the end of their parent (Reanimated's experimental proxy does): it
+  changes their z-order.
+
+Open: does a ghost pinned `position: absolute` from Yoga's frame hold up under transformed and
+scrolling parents? Not checked.
+
+### Spike
+
+The spike (Android emulator, release, RN 0.88.1, Reanimated 4.8.1) put a delegate of its own on
+each surface, ticked by the AnimationBackend's frame callback, with C++ easing. Answers:
+
+| Question | Answer |
+|---|---|
+| Does our delegate see a clean mutation stream? | Yes. JS commits arrive as the diff's mutations; UI-value commits arrive on the main thread, one `Update` per frame with the frame unchanged. A keyed reorder arrives as `Update`s plus `Remove`/`Insert` of the same tags. |
+| Can it animate frames? | Yes, and settles exactly on the target. |
+| Do other commits during a transition break it? | No: JS recolors and a UI value on a sibling ran during transitions. |
+| What does it cost? | At 800 views, 1.9 ms per frame on the main thread, the delegate's own work 0.33 ms of that. Reanimated on the same screen: 14 ms. |
+
+Findings the product is built around:
+- **A watched view must form its own native view (`collapsable: false`).** Fabric's flattening
+  mounts the children of a view that doesn't into the nearest ancestor that does, so a row's
+  label stayed put while its row slid.
+- **Frames are relative to the native parent**, which can differ from the JS parent.
+- **The `Remove` in a move already carries the new frame.** The start frame comes from the
+  `Update`, or from the animator's record of what's on screen.
+- **Android only emits a layout instruction when `old.layoutMetrics != new.layoutMetrics`**, so
+  every patched mutation uses what's on screen as its old view.
+- **Retargeting** from the frame on screen works with no jumps; restarting an eased curve from
+  rest visibly stops and goes, hence decision 4.
+- **Nested watched views compose**; an unwatched child jumps to its final place inside a moving
+  parent (pattern 1's cost).
+- **Moves across parents broke Android's mount** (Delete after Create of one tag). Fixed by
+  moving native views instead (docs/architecture.md §14, decision 24).
+- **Exits:** a ghost must be invisible to Solid (`getFirstChild` and `getNextSibling` skip it), or
+  the reconciler removes it or loops on it. The exit handler runs in a microtask under an owner
+  of its own, after the flush's disposals and before the task's commit; Solid 2's dev build
+  forbids making that owner inside the render effect that removed the node.
+
+### Review
+
+After the overlay, progress and presence landed (1bdf5fd), a review asked what's essential, what's
+inherited from React Native, and what's ours.
+
+- **Essential** in any framework: retargeting and cancelling, exits that outlive their removal,
+  presence ordering, shared-element matching, gesture progress against clock time.
+- **Inherited:** Fabric assumes it alone owns the native view tree. Moves and the overlay rewrite
+  Fabric's mutations after its diff, which rests on ordering details Fabric doesn't promise.
+  Reanimated works at the same layer, so this is RN's standard position, and still the most
+  fragile part. Other inherited problems, each with a workaround: the registry drops nulls
+  (decision 11), Yoga takes a reordered list as clean (decision 16), reflow fights the framework
+  (a layout copy, `static_cast`, a parent link set once, a thread-local flag).
+- **Ours:** several unordered channels into native (the commit, the graph's ops, TurboModule
+  calls by tag, progress), each with its own ordering patch; prop handlers registered late under
+  Metro's inline requires; the C++ rewriting had no automated tests.
+
+What came of it:
+- One mount pipeline owning the order (decision 22), with the rewrites as RN-free templates
+  tested against a fake Android mount layer (decision 24). The tests found two ordering bugs.
+- Config moved into the commit as props (decision 23), then to a native table keyed by family
+  (decision 26). `armedAt` stays: progress comes from the UI thread (decision 20).
+- The late-handler replay stays (decision 17): eager registration would need every app to import
+  the package for its side effects.
+- Reflow stays, marked experimental: the honest place for an animated size is inside layout.
+
+**Patching Fabric** was rejected. The app uses RN's prebuilt Android library, so any C++ change
+needs React Native built from source: a heavy build, a rebase every RN release, and
+`patch-package` can't touch the prebuilt library.
+
+| Problem | Fabric patch | Size | Removes |
+|---|---|---|---|
+| The registry drops nulls (`AnimatedPropsRegistry.cpp`, `merge_patch`) | keep an explicit null in the pending merge | ~10 lines | `RESET_VALUES` |
+| A family's parent is set once (`ShadowNodeFamily::setParent`) | allow it to change on a move | 1–5 lines | "a moved view can't reflow" |
+| Yoga takes a reordered list as clean | compare children by identity | ~10 lines | a 5-line workaround |
+| Fabric can't reparent | the differ emits Remove + Insert across parents | a few hundred lines, plus Android's mount layer | `keepMovedViews` |
+| Overlay | "mount this view under another parent" in the mounting coordinator and both platforms | large | little |
+
+So: no fork. Upstream the small fixes and keep the workarounds until a release has them.
+Revisit if React Native gets built from source anyway (for iOS work, say).
+
+### Draft upstream issue: `AnimatedPropsRegistry` drops removed props
+
+Not filed.
+
+> **Title:** AnimatedPropsRegistry: a null for a removed prop is lost when merged into a pending
+> entry
+>
+> `AnimatedPropsRegistry::update` merges each update's raw props into the surface's pending map
+> with `folly::dynamic::merge_patch`. `merge_patch` follows RFC 7386: a null *deletes* the key
+> from the target instead of storing the null. The pending map is drained only on React commits.
+> So when an animation backend sends `{opacity: null}` to say "the animated value no longer owns
+> opacity", and a pending entry for that node already exists, the key disappears from the
+> pending entry. The main map keeps the stale animated value, and the next React commit
+> re-applies it.
+>
+> **Repro:** animate `opacity` through the backend, then send null for it before a React commit
+> drains the pending map. The view keeps the animated opacity after the next commit.
+>
+> In RN 0.88.1 that's `AnimatedPropsRegistry.cpp` line 48 (`currentRawProps->merge_patch`). The
+> drain at line 86 is fine: there, deleting the key from the main map is what the null means.
+>
+> **Fix:** merge into the pending entry with a strategy that keeps nulls
+> (`mergeDynamicProps(..., NullValueStrategy::Override)`, already used for raw props on
+> Android), or apply the pending entry's nulls to the main map when draining.

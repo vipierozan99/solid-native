@@ -301,7 +301,7 @@ function PresenceTab(props: { auto: boolean }) {
 }
 
 /**
- * Transition config native must not lose (docs/transitions.md, decision 25):
+ * Transition config native must not lose (docs/transitions.md, decisions 25 and 26):
  * - A, whose opacity the UI thread animates (so the AnimationBackend's commit hook clones its
  *   props on every React commit), gets its `layout` in a commit of its own, then resizes.
  * - B, a node Solid keeps, resizes (an update without its config), is removed (deleted

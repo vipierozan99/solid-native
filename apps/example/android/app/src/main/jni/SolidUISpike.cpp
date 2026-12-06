@@ -1,6 +1,6 @@
 // M3 spike, not product code: drives one view's props from the UI thread through RN's C++
 // AnimationBackend (react/renderer/animationbackend), to learn whether a React-free app can
-// own UI-thread values. See docs/ui-thread-spike.md.
+// own UI-thread values. Results: docs/animated.md, "How it works" and "Same frame".
 //
 // JS: nativeModuleProxy.SolidUISpike.start(shadowNode, mode) -> id (or -1 without a backend)
 //     nativeModuleProxy.SolidUISpike.stop(id)
@@ -10,7 +10,7 @@
 // mode "width":     width, a layout prop (committed to the shadow tree from the UI thread).
 //     nativeModuleProxy.SolidUISpike.pushFromJS(shadowNode, value, kind)
 //       applies one value from the JS thread through the backend's commit path, for the
-//       same-frame check (docs/ui-thread-spike.md, "Same frame"; screen `frame`).
+//       same-frame check (docs/animated.md, "Same frame"; screen `frame`).
 #include <android/log.h>
 #include <unistd.h>
 

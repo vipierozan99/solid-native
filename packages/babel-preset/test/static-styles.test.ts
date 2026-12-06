@@ -39,6 +39,28 @@ describe("static-styles", () => {
     expect(code).not.toContain("get style");
   });
 
+  it("names a sheet's styles inside mixed expressions, so a UI value next to them stays static", () => {
+    const code = compile(`${header}export const A = (x: unknown) => <View style={[styles.a, { opacity: x }]} />;`);
+    expect(code).not.toContain("get style");
+    expect(code).toMatch(/const _\w+ = styles\.a;/);
+  });
+
+  it("can't help a spread: Solid's compiler takes any spread as dynamic", () => {
+    const code = compile(`${header}export const A = (x: unknown) => <View style={{ ...styles.a, opacity: x }} />;`);
+    expect(code).toContain("get style");
+  });
+
+  it("names them when the rest is reactive too: the effect then doesn't read the sheet", () => {
+    const code = compile(`${header}export const A = (props: { o: number }) => <View style={[styles.a, { opacity: props.o }]} />;`);
+    expect(code).toContain("get style");
+    expect(code).toMatch(/return \[_\w+, \{/);
+  });
+
+  it("leaves a write to a sheet's style alone", () => {
+    const code = compile(`${header}export const A = () => <View ref={() => (styles.a = {})} />;`);
+    expect(code).toContain("styles.a = {}");
+  });
+
   it("leaves anything that can change as a getter", () => {
     for (const style of ["[styles.a, props.on && styles.b]", "other.a", "mutable.a", "styles[key]"]) {
       const code = compile(

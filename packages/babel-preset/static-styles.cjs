@@ -16,6 +16,9 @@
  * Solid's `/*@static*\/` marker would say the same, but its compiler drops markers inside nested
  * JSX it hasn't compiled yet (a `<For>`'s row), which is where most styles are.
  *
+ * In a mixed expression (`[styles.card, { opacity: x }]`, `{ ...styles.card, opacity: x }`), each
+ * sheet member is moved on its own; whether Solid still makes an effect is then up to the rest.
+ *
  * Only what can't change is moved: a member of a module-level `const` assigned once, from
  * `StyleSheet.create(...)` with `StyleSheet` imported from @solid-native/core (`create` freezes
  * its styles in dev), and arrays made only of such members (with `null`, `false`, `undefined`).
@@ -35,6 +38,23 @@ module.exports = function staticStyles({ types: t }) {
         if (sheets.size === 0) return;
         /** @type {Map<string, import('@babel/types').Identifier>} one const per expression */
         const hoisted = new Map();
+        /**
+         * A module-level const holding `expression` (one per source text), after the last sheet it reads.
+         * @param {import('@babel/traverse').NodePath} expression
+         * @param {Set<import('@babel/traverse').Binding>} used
+         */
+        const hoist = (expression, used) => {
+          const key = expression.toString();
+          let id = hoisted.get(key);
+          if (!id) {
+            id = program.scope.generateUidIdentifier(key.replace(/\W+/g, '_'));
+            hoisted.set(key, id);
+            // After the last sheet it reads, so it's defined before anything can read it.
+            const last = [...used].map((binding) => topStatement(binding.path)).sort((a, b) => Number(b.key) - Number(a.key))[0];
+            last.insertAfter(t.variableDeclaration('const', [t.variableDeclarator(t.cloneNode(id), t.cloneNode(/** @type {any} */ (expression.node), true))]));
+          }
+          expression.replaceWith(t.cloneNode(id));
+        };
         program.traverse({
           JSXAttribute(attribute) {
             const value = attribute.get('value');
@@ -42,17 +62,19 @@ module.exports = function staticStyles({ types: t }) {
             const expression = value.get('expression');
             if (expression.isJSXEmptyExpression()) return;
             const used = staticSheets(expression, sheets, t);
-            if (!used) return;
-            const key = expression.toString();
-            let id = hoisted.get(key);
-            if (!id) {
-              id = program.scope.generateUidIdentifier(key.replace(/\W+/g, '_'));
-              hoisted.set(key, id);
-              // After the last sheet it reads, so it's defined before anything can read it.
-              const last = [...used].map((binding) => topStatement(binding.path)).sort((a, b) => Number(b.key) - Number(a.key))[0];
-              last.insertAfter(t.variableDeclaration('const', [t.variableDeclarator(t.cloneNode(id), t.cloneNode(expression.node, true))]));
-            }
-            expression.replaceWith(t.cloneNode(id));
+            if (used) return hoist(expression, used);
+            // Mixed with something else (`[styles.card, { opacity: x }]`, `{ ...styles.card, opacity: x }`):
+            // name each sheet member, so the rest alone decides whether Solid makes an effect.
+            expression.traverse({
+              MemberExpression(member) {
+                if (isAssigned(member)) return;
+                const inner = staticSheets(member, sheets, t);
+                if (inner) {
+                  hoist(member, inner);
+                  member.skip();
+                }
+              },
+            });
           },
         });
       },
@@ -136,6 +158,16 @@ function staticSheets(path, sheets, t) {
  */
 function isEmpty(path, t) {
   return path.isNullLiteral() || path.isBooleanLiteral({ value: false }) || (path.isIdentifier({ name: 'undefined' }) && !path.scope.hasBinding('undefined'));
+}
+
+/**
+ * Whether `path` is written to (`styles.a = x`, `styles.a.b++`), not only read.
+ * @param {import('@babel/traverse').NodePath} path
+ */
+function isAssigned(path) {
+  const parent = path.parentPath;
+  if (!parent) return false;
+  return (parent.isAssignmentExpression() && parent.node.left === path.node) || parent.isUpdateExpression() || (parent.isUnaryExpression({ operator: 'delete' }));
 }
 
 /**

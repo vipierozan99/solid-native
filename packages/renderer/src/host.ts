@@ -589,6 +589,9 @@ function setStyle(node: HostNode, next: Record<string, unknown>): void {
       node.uiKeys.add(key);
       if (value !== node.style[key]) (ui ??= {})[key] = isUI ? value : toNativeStyleValue(key, value);
     } else {
+      // Unchanged since the last style: skip the conversion. A converter returns a new object
+      // (boxShadow, transform...), which the native-prop diff below would see as a change.
+      if (value === node.style[key]) continue;
       if (typeof value === "function") warnStyleFunction(key);
       updateNativeProp(node, key, toNativeStyleValue(key, value));
     }

@@ -7,6 +7,7 @@ import type {
   ViewStyle as RNViewStyle,
 } from "react-native";
 import PixelRatio from "react-native/Libraries/Utilities/PixelRatio";
+import { setStyleProcessor } from "@solid-native/renderer";
 
 /**
  * A color from the platform: `PlatformColor("?attr/colorAccent", "@android:color/holo_blue_dark")`
@@ -90,6 +91,14 @@ export const StyleSheet = {
       if (hairlineWidth === 0) hairlineWidth = 1 / PixelRatio.get();
     }
     return hairlineWidth;
+  },
+
+  /**
+   * Converts style key `property` with `process` before it goes to native, in place of RN's
+   * converter (or the color conversion) for that key. For what's set after this call.
+   */
+  setStyleAttributePreprocessor(property: string, process: (value: unknown) => unknown): void {
+    setStyleProcessor(property, process as (value: never) => unknown);
   },
 
   absoluteFill,

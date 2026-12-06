@@ -486,3 +486,8 @@ on the emulator, three alternating runs a column on one build:
 
 `benchmarks/styling-before-emulator.json` is the full benchmark before this work (commit
 1461772); `benchmarks/styling-after-emulator.json` after, with the new scenarios.
+
+`card-opacity` changes one key (`opacity`) on 200 views whose style is a big sheet style with
+converted keys (`boxShadow`, `filter`, a transform string): `[cards.card, { opacity: o() }]`.
+Skipping unchanged keys before converting them halved it, 41–44 ms total to 19.6–20.7
+(docs/styling.md, "After the plan"; `benchmarks/card-opacity-*-emulator.json`).

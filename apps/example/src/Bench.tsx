@@ -187,6 +187,23 @@ const colors = StyleSheet.create({
   label: { fontSize: 9, color: "rgb(20, 30, 40)" },
 });
 
+/** Big static card styles, with keys RN converts (boxShadow, filter, transform strings) and colors. */
+const cards = StyleSheet.create({
+  card: {
+    width: 30,
+    height: 12,
+    margin: 1,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: "rgba(0,0,0,0.1)",
+    backgroundColor: "#eef1f5",
+    boxShadow: "0 1px 2px rgba(0,0,0,0.2)",
+    filter: "brightness(0.95)",
+    transform: "rotate(2deg) scale(0.98)",
+    transformOrigin: "left top",
+  },
+});
+
 const sheet = StyleSheet.create({
   row: { flexDirection: "row", paddingVertical: 1 },
   id: { width: 60, fontSize: 9 },
@@ -298,6 +315,22 @@ const SCENARIOS: Scenario[] = [
           setRows(create ? makeRows(ROWS) : []);
           return create ? "color-create-1k" : "color-clear-1k";
         },
+      };
+    },
+  },
+  {
+    // One key that changes over a big static style, on 200 views: `[cards.card, { opacity }]`.
+    name: "card-opacity",
+    setup() {
+      const [opacity, setOpacity] = createSignal(1);
+      const ids = Array.from({ length: PRESSABLES }, (_, i) => i);
+      return {
+        view: () => (
+          <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+            <For each={ids}>{() => <View style={[cards.card, { opacity: opacity() }]} />}</For>
+          </View>
+        ),
+        step: (i) => void setOpacity(i % 2 ? 1 : 0.5),
       };
     },
   },

@@ -31,9 +31,8 @@ const styles = StyleSheet.create({
 - RN's imperative APIs come from core: `Alert`, `Linking`, `Share`, `Vibration`, `AppState`,
   `Appearance`, `Dimensions`, `PixelRatio`, `Platform`, `ToastAndroid`, `PermissionsAndroid`,
   `I18nManager`, `BackHandler`.
-- Not here: `StyleSheet.setStyleAttributePreprocessor`, safe-area insets (they need
-  `react-native-safe-area-context`), theming beyond the signals (a `createStyles` layer is a
-  possible next step).
+- Not here: safe-area insets (they need `react-native-safe-area-context`), theming beyond the
+  signals (a `createStyles` layer is a possible next step).
 
 ## Where it started
 
@@ -112,8 +111,8 @@ effect. So hoisting a style, as RN recommends, cost one effect per element. Meas
 3. **`StyleSheet`** in `@solid-native/core`. *Done* (`core/src/style.ts`): `create` (returns
    the same object, its styles frozen in dev), `flatten`, `compose`, `hairlineWidth`,
    `absoluteFill`, `absoluteFillObject`. Ours, not RN's module: RN's pulls in its style attribute
-   table and the feature flags. `setStyleAttributePreprocessor` isn't there. It's for ports and
-   types, not speed, and styles can go wherever reads best.
+   table and the feature flags. It's for ports and types, not speed, and styles can go wherever
+   reads best. `setStyleAttributePreprocessor` came later (see "After the plan").
 4. **`PlatformColor`** and `DynamicColorIOS`. *Done:* RN's own, from core. `processColor` hands
    their objects to RN's, which turns them into what native reads. On the emulator,
    `PlatformColor("@android:color/holo_green_dark")` and `PlatformColor("?attr/colorAccent", …)`
@@ -193,6 +192,60 @@ effect. So hoisting a style, as RN recommends, cost one effect per element. Meas
      The CSS-string keys (`boxShadow`, …) aren't cached: they're rare, and their converted
      values are arrays native might keep.
 10. **Docs.** *Done:* this page, components.md, parity.md, benchmark.md ("Styles").
+
+## After the plan
+
+- **Unchanged keys skip conversion.** `setStyle` compares each key's value with the last
+  style's before converting it. Before, `[styles.card, { opacity: o() }]` converted every key
+  of `styles.card` again on each change, and the converted `boxShadow`, `filter` and
+  `transform` were new arrays, so they were sent to native again too. The benchmark's
+  `card-opacity` changes `opacity` on 200 views over a card style with those keys (median of
+  30, three runs each, release build on the emulator):
+
+  | ms | JS | flush | total |
+  |---|---|---|---|
+  | before | 21.5–21.8 | 17.2 | 41–44 |
+  | after | 10.9–11.7 | 8.2–9.0 | 19.6–20.7 |
+
+  `benchmarks/card-opacity-before-emulator.json` and `card-opacity-after-emulator.json`.
+- **Mixed styles stay static.** In `[styles.card, { opacity: x }]` the Babel plugin now names
+  `styles.card` alone, so Solid's compiler sees an array of an identifier and an object of
+  identifiers and passes it as a value: no effect when `x` is a UI value or a constant. When
+  the rest reads a signal there's still an effect, as there must be. A spread
+  (`{ ...styles.card, opacity: x }`) always compiles to a getter, whatever its parts: prefer
+  the array.
+- **`StyleSheet.setStyleAttributePreprocessor(key, process)`** replaces the converter for a key
+  (RN's converter, or the color conversion) for values set from then on
+  (`setStyleProcessor` in `renderer/src/style.ts`).
+
+### Styles with animations
+
+A UI value goes in any style key, next to anything else:
+`[styles.card, { opacity: x, transform: [{ translateX: x }] }]`. The UI thread drives those keys;
+the rest is sent as usual. Things to know:
+- `transform` is one key. In `[{ transform: [{ scale: 2 }] }, { transform: [{ translateX: x }] }]`
+  the second replaces the first, as in RN. Put the static parts in the animated array.
+- The UI thread converts colors only. A UI memo that returns a transform string
+  (`"rotate(45deg)"`), a `boxShadow` or a `filter` string reaches native unconverted; use the
+  object forms (``[{ rotate: `${a()}deg` }]``). Porting RN's converters to worklets, as was done
+  for colors (`animated/src/colors.ts`), would lift this.
+- Once a key has held a UI value it stays with the UI thread (docs/animated.md, "Keys stay
+  UI-owned").
+
+### Later: sheets imported from another file
+
+A sheet imported from another module still costs an effect per element (about 16 ms per 1,000
+rows to create, 2.5 ms to clear; step 8): the plugin compiles one file and can't tell the
+import is a sheet. The plan, when it's worth it:
+- Hoist into the component, not the module: `const _styles_row = styles.row` as the first
+  statement of the function that holds the JSX. Module-level consts of an import break on
+  circular imports (the import isn't initialized yet when the module runs); inside the
+  component it's read when the component runs, once per mount.
+- Decide which imports are sheets by convention, since the plugin can't read the other file
+  (Metro caches each file's transform on that file alone, so reading another would go stale):
+  imports from `*.styles.ts` files, or a preset option listing modules or names.
+- Or the runtime version (Decisions, "Static styles at compile time vs at runtime"), if Solid
+  exposes whether a computation read anything.
 
 ## Decisions
 

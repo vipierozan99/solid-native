@@ -109,7 +109,7 @@ serves `import { Alert } from "react-native"`, in the app's code as in libraries
 | CSS-like values: `boxShadow`, `filter`, gradients, transform and `transformOrigin` strings, `aspectRatio: "16/9"` | Same | RN's converters, run by the renderer. Before, the string forms crashed the view manager. | |
 | Typed styles | Same | RN's `ViewStyle`, `TextStyle`, `ImageStyle`; any value may also be a UI value. | |
 | Style arrays, falsy entries | Same | Flattened in the renderer. | |
-| `StyleSheet.create`, `flatten`, `compose`, `hairlineWidth`, `absoluteFill` | Same | No `setStyleAttributePreprocessor`. A sheet's styles cost nothing per element (the Babel preset makes them static). | |
+| `StyleSheet.create`, `flatten`, `compose`, `hairlineWidth`, `absoluteFill` | Same | With `setStyleAttributePreprocessor`. A sheet's styles in the same file cost nothing per element (the Babel preset makes them static); one imported from another file costs an effect. | |
 | `PlatformColor`, `DynamicColorIOS` | Same | RN's. `PlatformColor` checked on Android; `DynamicColorIOS` unbuilt (iOS). | |
 | `accessible`, `accessibilityLabel`, `accessibilityRole`, … | Same | Passed to native. Not audited with TalkBack. | M |
 | `aria-*`, `role`, `id` aliases | Missing | RN maps these in JS. | S |

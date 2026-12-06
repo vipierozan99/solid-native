@@ -71,4 +71,10 @@ describe("style values", () => {
     expect(warn.mock.calls[0]![0]).toContain("style.opacity is a function that isn't a UI value");
     warn.mockRestore();
   });
+
+  it("setStyleAttributePreprocessor converts a key from then on", async () => {
+    StyleSheet.setStyleAttributePreprocessor("fontFamily", (value) => `${value as string}-Bold`);
+    await mount(() => <View testID="box" style={{ fontFamily: "Inter" } as ViewStyle} />);
+    expect(box().props.fontFamily).toBe("Inter-Bold");
+  });
 });

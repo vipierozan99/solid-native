@@ -1,0 +1,81 @@
+{
+  "label": "_card-before-1",
+  "renderer": "solid-native",
+  "date": "2026-12-06T14:47:51.869Z",
+  "commit": "55f4644",
+  "build": "release",
+  "device": {
+    "model": "sdk_gphone64_x86_64",
+    "android": "16",
+    "abi": "x86_64",
+    "avd": "vox_pixel",
+    "host": "Intel(R) Core(TM) Ultra X7 358H"
+  },
+  "reactNative": "0.88.1",
+  "unit": "ms; median/p95/min over runs",
+  "scenarios": {
+    "card-opacity": {
+      "runs": 30,
+      "commits": 1,
+      "schedules": 1,
+      "mounts": 1,
+      "created": 0,
+      "cloned": 204,
+      "flush": {
+        "median": 17.226,
+        "p95": 20.083,
+        "min": 10.606
+      },
+      "build": {
+        "median": 4.094,
+        "p95": 5.747,
+        "min": 2.432
+      },
+      "fabric commit": {
+        "median": 0.206,
+        "p95": 0.261,
+        "min": 0.142
+      },
+      "layout": {
+        "median": 0,
+        "p95": 0,
+        "min": 0
+      },
+      "diff": {
+        "median": 0,
+        "p95": 1,
+        "min": 0
+      },
+      "js": {
+        "median": 21.783,
+        "p95": 23.433,
+        "min": 15.927
+      },
+      "to scheduled": {
+        "median": 22.492,
+        "p95": 24.742,
+        "min": 16.696
+      },
+      "mount wait": {
+        "median": 11.208,
+        "p95": 14.613,
+        "min": 8.457
+      },
+      "mount": {
+        "median": 9.609,
+        "p95": 15.812,
+        "min": 5.294
+      },
+      "total": {
+        "median": 42.151,
+        "p95": 48.599,
+        "min": 38.03
+      },
+      "layout nodes": {
+        "median": 0,
+        "p95": 0,
+        "min": 0
+      }
+    }
+  }
+}

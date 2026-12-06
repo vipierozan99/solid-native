@@ -2,6 +2,7 @@
 
 #include <folly/dynamic.h>
 #include <jsi/jsi.h>
+#include <react/renderer/core/EventListener.h>
 #include <react/renderer/graphics/ColorComponents.h>
 #include <react/renderer/animationbackend/AnimationBackend.h>
 #include <MountPipeline.h>
@@ -209,6 +210,12 @@ class LayoutAnimator : public MountStage,
     Float opacity = 1; // its own, which it fades in to
     /** Progress-driven: the progress update it started at (see `progressOf`). */
     uint64_t armedAt = 0;
+    /**
+     * Following its screen's transition (`followScreen`) until the first progress event; past
+     * this time (ms) without one, it runs on its own config, kept in `clock`. 0: not waiting.
+     */
+    double screenDeadline = 0;
+    std::optional<Config> clock;
   };
 
   /** A view in reflow mode, and its size animation while it has one. */
@@ -243,6 +250,22 @@ class LayoutAnimator : public MountStage,
   uint64_t progressSeqOf(int id) const;
   /** Drops what's kept for views whose families are gone; amortized over calls. */
   void sweep();
+
+  /**
+   * Progress ids above this are screens' transitions: `kScreenProgress + tag` is the progress of
+   * react-native-screens' screen `tag` (its `topTransitionProgress` events, read natively).
+   */
+  static constexpr int kScreenProgress = 1 << 30;
+  /** The react-native-screens screen `tag`'s view is in, nearest first; none outside a stack. */
+  std::optional<Tag> screenOf(SurfaceId surfaceId, Tag tag) const;
+  /**
+   * Makes `animation` follow screen `screen`'s transition instead of its clock: from the next
+   * progress event, its progress is the screen's. Before `begin`.
+   */
+  void followScreen(Animation &animation, Tag screen, double now) const;
+  /** Takes screens' progress events (`topTransitionProgress`) into `progress_`, on any thread. */
+  void listenToScreens(UIManager &uiManager);
+  std::shared_ptr<const EventListener> screenListener_;
 
   void begin(Animation &animation, const Rect &from, const Rect &to, double now, bool fresh) const;
   Rect frameAt(Animation &animation, double now) const;

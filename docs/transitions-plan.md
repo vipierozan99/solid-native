@@ -77,6 +77,16 @@ Notes for docs/transitions.md once the plan is done.
   React Native accumulates them (`enableAccumulatedUpdatesInRawPropsAndroid`, off here), and
   Android creates a view from its raw props. A view created by a flight had no background. The
   animator now clones over the view's own raw props.
+- **Step 2, done.** The animator listens to events natively (`UIManager::addEventListener`;
+  it returns false, so JS still gets them) and takes each screen's `topTransitionProgress` as
+  progress `kScreenProgress + screen tag`. A shared flight that starts in a transaction that
+  creates or deletes an `RNSScreen` follows the progress of the screen its view is in, through
+  the progress-driven path layout transitions already had, without its own easing (the
+  screen's progress is eased already). That screen is the one coming in, on push and on pop.
+  It holds at its start until the first event (about 45 ms after the commit on the emulator)
+  and runs on its own clock if none comes within 300 ms. Its config's duration and easing then
+  only apply to flights within a screen. Checked on the emulator: the avatar lands as the
+  screen's slide ends.
 - Known: halfway through, two identical views at half opacity each show through (about 75%
   coverage). The web blends with `plus-lighter` to avoid it; Android Views have no such blend
   mode across siblings. Acceptable for now.

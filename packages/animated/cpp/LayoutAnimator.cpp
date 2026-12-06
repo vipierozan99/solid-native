@@ -6,6 +6,7 @@
 #include <react/renderer/graphics/Color.h>
 #include <react/renderer/core/LayoutableShadowNode.h>
 #include <react/renderer/core/PropsParserContext.h>
+#include <react/renderer/core/RawEvent.h>
 #include <react/renderer/mounting/ShadowTree.h>
 #include <react/renderer/uimanager/UIManagerBinding.h>
 
@@ -533,6 +534,24 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
     return;
   }
   auto now = nowMs();
+  // A screen pushed or popped (react-native-screens): shared flights starting now follow its
+  // transition's progress, as one motion with it, instead of their own clocks.
+  bool screenChange = false;
+  for (const auto &m : mutations) {
+    const auto &view = m.type == ShadowViewMutation::Create ? m.newChildShadowView : m.oldChildShadowView;
+    if ((m.type == ShadowViewMutation::Create || m.type == ShadowViewMutation::Delete) && view.componentName != nullptr &&
+        std::strcmp(view.componentName, "RNSScreen") == 0) {
+      screenChange = true;
+      break;
+    }
+  }
+  auto withScreen = [&](Animation &anim, Tag tag) {
+    anim.clock.reset();
+    anim.screenDeadline = 0;
+    if (auto screen = screenChange ? screenOf(surfaceId, tag) : std::nullopt) {
+      followScreen(anim, *screen, now);
+    }
+  };
   auto relevant = [&](Tag tag) { return configs_.contains(tag) || animations_.contains(tag); };
 
   // Updates hiding counterparts Fabric deletes now that native still draws (a popped screen's,
@@ -822,10 +841,16 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
           anim.parentTag = m.parentTag;
           anim.surfaceId = surfaceId;
           anim.config = config;
+          if (s->second.config) {
+            withScreen(anim, tag);
+          }
           begin(anim, s->second.frame, to, now, false);
         } else if (s->second.frame != to) {
           stats_.started++;
           Animation anim{.surfaceId = surfaceId, .parentTag = m.parentTag, .final = m.newChildShadowView, .config = config};
+          if (s->second.config) {
+            withScreen(anim, tag);
+          }
           begin(anim, s->second.frame, to, now, true);
           a = animations_.emplace(tag, std::move(anim)).first;
         } else {
@@ -905,11 +930,13 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
     if (a == animations_.end()) {
       Animation anim{.surfaceId = surfaceId, .parentTag = *parentTag, .final = view, .config = it->second.config};
       a = animations_.emplace(tag, std::move(anim)).first;
+      withScreen(a->second, tag);
       begin(a->second, from, view.layoutMetrics.frame, now, true);
       stats_.started++;
     } else {
       a->second.final = view;
       a->second.config = it->second.config;
+      withScreen(a->second, tag);
       begin(a->second, from, view.layoutMetrics.frame, now, false);
     }
     a->second.current = withFrame(view, from);
@@ -974,6 +1001,26 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
     if (a.surfaceId != surfaceId) {
       ++it;
       continue;
+    }
+    if (a.screenDeadline > 0) {
+      if (progressSeqOf(a.config.progress) > a.armedAt) {
+        a.screenDeadline = 0; // the screen's transition began: it follows that
+      } else if (now > a.screenDeadline) {
+        // No transition came (none configured, or it ran already): its own clock, from here.
+        Rect at{
+            .origin = {.x = static_cast<Float>(a.channels[0].value), .y = static_cast<Float>(a.channels[1].value)},
+            .size = {.width = static_cast<Float>(a.channels[2].value), .height = static_cast<Float>(a.channels[3].value)}};
+        Rect to{
+            .origin = {.x = static_cast<Float>(a.channels[0].to), .y = static_cast<Float>(a.channels[1].to)},
+            .size = {.width = static_cast<Float>(a.channels[2].to), .height = static_cast<Float>(a.channels[3].to)}};
+        a.config = *a.clock;
+        a.clock.reset();
+        a.screenDeadline = 0;
+        begin(a, at, to, now, false);
+        if (a.morph || a.crossfade) {
+          a.channels[4].start(a.channels[4].value, 1, 0);
+        }
+      }
     }
     auto frame = frameAt(a, now);
     bool done = true;
@@ -1044,6 +1091,54 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
 void LayoutAnimator::setOnSharedEnd(std::function<void(Tag)> callback) {
   std::lock_guard lock(mutex_);
   onSharedEnd_ = std::move(callback);
+}
+
+std::optional<Tag> LayoutAnimator::screenOf(SurfaceId surfaceId, Tag tag) const {
+  std::optional<Tag> screen;
+  if (uiManager_ == nullptr) {
+    return screen;
+  }
+  uiManager_->getShadowTreeRegistry().visit(surfaceId, [&](const ShadowTree &tree) {
+    auto root = tree.getCurrentRevision().rootShadowNode;
+    auto node = findNode(root, tag);
+    if (!node) {
+      return;
+    }
+    auto ancestors = node->getFamily().getAncestors(*root);
+    for (auto it = ancestors.rbegin(); it != ancestors.rend(); ++it) {
+      if (std::strcmp(it->first.get().getComponentName(), "RNSScreen") == 0) {
+        screen = it->first.get().getTag();
+        return;
+      }
+    }
+  });
+  return screen;
+}
+
+void LayoutAnimator::followScreen(Animation &a, Tag screen, double now) const {
+  a.clock = a.config;
+  a.config.progress = kScreenProgress + screen;
+  a.config.easing = nullptr; // as it comes: the screen's progress is eased already
+  a.config.delay = 0;
+  a.armedAt = progressSeqOf(a.config.progress);
+  // The screen's animation starts a frame or a few after the commit that pushes or pops it.
+  a.screenDeadline = now + 300;
+}
+
+void LayoutAnimator::listenToScreens(UIManager &uiManager) {
+  std::weak_ptr<LayoutAnimator> weak = shared_from_this();
+  screenListener_ = std::make_shared<const EventListener>([weak](const RawEvent &event) {
+    if (event.type != "topTransitionProgress" || !event.eventPayload) {
+      return false;
+    }
+    auto family = event.shadowNodeFamily.lock();
+    auto progress = event.eventPayload->extractValue({"progress"});
+    if (auto self = weak.lock(); self && family && progress) {
+      self->setProgress(kScreenProgress + family->getTag(), *progress);
+    }
+    return false; // JS gets it too
+  });
+  uiManager.addEventListener(screenListener_);
 }
 
 void LayoutAnimator::setProgress(int id, double value) {
@@ -1354,6 +1449,7 @@ std::shared_ptr<LayoutAnimator> LayoutAnimator::forRuntime(jsi::Runtime &rt) {
   MountPipeline::registerWith(rt);
   MountPipeline::instance().setStage("transitions", std::weak_ptr<const MountStage>(animator));
   uiManager.registerCommitHook(*animator);
+  animator->listenToScreens(uiManager);
   // The old UIManager may still hold the previous animator as a commit hook.
   if (r.animator) {
     r.retired.push_back(std::move(r.animator));

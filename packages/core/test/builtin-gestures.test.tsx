@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSignal } from "solid-js";
 import { render } from "@solid-native/renderer";
-import { FakeFabric, type FakeNode } from "@solid-native/renderer/testing";
-import { createScrollGesture, Pressable, RefreshControl, ScrollView, Switch, Text, View } from "@solid-native/core";
+import { DeviceEventEmitter, FakeFabric, type FakeNode } from "@solid-native/renderer/testing";
+import { createScrollGesture, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, View, type KeyboardShouldPersistTaps } from "@solid-native/core";
 import { createPanGesture, GestureDetector } from "@solid-native/gestures";
 import { FakeGestureHandler, State } from "@solid-native/gestures/testing";
 
@@ -152,6 +152,102 @@ describe("Text", () => {
     await mount(() => <Text testID="plain">Just text</Text>);
     expect(fabric.root(ROOT)!.map((n) => n.viewName)).toEqual(["RCTText"]);
     expect(virtualChildren()).toEqual([]);
+  });
+});
+
+describe("ScrollView keyboardShouldPersistTaps", () => {
+  // RN's scroll view claims the responder for these; here it watches its touch events, and the
+  // presses inside ask it (docs/gestures.md, "Keyboard taps").
+  afterEach(() => DeviceEventEmitter.emit("keyboardDidHide", null));
+
+  async function setup(mode?: KeyboardShouldPersistTaps) {
+    const presses: string[] = [];
+    const touches: string[] = [];
+    await mount(() => (
+      <ScrollView testID="list" keyboardShouldPersistTaps={mode} onTouchStart={() => touches.push("start")}>
+        <TextInput testID="input" />
+        <View testID="blank" style={{ height: 40 }} />
+        <Pressable testID="row" onPress={() => presses.push("row")}>
+          <Text>Row</Text>
+        </Pressable>
+      </ScrollView>
+    ));
+    const input = fabric.findByTestID(ROOT, "input");
+    fabric.dispatchEvent(input, "topFocus");
+    DeviceEventEmitter.emit("keyboardDidShow", { endCoordinates: { screenX: 0, screenY: 500, width: 400, height: 300 } });
+    fabric.commands.length = 0;
+    const blurred = () => fabric.commands.some(([tag, name]) => tag === input.tag && name === "blur");
+    return { presses, touches, input, blurred, row: fabric.findByTestID(ROOT, "row"), blank: fabric.findByTestID(ROOT, "blank") };
+  }
+
+  /** A finger down and up on `node`, with the row's tap played between if `press`. */
+  async function tap(node: FakeNode, press?: () => void) {
+    fabric.touch(node, "Start", { pageX: 10, pageY: 10 });
+    press?.();
+    fabric.touch(node, "End", { pageX: 10, pageY: 10 });
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  it("never (default): a tap only hides the keyboard; the press inside fails its tap", async () => {
+    const t = await setup();
+    const [tag] = gh.tagsOn(t.row);
+    await tap(t.row, () => gh.pressIn(t.row));
+    expect(gh.manual).toContainEqual([tag, State.FAILED]);
+    expect(t.presses).toEqual([]);
+    expect(t.blurred()).toBe(true);
+    // The app's own touch handler still runs.
+    expect(t.touches).toEqual(["start"]);
+  });
+
+  it("never: presses normally once the keyboard is down", async () => {
+    const t = await setup();
+    DeviceEventEmitter.emit("keyboardDidHide", null);
+    await tap(t.row, () => gh.press(t.row));
+    expect(t.presses).toEqual(["row"]);
+    expect(t.blurred()).toBe(false);
+  });
+
+  it("handled: a press keeps the keyboard up; a tap elsewhere hides it", async () => {
+    const t = await setup("handled");
+    await tap(t.row, () => gh.press(t.row));
+    expect(t.presses).toEqual(["row"]);
+    expect(t.blurred()).toBe(false);
+    await tap(t.blank);
+    expect(t.blurred()).toBe(true);
+  });
+
+  it("always: the keyboard stays, and presses press", async () => {
+    const t = await setup("always");
+    await tap(t.row, () => gh.press(t.row));
+    await tap(t.blank);
+    expect(t.presses).toEqual(["row"]);
+    expect(t.blurred()).toBe(false);
+  });
+
+  it("a drag scrolls, and a tap on the focused input keeps it", async () => {
+    const t = await setup();
+    fabric.touch(t.blank, "Start", { pageX: 10, pageY: 100 });
+    fabric.touch(t.blank, "Move", { pageX: 10, pageY: 60 });
+    fabric.touch(t.blank, "End", { pageX: 10, pageY: 60 });
+    await vi.advanceTimersByTimeAsync(0);
+    await tap(t.input);
+    expect(t.blurred()).toBe(false);
+  });
+
+  it("an inner scroll view decides for its taps", async () => {
+    await mount(() => (
+      <ScrollView keyboardShouldPersistTaps="always">
+        <TextInput testID="input" />
+        <ScrollView horizontal>
+          <View testID="inner" style={{ height: 40 }} />
+        </ScrollView>
+      </ScrollView>
+    ));
+    const input = fabric.findByTestID(ROOT, "input");
+    fabric.dispatchEvent(input, "topFocus");
+    DeviceEventEmitter.emit("keyboardDidShow", { endCoordinates: { screenX: 0, screenY: 500, width: 400, height: 300 } });
+    await tap(fabric.findByTestID(ROOT, "inner"));
+    expect(fabric.commands).toContainEqual([input.tag, "blur", []]);
   });
 });
 

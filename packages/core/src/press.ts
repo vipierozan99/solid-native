@@ -1,8 +1,9 @@
 import { createContext, onCleanup, useContext } from "solid-js";
-import { createTapGesture, type AnyGesture, type TapGesture } from "@solid-native/gestures";
+import { createTapGesture, GestureStateManager, type AnyGesture, type TapGesture } from "@solid-native/gestures";
 import type { GestureResponderEvent, HostNode } from "@solid-native/renderer";
 import SoundManager from "react-native/Libraries/Components/Sound/SoundManager";
 import Platform from "react-native/Libraries/Utilities/Platform";
+import { KeyboardTapsContext } from "./keyboard-taps";
 
 export type Rect = { top?: number; left?: number; right?: number; bottom?: number };
 export type RectOrSize = Rect | number;
@@ -52,6 +53,7 @@ type Timeout = ReturnType<typeof setTimeout>;
  */
 export function createPress(node: () => HostNode | undefined, config: PressConfig): Press {
   const parent = useContext(PressScopeContext);
+  const keyboardTaps = useContext(KeyboardTapsContext);
   let yielded = false; // a press inside it has the touch
   let pressing = false; // a touch is down on it
   let inside = false; // within the press rect
@@ -133,6 +135,9 @@ export function createPress(node: () => HostNode | undefined, config: PressConfi
       return config.block;
     },
     onBegin: (e) => {
+      // The scroll view around keeps this touch to hide the keyboard (`keyboardShouldPersistTaps`).
+      if (keyboardTaps?.consumes()) return GestureStateManager.fail(e.handlerTag);
+      keyboardTaps?.handled();
       if (yielded) return;
       parent?.yield();
       const view = node();

@@ -6,7 +6,8 @@ const SWATCHES = ["#e53e3e", "#dd6b20", "#d69e2e", "#38a169", "#319795", "#3182c
 
 /**
  * `@solid-native/core`'s components beyond the basics: nested text (spans become
- * `RCTVirtualText`), Pressable's pressed state and events, and a horizontal ScrollView.
+ * `RCTVirtualText`), Pressable's pressed state and events, and a horizontal ScrollView in the
+ * page's vertical one (padded so the page scrolls: a vertical drag on the swatches scrolls it).
  * Launch with `--es screen components`.
  */
 export function ComponentsDemo() {
@@ -14,7 +15,7 @@ export function ComponentsDemo() {
   const log = (event: string) => setEvents([event, ...events()].slice(0, 4));
   const [picked, setPicked] = createSignal(SWATCHES[0]!);
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: "#f6f7f9" }} contentContainerStyle={{ paddingTop: 56, paddingHorizontal: 16 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: "#f6f7f9" }} contentContainerStyle={{ paddingTop: 56, paddingHorizontal: 16, paddingBottom: 900 }}>
       <Text style={styles.title}>Components</Text>
       <Section title="Nested text">
         <Text testID="nested" style={{ fontSize: 16, color: "#111" }}>

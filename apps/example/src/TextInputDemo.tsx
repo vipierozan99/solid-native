@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import { ScrollView, Text, TextInput, type TextInputHandle } from "@solid-native/core";
+import { ScrollView, Text, TextInput, type KeyboardShouldPersistTaps, type TextInputHandle } from "@solid-native/core";
 import { Button, Row, Section, styles } from "./App";
 
 const box = {
@@ -17,6 +17,8 @@ const input = { ...box, height: 48 };
  * M4's `TextInput` (docs/textinput.md): native owns the text, `format` reshapes it on the UI
  * thread before it's drawn, and JS writes with commands. Launch with `--es screen textinput`
  * (which also logs what the "Code" field is drawn with: `adb logcat -s TextSampler`).
+ * "Taps" switches the scroll view's `keyboardShouldPersistTaps`: with the keyboard up, a tap on
+ * a button only hides it (`never`), presses and keeps it (`handled`, `always`).
  */
 export function TextInputDemo() {
   const [code, setCode] = createSignal("");
@@ -31,9 +33,22 @@ export function TextInputDemo() {
   const [selected, setSelected] = createSignal("—");
   const [selection, setSelection] = createSignal<{ start: number; end?: number } | undefined>(undefined);
   let notes!: TextInputHandle;
+  const MODES = ["never", "handled", "always"] as const;
+  const [taps, setTaps] = createSignal<KeyboardShouldPersistTaps>("never");
+  const [pressCount, setPressCount] = createSignal(0);
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: "#f6f7f9" }} contentContainerStyle={{ paddingTop: 56, paddingHorizontal: 16, paddingBottom: 80 }}>
+    <ScrollView
+      keyboardShouldPersistTaps={taps()}
+      style={{ flex: 1, backgroundColor: "#f6f7f9" }}
+      contentContainerStyle={{ paddingTop: 56, paddingHorizontal: 16, paddingBottom: 80 }}
+    >
       <Text style={styles.title}>Text input</Text>
+      <Section title="Taps while the keyboard is up">
+        <Row>
+          <Button testID="taps" label={`Taps: ${taps()}`} onPress={() => setTaps(MODES[(MODES.indexOf(taps() as never) + 1) % MODES.length]!)} />
+          <Button testID="count" label={`Pressed ${pressCount()}`} onPress={() => setPressCount(pressCount() + 1)} />
+        </Row>
+      </Section>
       <Section title="Code: format on the UI thread (uppercase, letters and digits, 12 at most)">
         <TextInput
           testID="formatted"

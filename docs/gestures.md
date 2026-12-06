@@ -179,6 +179,26 @@ const tap = createTapGesture({ numberOfTaps: 2, onActivate: () => setLiked(true)
   (decision 4). DevTools' tree and `FakeFabric.root()` show the app below them
   (`FakeFabric.surface()` has them).
 
+### Keyboard taps
+
+RN's `ScrollView` claims the responder for a tap while the keyboard is up, and its
+`keyboardShouldPersistTaps` decides what that tap does. With no responder, the scroll view
+watches its raw touch events instead (`keyboard-taps.ts`), and tells the presses inside through
+a context:
+
+- A touch that starts with a focused input and the keyboard up, not on a text input, and ends
+  within 10 px of where it started without a cancel, is a tap. RNGH cancels the JS touch when a
+  gesture activates, and a drag past the slop is a scroll.
+- `never` (the default): a press inside fails its tap when it begins (`GestureStateManager.fail`),
+  so nothing presses, and the tap hides the keyboard. `handled`: a press that begins marks the
+  tap handled, and the keyboard stays. `always`: the scroll view does nothing.
+- The decision waits a turn (`setTimeout(0)`) for the gesture events of the same touch. A tap
+  that moved focus to another input leaves the keyboard to it.
+- The innermost scroll view decides: the first to see the touch start claims it.
+- **Not covered:** native taps that aren't presses (a `Switch`'s toggle, focusing a
+  `TextInput`) still happen in `never` mode, where RN's responder would stop them.
+  `keyboardDismissMode` (dismiss on drag) isn't implemented.
+
 ### What changed elsewhere
 
 - `@solid-native/animated`'s `pan` and the `setResponder` path it used are removed; its demos
@@ -233,6 +253,29 @@ The demos moved off `pan` (docs/animated.md) behave as before: swipe rows open s
 fast swipe, and Delete removes an open row; the card inside the gestures demo's list drags
 without scrolling it; the sheet snaps to half, opens on a flick, and closes on a backdrop tap;
 the interactive transition card follows its drag and finishes open past 40%.
+
+Then, after the gesture host and the responder's removal (`857a4c3`):
+
+- **Spans on the gesture host**, release build: a tap on each of the two spans pressed that
+  span; a tap on the paragraph's plain words pressed nothing.
+- **Debug build with Metro**: gestures work (span, row press, row swipe on the UI thread). A
+  fast refresh of `ArbitrationDemo.tsx` remounted it with the change, and spans, presses and
+  swipes still worked; so did they after a full reload (`POST /reload`), the modal's pan
+  included. No warnings beyond RN's deep-import notices. With the dev menu's Element Inspector
+  on, a tap on a row or a span selected it and pressed nothing; the inspector's component path
+  leaves out the gesture root.
+- **A horizontal `ScrollView` in a vertical one** (`--es screen components`): a horizontal drag
+  on the swatches scrolled them and not the page; a vertical drag starting on them scrolled the
+  page; a tap picked a swatch; no drag picked one.
+- **Navigation stack** (`--es screen stack`): after scrolling the inbox, a press opened a
+  message; presses in the pushed screen (star, which sets the header title, and next) worked;
+  Android's edge back swipe popped one screen and the Back key another; in the modal compose
+  screen, the input took text and Send popped it.
+- **Keyboard taps** (`--es screen textinput`, the "Taps" button switches the mode): with the
+  keyboard up, `never`: a tap on a button hid the keyboard and didn't press it, and the next
+  tap pressed; a drag scrolled and left the keyboard up; a tap on another input moved focus
+  with the keyboard up. `handled`: a button pressed and the keyboard stayed; a tap on blank
+  space hid it. `always`: the button pressed, and neither it nor blank space hid it.
 
 Found on the way, both invisible to unit tests, which load the TypeScript as it is:
 
@@ -325,6 +368,17 @@ Found on the way, both invisible to unit tests, which load the TypeScript as it 
 - **Alternative: attach `Pressable` the same way.** Would save a detector node per pressable;
   not done, as the bench shows the node costs little. Its view would need `collapsable: false`.
 
+### 8. keyboardShouldPersistTaps from touch events, not a gesture
+
+- **Chosen:** the scroll view reads its raw touch events, which observe without claiming the
+  touch, and presses ask it through a context whether to take part.
+- **Alternative: a Manual gesture on the scroll view** that activates on a tap while the
+  keyboard is up, cancelling the presses inside. Rejected: RNGH delivers events to children
+  first, so the presses' taps would begin, and show pressed, before the outer gesture could
+  stop them; and a Manual gesture never ends on its own on the finger lifting.
+- **Alternative: blocking every press** with a relation from the scroll view's gesture.
+  Rejected: relations are fixed when handlers attach, and the keyboard comes and goes.
+
 ## Status
 
 | Step | State |
@@ -335,4 +389,7 @@ Found on the way, both invisible to unit tests, which load the TypeScript as it 
 | Core: Pressable, ScrollView, Text onPress, Modal, Switch on gestures | done |
 | Remove `pan`; move demos | done |
 | Device checks: press in a horizontal pan in a ScrollView, Text onPress spans, a gesture in a Modal | done, Android |
+| Mount cost (docs/benchmark.md), pressable text on the gesture host, the responder removed | done |
+| `keyboardShouldPersistTaps` | done, Android |
+| Device checks: debug build, fast refresh and reload, nested horizontal scroll, navigation stack and back swipe, keyboard taps | done, Android |
 | Template and docs | done |

@@ -15,7 +15,7 @@ below. The playground's "Component kit" screen (`--es screen kit`) shows all of 
 | `SafeAreaView` | `RCTSafeAreaView` | Pads by the system bars and cutout, on Android too. |
 | `KeyboardAvoidingView` | `RCTView` | `padding`, `height` or `position` by what the keyboard covers. |
 | `RefreshControl` | `AndroidSwipeRefreshLayout` / `PullToRefreshView` | For `ScrollView`'s `refreshControl`. |
-| `Keyboard` | keyboard events | `addListener`, `dismiss`, `isVisible`, `metrics`. |
+| `Keyboard` | keyboard events | `addListener`, `dismiss`, `isVisible`, `metrics`. A `ScrollView`'s `keyboardShouldPersistTaps` decides what a tap does while it's up (docs/gestures.md, "Keyboard taps"). |
 
 ## Controlled values
 

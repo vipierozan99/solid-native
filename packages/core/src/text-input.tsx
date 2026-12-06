@@ -92,6 +92,18 @@ const OWN = new Set(["children", "ref", "defaultValue", "format", "onChangeText"
 // The focused input, for `Keyboard.dismiss` (RN's TextInputState).
 let focused: HostNode | null = null;
 
+/** The focused text input's node, or null. */
+export function focusedInput(): HostNode | null {
+  return focused;
+}
+
+const TEXT_INPUTS = new Set(["AndroidTextInput", "RCTSinglelineTextInputView", "RCTMultilineTextInputView"]);
+
+/** Whether `node` is a text input's (RN's `TextInputState.isTextInput`). */
+export function isTextInput(node: HostNode | null | undefined): boolean {
+  return !!node && TEXT_INPUTS.has(node.viewName);
+}
+
 /** Blurs the focused text input, which hides the keyboard. */
 export function blurFocusedInput(): void {
   focused?.dispatchCommand("blur", []);

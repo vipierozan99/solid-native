@@ -1,7 +1,9 @@
 import { $PROXY, untrack } from "solid-js";
 import Platform from "react-native/Libraries/Utilities/Platform";
 import { createNativeGesture, GestureDetector, InterceptingGestureDetector, type NativeGesture } from "@solid-native/gestures";
+import { createKeyboardTaps, KeyboardTapsContext, type KeyboardShouldPersistTaps } from "./keyboard-taps";
 import {
+  createComponent,
   createElement,
   effect,
   flattenStyle,
@@ -68,13 +70,21 @@ export interface ScrollViewProps extends ViewProps {
   onScroll?: (event: NativeSyntheticEvent) => void;
   /** Pull to refresh: a `<RefreshControl refreshing={…} onRefresh={…} />`. */
   refreshControl?: JSX.Element;
+  /**
+   * A tap inside while the keyboard is up: `never` (default) only hides the keyboard, `handled`
+   * hides it unless a press inside took the tap, `always` leaves it up. As RN's.
+   */
+  keyboardShouldPersistTaps?: KeyboardShouldPersistTaps;
 }
+
+const TOUCH_HANDLERS = ["onTouchStart", "onTouchMove", "onTouchEnd", "onTouchCancel"] as const;
+const SCROLL_OWN = new Set(["children", "contentContainerStyle", "style", "horizontal", "refreshControl", "gesture", "keyboardShouldPersistTaps", ...TOUCH_HANDLERS]);
 
 /**
  * RN's `ScrollView` host structure: a scroll view (`RCTScrollView`, or on Android
  * `AndroidHorizontalScrollView` when horizontal) holding one content view, with RN's base styles.
  * Other props go to the scroll view as they are; `refreshControl` takes a `RefreshControl`. No
- * JS-side features yet (sticky headers, keyboard handling, `scrollTo`).
+ * JS-side features yet (sticky headers, `scrollTo`) beyond `keyboardShouldPersistTaps`.
  */
 export function ScrollView(props: ScrollViewProps): JSX.Element {
   const horizontal = !!props.horizontal;
@@ -91,8 +101,16 @@ export function ScrollView(props: ScrollViewProps): JSX.Element {
   const wrapped = !!refresh && android;
   const outer: ViewProps = {};
   for (const key of Object.keys(props)) {
-    if (key === "children" || key === "contentContainerStyle" || key === "style" || key === "horizontal" || key === "refreshControl" || key === "gesture") continue;
+    if (SCROLL_OWN.has(key)) continue;
     Object.defineProperty(outer, key, Object.getOwnPropertyDescriptor(props, key)!);
+  }
+  // Taps while the keyboard is up, from the touch events, then the app's own handlers.
+  const keyboard = createKeyboardTaps(() => props.keyboardShouldPersistTaps);
+  for (const key of TOUCH_HANDLERS) {
+    outer[key] = (event: NativeSyntheticEvent) => {
+      keyboard.handlers[key](event);
+      props[key]?.(event);
+    };
   }
   const base = horizontal ? BASE_HORIZONTAL : BASE_VERTICAL;
   Object.defineProperty(outer, "style", {
@@ -110,7 +128,12 @@ export function ScrollView(props: ScrollViewProps): JSX.Element {
       return [horizontal ? CONTENT_HORIZONTAL : null, props.contentContainerStyle];
     },
     get children() {
-      return props.children;
+      return createComponent(KeyboardTapsContext as never, {
+        value: keyboard.taps,
+        get children() {
+          return props.children;
+        },
+      });
     },
   });
   if (refresh && !wrapped) {
@@ -212,6 +235,7 @@ export { createPress, type PressConfig, type Rect, type RectOrSize } from "./pre
 export { ActivityIndicator, type ActivityIndicatorProps } from "./activity-indicator";
 export { Image, type ImageProps, type ImageSource, type ImageURISource, type ResizeMode } from "./image";
 export { Keyboard, type KeyboardEvent, type KeyboardEventName, type KeyboardMetrics } from "./keyboard";
+export type { KeyboardShouldPersistTaps } from "./keyboard-taps";
 export { KeyboardAvoidingView, type KeyboardAvoidingViewProps } from "./keyboard-avoiding-view";
 export { Modal, type ModalProps } from "./modal";
 export { RefreshControl, type RefreshControlProps } from "./refresh-control";

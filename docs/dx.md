@@ -156,7 +156,8 @@ throw in `App` showed the overlay, and saving the fix rendered the app again.
 ## Devtools
 
 See docs/devtools.md: RN DevTools' JS debugger (console, sources, breakpoints) works; Solid's dev
-build reports reactivity mistakes; React-based tools (element inspector, React DevTools) don't.
+build reports reactivity mistakes; the element inspector and an Elements tab are our own. React
+DevTools' component tree doesn't apply.
 
 ## Libraries
 

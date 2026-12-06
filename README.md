@@ -1,7 +1,8 @@
 # Solid Native
 
 A native layer for Solid 2.0 on React Native's bridgeless architecture (Fabric, JSI). See
-[docs/architecture.md](docs/architecture.md) for the design, decisions and milestones.
+[docs/architecture.md](docs/architecture.md) for the design, decisions and milestones, and
+[docs/parity.md](docs/parity.md) for where it stands against React Native + Expo, feature by feature.
 
 **Status: M4 on Android.** M1 and M2 are done on the Android emulator: Solid renders through Fabric,
 commits once per task, and creates and clears 1,000-row lists within 15% of React.

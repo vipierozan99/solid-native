@@ -27,6 +27,10 @@ const height = createUIMemo(() => {
   sets it with the next commit. JS can't read it.
 - `createUIMemo(worklet)`: a derivation on the UI thread, with Solid-style dynamic tracking:
   it depends on what it read last time. Read-only.
+- `createUIEffect(worklet)`: runs on the UI thread now and whenever the UI values it read
+  change, in the same frame as the animation step or event that changed them. For side effects
+  that aren't props: @solid-native/skia hands its canvases' animated values to native with it.
+  Stops with its owner, or when the function it returns is called.
 - `toUI(fn)`: a JS expression mirrored to the UI thread. Each change arrives with the commit of
   the task that made it.
 - **Style values.** A style key whose value holds UI values (`opacity: x`,
@@ -234,7 +238,7 @@ keeps Reanimated's names where it can.
 | `useAnimatedStyle(() => ({ opacity: sv.value }))` on an `Animated.View` | A UI value or memo directly in any component's style: `<View style={{ opacity: x }} />`. No `Animated.*` components |
 | `useAnimatedProps` | A UI value in any prop ("API", Props) |
 | JS state used in a worklet (captured as of the render) | `toUI(() => jsValue())`: a UI value that follows the JS expression. The Babel plugin fails the build when a worklet reads a JS signal |
-| `useAnimatedReaction`, `runOnJS` | `toJS` for values; `scheduleOnRN` to call JS from a worklet |
+| `useAnimatedReaction`, `runOnJS` | `createUIEffect` on the UI thread; `toJS` for values; `scheduleOnRN` to call JS from a worklet |
 | `useAnimatedScrollHandler`, `useEvent` | `on<Event>UI` props (`onScrollUI`, `onTouchMoveUI`): any Fabric event, on the UI thread |
 | `withTiming`, `withSpring`, `withDecay`, `withDelay`, `withSequence`, `withRepeat`, `Easing`, `interpolate`, `interpolateColor` | The same names, with their main options (API above); `interpolate` takes `"clamp"` or nothing, not Reanimated's per-side extrapolation. Springs and decay are solved in closed form |
 | `cancelAnimation(sv)` | Any `set` cancels the running animation (its callback gets `false`) |

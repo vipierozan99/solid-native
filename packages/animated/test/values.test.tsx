@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { render } from "@solid-native/renderer";
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
 import { View } from "@solid-native/core";
-import { createUIMemo, createUIValue, toJS, toUI, type UIValue } from "../src/core";
+import { createUIEffect, createUIMemo, createUIValue, toJS, toUI, type UIValue } from "../src/core";
 import { Easing, withDecay, withDelay, withRepeat, withSequence, withSpring, withTiming } from "../src/animations";
 import { interpolate, interpolateColor, parseColor, processColorUI } from "../src/colors";
 import { installTestUIThread, type TestUIThread } from "../src/testing";
@@ -38,6 +38,62 @@ function lastApplied(key: string): unknown {
   }
   return undefined;
 }
+
+describe("createUIEffect", () => {
+  it("runs its worklet on the UI thread when what it read changes, in the animation's frames, until its owner goes", async () => {
+    const [shown, setShown] = createSignal(true);
+    const seen: number[] = [];
+    let x!: UIValue<number>;
+    await mount(() => {
+      x = createUIValue(0);
+      return (
+        <Show when={shown()}>
+          {(() => {
+            createUIEffect(() => {
+              "worklet";
+              seen.push(x());
+            });
+            return <View />;
+          })()}
+        </Show>
+      );
+    });
+    expect(seen).toEqual([0]);
+    x.set(withTiming(100, { duration: 32, easing: Easing.linear }));
+    await nextCommit();
+    ui.frames();
+    expect(seen.length).toBeGreaterThan(2);
+    expect(seen.at(-1)).toBe(100);
+    const runs = seen.length;
+    setShown(false);
+    flush();
+    await nextCommit();
+    x.set(5);
+    await nextCommit();
+    ui.frames();
+    expect(seen.length).toBe(runs);
+    expect(ui.graph.size.watchers).toBe(0);
+  });
+
+  it("stops when its returned function is called", async () => {
+    const seen: number[] = [];
+    let x!: UIValue<number>;
+    let stop!: () => void;
+    await mount(() => {
+      x = createUIValue(1);
+      stop = createUIEffect(() => {
+        "worklet";
+        seen.push(x());
+      });
+      return <View />;
+    });
+    stop();
+    x.set(2);
+    await nextCommit();
+    ui.frames();
+    expect(seen).toEqual([1]);
+  });
+});
 
 describe("toJS", () => {
   it("mirrors a UI memo into a JS signal, asynchronously, and stops when disposed", async () => {

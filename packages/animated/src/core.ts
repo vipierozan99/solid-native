@@ -164,13 +164,31 @@ export function driveNative(source: UIMemo<number>): { id: number; stop(): void 
 }
 
 /**
- * A watcher on the UI graph: `source`'s values go to `sink` on JS, or to native's progress
- * (`"native"`), until `stop`, which is idempotent.
+ * Runs `fn`, a worklet, on the UI thread now and whenever the UI values it read change: in the
+ * same frame as the animation step or event that changed them, before anything is drawn. For
+ * side effects that aren't props (handing values to a native drawing, as @solid-native/skia
+ * does). Tracked dynamically, as a memo. Stops with the current owner, or when the returned
+ * function is called.
  */
-function watch(source: UIMemo<unknown>, sink: ((value: unknown) => void) | "native"): { id: number; stop(): void } {
+export function createUIEffect(fn: () => void): () => void {
+  assertWorklet(fn, "createUIEffect");
+  const data: UIRefData = { id: ++nextId, fn };
+  const memo = makeHandle<void>(data);
+  disposeWithOwner(data, "createUIEffect");
+  const { stop } = watch(memo, "effect");
+  if (getOwner()) onCleanup(stop);
+  return stop;
+}
+
+/**
+ * A watcher on the UI graph: `source`'s values go to `sink` on JS, to native's progress
+ * (`"native"`), or nowhere (`"effect"`: reading `source` is the point), until `stop`, which is
+ * idempotent.
+ */
+function watch(source: UIMemo<unknown>, sink: ((value: unknown) => void) | "native" | "effect"): { id: number; stop(): void } {
   const id = ++nextId;
-  if (sink !== "native") sinks.set(id, sink);
-  queue([sink === "native" ? "drive" : "watch", id, source as never]);
+  if (typeof sink === "function") sinks.set(id, sink);
+  queue([sink === "native" ? "drive" : sink === "effect" ? "effect" : "watch", id, source as never]);
   let stopped = false;
   const stop = () => {
     if (stopped) return;

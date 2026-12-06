@@ -6,6 +6,7 @@ import "./native";
 
 export {
   createScrollOffset,
+  createUIEffect,
   createUIMemo,
   createUIRef,
   createUIValue,

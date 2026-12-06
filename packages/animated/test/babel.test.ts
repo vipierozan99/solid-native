@@ -77,6 +77,14 @@ describe("babel plugin", () => {
     expect(out).toMatch(/function \(\) \{\n  "worklet";/);
   });
 
+  it("makes createUIEffect's function a worklet", () => {
+    const out = compile(`
+      import { createUIEffect } from "@solid-native/animated";
+      createUIEffect(() => { draw(x()); });
+    `);
+    expect(out).toContain('createUIEffect(() => {\n  "worklet";\n\n  draw(x());\n})');
+  });
+
   it("checks createUIMemo's function once it's a worklet", () => {
     expect(() =>
       compile(`

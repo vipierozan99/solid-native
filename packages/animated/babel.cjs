@@ -4,7 +4,7 @@
 //   plugins: ['@solid-native/animated/babel', 'react-native-worklets/plugin']
 //
 // - Makes functions worklets (adds the 'worklet' directive) where they can only be worklets:
-//   passed to `createUIMemo`, the value of an `on<Event>UI` JSX prop, or the `format` prop of
+//   passed to `createUIMemo` or `createUIEffect`, the value of an `on<Event>UI` JSX prop, or the `format` prop of
 //   @solid-native/core's `TextInput`. A literal there, or a function this file declares and
 //   names there (`const move = (e) => ...; <View onMoveUI={move} />`), also through `a ? f : g`
 //   and `a && f`. `createUIMemo` counts when imported from "@solid-native/animated", or, in
@@ -32,6 +32,7 @@ const SOLID_PRIMITIVES = new Set([
   "createOptimisticStore",
   "createDeferred",
 ]);
+const TAKES_WORKLET = new Set(["createUIMemo", "createUIEffect"]);
 const CALLS_TO_JS = new Set(["scheduleOnRN", "runOnJS", "runOnRN", "runOnRNSync"]);
 
 module.exports = function solidNativeAnimated({ types: t }) {
@@ -46,9 +47,12 @@ module.exports = function solidNativeAnimated({ types: t }) {
     return t.isIdentifier(specifier.imported) ? specifier.imported.name : specifier.imported.value;
   }
 
-  /** Whether `callee` is createUIMemo: imported from the package, or from its sources by a file inside them. */
+  /**
+   * Whether `callee` is createUIMemo or createUIEffect (they take a worklet): imported from the
+   * package, or from its sources by a file inside them.
+   */
   function isCreateUIMemo(call, callee, filename) {
-    if (importedName(call, callee, ["@solid-native/animated"]) === "createUIMemo") return true;
+    if (TAKES_WORKLET.has(importedName(call, callee, ["@solid-native/animated"]))) return true;
     if (!filename || !filename.startsWith(OWN_SOURCES) || !t.isIdentifier(callee)) return false;
     const binding = call.scope.getBinding(callee.name);
     if (!binding || binding.kind !== "module" || !t.isImportSpecifier(binding.path.node)) return false;
@@ -56,7 +60,7 @@ module.exports = function solidNativeAnimated({ types: t }) {
     if (!source.startsWith(".")) return false;
     const imported = binding.path.node.imported;
     const name = t.isIdentifier(imported) ? imported.name : imported.value;
-    return name === "createUIMemo" && path.resolve(path.dirname(filename), source).startsWith(OWN_SOURCES);
+    return TAKES_WORKLET.has(name) && path.resolve(path.dirname(filename), source).startsWith(OWN_SOURCES);
   }
 
   function isWorklet(fn) {

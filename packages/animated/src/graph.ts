@@ -130,7 +130,9 @@ export type UIOp =
   | [op: "watch", id: number, reader: UIReader]
   | [op: "unwatch", id: number]
   /** Like watch, but the value goes to native's layout transitions (`UIApplier.progress`), not JS. */
-  | [op: "drive", id: number, reader: UIReader];
+  | [op: "drive", id: number, reader: UIReader]
+  /** Like watch, but nothing is sent: reading the memo is the point (`createUIEffect`). */
+  | [op: "effect", id: number, reader: UIReader];
 
 export interface UIGraph {
   readonly inUI: true;
@@ -222,6 +224,8 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     last: unknown;
     /** Sends to `UIApplier.progress` (a "drive" op) instead of JS. */
     native: boolean;
+    /** Sends nothing: its memo's side effects are the point (an "effect" op). */
+    effect: boolean;
   }
   /** An animation running on a cell, or inside a composed one (delay, sequence, repeat). */
   interface Running {
@@ -594,6 +598,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
 
   function runWatcher(watcher: Watcher, out: [number, unknown][]): void {
     const value = run(watcher, () => watcher.reader());
+    if (watcher.effect) return;
     if (watcher.sent && Object.is(value, watcher.last)) return;
     watcher.sent = true;
     watcher.last = value;
@@ -760,8 +765,8 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     unboundSurfaces.clear();
   }
 
-  function watch(id: number, reader: UIReader, native = false): void {
-    const watcher: Watcher = { kind: "watch", id, reader, sent: false, last: undefined, sources: new Set(), native };
+  function watch(id: number, reader: UIReader, native = false, effect = false): void {
+    const watcher: Watcher = { kind: "watch", id, reader, sent: false, last: undefined, sources: new Set(), native, effect };
     watchers.set(id, watcher);
     dirty.add(watcher);
   }
@@ -802,6 +807,8 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
         watch(op[1], op[2]);
       } else if (op[0] === "drive") {
         watch(op[1], op[2], true);
+      } else if (op[0] === "effect") {
+        watch(op[1], op[2], false, true);
       } else if (op[0] === "unwatch") {
         unwatch(op[1]);
       } else {

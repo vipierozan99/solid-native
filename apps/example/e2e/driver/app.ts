@@ -53,7 +53,31 @@ export class App {
    * Starts the app afresh on a screen: a playground demo by id (Playground.tsx), or one of
    * Root.tsx's screens with a scenario. Resolves once the app's JS is up and idle.
    */
-  async open(screen: string, scenario?: string, { timeout = 60_000, ignore }: { timeout?: number; ignore?: string[] } = {}): Promise<void> {
+  async open(screen: string, scenario?: string, options: { timeout?: number; ignore?: string[] } = {}): Promise<void> {
+    const extras = ["--es", "screen", screen, ...(scenario ? ["--es", "scenario", scenario] : [])];
+    await this.start(["-n", ACTIVITY, ...extras], `open("${screen}")`, options);
+  }
+
+  /**
+   * Starts the app afresh from a deep link (an `android.intent.action.VIEW` intent for `url`), as
+   * a link tapped elsewhere would. Resolves once the app's JS is up and idle.
+   */
+  async openURL(url: string, options: { timeout?: number; ignore?: string[] } = {}): Promise<void> {
+    await this.start(["-a", "android.intent.action.VIEW", "-d", url, PACKAGE], `openURL("${url}")`, options);
+  }
+
+  /**
+   * Sends a deep link to the running app (its activity is `singleTask`, so it gets the intent
+   * and JS gets Linking's `url` event), then waits for idle.
+   */
+  async sendURL(url: string, options: ActionOptions = {}): Promise<void> {
+    await this.adb.shell("am", "start", "-a", "android.intent.action.VIEW", "-d", url, PACKAGE);
+    // The intent reaches JS as an event, not an input: give it a moment to start what it starts.
+    await sleep(300);
+    if (options.wait !== false) await this.idle({ timeout: options.timeout, ignore: options.ignore });
+  }
+
+  private async start(args: string[], what: string, { timeout = 60_000, ignore }: { timeout?: number; ignore?: string[] }): Promise<void> {
     this.cdp?.close();
     this.cdp = undefined;
     await this.adb.adb("reverse", "tcp:8081", "tcp:8081");
@@ -61,8 +85,7 @@ export class App {
     // The old runtime's page goes with the process: wait, so we don't connect to it.
     const deadline = Date.now() + timeout;
     while ((await targets(PACKAGE)).length > 0 && Date.now() < deadline) await sleep(100);
-    const extras = ["--es", "screen", screen, ...(scenario ? ["--es", "scenario", scenario] : [])];
-    await this.adb.shell("am", "start", "-n", ACTIVITY, ...extras);
+    await this.adb.shell("am", "start", ...args);
     let lastError = "no debuggable runtime listed by the dev server (is the debug build installed?)";
     while (Date.now() < deadline) {
       const [target] = await targets(PACKAGE);
@@ -83,7 +106,7 @@ export class App {
       }
       await sleep(250);
     }
-    throw new Error(`open("${screen}"): the app didn't come up in ${timeout} ms: ${lastError}.`);
+    throw new Error(`${what}: the app didn't come up in ${timeout} ms: ${lastError}.`);
   }
 
   private agent(): Cdp {
@@ -190,6 +213,11 @@ export class App {
     if (!node.rect) throw new Error(`tap("${testID}"): it has no layout yet.`);
     const [x, y, width, height] = node.rect;
     await this.input(() => this.adb.tap((x + width / 2) * this.density, (y + height / 2) * this.density), options);
+  }
+
+  /** Taps a point on the screen, in dp: for native views that aren't host nodes (a tab bar's items). */
+  tapAt(x: number, y: number, options: ActionOptions = {}): Promise<void> {
+    return this.input(() => this.adb.tap(x * this.density, y * this.density), options);
   }
 
   /** Android's Back. */

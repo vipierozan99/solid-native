@@ -29,6 +29,9 @@ export function StackDemo(props: { scenario?: string }) {
   return (
     <Stack<Routes>
       initial="inbox"
+      // Deep links: the rest of a link the playground or a tab took the start of
+      // (`solidexample://demo/stack/message/3`).
+      linking={{ screens: { inbox: "", message: { path: "message/:id", parse: { id: Number } }, compose: "compose" } }}
       screenOptions={{ headerStyle: { backgroundColor: "#2c4f7c" }, headerTintColor: "white" }}
       screens={{
         inbox: { component: Inbox, options: { title: "Inbox" } },

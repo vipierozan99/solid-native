@@ -1,6 +1,7 @@
 # Navigation
 
-`@solid-native/navigation` is a native stack: each screen is a native screen of
+`@solid-native/navigation` is a native stack and native bottom tabs ("Tabs"), with deep links
+for both ("Deep links"). In the stack, each screen is a native screen of
 react-native-screens (a fragment under a Material toolbar on Android, a `UINavigationController`
 entry on iOS), so transitions, the header and Back are the platform's. The demo is the example's
 "Native stack" (`--es screen stack`).
@@ -41,6 +42,103 @@ Options follow React Navigation's native stack where they overlap: `title`, `hea
 `headerBackVisible`, `headerBackTitle`, `headerTransparent`, `presentation` (`push`, `modal`,
 `formSheet`, …), `animation`, `gestureEnabled`, `contentStyle`, and `headerConfig` for any other
 prop of the header's native component.
+
+## Tabs
+
+`Tabs` are native bottom tabs: react-native-screens' tabs host, a Material 3
+`BottomNavigationView` on Android (UITabBarController on iOS, unbuilt). The demo is the example's
+"Native tabs" (`--es screen tabs`).
+
+```tsx
+import { Tabs, useTabs } from "@solid-native/navigation";
+
+type TabNames = { home: undefined; inbox: undefined; settings: undefined };
+
+<Tabs<TabNames>
+  screenOptions={{ tabBarActiveTintColor: "#2c4f7c" }}
+  screens={{
+    home: { component: Home, options: { title: "Home", icon: { drawable: "ic_tab_home" } } },
+    inbox: { component: InboxStack, options: { title: "Inbox", icon: require("./inbox.png") } },
+    settings: { component: Settings, options: { title: "Settings", badge: "1" } },
+  }}
+/>;
+
+const tabs = useTabs<TabNames>(); // tabs.selected(), tabs.select("settings"), tabs.setOptions({ badge: undefined }), tabs.isFocused()
+```
+
+- Options: `title`, `icon` and `selectedIcon` (an image, `require(…)` or `{ uri }`, or an
+  Android drawable by name, `{ drawable }`), `badge` (`""` for a dot), `tabBarActiveTintColor`,
+  `tabBarInactiveTintColor`, `tabBarBackgroundColor`, `tabBarActiveIndicatorColor` (`false` hides
+  the pill), `tabBarLabelVisibility`, `tabBarItemTestID`, `tabBarAccessibilityLabel`,
+  `popToTopOnReselect`. `Tabs` props: `initial`, `lazy` (default true: a tab's content mounts when
+  it's first selected, then stays mounted with its state), `tabBarHidden`, `handleBack`,
+  `linking`.
+- Native holds the selection. JS asks for a tab with the host's `navStateRequest` (the key, and
+  the provenance of the last state native reported); native reports every change, taps
+  included, as `onTabSelected`, which JS follows.
+- Android's Back: a stack in the selected tab pops first (it registers later, so it's asked
+  first); then Back goes to the first tab; on the first tab, it goes on (React Navigation's
+  `backBehavior: "initialRoute"`).
+- Tapping the selected tab's item again pops the stack in it to its first screen, through a
+  context the tab gives its content (`popToTopOnReselect`, default true). A stack hides it from
+  the stacks in its own screens, so only the outermost one in the tab pops. Native's own
+  scroll-to-top on reselect is left on.
+- The content fills the space above the bar; it isn't padded below the status bar
+  (`safeAreaInsets()`), as with a hidden header.
+- Checked on the emulator (`apps/example/e2e/tabs.e2e.ts`): switching tabs by the bar and by
+  `select`, a tab's state kept while another shows, Back through the inbox's stack then to Home,
+  reselect popping the inbox's stack. Two taps that never reach JS as touches count as inputs for
+  the tests' `idle()`: the header's back arrow and `topTabSelected`.
+- Not there: iOS (below), a bottom accessory, `tabBarHidden` animation, per-tab colors on iOS.
+
+## Deep links
+
+A navigator with `linking` maps a path to its screens. The outermost one gives `prefixes` and
+follows the app's URLs: the one it opened with (`Linking.getInitialURL()`) and those it's sent
+while running (`Linking`'s `url` event). A navigator inside one of its screens takes the rest of
+the path, so one URL can reach a screen several navigators deep:
+
+```tsx
+// solidexample://demo/tabs/inbox/message/3
+<Stack linking={{ prefixes: ["solidexample://"], screens: { menu: "", demo: "demo/:id" } }} … />   // the playground
+  <Tabs linking={{ screens: { home: "home", inbox: "inbox", settings: "settings" } }} … />            // in demo "tabs"
+    <Stack linking={{ screens: { inbox: "", message: { path: "message/:id", parse: { id: Number } } } }} … />  // in tab "inbox"
+```
+
+- A pattern is segments, `:name` for a param; `parse` turns a param's string into a value.
+  Query parameters become params too. The longest pattern that matches the path's start wins;
+  `""` matches only an empty path (the navigator's home). What's left goes to the navigators in
+  the matched screen.
+- A stack goes back to a linked screen that's already in it (same route, same params), else pushes
+  it. Tabs select the linked tab.
+- The first URL's screens appear without animating (`stackAnimation: "none"` until they've
+  appeared, so their pop still animates). The stack's `initial` screens are under them, so
+  Back leads out through each level.
+- `getInitialURL` and `subscribe` in the config replace React Native's `Linking`, as in React
+  Navigation (tests use them).
+- The app declares its scheme: an `intent-filter` for `android.intent.action.VIEW` with the
+  scheme on the main activity (the example's `AndroidManifest.xml`). The activity is
+  `singleTask` (RN's template), so a link to the running app comes as an event, not a new
+  activity.
+- Checked on the emulator (`apps/example/e2e/tabs.e2e.ts`): `solidexample://demo/tabs/inbox/message/3`
+  opened the app on message 3, in the inbox tab, in the tabs demo, with Back leading to the inbox,
+  Home and the menu in turn; `solidexample://demo/stack/message/5` sent to the running app pushed
+  message 5, and `…/demo/stack` then went back to the inbox. The e2e driver has `openURL` and
+  `sendURL`.
+- Not there: building URLs from routes, state persistence, universal links' verification
+  (Android App Links' `autoVerify` and its hosted file are the app's to set up).
+
+## iOS
+
+Not built (CLAUDE.md). What would need work:
+- **Tabs** render `RNSTabsHostAndroid` and `RNSTabsScreenAndroid`, Android-only components. iOS
+  has `RNSTabsHostIOS` and `RNSTabsScreenIOS`, with different props (icons as SF Symbols or
+  images, `tabBarItem…` appearance in its own shape). `Tabs` needs a branch for them; the JS
+  model (navStateRequest, onTabSelected, provenance) is the same.
+- **Deep links** need the app's `AppDelegate` to forward URLs to `RCTLinkingManager`
+  (`application:openURL:options:`, and `continueUserActivity` for universal links), and the
+  scheme in `Info.plist`.
+- Back is iOS's own (no `BackHandler`); a tab's Back behavior doesn't apply.
 
 ## Setup
 
@@ -87,4 +185,4 @@ match only within a screen and between the two screens of the latest push or pop
 between them follows the screen's transition (docs/transitions.md, decisions 30 and 31).
 
 Not there yet: header buttons and custom header views (`RNSScreenStackHeaderSubview`), search
-bars, tabs, freezing hidden screens, transition progress in JS, deep links and state persistence.
+bars, a drawer, freezing hidden screens, transition progress in JS, and state persistence.

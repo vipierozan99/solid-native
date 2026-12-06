@@ -20,6 +20,7 @@ import { TextInputDemo } from "./TextInputDemo";
 import { KeyboardDemo } from "./KeyboardDemo";
 import { ListDemo } from "./ListDemo";
 import { StackDemo } from "./StackDemo";
+import { TabsDemo } from "./TabsDemo";
 import { ConsoleDemo } from "./ConsoleDemo";
 import { FetchDemo } from "./FetchDemo";
 import { MountChecks } from "./MountChecks";
@@ -105,6 +106,13 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
         render: () => <StackDemo />,
         // Its own stack's header has the back arrow out (Android shows it on a nested stack's
         // first screen while the outer one can go back).
+        options: { headerShown: false },
+      },
+      {
+        id: "tabs",
+        title: "Native tabs",
+        detail: "Material bottom tabs with icons and a badge; the inbox stack inside a tab; Back and reselect; deep links into a tab's stack",
+        render: () => <TabsDemo />,
         options: { headerShown: false },
       },
     ],
@@ -244,6 +252,9 @@ type PlaygroundRoutes = { menu: undefined; demo: { id: string } };
 export function Playground(props: { initial?: Demo }) {
   return (
     <Stack<PlaygroundRoutes>
+      // Deep links (docs/navigation.md): solidexample://demo/<id>, and the rest goes to the demo's
+      // own navigators (solidexample://demo/tabs/inbox/message/3).
+      linking={{ prefixes: ["solidexample://"], screens: { menu: "", demo: "demo/:id" } }}
       initial={props.initial ? ["menu", { name: "demo", params: { id: props.initial.id } }] : "menu"}
       screenOptions={{ headerStyle: { backgroundColor: "#2c4f7c" }, headerTintColor: "white" }}
       screens={{

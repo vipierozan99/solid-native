@@ -1,0 +1,53 @@
+# Plan: shared transitions across navigation
+
+Goal: a view with a `sharedTransitionTag` in two screens of a native stack flies between them
+on push and pop, as one motion with the screen's transition. Where this file and
+docs/transitions.md disagree, this file is the plan and transitions.md is what's built.
+
+State on 2026-12-06: a push flies (the source is hidden until it lands). A pop lands about one
+header height too high, then jumps into place. Only the frame animates. The flight keeps its own
+timing. Matching is by tag across the whole app.
+
+## Steps
+
+1. **Pop landing.** A flying view's offset in the overlay is computed once, when it's lifted
+   (`MountPipeline.cpp`, `pageOrigin`). Likely cause, to confirm: on Android
+   react-native-screens shifts a screen by its header height in the shadow tree, from state the
+   native side sends back; the inbox's state is stale when it comes back, and its correction
+   moves only an ancestor, which the flight doesn't follow. Fix: recompute each lifted view's
+   offset in every transaction, and retarget the flight smoothly when its target's page position
+   changes, not only its own frame. This also covers any ancestor moving during a flight.
+2. **Flights follow the screen's transition.** react-native-screens reports the transition's
+   progress (Android: every animation frame, `ScreensAnimation.kt`; `onTransitionProgress`).
+   React Native lets C++ listen to events natively (`EventDispatcher::addListener`), on the
+   thread that dispatches them. A flight started in the commit that pushes or pops a screen is
+   driven by that screen's progress, not its own clock. `sharedTransitionStyle` stays for
+   flights within a screen.
+3. **More than the frame.**
+   - Interpolate visual props during the flight: border radius, background color, opacity,
+     borders. The animator sends an Update per frame already; it can carry cloned props.
+   - Crossfade, as the web does: lift both views into the overlay, fly them along the same path,
+     scale their content rather than relaying it out, and crossfade. Live views, not snapshots.
+     Default for flights between screens.
+4. **Scoped matching.** The navigation package limits matching to the two screens in the
+   transition, like Reanimated 4.5's `SharedTransitionBoundary`; an explicit boundary component
+   for other cases.
+5. **Modals (Android).** A modal in the stack is a fragment in the same hierarchy, so the
+   overlay should already draw above it: check.
+
+## Not possible for now
+
+- Android has no in-app predictive back in react-native-screens 4.31's stack, so a back
+  gesture can't scrub the flight: Back is an animated pop (step 2 covers it). It would need
+  react-native-screens to support it, or our own stack animation.
+
+## iOS (not built or tested: no hardware)
+
+Flagged so the design doesn't rule iOS out:
+- Swipe-back: UIKit calls `viewWillDisappear` when the swipe begins (`onWillDisappear`), and
+  react-native-screens sends `onGestureCancel` and `onTransitionProgress`. JS can lift the views
+  at the start, native scrubs by progress, and a cancel lands them back. Fits step 2.
+- Modals are presented above the root view, so the surface's overlay draws under them: one
+  overlay per presentation, which the lift already takes as a parameter.
+- Progress events on iOS are dispatched from the main thread too; step 2's native listener works
+  the same way.

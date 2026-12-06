@@ -474,7 +474,13 @@ jsi::Object SolidUIModule::createApplier(jsi::Runtime &rt, jsi::Object uiRuntime
 }
 
 void SolidUIModule::installTransitions(jsi::Runtime &rt) {
-  LayoutAnimator::forRuntime(rt);
+  auto animator = LayoutAnimator::forRuntime(rt);
+  // The emitter, not the module: the animator may outlive this module object.
+  auto emitter = eventEmitterMap_["onSharedEnd"];
+  animator->setOnSharedEnd([emitter](Tag tag) {
+    static_cast<AsyncEventEmitter<jsi::Value> &>(*emitter).emit(
+        [tag](jsi::Runtime & /*rt*/) { return jsi::Value(static_cast<double>(tag)); });
+  });
 }
 
 void SolidUIModule::setTransition(jsi::Runtime &rt, jsi::Object shadowNode, std::optional<jsi::Object> config) {

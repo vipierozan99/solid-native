@@ -363,6 +363,53 @@ describe("sharedTransitionTag", () => {
     expect(ui.sharedStarts[1]).toEqual([thumb.tag, { x: 0, y: 60, width: 400, height: 300, config: SharedTransition.config }]);
   });
 
+  it("hides the view it flies from until native reports the flight's end", async () => {
+    const [detail, setDetail] = createSignal(false);
+    await mount(() => (
+      <View>
+        <View testID="thumb" sharedTransitionTag="photo" />
+        <Show when={detail()}>
+          <View testID="hero" sharedTransitionTag="photo" />
+        </Show>
+      </View>
+    ));
+    const thumb = fabric.findByTestID(ROOT, "thumb");
+    fabric.setLayout(thumb, { x: 0, y: 0, width: 50, height: 50, pageX: 5, pageY: 6 });
+    setDetail(true);
+    await nextCommit();
+    const hero = fabric.findByTestID(ROOT, "hero");
+    // In the commit that starts the flight: only the flying view shows.
+    expect(fabric.findByTestID(ROOT, "thumb").props.opacity).toBe(0);
+
+    ui.endShared(hero.tag);
+    await nextCommit();
+    expect(fabric.findByTestID(ROOT, "thumb").props.opacity ?? 1).toBe(1);
+  });
+
+  it("shows the view it flew from at once when it goes before landing: that one flies back", async () => {
+    const [detail, setDetail] = createSignal(false);
+    await mount(() => (
+      <View>
+        <View testID="thumb" sharedTransitionTag="photo" />
+        <Show when={detail()}>
+          <View testID="hero" sharedTransitionTag="photo" />
+        </Show>
+      </View>
+    ));
+    fabric.setLayout(fabric.findByTestID(ROOT, "thumb"), { x: 0, y: 0, width: 50, height: 50, pageX: 5, pageY: 6 });
+    setDetail(true);
+    await nextCommit();
+    const hero = fabric.findByTestID(ROOT, "hero");
+    fabric.setLayout(hero, { x: 0, y: 0, width: 400, height: 300, pageX: 0, pageY: 60 });
+    setDetail(false);
+    await nextCommit();
+    expect(fabric.findByTestID(ROOT, "thumb").props.opacity ?? 1).toBe(1);
+    // The hero's flight ends later (deleted): nothing changes.
+    ui.endShared(hero.tag);
+    await nextCommit();
+    expect(fabric.findByTestID(ROOT, "thumb").props.opacity ?? 1).toBe(1);
+  });
+
   it("hides the view a counterpart flies back from, when an exiting ancestor still shows it", async () => {
     const [detail, setDetail] = createSignal(false);
     await mount(() => (

@@ -4,6 +4,7 @@
  * `nativeModuleProxy`, so the bundle stays free of React Native's JS.
  */
 import type { TurboModule } from "react-native";
+import type { EventEmitter } from "react-native/Libraries/Types/CodegenTypes";
 import { TurboModuleRegistry } from "react-native";
 
 export interface Spec extends TurboModule {
@@ -33,6 +34,11 @@ export interface Spec extends TurboModule {
   setSharedStart(shadowNode: Object, start: Object): void;
   /** Counters, for tests and benchmarks. */
   layoutTransitionStats(): Object;
+  /**
+   * A shared transition started by `setSharedStart` ended, with the view's tag: it landed, or
+   * its view was deleted. JS shows the view it flew from again (it hides it for the flight).
+   */
+  readonly onSharedEnd: EventEmitter<number>;
 }
 
 export default TurboModuleRegistry.getEnforcing<Spec>("SolidUI");

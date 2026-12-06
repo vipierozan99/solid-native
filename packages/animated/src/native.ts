@@ -23,6 +23,8 @@ interface SolidUIModule {
   installTransitions(): void;
   setTransition(shadowNode: object, config: object | null): void;
   setSharedStart(shadowNode: object, start: object): void;
+  /** A TurboModule event emitter: subscribes `listener` to shared transitions' ends (a view's tag). */
+  onSharedEnd(listener: (tag: number) => void): { remove(): void };
 }
 
 /**
@@ -117,6 +119,10 @@ const nativeBridge: UIBridge = {
   setSharedStart(_node, shadow, start) {
     setUp();
     targetModule.setSharedStart(shadow, start);
+  },
+  onSharedEnd(listener) {
+    setUp();
+    targetModule.onSharedEnd(listener);
   },
   isWorklet: (fn) => isWorkletFunction(fn),
 };

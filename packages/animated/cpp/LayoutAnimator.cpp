@@ -508,6 +508,7 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
           from.origin.y -= newOrigin->y;
           starts[tag] = Start{from, s->second.second, true};
           stats_.shared++;
+          sharedFlights_.insert(tag);
         }
         sharedStarts_.erase(s);
       }
@@ -665,6 +666,7 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
     }
     mutations.push_back(ShadowViewMutation::UpdateMutation(onScreen, a->second.current, parent->getTag()));
     stats_.shared++;
+    sharedFlights_.insert(tag);
     it = sharedStarts_.erase(it);
   }
 
@@ -700,6 +702,23 @@ void LayoutAnimator::pull(SurfaceId surfaceId, ShadowViewMutationList &mutations
   if (!animations_.empty()) {
     ensureTicking();
   }
+  // Shared flights that ended in this pull: landed (the land is in this transaction), deleted,
+  // or never started (already where they were going).
+  for (auto it = sharedFlights_.begin(); it != sharedFlights_.end();) {
+    if (animations_.contains(*it)) {
+      ++it;
+      continue;
+    }
+    if (onSharedEnd_) {
+      onSharedEnd_(*it);
+    }
+    it = sharedFlights_.erase(it);
+  }
+}
+
+void LayoutAnimator::setOnSharedEnd(std::function<void(Tag)> callback) {
+  std::lock_guard lock(mutex_);
+  onSharedEnd_ = std::move(callback);
 }
 
 void LayoutAnimator::setProgress(int id, double value) {

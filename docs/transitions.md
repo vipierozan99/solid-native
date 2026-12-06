@@ -174,7 +174,8 @@ it:
       sharedTransitionStyle={LinearTransition.springify({ damping: 16 })} />
 ```
 
-A view mounted while another with the same tag is on screen flies from that view's rect. It
+A view mounted while another with the same tag is on screen flies from that view's rect, and
+that view is hidden until the flight lands, as in Reanimated: only the flying view shows. It
 also flies when the other view was removed in the same commit, as in a swap. When the newer
 view goes away while the older one is still mounted, the older one flies back from where the
 newer one was. `sharedTransitionStyle` takes a `LayoutTransition`. The default,
@@ -318,7 +319,15 @@ Each entry gives what was chosen, why, and the alternative.
     - *Alternative:* fix `AnimatedPropsRegistry::update` upstream so a null survives the pending
       merge. That would be the real fix.
 12. **Shared transitions measure in JS, before the commit.** The arriving view flies in the
-    overlay (decision 18). The source view is neither hidden nor copied.
+    overlay (decision 18). The source view isn't copied; it's hidden for the flight.
+    - Hidden in the commit that starts the flight (`setTransitionStyle`, opacity 0), shown
+      again when native reports the end: the animator keeps the views on shared flights and,
+      at the end of a pull, reports each one that no longer animates (landed, deleted, or never
+      started) through the SolidUI module's `onSharedEnd` event emitter. If the arriving view
+      goes before it lands, the source shows at once: it's the one flying back.
+    - On the emulator, each open's end came about 0.95 s after it started (the demo's spring).
+      *Alternative:* hide the source natively, rewriting its props in the mount pipeline for the
+      flight; every JS commit to it would need the same rewrite.
     - It's simple, and it works for same-screen swaps, grid → detail and back.
     - A counterpart that stays mounted and flies back is lifted too (decision 27), and the view
       it flies from is hidden at once (`setTransitionStyle`, opacity 0). That view is still
@@ -465,8 +474,7 @@ Each entry gives what was chosen, why, and the alternative.
     appended. A view moved to another parent can't be pinned (no animation).
 - **Overlay**:
   - Lifted: a move to another parent, a shared arrival, and a shared counterpart flying back.
-  - The source of a shared arrival stays visible under the flying view (Reanimated hides it
-    during the flight). Hiding it until the flight lands needs the landing reported to JS.
+  - A hidden source shows again a commit after the landing (the event goes through JS).
   - Frame changes within a parent aren't lifted either.
   - A lifted view takes no touches while it flies: the overlay is `pointerEvents: "none"`.
   - A lifted view doesn't inherit its parents' opacity or transforms while it flies.

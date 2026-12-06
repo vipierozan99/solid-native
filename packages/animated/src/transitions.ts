@@ -23,7 +23,7 @@ import {
   type UIAnimation,
 } from "./animations";
 import { interpolateColor, parseColor } from "./colors";
-import { createUIMemo, createUIValue, driveNative, getBridge, watchUI, type UIMemo, type UIValue } from "./core";
+import { createUIMemo, createUIValue, driveNative, getBridge, watchUI, type UIBridge, type UIMemo, type UIValue } from "./core";
 
 /**
  * Transitions (docs/transitions.md):
@@ -636,20 +636,57 @@ registerPropHandler("sharedTransitionTag", (node, value) => {
   if (!old && node.owner) runWithOwner(node.owner, () => onCleanup(() => depart(node)));
 });
 
+/**
+ * Views hidden while a counterpart flies from them, by the flying view's tag. Shown again when
+ * native reports the flight's end, as Reanimated does: only the flying view shows meanwhile.
+ */
+const hiddenFor = new Map<number, HostNode>();
+let listeningOn: UIBridge | null = null;
+
+function listenForEnds(): void {
+  const bridge = getBridge();
+  if (listeningOn === bridge) return;
+  listeningOn = bridge;
+  bridge.onSharedEnd((tag) => {
+    const source = hiddenFor.get(tag);
+    if (source) {
+      hiddenFor.delete(tag);
+      show(source);
+    }
+  });
+}
+
+function hide(source: HostNode, flying: HostNode): void {
+  listenForEnds();
+  hiddenFor.set(flying.tag, source);
+  setTransitionStyle(source, { opacity: 0 });
+}
+
+/** Shows `source` again, unless another flight still hides it. */
+function show(source: HostNode): void {
+  for (const other of hiddenFor.values()) if (other === source) return;
+  setTransitionStyle(source, null);
+}
+
 /** Before the commit that mounts `node`: it flies from its counterpart, if one is (or was just) on screen. */
 function arrive(node: HostNode, shared: Shared): void {
   if (node.shadow || !node.isAttached || sharedOf.get(node) !== shared) return;
   let from: Rect | undefined;
+  let source: HostNode | undefined;
   for (const other of live.get(shared.name) ?? []) {
     if (other === node) continue;
     const rect = other.measureCommitted();
     if (rect && (rect.width > 0 || rect.height > 0)) {
       from = { x: rect.pageX, y: rect.pageY, width: rect.width, height: rect.height };
+      source = other;
       break;
     }
   }
   from ??= departed.get(shared.name)?.rect;
-  if (from) sharedFrom(node, from, shared.style);
+  if (!from) return;
+  sharedFrom(node, from, shared.style);
+  // The counterpart stays mounted (the screen below): hidden until this flight lands.
+  if (source) hide(source, node);
 }
 
 /** `node` animates from `rect` (page coordinates) when this commit mounts. */
@@ -667,6 +704,14 @@ function depart(node: HostNode): void {
   if (!shared) return;
   live.get(shared.name)?.delete(node);
   sharedOf.delete(node);
+  // Gone before its flight landed: the view it flew from shows again (and flies back, below).
+  const source = hiddenFor.get(node.tag);
+  if (source) {
+    hiddenFor.delete(node.tag);
+    show(source);
+  }
+  // A hidden source that goes: nothing to show again.
+  for (const [tag, hidden] of hiddenFor) if (hidden === node) hiddenFor.delete(tag);
   const measured = node.measureCommitted();
   if (!measured || (measured.width === 0 && measured.height === 0)) return;
   const rect = { x: measured.pageX, y: measured.pageY, width: measured.width, height: measured.height };

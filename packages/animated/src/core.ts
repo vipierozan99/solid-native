@@ -49,6 +49,8 @@ export interface UIBridge {
   setTransition(node: HostNode, shadow: object, config: object | null): void;
   /** Where `node` starts a shared transition from (`{x, y, width, height, config}`): taken once. */
   setSharedStart(node: HostNode, shadow: object, start: object): void;
+  /** Calls `listener` with a view's tag when its shared transition ends (it landed, or went). */
+  onSharedEnd(listener: (tag: number) => void): void;
   /**
    * Whether `fn` was compiled into a worklet. Only the app's bridge knows; elsewhere every
    * function runs where it's called.

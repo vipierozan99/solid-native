@@ -8,6 +8,7 @@
 #include <react/renderer/uimanager/UIManager.h>
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -124,6 +125,11 @@ class LayoutAnimator : public MountStage,
   void setTransition(const std::shared_ptr<const ShadowNodeFamily> &family, const folly::dynamic &config);
   /** A shared transition's start for `family`'s view: `{x, y, width, height, config}`. Taken once. */
   void setSharedStart(const std::shared_ptr<const ShadowNodeFamily> &family, const folly::dynamic &start);
+  /**
+   * Called with a view's tag when the shared transition it started from `setSharedStart` ends:
+   * it landed, or its view was deleted. On the thread that pulls; it mustn't block.
+   */
+  void setOnSharedEnd(std::function<void(Tag)> callback);
 
   struct Stats {
     uint64_t started = 0;
@@ -209,6 +215,9 @@ class LayoutAnimator : public MountStage,
   size_t sweepAt_ = 64;
   /** Views this asked the pipeline to lift: they land when their animation ends. */
   mutable std::unordered_set<Tag> flying_;
+  /** Views on a shared transition, until it ends (`onSharedEnd_`). */
+  mutable std::unordered_set<Tag> sharedFlights_;
+  std::function<void(Tag)> onSharedEnd_;
   mutable std::unordered_map<Tag, Animation> animations_;
   mutable std::unordered_map<Tag, Reflow> reflows_;
   std::unordered_map<int, std::pair<double, uint64_t>> progress_; // value, update number

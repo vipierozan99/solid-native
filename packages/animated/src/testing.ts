@@ -33,6 +33,8 @@ export interface TestUIThread {
   readonly transitions: Map<number, object | null>;
   /** Every shared start native was given: `[tag, start]`, oldest first. */
   readonly sharedStarts: [tag: number, start: Record<string, unknown>][];
+  /** Ends `tag`'s shared transition, as native does when it lands. */
+  endShared(tag: number): void;
   /** Delivers a native event (`topScroll`, ...) for node `tag`, as the UI thread would. */
   emit(tag: number, type: string, payload: unknown, target?: number): void;
   readonly graph: UIGraph;
@@ -58,6 +60,7 @@ export function installTestUIThread(): TestUIThread {
   const progress: [id: number, value: number][] = [];
   const transitions = new Map<number, object | null>();
   const sharedStarts: [tag: number, start: Record<string, unknown>][] = [];
+  const sharedEndListeners: ((tag: number) => void)[] = [];
   let frameCallbacks: ((timestamp: number) => void)[] = [];
   let now = 0;
   installUIGraph({
@@ -121,6 +124,7 @@ export function installTestUIThread(): TestUIThread {
     installTransitions: () => {},
     setTransition: (node, _shadow, config) => void transitions.set(node.tag, config),
     setSharedStart: (node, _shadow, start) => void sharedStarts.push([node.tag, start as Record<string, unknown>]),
+    onSharedEnd: (listener) => void sharedEndListeners.push(listener),
   };
   setUIBridge(bridge);
   const frame = (ms = 16) => {
@@ -143,5 +147,8 @@ export function installTestUIThread(): TestUIThread {
   const emit = (tag: number, type: string, payload: unknown, target = tag) =>
     run(() => graph.dispatch({ tag, target, type, payload }));
 
-  return { applied, collected, listening, texts, relayouts, progress, transitions, sharedStarts, graph, run, frame, frames, emit };
+  const endShared = (tag: number) => {
+    for (const listener of sharedEndListeners) listener(tag);
+  };
+  return { applied, collected, listening, texts, relayouts, progress, transitions, sharedStarts, endShared, graph, run, frame, frames, emit };
 }

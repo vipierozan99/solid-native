@@ -17,6 +17,7 @@
 #include <jsi/JSIDynamic.h>
 #include <react/renderer/animationbackend/AnimatedPropsBuilder.h>
 #include <react/renderer/animationbackend/AnimationBackend.h>
+#include <react/renderer/core/LayoutableShadowNode.h>
 #include <react/renderer/scheduler/Scheduler.h>
 #include <react/renderer/uimanager/UIManager.h>
 #include <react/renderer/uimanager/UIManagerBinding.h>
@@ -127,6 +128,32 @@ class Applier : public jsi::HostObject {
                 args[2].asString(rt).utf8(rt),
                 static_cast<int>(args[3].asNumber()),
                 static_cast<int>(args[4].asNumber()));
+            return jsi::Value::undefined();
+          });
+    }
+    if (property == "measure") {
+      // A node's layout in its surface's current tree (`measure` in a worklet): RN's own
+      // `measure` (dom::measure), on whatever thread the UI runtime runs on. The tree includes
+      // the UI thread's commits, so animated layout and transforms show.
+      return jsi::Function::createFromHostFunction(
+          rt, name, 1, [state = state_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+            if (count < 1 || !args[0].isObject()) {
+              return jsi::Value::null();
+            }
+            auto target = args[0].asObject(rt).getHostObject<Target>(rt);
+            return state->measure(rt, *target);
+          });
+    }
+    if (property == "command") {
+      return jsi::Function::createFromHostFunction(
+          rt, name, 3, [state = state_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+            if (count < 3) {
+              throw jsi::JSError(rt, "command(target, name, args): expected three arguments");
+            }
+            state->command(
+                *args[0].asObject(rt).getHostObject<Target>(rt),
+                args[1].asString(rt).utf8(rt),
+                jsi::dynamicFromValue(rt, args[2]));
             return jsi::Value::undefined();
           });
     }
@@ -245,14 +272,67 @@ class Applier : public jsi::HostObject {
      * mount, before that frame is drawn.
      */
     void setText(const Target &target, int eventCount, const std::string &text, int start, int end) {
+      command(target, "setTextAndSelection", folly::dynamic::array(eventCount, text, start, end));
+    }
+
+    /** Any view command from the UI thread (`scrollTo` in a worklet), the way `setText` sends one. */
+    void command(const Target &target, const std::string &name, const folly::dynamic &args) {
       auto node = currentNode(target);
       auto scheduler = dynamic_cast<Scheduler *>(uiManager->getDelegate());
       auto delegate = scheduler ? scheduler->getDelegate() : nullptr;
       if (!node || !delegate) {
         return;
       }
-      delegate->schedulerDidDispatchCommand(
-          ShadowView(*node), "setTextAndSelection", folly::dynamic::array(eventCount, text, start, end));
+      delegate->schedulerDidDispatchCommand(ShadowView(*node), name, args);
+    }
+
+    /**
+     * `{x, y, width, height, pageX, pageY}` as RN's `measure` gives them (`dom::measure`, whose
+     * header the prefab doesn't ship, so it's redone here), or null if the node isn't mounted.
+     */
+    jsi::Value measure(jsi::Runtime &rt, const Target &target) {
+      struct Rect {
+        double x, y, width, height, pageX, pageY;
+      };
+      std::optional<Rect> rect;
+      uiManager->getShadowTreeRegistry().visit(target.family->getSurfaceId(), [&](const ShadowTree &tree) {
+        auto root = tree.getCurrentRevision().rootShadowNode;
+        auto ancestors = target.family->getAncestors(*root);
+        if (ancestors.empty()) {
+          return;
+        }
+        auto &[parent, index] = ancestors.back();
+        auto node = parent.get().getChildren().at(index);
+        auto layoutable = dynamic_cast<const LayoutableShadowNode *>(node.get());
+        auto layoutableRoot = dynamic_cast<const LayoutableShadowNode *>(root.get());
+        if (!layoutable || !layoutableRoot) {
+          return;
+        }
+        auto metrics = LayoutableShadowNode::computeLayoutMetricsFromRoot(
+            *target.family, *layoutableRoot, {.includeTransform = true, .includeViewportOffset = false});
+        if (metrics == EmptyLayoutMetrics) {
+          return;
+        }
+        auto origin = layoutable->getLayoutMetrics().frame.origin;
+        rect = Rect{
+            origin.x,
+            origin.y,
+            metrics.frame.size.width,
+            metrics.frame.size.height,
+            metrics.frame.origin.x,
+            metrics.frame.origin.y};
+      });
+      if (!rect) {
+        return jsi::Value::null();
+      }
+      jsi::Object out(rt);
+      out.setProperty(rt, "x", rect->x);
+      out.setProperty(rt, "y", rect->y);
+      out.setProperty(rt, "width", rect->width);
+      out.setProperty(rt, "height", rect->height);
+      out.setProperty(rt, "pageX", rect->pageX);
+      out.setProperty(rt, "pageY", rect->pageY);
+      return out;
     }
 
     /**

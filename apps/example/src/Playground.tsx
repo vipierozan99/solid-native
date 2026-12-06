@@ -15,6 +15,7 @@ import { MotionDemo } from "./MotionDemo";
 import { SheetDemo } from "./SheetDemo";
 import { GalleryDemo } from "./GalleryDemo";
 import { TransitionsDemo } from "./TransitionsDemo";
+import { RefsDemo } from "./RefsDemo";
 import { TextInputDemo } from "./TextInputDemo";
 import { KeyboardDemo } from "./KeyboardDemo";
 import { ListDemo } from "./ListDemo";
@@ -175,6 +176,12 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
         title: "Transitions",
         detail: "layout, entering and exiting props on a list and an accordion; tiles that open with sharedTransitionTag",
         render: () => <TransitionsDemo />,
+      },
+      {
+        id: "refs",
+        title: "Refs on the UI thread",
+        detail: "createScrollOffset fades a bar; a tap gesture's worklet calls scrollTo and measure, with no JS in between",
+        render: () => <RefsDemo />,
       },
     ],
   },

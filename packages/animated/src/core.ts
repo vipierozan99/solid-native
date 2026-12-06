@@ -22,6 +22,21 @@ export interface UIValue<T> {
 export type UIMemo<T> = () => T;
 
 /**
+ * A host node for worklets (Reanimated's `useAnimatedRef`): pass it as a component's `ref`, then
+ * `measure(ref)` and `scrollTo(ref, ...)` in worklets reach that node's view on the UI thread.
+ * Inside worklets, reading it is tracked: it changes when the node mounts and unmounts.
+ */
+export interface UIRef {
+  /** Solid's ref callback: attaches the ref to `node`. */
+  (node: HostNode): void;
+  /** The host node it's attached to, on JS. */
+  readonly node: HostNode | null;
+}
+
+/** What a `UIRef` reads as inside worklets: the node's native handle, or null when it isn't mounted. */
+export type UIRefTarget = { readonly target: object } | null;
+
+/**
  * How UI values reach the UI runtime and native. `native.ts` provides the real one (worklets
  * and the SolidUI C++ module); tests install one that runs the graph in the same runtime.
  */
@@ -221,7 +236,9 @@ interface PendingBind {
   node: HostNode;
   changes: Record<string, unknown>;
   /** Instead of style changes: a UI-thread event handler (`on<Event>UI`), or null to remove it. */
-  event?: { type: string; handler: unknown; consume: boolean };
+  event?: { type: string; handler: unknown; consume: boolean; key: string };
+  /** Instead of style changes: a ref to point at the node's native handle once it's committed. */
+  ref?: UIRef;
 }
 
 function queue(op: UIOp | PendingBind): void {
@@ -243,7 +260,18 @@ function deliver(): void {
     if (Array.isArray(op)) ops.push(op);
     // A node that hasn't been committed yet has no native side to bind; it will next commit.
     else if (op.node.shadow && op.event) {
-      ops.push(["listen", op.node.tag, getBridge().target(op.node), op.event.type, op.event.handler as never, op.event.consume]);
+      ops.push([
+        "listen",
+        op.node.tag,
+        getBridge().target(op.node),
+        op.event.type,
+        op.event.handler as never,
+        op.event.consume,
+        op.event.key,
+      ]);
+    } else if (op.node.shadow && op.ref) {
+      // Unless it moved to another node meanwhile.
+      if (op.ref.node === op.node) ops.push(["set", op.ref as never, { target: getBridge().target(op.node) }]);
     } else if (op.node.shadow) ops.push(["bind", op.node.tag, getBridge().target(op.node), op.changes]);
     else waiting.push(op);
   }
@@ -272,34 +300,135 @@ const handler = {
       throw new Error(`${name} takes a worklet, got ${typeof handler}.`);
     }
     if (handler !== null) assertWorklet(handler, name);
-    uiEventHandlers(node).set(name, handler);
-    queueListen(node, name);
-    unbindWithOwner(node);
+    setUIListener(node, name, name, handler);
   },
   jsHandlerChanged(node: HostNode, name: string): void {
-    if (uiEventHandlers(node).get(name)) queueListen(node, name);
+    for (const [key, listener] of uiEventHandlers(node)) if (listener.name === name) queueListen(node, key);
   },
 };
 
 /**
- * Listens for a node's UI handler `name` (`onScrollUI`), or stops. Without a JS handler for the
+ * Sets (or with null, removes) one of a node's UI-thread handlers: `key` is the prop's name for
+ * an `on<Event>UI` prop, or a helper's own key; `name` is the prop it listens like.
+ */
+function setUIListener(node: HostNode, key: string, name: string, handler: unknown, fromRef = false): void {
+  uiEventHandlers(node).set(key, { name, handler });
+  // The renderer tells us when the JS handler for the same event changes (see queueListen).
+  (node.uiEvents ??= new Set()).add(name);
+  queueListen(node, key);
+  if (handler === null) uiEventHandlers(node).delete(key);
+  unbindWithOwner(node, fromRef);
+}
+
+/**
+ * Listens for one of a node's UI handlers (`onScrollUI`), or stops. Without a JS handler for the
  * same event (`onScroll`), native keeps the event from JS, so JS doesn't wake for every
  * scroll; touches always go on, for `onTouch*` handlers in JS.
  */
-function queueListen(node: HostNode, name: string): void {
-  const handler = uiEventHandlers(node).get(name) ?? null;
-  const type = uiEventType(name)!;
-  const consume = !type.startsWith("topTouch") && typeof node.handlers[name.slice(0, -2)] !== "function";
-  queue({ node, changes: {}, event: { type, handler, consume } });
+function queueListen(node: HostNode, key: string): void {
+  const listener = uiEventHandlers(node).get(key);
+  if (!listener) return;
+  const type = uiEventType(listener.name)!;
+  const consume = !type.startsWith("topTouch") && typeof node.handlers[listener.name.slice(0, -2)] !== "function";
+  queue({ node, changes: {}, event: { type, handler: listener.handler, consume, key } });
 }
 
-function uiEventHandlers(node: HostNode): Map<string, unknown> {
+function uiEventHandlers(node: HostNode): Map<string, { name: string; handler: unknown }> {
   let map = eventHandlers.get(node);
   if (!map) eventHandlers.set(node, (map = new Map()));
   return map;
 }
 
-function unbindWithOwner(node: HostNode): void {
+interface RefState {
+  node: HostNode | null;
+  /** Handlers that go with the ref to whichever node it's on (`createScrollOffset`), by key. */
+  listeners: Map<string, { name: string; handler: unknown }>;
+}
+
+/**
+ * A ref for worklets (see {@link UIRef}). On the UI thread it reads as `{ target }` once its
+ * node is committed, and null before and after.
+ */
+export function createUIRef(): UIRef {
+  const data: UIRefData = { id: ++nextId, init: null };
+  const state: RefState = { node: null, listeners: new Map() };
+  const handle = ((node?: HostNode) => {
+    if (node === undefined) {
+      const graph = getBridge().uiGraph();
+      if (graph) return graph.reader(data)();
+      throw new Error("A UIRef can only be read inside worklets on the UI runtime; pass it as a ref.");
+    }
+    attachRef(handle, state, node ?? null);
+  }) as UIRef;
+  Object.defineProperty(handle, "node", { get: () => state.node });
+  refStates.set(handle, state);
+  getBridge().register(handle, data);
+  disposeWithOwner(data, "createUIRef");
+  return handle;
+}
+
+function attachRef(handle: UIRef, state: RefState, node: HostNode | null): void {
+  const previous = state.node;
+  if (previous === node) return;
+  if (previous) {
+    refsOn(previous).delete(handle);
+    for (const key of state.listeners.keys()) setUIListener(previous, key, state.listeners.get(key)!.name, null, true);
+  }
+  state.node = node;
+  if (!node) {
+    queue(["set", handle as never, null]);
+    return;
+  }
+  refsOn(node).add(handle);
+  queue({ node, changes: {}, ref: handle });
+  for (const [key, listener] of state.listeners) setUIListener(node, key, listener.name, listener.handler, true);
+  unbindWithOwner(node, true);
+}
+
+function refsOn(node: HostNode): Set<UIRef> {
+  let set = nodeRefs.get(node);
+  if (!set) nodeRefs.set(node, (set = new Set()));
+  return set;
+}
+
+/**
+ * Adds a UI-thread handler for event prop `name` (`onScrollUI`) to whatever node `ref` is on,
+ * beside the node's own `on<Event>UI` prop, until the current owner is disposed.
+ */
+export function addRefListener(ref: UIRef, name: string, handler: unknown): void {
+  const state = refStates.get(ref);
+  if (!state) throw new Error("@solid-native/animated: expected a ref made by createUIRef.");
+  assertWorklet(handler, name);
+  const key = `${name}#${++nextId}`;
+  state.listeners.set(key, { name, handler });
+  if (state.node) setUIListener(state.node, key, name, handler);
+  cleanupWithOwner(() => {
+    state.listeners.delete(key);
+    if (state.node) setUIListener(state.node, key, name, null);
+  }, "addRefListener");
+}
+
+/**
+ * A scroll view's scroll offset as a UI value (Reanimated's `useScrollViewOffset`): pass the
+ * same ref to the scroll view. Vertical unless `horizontal`. Its `onScrollUI` keeps working.
+ */
+export function createScrollOffset(ref: UIRef, options?: { horizontal?: boolean }): UIMemo<number> {
+  const offset = createUIValue(0);
+  const horizontal = options?.horizontal === true;
+  const handler = (event: { contentOffset: { x: number; y: number } }) => {
+    "worklet";
+    offset.set(horizontal ? event.contentOffset.x : event.contentOffset.y);
+  };
+  addRefListener(ref, "onScrollUI", handler);
+  return offset;
+}
+
+/**
+ * Unbinds the node with its owner. `deferred` from a ref callback, where Solid forbids
+ * `onCleanup`: after the commit instead.
+ */
+function unbindWithOwner(node: HostNode, deferred = false): void {
+  if (deferred) return afterCommit(() => unbindWithOwner(node), false);
   if (boundNodes.has(node)) return;
   boundNodes.add(node);
   if (node.owner) runWithOwner(node.owner, () => onCleanup(() => unbind(node)));
@@ -313,6 +442,17 @@ function unbind(node: HostNode): void {
     if (!Array.isArray(op) && op.node === node) pending.splice(i, 1);
   }
   queue(["unbind", node.tag]);
+  // Refs on it read null again; a ref that moves to another node later attaches anew.
+  const refs = nodeRefs.get(node);
+  if (refs) {
+    for (const ref of refs) {
+      const state = refStates.get(ref)!;
+      if (state.node === node) state.node = null;
+      queue(["set", ref as never, null]);
+    }
+    nodeRefs.delete(node);
+  }
+  eventHandlers.delete(node);
 }
 
 function isUIValue(value: unknown): boolean {
@@ -329,4 +469,6 @@ let nextId = 0;
 const handles = new WeakSet<UIValue<unknown>>();
 const boundNodes = new WeakSet<HostNode>();
 const sinks = new Map<number, (value: unknown) => void>();
-const eventHandlers = new WeakMap<HostNode, Map<string, unknown>>();
+const eventHandlers = new WeakMap<HostNode, Map<string, { name: string; handler: unknown }>>();
+const refStates = new WeakMap<UIRef, RefState>();
+const nodeRefs = new WeakMap<HostNode, Set<UIRef>>();

@@ -4,7 +4,18 @@
  */
 import "./native";
 
-export { createUIMemo, createUIValue, toJS, toUI, type UIMemo, type UIValue } from "./core";
+export {
+  createScrollOffset,
+  createUIMemo,
+  createUIRef,
+  createUIValue,
+  toJS,
+  toUI,
+  type UIMemo,
+  type UIRef,
+  type UIValue,
+} from "./core";
+export { dispatchCommand, measure, scrollTo, type MeasuredLayout } from "./refs";
 export {
   Easing,
   withDecay,

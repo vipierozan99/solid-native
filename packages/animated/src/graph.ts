@@ -49,10 +49,27 @@ export interface UIApplier {
    */
   relayout(target: object): void;
   /**
+   * A node's layout in its surface's current tree, as RN's `measure` reports it, or null when
+   * it isn't mounted. Synchronous, on the UI runtime.
+   */
+  measure(target: object): MeasuredLayout | null;
+  /** Sends a view command (`scrollTo`, ...) from the UI thread, for the next frame. */
+  command(target: object, name: string, args: unknown[]): void;
+  /**
    * A layout transition's progress (0..1) changed: transitions configured with `progress: id`
    * (LayoutAnimator, `Config::progress`) follow it instead of their clock.
    */
   progress(id: number, value: number): void;
+}
+
+/** What `measure` returns: `x`, `y` relative to the parent, `pageX`, `pageY` to the surface. */
+export interface MeasuredLayout {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  pageX: number;
+  pageY: number;
 }
 
 /** A UI-thread event handler: the native payload, and which node's handler it is. */
@@ -105,7 +122,11 @@ export type UIOp =
   | [op: "bind", tag: number, target: object, changes: Record<string, unknown>]
   | [op: "unbind", tag: number]
   | [op: "dispose", id: number]
-  | [op: "listen", tag: number, target: object, type: string, handler: UIEventHandler | null, consume: boolean]
+  /**
+   * A node's UI-thread handler for an event type, or null to remove it. A node may have several
+   * per type, by `key` (its `on<Event>UI` prop, and helpers such as `createScrollOffset`).
+   */
+  | [op: "listen", tag: number, target: object, type: string, handler: UIEventHandler | null, consume: boolean, key: string]
   | [op: "watch", id: number, reader: UIReader]
   | [op: "unwatch", id: number]
   /** Like watch, but the value goes to native's layout transitions (`UIApplier.progress`), not JS. */
@@ -126,6 +147,10 @@ export interface UIGraph {
   setText(tag: number, eventCount: number, text: string, start: number, end: number): void;
   /** Lays out node `tag` (one with UI event handlers) again at the next frame; see `UIApplier.relayout`. */
   relayout(tag: number): void;
+  /** `UIApplier.measure`, for worklets (`measure(ref)`). */
+  measure(target: object): MeasuredLayout | null;
+  /** `UIApplier.command`, for worklets (`scrollTo(ref, ...)`). */
+  command(target: object, name: string, args: unknown[]): void;
   /** Bindings and memos currently alive, for tests and leak checks. */
   readonly size: { values: number; bindings: number; watchers: number; animating: number; listening: number };
 }
@@ -229,7 +254,10 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
   const dirty = new Set<Binding | Watcher>();
   const watchers = new Map<number, Watcher>();
   // UI-thread event handlers, per node and event type, and the node's target.
-  const handlers = new Map<number, { target: object; byType: Map<string, { handler: UIEventHandler; consume: boolean }> }>();
+  const handlers = new Map<
+    number,
+    { target: object; byType: Map<string, { consume: boolean; byKey: Map<string, UIEventHandler> }> }
+  >();
   const animating = new Set<Cell>();
   let frameRequested = false;
   let current: Computation | null = null;
@@ -640,21 +668,36 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     dirty.add(binding);
   }
 
-  function listen(tag: number, target: object, type: string, handler: UIEventHandler | null, consume: boolean): void {
+  function listen(
+    tag: number,
+    target: object,
+    type: string,
+    handler: UIEventHandler | null,
+    consume: boolean,
+    key: string,
+  ): void {
     let entry = handlers.get(tag);
     if (handler) {
       if (!entry) handlers.set(tag, (entry = { target, byType: new Map() }));
-      if (entry.byType.get(type)?.consume !== consume) applier.listen(target, type, consume);
-      entry.byType.set(type, { handler, consume });
+      let forType = entry.byType.get(type);
+      if (!forType) entry.byType.set(type, (forType = { consume: !consume, byKey: new Map() }));
+      if (forType.consume !== consume) applier.listen(target, type, consume);
+      forType.consume = consume;
+      forType.byKey.set(key, handler);
       return;
     }
-    if (!entry || !entry.byType.delete(type)) return;
+    const forType = entry?.byType.get(type);
+    if (!entry || !forType || !forType.byKey.delete(key)) return;
+    if (forType.byKey.size > 0) return;
+    entry.byType.delete(type);
     applier.unlisten(entry.target, type);
     if (entry.byType.size === 0) handlers.delete(tag);
   }
 
   function dispatch(event: UIEventRecord): void {
-    handlers.get(event.tag)?.byType.get(event.type)?.handler(event.payload, { tag: event.tag, target: event.target });
+    const forType = handlers.get(event.tag)?.byType.get(event.type);
+    if (!forType) return;
+    for (const handler of forType.byKey.values()) handler(event.payload, { tag: event.tag, target: event.target });
   }
 
   function dispatchNative(): void {
@@ -754,7 +797,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
       } else if (op[0] === "unbind") {
         unbind(op[1]);
       } else if (op[0] === "listen") {
-        listen(op[1], op[2], op[3], op[4], op[5]);
+        listen(op[1], op[2], op[3], op[4], op[5], op[6]);
       } else if (op[0] === "watch") {
         watch(op[1], op[2]);
       } else if (op[0] === "drive") {
@@ -780,6 +823,8 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     dispatchNative,
     setText,
     relayout,
+    measure: (target) => applier.measure(target),
+    command: (target, name, args) => applier.command(target, name, args),
     get size() {
       return {
         values: nodes.size,

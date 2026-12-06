@@ -294,11 +294,11 @@ export function afterCommit(callback: () => void, force = true): void {
  * record of the key would override them in every commit.
  */
 export interface UIPropsHandler {
-  /** Whether a style value holds UI values (at any depth, e.g. inside `transform`). */
+  /** Whether a style value or prop holds UI values (at any depth, e.g. inside `transform`). */
   isUIValue(value: unknown): boolean;
   /**
-   * The node's UI-owned style keys that changed: their new values, processed like native
-   * props unless they hold UI values, and `null` for a key that was removed.
+   * The node's UI-owned style keys and props that changed: their new values, processed like
+   * native props unless they hold UI values, and `null` for a key that was removed.
    */
   update(node: HostNode, changes: Record<string, unknown>): void;
   /**
@@ -420,11 +420,28 @@ function setProperty(node: HostNode, name: string, value: unknown): void {
     (node.uiEvents ??= new Set()).add(name);
     return uiHandler.event(node, name, value ?? null);
   }
+  // A prop that holds UI values (an SVG's `strokeDashoffset`): the UI thread owns it, like a
+  // style key (Reanimated's `useAnimatedProps`). Later values of it go there too.
+  if (uiHandler !== null && (node.uiKeys?.has(name) || uiHandler.isUIValue(value))) return setUIProp(node, name, value);
   if (typeof value === "function") node.handlers[name] = value as EventHandler;
   else delete node.handlers[name];
   // A JS handler for an event a UI handler also takes: the UI side decides whether JS sees it.
   if (node.uiEvents?.has(`${name}UI`)) uiHandler?.jsHandlerChanged?.(node, `${name}UI`);
   updateNativeProp(node, name, toNativeValue(name, value, node.viewName));
+  devtoolsHook?.propChanged(node);
+}
+
+function setUIProp(node: HostNode, name: string, value: unknown): void {
+  const isUI = uiHandler!.isUIValue(value);
+  if (!node.uiKeys) {
+    node.uiKeys = new Set();
+    // As for UI style keys: the UI thread writes to the view, so it mustn't be flattened away.
+    if (!("collapsable" in node.nativeProps)) updateNativeProp(node, "collapsable", false);
+  }
+  node.uiKeys.add(name);
+  // A value JS committed before is the UI thread's now.
+  if (name in node.nativeProps) updateNativeProp(node, name, null);
+  uiHandler!.update(node, { [name]: value == null ? null : isUI ? value : toNativeValue(name, value, node.viewName) });
   devtoolsHook?.propChanged(node);
 }
 

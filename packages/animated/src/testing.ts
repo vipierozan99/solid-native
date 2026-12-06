@@ -25,6 +25,10 @@ export interface TestUIThread {
   readonly texts: [tag: number, eventCount: number, text: string, start: number, end: number][];
   /** Every relayout the graph asked native for, by tag. */
   readonly relayouts: number[];
+  /** Each node's layout as native's `measure` reports it, by tag: set it for `measure(ref)` (zeros if unset). */
+  readonly layouts: Map<number, { x: number; y: number; width: number; height: number; pageX: number; pageY: number }>;
+  /** Every view command sent from the UI thread: `[tag, name, args]`, oldest first. */
+  readonly commands: [tag: number, name: string, args: unknown[]][];
   /** Progress values sent to native's layout transitions: `[id, value]`, oldest first. */
   readonly progress: [id: number, value: number][];
   /** Each node's layout transition config as native has it (`setTransition`), by tag. */
@@ -58,6 +62,8 @@ export function installTestUIThread(): TestUIThread {
   const texts: [tag: number, eventCount: number, text: string, start: number, end: number][] = [];
   const relayouts: number[] = [];
   const progress: [id: number, value: number][] = [];
+  const layouts: TestUIThread["layouts"] = new Map();
+  const commands: [tag: number, name: string, args: unknown[]][] = [];
   const transitions = new Map<number, object | null>();
   const sharedStarts: [tag: number, start: Record<string, unknown>][] = [];
   const sharedSources = new Map<number, number | null>();
@@ -76,6 +82,10 @@ export function installTestUIThread(): TestUIThread {
       void texts.push([(target as { tag: number }).tag, eventCount, text, start, end]),
     relayout: (target: object) => void relayouts.push((target as { tag: number }).tag),
     progress: (id: number, value: number) => void progress.push([id, value]),
+    // Like FakeFabric: a node with no layout set measures as zeros.
+    measure: (target: object) =>
+      layouts.get((target as { tag: number }).tag) ?? { x: 0, y: 0, width: 0, height: 0, pageX: 0, pageY: 0 },
+    command: (target: object, name: string, args: unknown[]) => void commands.push([(target as { tag: number }).tag, name, args]),
     collect(surfaces: number[], updates: UIUpdate[]) {
       collected.push({
         surfaces,
@@ -151,5 +161,5 @@ export function installTestUIThread(): TestUIThread {
   const endShared = (tag: number) => {
     for (const listener of sharedEndListeners) listener(tag);
   };
-  return { applied, collected, listening, texts, relayouts, progress, transitions, sharedStarts, sharedSources, endShared, graph, run, frame, frames, emit };
+  return { applied, collected, listening, texts, relayouts, progress, layouts, commands, transitions, sharedStarts, sharedSources, endShared, graph, run, frame, frames, emit };
 }

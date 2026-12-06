@@ -84,7 +84,52 @@ const height = createUIMemo(() => {
   `pan({ axis: "x", onStart, onEnd })` is now `createPanGesture({ activeOffsetX: [-10, 10],
   failOffsetY: [-10, 10], onActivate, onDeactivate })` in a `GestureDetector`.
 
+- **Props.** Any prop, not only a style key, can hold a UI value (`strokeDashoffset={offset}`
+  on an SVG path): Reanimated's `useAnimatedProps`. Like a style key, the prop then belongs to
+  the UI thread for the node's life, plain values included; JS never commits it.
+
 Colors that aren't strings (`PlatformColor`) aren't supported in UI values.
+
+## Refs
+
+A view, for worklets: Reanimated's `useAnimatedRef`, `measure`, `scrollTo`, `dispatchCommand`
+and `useScrollViewOffset`. Demo: the example's "Refs on the UI thread" (`--es screen refs`).
+
+```tsx
+import { createScrollOffset, createUIRef, measure, scrollTo } from "@solid-native/animated";
+
+const list = createUIRef();
+const offset = createScrollOffset(list);          // a UI value: the list's scroll offset (y)
+const jump = createTapGesture({
+  onActivate: () => {
+    "worklet";
+    scrollTo(list, 0, 1200, true);                // the list's scrollTo command, from the UI thread
+    const layout = measure(list);                 // {x, y, width, height, pageX, pageY}, or null
+  },
+});
+
+<ScrollView ref={list} onScrollUI={…}>…</ScrollView>
+<View style={{ opacity: createUIMemo(() => interpolate(offset(), [0, 300], [1, 0])) }} />
+```
+
+- `createUIRef()` is a ref callback: pass it as `ref`. JS gets the host node as `ref.node`. In a
+  worklet, it reads as the node's native handle once the node is committed, null before and
+  after; the read is tracked, so a memo that measures runs again when the node mounts.
+- `measure(ref)` reads the node's layout from its surface's current shadow tree, synchronously,
+  with RN's own `measure` (`dom::measure`). The UI thread commits its updates to that tree, so
+  animated layout and transforms show. Layout changes aren't tracked: measure from an event, a
+  gesture or a frame, not as a dependency.
+- `scrollTo(ref, x, y, animated)` and `dispatchCommand(ref, name, args)` send a view command from
+  the UI thread, the way a `TextInput`'s `format` writes text: straight to the scheduler's
+  delegate (on Android, `FabricUIManager.dispatchCommand`), which runs it at the next frame's
+  mount. `UIManager::dispatchCommand` would go through the JS thread.
+- `createScrollOffset(ref, { horizontal? })` is the offset of the scroll view the ref is on, as
+  a UI value, from its `topScroll` events. It goes with the ref if it moves to another node, and
+  sits beside the node's own `onScrollUI`: a node can have several UI handlers per event. Native
+  keeps the events from JS unless the node also has a JS `onScroll`.
+- Checked on the emulator (`apps/example/e2e/refs.e2e.ts`): a tap gesture's `scrollTo` put row
+  20 at the list's top and the offset read 1200; a finger's scroll moved the offset; `measure`
+  gave the box's size and page position as the test agent reads them.
 
 ## Keyboard
 
@@ -178,7 +223,7 @@ keeps Reanimated's names where it can.
 | `sv.value = v` from JS (lands on the UI thread when it gets there) | `x.set(v)`: delivered with the JS commit of the same task, so it lands in the same frame as the JS changes made alongside it |
 | `useDerivedValue(() => ...)` | `createUIMemo(() => { "worklet"; ... })`, which depends on what it read last time, as a Solid memo |
 | `useAnimatedStyle(() => ({ opacity: sv.value }))` on an `Animated.View` | A UI value or memo directly in any component's style: `<View style={{ opacity: x }} />`. No `Animated.*` components |
-| `useAnimatedProps` | Style keys only |
+| `useAnimatedProps` | A UI value in any prop ("API", Props) |
 | JS state used in a worklet (captured as of the render) | `toUI(() => jsValue())`: a UI value that follows the JS expression. The Babel plugin fails the build when a worklet reads a JS signal |
 | `useAnimatedReaction`, `runOnJS` | `toJS` for values; `scheduleOnRN` to call JS from a worklet |
 | `useAnimatedScrollHandler`, `useEvent` | `on<Event>UI` props (`onScrollUI`, `onTouchMoveUI`): any Fabric event, on the UI thread |
@@ -188,7 +233,8 @@ keeps Reanimated's names where it can.
 | Gesture callbacks as worklets (RNGH with Reanimated) | `@solid-native/gestures`: callbacks marked `"worklet"` run on the UI thread through this package's event listener (docs/gestures.md) |
 | Reanimated's Babel plugin makes hook callbacks worklets | `@solid-native/animated/babel` makes functions given to `createUIMemo`, `on<Event>UI` and `TextInput`'s `format` worklets (literals, or named functions declared in the same file); elsewhere (gesture callbacks) write `"worklet"` |
 | `useAnimatedKeyboard` | `keyboardHeight()`, `keyboardProgress()` below a `KeyboardProvider` ("Keyboard") |
-| `useScrollViewOffset`, `measure`, `scrollTo` from a worklet | Not provided |
+| `useAnimatedRef`, `measure`, `scrollTo`, `dispatchCommand` | `createUIRef`, `measure`, `scrollTo`, `dispatchCommand` ("Refs") |
+| `useScrollViewOffset` | `createScrollOffset(ref)` ("Refs") |
 
 Under the hood it differs in two ways that show:
 

@@ -126,6 +126,11 @@ export function installTestUIThread(): TestUIThread {
   const bridge: UIBridge = {
     register: (handle, data) => void refs.set(handle, data),
     deliver: (ops: UIOp[]) => run(() => graph.receive(toUI(ops) as UIOp[])),
+    runSync: (fn, args) => {
+      let result!: ReturnType<typeof fn>;
+      run(() => void (result = fn(...(toUI(args) as typeof args))));
+      return result;
+    },
     target: (node: HostNode) => ({ tag: node.tag, surfaceId: 1 }),
     uiGraph: () => graph,
     onUIThread: () => onUI,

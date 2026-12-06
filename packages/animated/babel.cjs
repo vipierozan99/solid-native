@@ -4,7 +4,7 @@
 //   plugins: ['@solid-native/animated/babel', 'react-native-worklets/plugin']
 //
 // - Makes functions worklets (adds the 'worklet' directive) where they can only be worklets:
-//   passed to `createUIMemo` or `createUIEffect`, the value of an `on<Event>UI` JSX prop, or the `format` prop of
+//   passed to `createUIMemo`, `createUIEffect` or `runOnUISync`, the value of an `on<Event>UI` JSX prop, or the `format` prop of
 //   @solid-native/core's `TextInput`. A literal there, or a function this file declares and
 //   names there (`const move = (e) => ...; <View onMoveUI={move} />`), also through `a ? f : g`
 //   and `a && f`. `createUIMemo` counts when imported from "@solid-native/animated", or, in
@@ -32,7 +32,7 @@ const SOLID_PRIMITIVES = new Set([
   "createOptimisticStore",
   "createDeferred",
 ]);
-const TAKES_WORKLET = new Set(["createUIMemo", "createUIEffect"]);
+const TAKES_WORKLET = new Set(["createUIMemo", "createUIEffect", "runOnUISync"]);
 const CALLS_TO_JS = new Set(["scheduleOnRN", "runOnJS", "runOnRN", "runOnRNSync"]);
 
 module.exports = function solidNativeAnimated({ types: t }) {

@@ -107,6 +107,10 @@ const nativeBridge: UIBridge = {
       (globalThis as unknown as { __solidUI: { receive(ops: UIOp[]): void } }).__solidUI.receive(received);
     }, ops);
   },
+  runSync(fn, args) {
+    setUp();
+    return runOnUISync(fn, ...args);
+  },
   target(node) {
     setUp();
     let target = targets.get(node);

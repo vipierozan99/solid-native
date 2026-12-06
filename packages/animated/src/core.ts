@@ -45,6 +45,8 @@ export interface UIBridge {
   register(handle: object, data: UIRefData): void;
   /** Runs `ops` on the UI runtime and waits for them: the JS thread blocks meanwhile. */
   deliver(ops: UIOp[]): void;
+  /** Runs `fn`, a worklet, on the UI runtime with `args`, and returns its result: JS blocks meanwhile. */
+  runSync<A extends unknown[], R>(fn: (...args: A) => R, args: A): R;
   /** The native handle the UI runtime updates a committed node through. */
   target(node: HostNode): object;
   /**
@@ -178,6 +180,16 @@ export function createUIEffect(fn: () => void): () => void {
   const { stop } = watch(memo, "effect");
   if (getOwner()) onCleanup(stop);
   return stop;
+}
+
+/**
+ * Runs `fn`, a worklet, on the UI runtime now and returns what it returns; the JS thread waits.
+ * UI values read there have their current value (one made in this JS task, its initial one).
+ * Blocking: for occasional work that must finish before JS goes on, never per frame.
+ */
+export function runOnUISync<A extends unknown[], R>(fn: (...args: A) => R, ...args: A): R {
+  assertWorklet(fn, "runOnUISync");
+  return getBridge().runSync(fn, args);
 }
 
 /**

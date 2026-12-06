@@ -31,6 +31,9 @@ const height = createUIMemo(() => {
   change, in the same frame as the animation step or event that changed them. For side effects
   that aren't props: @solid-native/skia hands its canvases' animated values to native with it.
   Stops with its owner, or when the function it returns is called.
+- `runOnUISync(worklet, ...args)`: runs a worklet on the UI thread now and returns its result,
+  with UI values at their current values; JS waits. For occasional work (@solid-native/skia
+  reads a canvas's animated values with it when it records the drawing), never per frame.
 - `toUI(fn)`: a JS expression mirrored to the UI thread. Each change arrives with the commit of
   the task that made it.
 - **Style values.** A style key whose value holds UI values (`opacity: x`,

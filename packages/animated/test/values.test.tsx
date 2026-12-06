@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { render } from "@solid-native/renderer";
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
 import { View } from "@solid-native/core";
-import { createUIEffect, createUIMemo, createUIValue, toJS, toUI, type UIValue } from "../src/core";
+import { createUIEffect, createUIMemo, createUIValue, runOnUISync, toJS, toUI, type UIValue } from "../src/core";
 import { Easing, withDecay, withDelay, withRepeat, withSequence, withSpring, withTiming } from "../src/animations";
 import { interpolate, interpolateColor, parseColor, processColorUI } from "../src/colors";
 import { installTestUIThread, type TestUIThread } from "../src/testing";
@@ -92,6 +92,22 @@ describe("createUIEffect", () => {
     await nextCommit();
     ui.frames();
     expect(seen).toEqual([1]);
+  });
+});
+
+describe("runOnUISync", () => {
+  it("returns what a worklet computed from UI values, even ones made in this task", async () => {
+    let read!: () => number[];
+    await mount(() => {
+      const x = createUIValue(3);
+      read = () => runOnUISync((k: number) => {
+        "worklet";
+        return [x() * k, createdLater()];
+      }, 2);
+      const createdLater = createUIMemo(() => x() + 1);
+      return <View />;
+    });
+    expect(read()).toEqual([6, 4]);
   });
 });
 

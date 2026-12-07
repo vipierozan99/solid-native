@@ -22,7 +22,7 @@ const state = (page: string, open: boolean) =>
 test("the menu button opens the drawer, an item navigates and closes it", async () => {
   await app.open("drawer");
   await state("inbox-page", false);
-  await app.tap("menu");
+  await app.tap("menu-inbox");
   await state("inbox-page", true);
   await app.tap("drawer-item-starred");
   await app.waitFor("starred-page");
@@ -46,8 +46,16 @@ test("a swipe from the left edge opens it; the overlay and Back close it", async
   await state("inbox-page", false);
 });
 
-test("navigate() from a screen switches screens", async () => {
+test("navigate() from a screen switches screens, with params", async () => {
   await app.open("drawer");
+  await app.tap("menu-inbox");
+  await app.tap("drawer-item-settings");
+  await app.waitFor("settings-section", (n) => n.text === "Section: general");
+  await app.tap("menu-settings");
+  await app.tap("drawer-item-inbox");
   await app.tap("inbox-page-settings");
-  await app.waitFor("settings-page");
+  await app.waitFor(
+    "settings-section",
+    (n) => n.text === "Section: notifications",
+  );
 });

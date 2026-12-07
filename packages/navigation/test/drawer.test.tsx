@@ -150,4 +150,86 @@ describe("Drawer", () => {
     expect(nav.isOpen()).toBe(false);
     expect(BackHandler.press()).toBe(false);
   });
+
+  it("gives screens params: initial, from navigate and setParams, in options, from links", async () => {
+    type Params = { home: undefined; folder: { id: string; sort?: string } };
+    let home!: DrawerNavigation<Params>;
+    let folder!: DrawerNavigation<Params>;
+    const renders: string[] = [];
+    let send!: (url: string) => void;
+    function Folder(props: { params: Params["folder"] }) {
+      folder = useDrawer<Params>();
+      renders.push("folder");
+      return (
+        <Text testID="folder">
+          {`${props.params.id}:${props.params.sort ?? "-"}`}
+        </Text>
+      );
+    }
+    await mount(() => (
+      <Drawer<Params>
+        screens={{
+          home: {
+            component: () => {
+              home = useDrawer<Params>();
+              return <Text testID="home">Home</Text>;
+            },
+          },
+          folder: {
+            component: Folder,
+            initialParams: { id: "all" },
+            options: (p) => ({ title: `Folder ${p.id}` }),
+          },
+        }}
+        linking={{
+          prefixes: ["app://"],
+          screens: { home: "", folder: "folder/:id" },
+          getInitialURL: async () => null,
+          subscribe: (listener) => {
+            send = listener;
+            return () => {};
+          },
+        }}
+      />
+    ));
+    const raw = (node: FakeNode): string =>
+      node.viewName === "RCTRawText"
+        ? String(node.props.text)
+        : node.children.map(raw).join("");
+    const text = () => raw(fabric.findByTestID(ROOT, "folder"));
+    const item = () => raw(fabric.findByTestID(ROOT, "drawer-item-folder"));
+    expect(item()).toBe("Folder all");
+
+    // From the drawer's list: the initial params.
+    home.navigate("folder");
+    await settle();
+    expect(text()).toBe("all:-");
+    expect(home.selected()).toBe("folder");
+
+    // New params replace the old; the mounted screen follows them, not made again.
+    home.navigate("folder", { id: "work" });
+    await settle();
+    expect(text()).toBe("work:-");
+    expect(item()).toBe("Folder work");
+    folder.setParams({ sort: "date" });
+    await settle();
+    expect(text()).toBe("work:date");
+    expect(folder.params()).toEqual({ id: "work", sort: "date" });
+    expect(renders).toEqual(["folder"]);
+
+    // Navigating without params keeps them.
+    folder.navigate("home");
+    await settle();
+    home.navigate("folder");
+    await settle();
+    expect(text()).toBe("work:date");
+
+    // A link's params are the screen's.
+    folder.navigate("home");
+    await settle();
+    send("app://folder/7");
+    await settle();
+    expect(home.selected()).toBe("folder");
+    expect(text()).toBe("7:-");
+  });
 });

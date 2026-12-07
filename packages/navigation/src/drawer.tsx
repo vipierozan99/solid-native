@@ -44,8 +44,8 @@ import {
  * works the same on both (docs/navigation.md, "Drawer").
  */
 
-/** Each drawer screen's params, by name. They take none for now. */
-export type DrawerRoutes = Record<string, undefined>;
+/** Each drawer screen's params, by name: `{ inbox: undefined; folder: { id: string } }`. */
+export type DrawerRoutes = Record<string, object | undefined>;
 
 /** A drawer screen's look. Names follow React Navigation's drawer where they overlap. */
 export interface DrawerOptions {
@@ -60,9 +60,17 @@ export interface DrawerOptions {
   drawerItemTestID?: string;
 }
 
-export interface DrawerScreenDefinition {
-  component: () => JSX.Element;
-  options?: DrawerOptions;
+export interface DrawerScreenProps<P> {
+  /** The screen's params: its `initialParams`, then the last `navigate` or `setParams` (reactive). */
+  params: P;
+}
+
+export interface DrawerScreenDefinition<P = unknown> {
+  component: (props: DrawerScreenProps<P>) => JSX.Element;
+  /** Fixed, or from the screen's params (and made again when they change). */
+  options?: DrawerOptions | ((params: P) => DrawerOptions);
+  /** The params the screen has until it's navigated to with others. */
+  initialParams?: P;
 }
 
 export interface DrawerNavigation<R extends DrawerRoutes = DrawerRoutes> {
@@ -73,8 +81,15 @@ export interface DrawerNavigation<R extends DrawerRoutes = DrawerRoutes> {
   isOpen(): boolean;
   /** The current screen's name. */
   selected(): keyof R & string;
-  /** Shows a screen (and closes the drawer). */
-  navigate(name: keyof R & string): void;
+  /**
+   * Shows a screen (and closes the drawer). With params, they replace the screen's; without,
+   * it keeps the ones it has (its `initialParams` the first time, else undefined).
+   */
+  navigate<K extends keyof R & string>(name: K, params?: R[K]): void;
+  /** Merges into the params of the screen it was read in (the current one outside a screen). */
+  setParams(params: Partial<NonNullable<R[keyof R]>> & object): void;
+  /** The params of the screen it was read in (the current one outside a screen). */
+  params(): unknown;
   /** Merges into the options of the screen it was read in (the current one outside a screen). */
   setOptions(options: DrawerOptions): void;
   /** Whether the screen it was read in is the current one. */
@@ -89,7 +104,7 @@ export interface DrawerContentProps {
 }
 
 export interface DrawerProps<R extends DrawerRoutes> {
-  screens: { [K in keyof R]: DrawerScreenDefinition };
+  screens: { [K in keyof R]: DrawerScreenDefinition<R[K]> };
   /** The screen shown first. Default: the first. */
   initial?: keyof R & string;
   /** Every screen's defaults; a screen's own options override them. */
@@ -138,6 +153,8 @@ export function useDrawer<
 
 interface DrawerScreen {
   name: string;
+  params: Accessor<unknown>;
+  setParams: (params: unknown) => void;
   options: Accessor<DrawerOptions>;
   setOptions: (options: DrawerOptions) => void;
   link: Accessor<Link | null>;
@@ -154,7 +171,10 @@ const SPRING: SpringConfig = {
 export function Drawer<R extends DrawerRoutes>(
   props: DrawerProps<R>,
 ): JSX.Element {
-  const definitions = props.screens as Record<string, DrawerScreenDefinition>;
+  const definitions = props.screens as Record<
+    string,
+    DrawerScreenDefinition<any>
+  >;
   const names = Object.keys(definitions);
   if (names.length === 0)
     throw new Error("<Drawer>: `screens` needs a screen.");
@@ -167,13 +187,22 @@ export function Drawer<R extends DrawerRoutes>(
     const [link, setLink] = createSignal<Link | null>(null, {
       ownedWrite: true,
     });
+    const [params, setParams] = createSignal<unknown>(
+      definitions[name]!.initialParams,
+      { ownedWrite: true },
+    );
     return {
       name,
-      options: () => ({
-        ...props.screenOptions,
-        ...definitions[name]!.options,
-        ...own(),
-      }),
+      params,
+      setParams: (next) => setParams(() => next),
+      options: () => {
+        const fixed = definitions[name]!.options;
+        return {
+          ...props.screenOptions,
+          ...(typeof fixed === "function" ? fixed(params()) : fixed),
+          ...own(),
+        };
+      },
       setOptions: (options) => setOwn((prev) => ({ ...prev, ...options })),
       link,
       setLink,
@@ -258,9 +287,10 @@ export function Drawer<R extends DrawerRoutes>(
     },
   });
 
-  const show = (name: string) => {
-    if (!byName.has(name))
-      throw new Error(`<Drawer>: no screen named "${name}".`);
+  const show = (name: string, ...params: [unknown?]) => {
+    const screen = byName.get(name);
+    if (!screen) throw new Error(`<Drawer>: no screen named "${name}".`);
+    if (params[0] !== undefined) screen.setParams(params[0]);
     setSelected(name);
     if (!untrack(visited).has(name)) setVisited((v) => new Set([...v, name]));
   };
@@ -270,12 +300,17 @@ export function Drawer<R extends DrawerRoutes>(
     toggle: () => setOpen(!untrack(isOpen)),
     isOpen,
     selected: () => selected(),
-    navigate: (name) => {
-      show(name);
+    navigate: (name: string, ...params: [unknown?]) => {
+      show(name, ...params);
       setOpen(false);
     },
     setOptions: (options) =>
       (screen ?? byName.get(untrack(selected))!).setOptions(options),
+    setParams: (params) => {
+      const target = screen ?? byName.get(untrack(selected))!;
+      target.setParams({ ...(untrack(target.params) as object), ...params });
+    },
+    params: () => (screen ?? byName.get(selected())!).params(),
     isFocused: () => !screen || selected() === screen.name,
   });
   const nav = navFor();
@@ -291,7 +326,7 @@ export function Drawer<R extends DrawerRoutes>(
     byName
       .get(match.name)!
       .setLink({ path: match.rest, seq: link.seq, initial: link.initial });
-    show(match.name);
+    show(match.name, match.params);
   });
 
   if (props.handleBack !== false && !permanent) {
@@ -382,7 +417,7 @@ export function Drawer<R extends DrawerRoutes>(
                   value={{ nav: navFor(screen), screen: screen.name }}
                 >
                   <LinkContext value={screen.link}>
-                    <Component />
+                    <Component params={screen.params()} />
                   </LinkContext>
                 </DrawerContext>
               </Show>

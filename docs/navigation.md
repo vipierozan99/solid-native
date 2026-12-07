@@ -151,8 +151,15 @@ function Inbox() {
 }
 ```
 
-- `useDrawer()` gives `open`, `close`, `toggle`, `isOpen()`, `selected()`, `navigate(name)` (shows
-  the screen and closes the drawer), `setOptions` and `isFocused()`.
+- `useDrawer()` gives `open`, `close`, `toggle`, `isOpen()`, `selected()`, `navigate(name, params?)`
+  (shows the screen and closes the drawer), `setParams`, `params()`, `setOptions` and
+  `isFocused()`.
+- **Params.** Each screen keeps its own, as in React Navigation's drawer: its `initialParams`, then
+  those `navigate` passes (replacing them) or `setParams` merges in. `navigate` without params
+  keeps the screen's, so picking it in the drawer's list shows it as it was. The component gets
+  them as `props.params` and follows their changes without being made again (it stays mounted);
+  `options` can be a function of them. A deep link's params become the screen's. A screen whose
+  params are required and that has no `initialParams` has `undefined` until it's given some.
 - Props: `drawerPosition` (`left` or `right`), `drawerType` (`front` over the screens, `slide`
   pushing them, `permanent` always shown beside them), `drawerStyle` (its `width` defaults to
   min(320, screen width - 56)), `overlayColor`, `overlayOpacity`, `swipeEnabled`,
@@ -172,8 +179,9 @@ function Inbox() {
   (`View.setSystemGestureExclusionRects`); that needs a native view and isn't done.
 - Checked on the emulator (`apps/example/e2e/drawer.e2e.ts`): the menu button opens it and an item
   navigates and closes it; a swipe from the edge opens it, and the overlay and Back close it;
-  `navigate()` from a screen switches screens.
-- Not there: params for drawer screens, `keyboardDismissMode`,
+  `navigate()` from a screen switches screens, and the settings screen shows its
+  `initialParams` from the list and the params `navigate` gave it from the inbox.
+- Not there: `keyboardDismissMode`,
   gestures in `drawerContent` that conflict with the drawer's own (they aren't coordinated).
 
 ## Deep links

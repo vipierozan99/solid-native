@@ -4,14 +4,18 @@ import { Stack } from "@solid-native/navigation";
 import { Drawer, useDrawer } from "@solid-native/navigation/drawer";
 import { Button, Row, styles } from "./App";
 
-type Routes = { inbox: undefined; starred: undefined; settings: undefined };
+type Routes = {
+  inbox: undefined;
+  starred: undefined;
+  settings: { section: string };
+};
 
 /** The menu button in each screen's header: opens the drawer. */
-function MenuButton(props: { tintColor?: string }) {
+function MenuButton(props: { id: string; tintColor?: string }) {
   const drawer = useDrawer();
   return (
     <Pressable
-      testID="menu"
+      testID={props.id}
       hitSlop={8}
       onPress={() => drawer.open()}
       style={({ pressed }) => ({
@@ -38,7 +42,12 @@ function screen(title: string, body: () => JSX.Element) {
           component: body,
           options: {
             title,
-            headerLeft: ({ tintColor }) => <MenuButton tintColor={tintColor} />,
+            headerLeft: ({ tintColor }) => (
+              <MenuButton
+                id={`menu-${title.toLowerCase()}`}
+                tintColor={tintColor}
+              />
+            ),
             // On Android a left view hides the toolbar's title: show it as a view.
             headerTitle: ({ tintColor }) => (
               <Text
@@ -63,6 +72,11 @@ function Page(props: { id: string; text: string }) {
       contentContainerStyle={{ padding: 16, gap: 12 }}
     >
       <Text style={styles.big}>{props.text}</Text>
+      {props.id === "settings-page" && (
+        <Text testID="settings-section" style={styles.muted}>
+          {`Section: ${(drawer.params() as Routes["settings"]).section}`}
+        </Text>
+      )}
       <Text testID={`${props.id}-state`} style={styles.muted}>
         {drawer.isOpen() ? "Drawer open" : "Drawer closed"}
       </Text>
@@ -78,7 +92,9 @@ function Page(props: { id: string; text: string }) {
         <Button
           testID={`${props.id}-settings`}
           label="Go to settings"
-          onPress={() => drawer.navigate("settings")}
+          onPress={() =>
+            drawer.navigate("settings", { section: "notifications" })
+          }
         />
       </Row>
       <View style={{ height: 600 }} />
@@ -113,6 +129,8 @@ export function DrawerDemo() {
           component: screen("Settings", () => (
             <Page id="settings-page" text="Settings" />
           )),
+          // From the drawer's list: these; from "Go to settings": the section it passes.
+          initialParams: { section: "general" },
           options: { title: "Settings" },
         },
       }}

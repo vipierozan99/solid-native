@@ -66,14 +66,14 @@ pnpm bench         # the renderer benchmark (docs/benchmark.md)
 Start Metro first, then build, in two terminals:
 
 ```bash
-pnpm --filter solid-native-example start                    # 1. Metro; keep it running
-pnpm --filter solid-native-example android --no-packager    # 2. build a debug APK, install, open
+pnpm --filter solid-native-example start     # 1. Metro; keep it running
+pnpm --filter solid-native-example android   # 2. build a debug APK, install, open
 ```
 
-The order matters. If nothing answers on port 8081 when `android` starts, the CLI tries to open
-Metro in a new terminal window. On Linux it usually finds no terminal app, so it runs Metro inside
-its own process and waits on it forever: Gradle never starts and the command looks stuck.
-`--no-packager` skips that check. With it, a missing Metro shows up as an error in the app
-instead of a hang.
+The `android` script passes `--no-packager`, so it doesn't start Metro itself: without Metro, the
+app opens on an error screen. Without the flag, the CLI tries to open Metro in a new terminal
+window when nothing answers on port 8081. On Linux it usually finds no terminal app, so it runs
+Metro inside its own process and waits on it forever: Gradle never starts and the command looks
+stuck.
 
 More, including troubleshooting: [docs/running.md](docs/running.md).

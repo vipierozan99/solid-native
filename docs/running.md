@@ -15,13 +15,14 @@ emulator is the only device it has run on. iOS has never been built.
 
 ```bash
 pnpm install
-pnpm --filter solid-native-example start                    # Metro first; keep it running
-pnpm --filter solid-native-example android --no-packager    # second terminal: build, install, open
+pnpm --filter solid-native-example start     # Metro first; keep it running
+pnpm --filter solid-native-example android   # second terminal: build, install, open
 ```
 
-Start Metro before `android`. Without Metro on 8081, the CLI tries to open it in a new terminal;
-on Linux it usually finds none, runs Metro inside its own process and blocks on it, so Gradle
-never starts. `--no-packager` skips that step.
+Start Metro before `android`: the script passes `--no-packager`, so it never starts Metro itself.
+Without that flag and with no Metro on 8081, the CLI tries to open Metro in a new terminal; on
+Linux it usually finds none, runs Metro inside its own process and blocks on it, so Gradle never
+starts.
 
 `pnpm check:bundle` bundles the app and fails if React gets in. Run it before touching the device
 when something looks wrong.

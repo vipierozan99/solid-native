@@ -16,3 +16,5 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm check:bundle
+      # Fails on a type in a public signature that its package doesn't export (apps/docs/scripts/build.mjs).
+      - run: pnpm docs:build

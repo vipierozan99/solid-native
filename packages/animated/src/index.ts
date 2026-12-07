@@ -29,6 +29,7 @@ export {
   type AnimationCallback,
   type DecayConfig,
   type EasingFunction,
+  type RepeatConfig,
   type SpringConfig,
   type TimingConfig,
   type UIAnimation,
@@ -73,7 +74,9 @@ export {
   type KeyframeStyle,
   type LayoutTransitionConfig,
   type TransitionBuilder,
+  type TransitionRange,
   type TransitionRanges,
+  type TransitionTransformKey,
   type TransitionValues,
 } from "./transitions";
 // Shared transition tags match within one (the navigation stack makes one per screen).

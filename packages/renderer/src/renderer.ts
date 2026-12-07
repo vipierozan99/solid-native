@@ -7,22 +7,34 @@ import { surfaceWrapperOf } from "./wrapper";
 
 const renderer = createRenderer<HostNode>(hostOps);
 
-export const {
-  effect,
-  memo,
-  createElement,
-  createTextNode,
-  insertNode,
-  insert,
-  spread,
-  setProp,
-  mergeProps,
-  applyRef,
-  ref,
-  render: renderInto,
-} = renderer;
+// What compiled JSX calls (`moduleName` of `@solidjs/babel-plugin`), not app API.
+/** @internal */
+export const effect = renderer.effect;
+/** @internal */
+export const memo = renderer.memo;
+/** @internal */
+export const createElement = renderer.createElement;
+/** @internal */
+export const createTextNode = renderer.createTextNode;
+/** @internal */
+export const insertNode = renderer.insertNode;
+/** @internal */
+export const insert = renderer.insert;
+/** @internal */
+export const spread = renderer.spread;
+/** @internal */
+export const setProp = renderer.setProp;
+/** @internal */
+export const mergeProps = renderer.mergeProps;
+/** @internal */
+export const applyRef = renderer.applyRef;
+/** @internal */
+export const ref = renderer.ref;
+/** @internal */
+export const renderInto = renderer.render;
 
-/** Solid's `createComponent`; with fast refresh on (./refresh.ts), a component Metro registered renders hot. */
+/**
+ * @internal Solid's `createComponent`; with fast refresh on (./refresh.ts), a component Metro registered renders hot. */
 export const createComponent: typeof renderer.createComponent = (Comp, props) => {
   if (hot.enabled) {
     const family = refreshFamily(Comp);

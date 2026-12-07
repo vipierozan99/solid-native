@@ -28,6 +28,8 @@ export {
   type PanActiveData,
   type PanBeginData,
   type PanGesture,
+  type GestureConfig,
+  type PanOffset,
   type PanOptions,
   type PinchActiveData,
   type PinchData,
@@ -50,5 +52,5 @@ import { installRootView } from "./root";
 installRootView();
 export { GestureStateManager } from "./state";
 export { State, TouchEventType, type GestureCallbacks, type GestureEndEvent, type GestureEvent, type GestureTouchEvent, type TouchData } from "./events";
-export type { AnyGesture, CommonGestureConfig, ComposedGesture, HitSlop, SingleGesture } from "./gesture";
+export type { AnyGesture, CommonGestureConfig, ComposedGesture, ComposedType, HitSlop, SingleGesture } from "./gesture";
 export { flushOperations } from "./native";

@@ -34,6 +34,7 @@ export {
   type UIPropsHandler,
 } from "./host";
 export { flattenStyle, processColor, registerViewProps, type ViewPropsConfig } from "./props";
+export type { MeasureCallback } from "./binding";
 export type { JSX } from "./jsx-runtime";
 export { setStyleProcessor } from "./style";
 export { cleanupWithOwner, evaluatingModule } from "./module-scope";

@@ -14,42 +14,45 @@ export class HostNode {
   readonly tag = (nextTag += 2);
   parent: HostNode | null = null;
   readonly children: HostNode[] = [];
-  /** Function props by name, looked up at event dispatch; native only sees `true`. */
+  /** Function props by name, looked up at event dispatch; native only sees `true`. @internal */
   readonly handlers: Record<string, EventHandler> = {};
-  /** Full current native props (flattened, processed); what `createNode` gets. */
+  /** Full current native props (flattened, processed); what `createNode` gets. @internal */
   readonly nativeProps: RawProps = {};
-  /** Native props changed since the last commit, `null` meaning reset. */
+  /** Native props changed since the last commit, `null` meaning reset. @internal */
   pendingProps: RawProps | null = null;
+  /** @internal */
   childrenChanged = false;
-  /** This node or a descendant changed since the last commit; set on every ancestor up to the root. */
+  /** This node or a descendant changed since the last commit; set on every ancestor up to the root. @internal */
   dirty: boolean;
-  /** Last ShadowNode built for this node; `null` until its first commit. */
+  /** Last ShadowNode built for this node; `null` until its first commit. @internal */
   shadow: ShadowNode | null = null;
-  /** The surface (root tag) its ShadowNode was created in, which Fabric fixes for its lifetime. */
+  /** The surface (root tag) its ShadowNode was created in, which Fabric fixes for its lifetime. @internal */
   surface = -1;
-  /** The effective style (flattened): `userStyle` with the transition layers over it. */
+  /** The effective style (flattened): `userStyle` with the transition layers over it. @internal */
   style: Record<string, unknown> = {};
-  /** The `style` prop, flattened. */
+  /** The `style` prop, flattened. @internal */
   userStyle: Record<string, unknown> = {};
   /**
    * Styles transitions lay over `userStyle` (docs/transitions.md), each changed only by its
    * writer: `enter` and `exit` by the node's entering and exiting animations, `hide` by a
    * transition that hides a view another flies in place of (`setTransitionStyle`). Later layers
    * win; `null` when there are none.
+   * @internal
    */
   layers: TransitionLayers | null = null;
   /**
    * Style keys owned by the UI thread (see {@link setUIPropsHandler}): once a key has held a
    * UI value, its later values go to the handler too, never to the JS commit.
+   * @internal
    */
   uiKeys: Set<string> | null = null;
-  /** Its aria props and the native props they stand for, once it has had one (aria.ts). */
+  /** Its aria props and the native props they stand for, once it has had one (aria.ts). @internal */
   aria: AriaState | null = null;
-  /** How many children its ShadowNode has (`build`). */
+  /** How many children its ShadowNode has (`build`). @internal */
   shadowChildCount = 0;
-  /** The UI-thread event handler props (`onScrollUI`, ...) it has had. */
+  /** The UI-thread event handler props (`onScrollUI`, ...) it has had. @internal */
   uiEvents: Set<string> | null = null;
-  /** The reactive owner the node was created under: its lifetime, for UI-thread bindings. */
+  /** The reactive owner the node was created under: its lifetime, for UI-thread bindings. @internal */
   owner: Owner | null = null;
   // Presence (docs/transitions.md, Presence). A node is, in order:
   //   unbuilt (`shadow` null) → held (`held`: its parent waits for exits, presenceMode "wait")
@@ -57,26 +60,27 @@ export class HostNode {
   //   Solid, mounted until its exit calls `done`) → detached (no `parent`).
   // A node removed while unbuilt, or with no exit, goes straight to detached. Solid never sees a
   // ghost: the sibling walks skip it.
-  /** Runs when Solid removes the node, which stays mounted until it calls `done` (docs/transitions.md). */
+  /** Runs when Solid removes the node, which stays mounted until it calls `done` (docs/transitions.md). @internal */
   exiting: ExitHandler | null = null;
-  /** Runs when the node is first inserted, before its first commit (docs/transitions.md). */
+  /** Runs when the node is first inserted, before its first commit (docs/transitions.md). @internal */
   entering: EnterHandler | null = null;
-  /** Its entering has run (once per node). */
+  /** Its entering has run (once per node). @internal */
   entered = false;
-  /** Removed by Solid, still mounted while its exit runs. Solid never sees it again. */
+  /** Removed by Solid, still mounted while its exit runs. Solid never sees it again. @internal */
   ghost = false;
   /**
    * How removed children with an exit and inserted ones share the parent (the `presenceMode`
    * prop; docs/transitions.md, Presence): `popLayout` (default) pins exits out of the layout at
    * once; `sync` keeps them in the layout until they end; `wait` also holds new children back
    * until every exit has ended.
+   * @internal
    */
   presenceMode: PresenceMode = "popLayout";
-  /** Inserted while its parent waits for exits (`presenceMode: "wait"`): not built until they end. */
+  /** Inserted while its parent waits for exits (`presenceMode: "wait"`): not built until they end. @internal */
   held = false;
-  /** Surface roots only: the transition overlay, built after the root's children (see {@link surfaceOverlays}). */
+  /** Surface roots only: the transition overlay, built after the root's children (see {@link surfaceOverlays}). @internal */
   overlay: HostNode | null = null;
-  /** `whenCreated` callbacks waiting for the node's `createNode`. */
+  /** `whenCreated` callbacks waiting for the node's `createNode`. @internal */
   onCreated: ((shadow: ShadowNode) => void)[] | null = null;
 
   constructor(
@@ -252,6 +256,7 @@ export function beforeCommit(callback: () => void): void {
  * right after `createNode` in the commit that makes it, before that commit completes. For native
  * state a package keeps by the node's ShadowNodeFamily (layout transitions,
  * @solid-native/animated), which every later clone shares.
+ * @internal
  */
 export function whenCreated(node: HostNode, callback: (shadow: ShadowNode) => void): void {
   if (node.shadow) callback(node.shadow);

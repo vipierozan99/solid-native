@@ -139,7 +139,8 @@ export interface ScreenDefinition<P> {
   options?: ScreenOptions | ((params: P) => ScreenOptions);
 }
 
-type RouteArgs<R extends Routes, K extends keyof R> = undefined extends R[K] ? [name: K, params?: R[K]] : [name: K, params: R[K]];
+/** `push`/`replace`/`navigate` arguments for route `K`: the params are optional when the route's may be undefined. */
+export type RouteArgs<R extends Routes, K extends keyof R> = undefined extends R[K] ? [name: K, params?: R[K]] : [name: K, params: R[K]];
 
 export interface Navigation<R extends Routes = Routes> {
   push<K extends keyof R & string>(...args: RouteArgs<R, K>): void;
@@ -200,7 +201,8 @@ export interface StackProps<R extends Routes> {
   linking?: LinkingConfig<R>;
 }
 
-type InitialRoute<R extends Routes> = (keyof R & string) | { name: keyof R & string; params?: unknown };
+/** The stack's first route: a name, or a name and its params. */
+export type InitialRoute<R extends Routes> = (keyof R & string) | { name: keyof R & string; params?: unknown };
 
 let nextKey = 0;
 

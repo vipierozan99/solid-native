@@ -247,9 +247,13 @@ export {
   PlatformColor,
   StyleSheet,
   type ColorValue,
+  type FlatStyle,
   type ImageStyle,
+  type NamedStyles,
   type StyleProp,
   type TextStyle,
+  type TransformEntries,
+  type UIValued,
   type ViewStyle,
   type WithUIValues,
 } from "./style";
@@ -293,8 +297,8 @@ export type { AccessibilityProps, AccessibilityState, AccessibilityValue, Role }
 export { Pressable, type PressableProps, type PressableState } from "./pressable";
 export { Button, type ButtonProps } from "./button";
 export { Text, type TextProps } from "./text";
-export { TextInput, type TextInputChangeEvent, type TextInputHandle, type TextInputProps } from "./text-input";
-export { createPress, type PressConfig, type Rect, type RectOrSize } from "./press";
+export { TextInput, type TextInputChangeEvent, type TextInputHandle, type TextInputProps, type Selection as TextInputSelection } from "./text-input";
+export { createPress, PressScopeContext, type Press, type PressConfig, type PressScope, type Rect, type RectOrSize } from "./press";
 export { ActivityIndicator, type ActivityIndicatorProps } from "./activity-indicator";
 export { Image, type ImageProps, type ImageSource, type ImageURISource, type ResizeMode } from "./image";
 export { Keyboard, type KeyboardEvent, type KeyboardEventName, type KeyboardMetrics } from "./keyboard";

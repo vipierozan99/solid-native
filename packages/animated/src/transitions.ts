@@ -255,7 +255,8 @@ registerPropHandler("layout", (node, value) => {
 // ---------------------------------------------------------------------------------------------
 // Entering and exiting
 
-type Range = [from: number, to: number];
+/** A transition value's `[from, to]`. */
+export type TransitionRange = [from: number, to: number];
 
 /** What a preset gets: the window's size, the node's own style, and for exits its last frame. */
 export interface TransitionValues {
@@ -265,8 +266,9 @@ export interface TransitionValues {
 }
 
 /** The style keys a preset animates, each from → to: `opacity`, and the transforms below. */
-export type TransitionRanges = Partial<Record<"opacity" | TransformKey, Range>>;
-type TransformKey = "translateX" | "translateY" | "scale" | "scaleX" | "scaleY";
+export type TransitionRanges = Partial<Record<"opacity" | TransitionTransformKey, TransitionRange>>;
+/** The transforms a preset can animate. */
+export type TransitionTransformKey = "translateX" | "translateY" | "scale" | "scaleX" | "scaleY";
 const TRANSFORM_KEYS = new Set<string>(["translateX", "translateY", "scale", "scaleX", "scaleY"]);
 
 interface Motion {
@@ -418,9 +420,9 @@ const opacityOf = (style: Readonly<Record<string, unknown>>) => (typeof style.op
 
 /** An entering preset: `offset` gives where it starts, it ends at the node's own values. */
 const enter = (offset: (values: TransitionValues) => TransitionRanges, fade = false) =>
-  createTransition((values) => ({ ...offset(values), ...(fade ? { opacity: [0, opacityOf(values.style)] as Range } : {}) }));
+  createTransition((values) => ({ ...offset(values), ...(fade ? { opacity: [0, opacityOf(values.style)] as TransitionRange } : {}) }));
 const exit = (offset: (values: TransitionValues) => TransitionRanges, fade = false) =>
-  createTransition((values) => ({ ...offset(values), ...(fade ? { opacity: [opacityOf(values.style), 0] as Range } : {}) }));
+  createTransition((values) => ({ ...offset(values), ...(fade ? { opacity: [opacityOf(values.style), 0] as TransitionRange } : {}) }));
 
 const FADE_OFFSET = 25;
 

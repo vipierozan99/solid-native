@@ -9,7 +9,9 @@ export {
   type SearchBarHandle,
   type SearchBarOptions,
   type Navigation,
+  type InitialRoute,
   type Presentation,
+  type RouteArgs,
   type Routes,
   type ScreenDefinition,
   type ScreenOptions,
@@ -18,4 +20,4 @@ export {
   type StackProps,
 } from "./stack";
 export { Tabs, useTabs, type TabDefinition, type TabIcon, type TabOptions, type TabRoutes, type TabsNavigation, type TabsProps } from "./tabs";
-export { matchPath, type LinkingConfig, type RoutePath } from "./linking";
+export { matchPath, type LinkingConfig, type LinkMatch, type RoutePath } from "./linking";

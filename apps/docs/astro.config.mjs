@@ -48,12 +48,14 @@ export default defineConfig({
               tsconfig: '../../tsconfig.json',
               readme: 'none',
               entryFileName: 'index',
+              excludePrivate: true,
+              // `@internal`: exported for the other packages, not for apps (HostNode's
+              // bookkeeping, what compiled JSX calls).
+              excludeInternal: true,
+              gitRevision: 'main',
             },
             readme: 'none',
             entryFileName: 'index',
-            excludePrivate: true,
-            excludeInternal: true,
-            gitRevision: 'main',
           },
         }),
       ],

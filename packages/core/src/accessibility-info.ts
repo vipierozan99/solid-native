@@ -31,8 +31,21 @@ function query(method: keyof NativeModule): Promise<boolean> {
   return new Promise((resolve) => fn.call(module, resolve));
 }
 
+export type AccessibilityChangeEventName =
+  | "change"
+  | "screenReaderChanged"
+  | "reduceMotionChanged"
+  | "highTextContrastChanged"
+  | "accessibilityServiceChanged"
+  | "invertColorsChanged"
+  | "grayscaleChanged"
+  | "announcementFinished"
+  | "boldTextChanged"
+  | "reduceTransparencyChanged"
+  | "darkerSystemColorsChanged";
+
 /** Events, by their RN name, as Android's module sends them. */
-const EVENTS = {
+const EVENTS: Record<AccessibilityChangeEventName, string> = {
   change: "touchExplorationDidChange",
   screenReaderChanged: "touchExplorationDidChange",
   reduceMotionChanged: "reduceMotionDidChange",
@@ -45,9 +58,7 @@ const EVENTS = {
   boldTextChanged: "boldTextChanged",
   reduceTransparencyChanged: "reduceTransparencyChanged",
   darkerSystemColorsChanged: "darkerSystemColorsChanged",
-} as const;
-
-export type AccessibilityChangeEventName = keyof typeof EVENTS;
+};
 export type AccessibilityEventType = "click" | "focus" | "viewHoverEnter" | "windowStateChange";
 
 export const AccessibilityInfo = {

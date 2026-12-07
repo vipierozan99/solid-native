@@ -22,7 +22,8 @@ export type { ColorValue };
 /** A value, or a UI value from @solid-native/animated that gives it (a function the UI thread drives). */
 export type UIValued<T> = T | (() => Exclude<T, undefined>);
 
-type TransformEntries<T> = T extends readonly (infer E)[]
+/** A `transform` array where each entry's values may be UI values. */
+export type TransformEntries<T> = T extends readonly (infer E)[]
   ? readonly (E extends object ? { [K in keyof E]: UIValued<E[K]> } : E)[]
   : T;
 
@@ -49,9 +50,10 @@ function mergeInto(out: Record<string, unknown>, style: unknown): Record<string,
 }
 
 /** The styles in a style prop, arrays opened. */
-type Flat<S> = S extends readonly (infer E)[] ? Flat<E> : Exclude<S, false | null | undefined>;
+export type FlatStyle<S> = S extends readonly (infer E)[] ? FlatStyle<E> : Exclude<S, false | null | undefined>;
 
-type NamedStyles<S> = { [K in keyof S]: ViewStyle | TextStyle | ImageStyle };
+/** What `StyleSheet.create` takes: styles by name. */
+export type NamedStyles<S> = { [K in keyof S]: ViewStyle | TextStyle | ImageStyle };
 
 declare const __DEV__: boolean | undefined;
 const dev = typeof __DEV__ !== "undefined" && __DEV__;
@@ -73,10 +75,10 @@ export const StyleSheet = {
   },
 
   /** One object for a style array, later entries winning; the style itself when it isn't an array. */
-  flatten<S extends StyleProp<object>>(style: S): Flat<S> | undefined {
+  flatten<S extends StyleProp<object>>(style: S): FlatStyle<S> | undefined {
     if (style === null || typeof style !== "object") return undefined;
-    if (!Array.isArray(style)) return style as Flat<S>;
-    return mergeInto({}, style) as Flat<S>;
+    if (!Array.isArray(style)) return style as FlatStyle<S>;
+    return mergeInto({}, style) as FlatStyle<S>;
   },
 
   /** `[a, b]`, or one of them when the other is falsy (no new array). */

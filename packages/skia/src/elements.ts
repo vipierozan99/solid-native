@@ -1,6 +1,7 @@
 import type * as D from "@shopify/react-native-skia/lib/module/dom/types";
 import { fitRects, rect2rect } from "@shopify/react-native-skia/lib/module/dom/nodes/datatypes/Fitting";
 import type { SkRect } from "@shopify/react-native-skia/lib/module/skia/types";
+import type { UIMemo } from "@solid-native/animated";
 import type { JSX } from "@solid-native/renderer";
 import { element, ElementState, isElement, type Props, type SceneNode } from "./scene";
 
@@ -10,13 +11,10 @@ import { element, ElementState, isElement, type Props, type SceneNode } from "./
  * more; Group, Mask, BackdropFilter, BackdropBlur and FitBox arrange several nodes, as theirs do.
  */
 
-/** A UI value from @solid-native/animated, as seen here. */
-type UIValue<T> = () => T;
-
 /** A prop's value, a UI value, or (for arrays and plain objects) one holding UI values. */
 export type WithUI<T> =
   | T
-  | UIValue<T>
+  | UIMemo<T>
   | (T extends readonly (infer E)[] ? readonly WithUI<E>[] : T extends { [key: string]: unknown } ? { [K in keyof T]: WithUI<T[K]> } : never);
 
 /**
@@ -200,7 +198,7 @@ export function BackdropFilter(props: BackdropFilterProps): JSX.Element {
 
 export interface BackdropBlurProps extends SkiaProps<Omit<D.GroupProps, "layer">> {
   /** The blur's radius. */
-  blur: number | UIValue<number>;
+  blur: number | UIMemo<number>;
 }
 
 /** Blurs what's already drawn behind it (under its clip), then draws its children. */

@@ -43,5 +43,5 @@ export {
   FeOffset,
   Filter,
 } from "./filters";
-export { parse, SvgAst, SvgUri, SvgXml, type SvgAstNode } from "./xml";
+export { parse, SvgAst, SvgUri, SvgXml, type SvgAstNode, type SvgAstProps, type SvgUriProps, type SvgXmlProps } from "./xml";
 export type * from "./types";

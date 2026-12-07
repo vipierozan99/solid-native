@@ -1,0 +1,64 @@
+---
+title: Solid Native
+description: Solid 2.0 on React Native's bridgeless architecture. Solid renders through Fabric with no React in the app.
+template: splash
+hero:
+  tagline: Solid 2.0 on React Native's bridgeless architecture (Fabric, JSI), RN 0.88.1. Solid renders through Fabric with no React in the app.
+  actions:
+    - text: Run the example app
+      link: guide/running/
+      icon: right-arrow
+    - text: Where it stands against RN + Expo
+      link: guide/parity/
+      variant: minimal
+---
+
+import { Aside, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+<Aside type="caution" title="Status">
+  Android only, checked on the emulator. iOS has never been built. Nothing is published to npm.
+</Aside>
+
+## What works on Android
+
+<CardGrid>
+  <Card title="Renderer" icon="rocket">
+    One commit per task, even with React or faster on the benchmark. Core components and RN's
+    imperative APIs.
+  </Card>
+  <Card title="UI thread" icon="seti:pipeline">
+    UI-thread values and animations; entering, exiting, layout and shared transitions; a
+    `TextInput` that formats on the UI thread.
+  </Card>
+  <Card title="Interaction" icon="puzzle">
+    Gestures on react-native-gesture-handler, a recycling `List`, a native stack, tabs and a
+    drawer.
+  </Card>
+  <Card title="Tooling" icon="setting">
+    Expo's tooling and modules, fast refresh, an error overlay, and RN DevTools with an Elements
+    tab.
+  </Card>
+</CardGrid>
+
+## Packages
+
+| Package | What it is |
+|---|---|
+| `@solid-native/renderer` | Solid universal renderer over `nativeFabricUIManager`: host-node mirror, one commit per task, event routing, JSX types. |
+| `@solid-native/core` | `View`, `Text`, `Pressable`, `ScrollView`, `TextInput`, `List` and the [component kit](guide/components/); `StyleSheet` and [styling](guide/styling/). |
+| `@solid-native/animated` | [UI-thread values](guide/animated/), animations, the keyboard, and [transitions](guide/transitions/). |
+| `@solid-native/gestures` | [Gestures](guide/gestures/) on react-native-gesture-handler's native recognizers. |
+| `@solid-native/navigation` | [Native stack, tabs and drawer](guide/navigation/) on react-native-screens. |
+| `@solid-native/bottom-sheet` | A [bottom sheet](guide/bottom-sheet/) on gestures and animated. |
+| `@solid-native/svg`, `@solid-native/skia` | [SVG](guide/svg/) and [Skia](guide/skia/) as Solid components. |
+| `@solid-native/expo` | Expo's runtime without React, a config plugin, Expo modules' views as Solid components. |
+| `@solid-native/metro-config`, `@solid-native/babel-preset`, `create-solid-native` | Metro config, the Babel preset, and the [app generator](guide/dx/). |
+
+## Where to go next
+
+<CardGrid>
+  <LinkCard title="Run the example app" href="guide/running/" description="Metro first, then the Android build; troubleshooting." />
+  <LinkCard title="Architecture" href="guide/architecture/" description="Design, decisions, risks, milestones." />
+  <LinkCard title="Developer experience" href="guide/dx/" description="Fast refresh, error overlay, new apps, libraries, Expo." />
+  <LinkCard title="Benchmark" href="guide/benchmark/" description="How performance is measured, and the current numbers." />
+</CardGrid>

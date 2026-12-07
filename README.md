@@ -15,6 +15,10 @@ and modules, fast refresh, an error overlay, and RN DevTools with an Elements ta
 
 ## Docs
 
+The docs site, with an API reference generated from the packages, is at
+https://vipierozan99.github.io/solid-native/ (built from `docs/` by `apps/docs`; `pnpm docs` serves it
+locally). The same pages, in the repo:
+
 | Doc | What it covers |
 |---|---|
 | [architecture.md](docs/architecture.md) | Design, decisions, risks, milestones, renderer notes |
@@ -59,6 +63,7 @@ pnpm typecheck
 pnpm check:bundle  # bundles the example, fails if React gets in
 pnpm test:cpp      # the mount pipeline's C++ tests, on a connected emulator
 pnpm bench         # the renderer benchmark (docs/benchmark.md)
+pnpm docs          # the docs site on localhost (Astro needs Node >= 22.23.4)
 ```
 
 ## Running the example app

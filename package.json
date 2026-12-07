@@ -11,7 +11,9 @@
     "check:bundle": "node apps/example/scripts/check-bundle.mjs",
     "bench": "node apps/example/scripts/bench.mjs",
     "bench:boxes": "node apps/example/scripts/boxes.mjs",
-    "bench:list": "node apps/example/scripts/list.mjs"
+    "bench:list": "node apps/example/scripts/list.mjs",
+    "docs": "pnpm --filter @solid-native/docs dev",
+    "docs:build": "pnpm --filter @solid-native/docs build"
   },
   "devDependencies": {
     "@babel/core": "^7.29.0",

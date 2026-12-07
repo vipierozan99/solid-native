@@ -1,0 +1,5 @@
+dist/
+.astro/
+# Generated from the repo's docs/ by scripts/sync-docs.mjs.
+src/content/docs/guide/
+src/content/docs/api/

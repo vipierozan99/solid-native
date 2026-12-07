@@ -30,6 +30,7 @@ bottom.
 | `handle`, `handleIndicatorStyle` | The grabber at its top (shown by default) |
 | `style` | The sheet's style; white with rounded top corners by default |
 | `animationConfig` | Its spring (`withSpring`'s config) |
+| `testID` | Its own; the backdrop and sheet get `<testID>-backdrop` and `<testID>-sheet` |
 | `ref(handle)` | `snapToIndex(i)`, `expand()`, `collapse()`, `close()`, `position` (a UI value: its top), `animatedIndex` (a UI memo, fractional while it moves) |
 
 ## How it works
@@ -39,7 +40,7 @@ past the top snap point a third of the finger's travel. On release they pick the
 nearest where it would be 150 ms later at the release velocity, and spring there with that
 velocity. The backdrop's opacity is a UI memo of the sheet's position. JS hears only the snap
 index (`toJS`), which drives `onChange` and turns the backdrop's touches on and off. Drags and
-springs go on while JS is blocked (e2e/kit.e2e.ts).
+springs go on while JS is blocked (`apps/example/e2e/kit.e2e.ts`).
 
 The sheet's height is that of its highest snap point, plus 200 dp below the parent's bottom that
 shows when it's pulled past the top.

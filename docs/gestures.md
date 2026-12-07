@@ -85,12 +85,12 @@ animated styles) are compared in docs/animated.md, "Compared with Reanimated".
 | RN `Pressable`, `Touchable*`, RNGH's `Pressable`, `RectButton`, `BorderlessButton` | `Pressable` (core), which is already a gesture. No `Touchable*`, no RNGH buttons |
 | RNGH's `ScrollView` / `FlatList` (to relate a gesture to scrolling) | Core's `ScrollView` and `List`: already gestures. Pass `gesture={createScrollGesture()}` to name it in a relation |
 | `simultaneousHandlers={ref}` / `waitFor={ref}` on RNGH components | `simultaneousWith`, `requireToFail`, `block` on gestures and on `Pressable`, taking gestures |
-| RNGH's `Swipeable`, `DrawerLayout` | Not provided: build them from `createPanGesture` (the swipe-row and sheet demos) |
+| RNGH's `Swipeable`, `DrawerLayout` | `Swipeable`: build it from `createPanGesture` (the swipe-row demo). A drawer: `@solid-native/navigation/drawer`; a sheet: `@solid-native/bottom-sheet` (docs/bottom-sheet.md), both on `createPanGesture` |
 | `PanResponder`, `onStartShouldSetResponder` and the other `onResponder*` props | Not supported: there's no responder. The props do nothing. Use a gesture |
 | `onTouchStart` / `Move` / `End` / `Cancel` | The same, observe-only. They can't claim a touch; a gesture activating cancels them |
 | `Pressable`'s `focusable`, `onFocus`, `onBlur` | The same: focusable by default, Enter or the D-pad presses the focused one |
 | `keyboardShouldPersistTaps`, `keyboardDismissMode` | The same props and modes |
-| RNGH's jest utilities (`fireGestureHandler`) | `FakeGestureHandler` from `@solid-native/gestures/testing`, installed for every test file |
+| RNGH's jest utilities (`fireGestureHandler`) | `fireEvent.press(el)` from `@solid-native/testing` (docs/testing.md); below that, `render()`'s `gestures`, the `FakeGestureHandler` from `@solid-native/gestures/testing` |
 
 ### How it behaves differently
 
@@ -224,6 +224,8 @@ const tap = createTapGesture({ numberOfTaps: 2, onActivate: () => setLiked(true)
   Composition: `simultaneous(...)`, `exclusive(...)`, `competing(...)`, as RNGH's
   `useSimultaneousGestures` and friends.
 - `GestureDetector` takes one gesture (single or composed) and one child.
+- `InterceptingGestureDetector` around a `<Text>` hosts the gestures of the
+  `VirtualGestureDetector`s on its nested spans; RNGH hit-tests the spans natively.
 - `GestureStateManager.activate/fail/deactivate(handlerTag)` for manual activation.
 
 ### Built-ins on top
@@ -296,7 +298,8 @@ a context:
   autolinking builds RNGH's native side. Expo Go isn't supported (docs/dx.md, "Expo"); a
   development build includes RNGH like any native dependency.
 - The test harness has a fake RNGH module (`@solid-native/gestures/testing`,
-  `FakeGestureHandler`), installed for every test file. It records handlers, configs and
+  `FakeGestureHandler`), installed for every test file; apps get it through
+  `@solid-native/testing` (docs/testing.md), whose `render()` returns it as `gestures`. It records handlers, configs and
   relations, and emits state changes and touches through the detectors, as native would:
   `gh.press(node)`, `gh.pressIn(node)` / `gh.release(node)`, `gh.setState(tag, state, data)`,
   `gh.update`, `gh.touches`. A protocol test pins the hashes of the RNGH files this package

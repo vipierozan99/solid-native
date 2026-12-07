@@ -159,7 +159,7 @@ Things that can't be UI values: a paint server in `fill` (`url(#id)`), an SVG tr
 
 Each UI-thread change still redraws the whole `<Svg>`: on Android, react-native-svg draws it into
 a bitmap on the CPU whenever any element changes. That's fine for icons, rings and small charts;
-for large canvases or many moving elements, Skia draws on the GPU.
+for large canvases or many moving elements, `@solid-native/skia` draws on the GPU (docs/skia.md).
 
 ## Compared with react-native-svg on React
 

@@ -1,7 +1,7 @@
 # Testing
 
-Status: L3's first step is built (the agent, the driver, the runner, one test: see "Running").
-The rest of L3 below is design.
+Status: L3 is built: the agent, the driver, the runner, the trace, screenshots, and the emulator
+tests in `apps/example/e2e/` (see "Running"). Not yet: the CI emulator job ("Order", 4).
 
 Two test suites exist: JS against a fake Fabric, and the LayoutAnimator's rewrites in C++ on the
 device. Nothing runs the whole path (a commit from JS, Fabric's C++ core, the mount pipeline and
@@ -26,8 +26,8 @@ own state.
  │ L2  C++ units: mount rewrites                        │   device, NDK + adb  exists
  │     (rewrites_test.cpp, randomized seeds, UBSan)     │   pnpm test:cpp
  ├──────────────────────────────────────────────────────┤
- │ L1  JS units: renderer, core, animated, gestures,    │   Node, FakeFabric   exists
- │     navigation (Vitest)                              │   pnpm test, CI
+ │ L1  JS units: every package's test/ and the          │   Node, FakeFabric   exists
+ │     template's (Vitest)                              │   pnpm test, CI
  └──────────────────────────────────────────────────────┘
 ```
 
@@ -102,6 +102,7 @@ The API, after React Native Testing Library:
 | `fireEvent.scroll(el, y)`, `layout(el, { width, height })` | `onScroll`, `onLayout`. |
 | `fireEvent(el, "focus", payload)` | Any native event, by name (`topFocus`). |
 | `waitFor(check, { timeout, interval })` | Retries until `check` stops throwing. With Vitest's fake timers on, it advances them instead of sleeping. |
+| `cleanup()` | Unmounts every render; the plugin's setup runs it after each test. |
 | `act(work)` | Runs `work` and commits: for changes made from the test itself (setting a signal). Events already do it. |
 | `getUIThread()` | Animated's test UI thread for the render: `frames()` runs animations, `applied` has what they set on each view. |
 
@@ -127,11 +128,11 @@ What's built:
 - **Agent**: `packages/renderer/src/test-agent.ts`, installed in dev builds as
   `__SOLID_NATIVE_TEST__`: `queryAll`, `busy`, `inputs`, `idle`, `probe`. Packages register what
   makes the app busy with `addIdleCheck` (animated: UI animations and layout transitions;
-  navigation: a screen transition) and what tests can read with `addTestProbe` (animated:
+  navigation: a screen transition, a tab selection) and what tests can read with `addTestProbe` (animated:
   `layoutTransitions`, the animator's counters; `layoutTrace`, below).
 - **Driver**: `apps/example/e2e/driver/` (`app.ts`, `adb.ts`, `cdp.ts`, `trace.ts`,
-  `global-setup.ts`, `image.ts`, `snapshots.ts`). `open`, `idle`, `queryAll`/`query`/`waitFor`,
-  `tap`, `back`, `probe`, `busy`, `startTrace`/`takeTrace`, `screenshot`/`snapshot`, and
+  `global-setup.ts`, `image.ts`, `snapshots.ts`). `open`, `openURL`/`sendURL`, `idle`,
+  `queryAll`/`query`/`waitFor`, `tap`/`tapAt`, `swipe`, `back`, `headerBack`, `reveal`, `probe`, `busy`, `startTrace`/`takeTrace`, `screenshot`/`snapshot`, and
   `expectImage`.
 - **Trace**: what native drew, recorded by the LayoutAnimator and the mount pipeline while a test
   asks (SolidUI's `setLayoutTrace`/`takeLayoutTrace`; off, it costs a branch per step):
@@ -142,7 +143,9 @@ What's built:
   - `end`: whether it landed, with the props it lands with; a partner's end too.
   - `overlay`: the overlay's children bottom to top whenever they change, with which are copies
     of kept views.
-- **Tests**: `apps/example/e2e/stack.e2e.ts`, the stack demo's push and pop of message 1: the
+- **Tests**: `apps/example/e2e/*.e2e.ts`: the stack, tabs, drawer, header, deep links
+  (`navigation`), lists, keyboard, refs, the kit, SVG, Skia and Transitions demos. The first,
+  `stack.e2e.ts`, is the stack demo's push and pop of message 1: the
   crossfade's order (the counterpart stays opaque until the last fifth), the z-order in the
   overlay (the counterpart, or the popped screen's copy, under the arriving view), every prop a
   flight set put back on landing (`transform: null` sent), the overlay empty afterwards, and the
@@ -213,7 +216,8 @@ for two frames in a row:
 - no animated value is running (`@solid-native/animated`),
 - no react-native-screens transition is in progress: the stack marks the screen a push or pop
   brought to the top until its `onAppear`, which react-native-screens sends when the fragment's
-  transition ends (both for push and for the screen a pop uncovers).
+  transition ends (both for push and for the screen a pop uncovers),
+- no tab selection JS asked for is still pending.
 
 `idle()` resolves then, or rejects after a timeout naming the condition that never held. Every
 `tap` and `back` in the driver waits for idle afterwards unless told not to: a test checking a
@@ -315,17 +319,16 @@ the transition checks do. A test that needs a setup no demo has adds a scenario 
 app (`TransitionsDemo`, `StackDemo` already take one) rather than building views from the test:
 scenarios stay something a person can open by hand.
 
-An example of what the first test would look like:
+A test, from `stack.e2e.ts` (abridged): the trace records what native drew during the tap.
 
 ```ts
-test("pop: the kept copy stays under the lifted screen", async () => {
-  await app.open("stack", "shared");
-  await app.tap("message-1");
-  await app.back({ wait: false });
-  const flight = await app.event("flight:start");
-  expect(flight.keptCopy.zIndex).toBeLessThan(flight.screen.zIndex);
-  await app.idle();
-  expect(await app.queryAll("ball")).toHaveLength(1);
+test("push: the avatar crossfades in over the inbox's", async () => {
+  await app.startTrace();
+  await app.tap("open-message-1");
+  const trace = await app.takeTrace();
+  const start = only(trace.starts(message));
+  expect(start).toMatchObject({ kind: "crossfade", shared: true, partner: { tag: inbox, kept: false } });
+  expect(Trace.views(trace.overlays()[0]!)).toEqual([inbox, message]);
 });
 ```
 

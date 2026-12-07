@@ -27,6 +27,11 @@ function Message(props: { params: { id: number } }) {
 }
 ```
 
+`Stack` props: `screens`, `initial`, `screenOptions`, `handleBack` (Android's Back pops the
+stack while it can; default true), `linking` ("Deep links"), `style`. `RouteArgs` types
+`push`/`replace`'s arguments (the params are optional when the route's may be undefined);
+`InitialRoute` is one entry of `initial`.
+
 `initial` also takes a list, bottom first, for a stack that opens deep:
 `initial={["inbox", { name: "message", params: { id: 3 } }]}` opens message 3 with the inbox
 under it, so Back leads there.
@@ -160,7 +165,8 @@ function Inbox() {
   them as `props.params` and follows their changes without being made again (it stays mounted);
   `options` can be a function of them. A deep link's params become the screen's. A screen whose
   params are required and that has no `initialParams` has `undefined` until it's given some.
-- Props: `drawerPosition` (`left` or `right`), `drawerType` (`front` over the screens, `slide`
+- Props: `initial` (default: the first screen), `screenOptions`, `linking` ("Deep links"),
+  `drawerPosition` (`left` or `right`), `drawerType` (`front` over the screens, `slide`
   pushing them, `permanent` always shown beside them), `drawerStyle` (its `width` defaults to
   min(320, screen width - 56)), `overlayColor`, `overlayOpacity`, `swipeEnabled`,
   `swipeEdgeWidth` (32 dp), `animationConfig` (a spring), `handleBack`, `lazy`, `onOpenChange`,
@@ -168,6 +174,8 @@ function Inbox() {
   with their options).
 - Closed, a swipe opens it only from the edge; open, a swipe anywhere drags it. A tap on the
   overlay and Android's Back close it.
+- Options: `title` (the item's label), `drawerActiveTintColor`, `drawerInactiveTintColor`,
+  `drawerActiveBackgroundColor`, `drawerItemTestID`.
 - A screen that wants a header puts a `Stack` in it, with a menu button as `headerLeft` (the
   demo). On Android RN Screens drops the toolbar's title when there's a left view, so the demo
   shows its title through `headerTitle` too.
@@ -203,7 +211,9 @@ the path, so one URL can reach a screen several navigators deep:
   `""` matches only an empty path (the navigator's home). What's left goes to the navigators in
   the matched screen.
 - A stack goes back to a linked screen that's already in it (same route, same params), else pushes
-  it. Tabs select the linked tab.
+  it. Tabs select the linked tab; a drawer shows the linked screen, with the link's params.
+- `matchPath(path, screens)` gives the match without a navigator (`LinkMatch`: `name`,
+  `params`, and the `rest` of the path).
 - The first URL's screens appear without animating (`stackAnimation: "none"` until they've
   appeared, so their pop still animates). The stack's `initial` screens are under them, so
   Back leads out through each level.

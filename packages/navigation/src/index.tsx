@@ -1,6 +1,6 @@
 /**
- * @solid-native/navigation: a native stack and native bottom tabs on react-native-screens, and
- * deep links for both (docs/navigation.md).
+ * @solid-native/navigation: a native stack and native bottom tabs on react-native-screens, a
+ * drawer (`./drawer`), and deep links for all three (docs/navigation.md).
  */
 export {
   Stack,

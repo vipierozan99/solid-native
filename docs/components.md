@@ -1,7 +1,7 @@
 # The component kit
 
-What `@solid-native/core` has beyond `View`, `Text`, `Pressable`, `ScrollView`, `TextInput`
-and `List`: RN's everyday components, over the native views RN already ships, so they need no
+What `@solid-native/core` has beyond `View`, `Text`, `Pressable`, `ScrollView`, `TextInput`,
+`List` and `SectionList` (docs/list.md): RN's everyday components, over the native views RN already ships, so they need no
 native code of their own. Each takes RN's props and behaves as RN's does, with the differences
 below. The playground's "Component kit" screen (`--es screen kit`) shows all of them.
 
@@ -16,6 +16,7 @@ below. The playground's "Component kit" screen (`--es screen kit`) shows all of 
 | `SafeAreaProvider` | `RNCSafeAreaProvider` (react-native-safe-area-context) | Reports its insets: `safeAreaInsets()` and `safeAreaFrame()` read the nearest one as signals (docs/styling.md, "Safe areas"). |
 | `KeyboardAvoidingView` | `RCTView` | `padding`, `height` or `position` by what the keyboard covers. Below @solid-native/animated's `KeyboardProvider`, it moves with the keyboard frame by frame (docs/animated.md, "Keyboard"). |
 | `RefreshControl` | `AndroidSwipeRefreshLayout` / `PullToRefreshView` | For `ScrollView`'s `refreshControl`. |
+| `Button` | `Pressable` over `RCTView` and `Text` | Android's look: an uppercase title on `color`, gray when `disabled`. Dims while pressed where RN's ripples. |
 | `Keyboard` | keyboard events | `addListener`, `dismiss`, `isVisible`, `metrics`. A `ScrollView`'s `keyboardShouldPersistTaps` decides what a tap does while it's up (docs/gestures.md, "Keyboard taps"). |
 
 ## Controlled values
@@ -46,8 +47,8 @@ Touch is different throughout: `Pressable`, `ScrollView`, `Switch`, `<Text onPre
   edge to edge, so pad with `SafeAreaView` or `StatusBar.currentHeight`.
 - **`KeyboardAvoidingView` measures itself in the window.** RN compares its parent-relative
   `y` to the keyboard's screen position, which is right only when the view's parent is at the
-  top of the screen. It doesn't animate the change yet; RN uses `LayoutAnimation` with the
-  keyboard's timing.
+  top of the screen. Without animated's `KeyboardProvider` it jumps once the keyboard has moved;
+  RN uses `LayoutAnimation` with the keyboard's timing.
 - **`Keyboard` is our own module.** RN's pulls in the React renderer (through
   `dismissKeyboard` and `TextInputState`). `dismiss` blurs the focused `TextInput`.
 - **`Modal` unmounts its content while hidden**, as RN's does on Android. `transparent` gives
@@ -60,8 +61,8 @@ Touch is different throughout: `Pressable`, `ScrollView`, `Switch`, `<Text onPre
 ## Not here yet
 
 `ImageBackground`, `Image.getSize`/`prefetch`, `TouchableOpacity`-style wrappers (use
-`Pressable`), `SectionList`. The imperative APIs (`Alert`, `Linking`, `Share`, `Vibration`,
-`Dimensions`, `Appearance`, …), `StyleSheet`, `PlatformColor` and the environment signals
+`Pressable`; not planned, docs/parity.md). The imperative APIs (`Alert`, `Linking`, `Share`,
+`Vibration`, `Dimensions`, `Appearance`, `Clipboard`, `AccessibilityInfo`, …), `StyleSheet`, `PlatformColor` and the environment signals
 (`windowDimensions()`, `colorScheme()`) are in docs/styling.md. iOS is unbuilt, so the iOS halves above
 (`PullToRefreshView`, `UISwitch` commands, `KeyboardObserver`) are written from RN's code and
 not run.

@@ -25,10 +25,10 @@ const styles = StyleSheet.create({
 - `StyleSheet` is RN's API. A component runs once, so an inline object isn't rebuilt on updates;
   put styles wherever reads best. A sheet's styles in the same file cost nothing per element.
 - The environment is signals: `windowDimensions()`, `screenDimensions()`, `fontScale()`,
-  `colorScheme()`. A style that reads one updates in place when it changes; nothing else runs.
+  `colorScheme()`, `screenReaderEnabled()`, `reduceMotionEnabled()`. A style that reads one updates in place when it changes; nothing else runs.
 - RN's imperative APIs come from core: `Alert`, `Linking`, `Share`, `Vibration`, `AppState`,
   `Appearance`, `Dimensions`, `PixelRatio`, `Platform`, `ToastAndroid`, `PermissionsAndroid`,
-  `I18nManager`, `BackHandler`.
+  `I18nManager`, `BackHandler`, `Clipboard`, `AccessibilityInfo`.
 - Safe areas come from react-native-safe-area-context's native side: `SafeAreaView`,
   `SafeAreaProvider`, `safeAreaInsets()`.
 - Not here: theming beyond the signals.

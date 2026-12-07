@@ -54,7 +54,8 @@ Every element react-native-skia 2.14 has, under its names, with the defaults its
 
 Also from react-native-skia, as it exports them: `Skia` (its API: `Skia.Path.Make()`,
 `Skia.Paint()`, `Skia.RuntimeEffect.Make(sksl)`, …), its types and enums, `vec`, `point`, `rect`,
-`rrect`, `bounds`, `processTransform2d`, `createPicture`, and `interpolatePaths`,
+`rrect`, `bounds` and its other vector and rect helpers (`neg`, `add`, `sub`, `dist`, `topLeft`,
+…, `center`), `processTransform2d`, `createPicture`, and `interpolatePaths`,
 `interpolateVector` (worklets).
 
 Loading, as accessors that are null until loaded (react-native-skia's hooks, as Solid functions):

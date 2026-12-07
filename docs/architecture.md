@@ -361,7 +361,7 @@ function SwipeRow(props: { contact: Contact }) {
 | Expo modules | Function-based modules, native views | Runtime without React, config plugin, `requireNativeView` (docs/dx.md, "Expo") | Done, Android |
 | Tooling | Metro, Hermes debugger, Babel, RN DevTools | Metro config, Babel preset, fast refresh, error overlay, Elements tab (docs/dx.md, docs/devtools.md) | Done |
 | Project tooling | Expo prebuild and config plugins | `create-solid-native`, template | Partial: no npm packages |
-| Routing | react-native-screens' native side | Native stack (docs/navigation.md) | Partial: no tabs, deep links, file-based routing |
+| Routing | react-native-screens' native side | Native stack, native bottom tabs, a drawer, deep links (docs/navigation.md) | Partial: no file-based routing |
 
 Layer notes that still hold:
 
@@ -376,7 +376,7 @@ Layer notes that still hold:
   presses, scroll views and switches are gestures (docs/gestures.md).
 - **Expo modules.** Function-based modules work unchanged. View-based modules reuse the native
   view behind a Solid component. A module's React wrapper or hooks can't be used.
-- **Routing.** File-based routing, tabs and deep links aren't built. Navigation as a Solid
+- **Routing.** File-based routing isn't built. Navigation as a Solid
   transition (keep the old screen until the new screen's data settles) is an idea, not built.
 
 ---
@@ -413,9 +413,11 @@ Layer notes that still hold:
 5. **M5, lists.** A recycling `List`. *Done* (docs/list.md).
 6. **M6, DX.** Metro config, fast refresh, error overlay, app template, Expo prebuild and
    modules, DevTools. *Done, Android* (docs/dx.md, docs/devtools.md).
-7. **M7, ecosystem.** *Started:* a native stack (docs/navigation.md), `nativeComponent` for
-   libraries' native views, `requireNativeView` for Expo modules' (docs/dx.md), transitions
-   (docs/transitions.md), the component kit (docs/components.md).
+7. **M7, ecosystem.** *Started:* a native stack, native tabs, a drawer and deep links (docs/navigation.md),
+   `nativeComponent` for libraries' native views, `requireNativeView` for Expo modules'
+   (docs/dx.md), transitions (docs/transitions.md), the component kit (docs/components.md),
+   SVG (docs/svg.md), Skia (docs/skia.md), a bottom sheet (docs/bottom-sheet.md), unit tests
+   for apps (docs/testing.md).
 
 What to do next is the prioritized list at the end of docs/parity.md.
 

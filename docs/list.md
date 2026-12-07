@@ -1,6 +1,6 @@
 # List: a recycling list
 
-M5 (docs/architecture.md §13). `List` is in `@solid-native/core` (`src/list.tsx`). It's plain Solid on
+M5 (docs/architecture.md §13). `List` and `SectionList` are in `@solid-native/core` (`src/list.tsx`, `src/section-list.tsx`). It's plain Solid on
 top of `ScrollView` and `View`, with no native code, so it isn't tied to a platform. It has
 been checked on the Android emulator; iOS isn't built.
 
@@ -103,16 +103,6 @@ full overscan again. During a fling, rows rebind in a few commits instead of one
 **scrollToIndex** goes to the row's estimated offset. For a second after a non-animated call,
 measurements of the rows near it can move it, and the list scrolls again to where the row is
 now. With varying heights, the jump to row 5,000 in the demo lands exactly on it.
-
-## Demos and tests
-
-- `--es screen list` (playground: "Recycling list"): 10,000 rows of 1–4 lines; 2,000 more
-  load when the end comes near; Top, Row 5000 and End (animated) buttons.
-- `packages/core/test/list.test.tsx`: the window and spacers, hysteresis, recycling (scrolling
-  through 400 rows creates no views), measurement and estimates, `onEndReached` per length,
-  changes to `each`, `scrollToIndex` with its correction.
-- `--es screen listbench --es scenario <n>` and `pnpm bench:list`: the benchmark against
-  FlatList (docs/benchmark.md, "Lists against FlatList").
 
 **Sticky rows** are drawn a second time over the list, outside the scroll view: the current
 sticky row (the last one that has scrolled past the top), positioned with JS. Since it's outside

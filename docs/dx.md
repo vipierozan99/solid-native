@@ -89,8 +89,8 @@ the screen frozen as it was.
 - The store posts the frames to Metro's `/symbolicate` (RN's `symbolicateStackTrace`, which
   `setup.ts` installs in dev), as LogBox does. Metro returns source positions and a code frame:
   the source around the first frame that isn't collapsed.
-- `@solid-native/metro-config` collapses framework frames: anything under `node_modules`, and the
-  `@solid-native` packages wherever they resolve (`packages/*` in this repo). So the code frame
+- `@solid-native/metro-config` collapses framework frames: anything under `node_modules`, and
+  `@solid-native/renderer`, `core` and `animated` wherever they resolve (`packages/*` in this repo). So the code frame
   and the stack start at the app's code. "Show N framework frames" lists the rest.
 - Paths are shown relative to the project root: what precedes `node_modules` in a framework
   frame's path. A stack with none (a timer's callback) gets it from one frame of the store's own
@@ -189,9 +189,10 @@ the app, its Android application id and its Kotlin package.
   `file:` tarball it has seen under the same version.
 
 **The config it uses.** Two packages hold what the example's configs used to:
-- `@solid-native/metro-config`: `withSolidNative(config, { root? })` runs the renderer's setup
+- `@solid-native/metro-config`: `withSolidNative(config, { root?, devtools? })` runs the renderer's setup
   before the entry instead of RN's InitializeCore, resolves LogBox to the renderer's stub, and
-  gives libraries a React-free `react-native` (see "Libraries" below). `root` is for a monorepo.
+  gives libraries a React-free `react-native` (see "Libraries" below). `root` is for a monorepo; `devtools: false` leaves RN DevTools as RN
+  ships it, without the Elements tab (docs/devtools.md).
 - `@solid-native/babel-preset`: RN's preset without its React JSX transforms, Solid's JSX
   compiler (universal, targeting `@solid-native/renderer`) for the app's files and the
   `@solid-native` packages' (they ship TypeScript source), `process.env.EXPO_OS` inlined, the
@@ -204,6 +205,9 @@ early returns in components, and signals or props read once outside JSX or a tra
 Off: the plugin's web-only rules (CSS names and units in `style`, HTML nesting). `toUI` counts
 as a tracked scope. On the example app it gives 59 warnings and no errors: launch arguments
 read once on purpose, and one-shot timers started from props.
+
+**Tests.** `npm test` runs Vitest with `@solid-native/testing`: one test to start from,
+`test/App.test.tsx` (docs/testing.md, "Testing an app").
 
 **Render errors in release.** `App.tsx` wraps the app in `CrashScreen`: in release builds an
 `Errored` whose fallback logs the error and offers "Try again" (Errored's `reset`). In dev it

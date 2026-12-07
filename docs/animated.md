@@ -70,7 +70,8 @@ const height = createUIMemo(() => {
   reactive owner that created them; disposing a value stops its animation.
 
 - **Babel plugin** (`@solid-native/animated/babel`, before `react-native-worklets/plugin`).
-  It makes functions passed to `createUIMemo`, or given to `on<Event>UI` props, worklets:
+  It makes functions passed to `createUIMemo`, `createUIEffect` or `runOnUISync`, given to
+  `on<Event>UI` props, or to core `TextInput`'s `format`, worklets:
   literals, functions the same file declares and names there (not reassigned), and either
   branch of `a ? f : g` or `a && f`. It fails the build when a
   worklet reads a JS signal (§9.3): a binding made by `createSignal`, `createMemo`,
@@ -247,7 +248,7 @@ keeps Reanimated's names where it can.
 | `cancelAnimation(sv)` | Any `set` cancels the running animation (its callback gets `false`) |
 | `entering`, `exiting`, `layout`, `sharedTransitionTag`, `FadeIn`..., `Keyframe` | The same props and builders (docs/transitions.md), on a different mechanism |
 | Gesture callbacks as worklets (RNGH with Reanimated) | `@solid-native/gestures`: callbacks marked `"worklet"` run on the UI thread through this package's event listener (docs/gestures.md) |
-| Reanimated's Babel plugin makes hook callbacks worklets | `@solid-native/animated/babel` makes functions given to `createUIMemo`, `on<Event>UI` and `TextInput`'s `format` worklets (literals, or named functions declared in the same file); elsewhere (gesture callbacks) write `"worklet"` |
+| Reanimated's Babel plugin makes hook callbacks worklets | `@solid-native/animated/babel` makes functions given to `createUIMemo`, `createUIEffect`, `runOnUISync`, `on<Event>UI` and `TextInput`'s `format` worklets (literals, or named functions declared in the same file); elsewhere (gesture callbacks) write `"worklet"` |
 | `useAnimatedKeyboard` | `keyboardHeight()`, `keyboardProgress()` below a `KeyboardProvider` ("Keyboard") |
 | `useAnimatedRef`, `measure`, `scrollTo`, `dispatchCommand` | `createUIRef`, `measure`, `scrollTo`, `dispatchCommand` ("Refs") |
 | `useScrollViewOffset` | `createScrollOffset(ref)` ("Refs") |
@@ -353,8 +354,8 @@ a view with a UI value shown and hidden in the same task, or one under a root wh
 threw, froze the JS thread. A disposed node's waiting binds are dropped (`deliver` and
 `unbind` in `src/core.ts`; `test/delivery.test.tsx`).
 
-**Worklets are checked.** `createUIMemo` and `on<Event>UI` throw when given a plain function
-(worklets' `isWorkletFunction`), with what to do. Serialized for the UI runtime, one crashed the
+**Worklets are checked.** `createUIMemo`, `createUIEffect`, `runOnUISync` and `on<Event>UI` throw
+when given a plain function (worklets' `isWorkletFunction`), with what to do. Serialized for the UI runtime, one crashed the
 app with a segfault and no message. The check runs in release builds too: it reads one property,
 on calls that aren't per frame. Checked in a release build: an unmarked function passed to
 `createUIMemo` logged the message instead of crashing natively.
@@ -473,7 +474,8 @@ The demos below were first recorded with animated's own `pan`, since removed; th
   12 and 8 px per 200 ms, and stopped inside its box, with `toJS` showing where; a fast one
   stopped at both clamp bounds. With JS blocked, the spinner kept turning (112°, 171°, −125°,
   −65° in successive screenshots) and a fling went to the corner.
-- **Bottom sheet** (`--es screen sheet`, `src/SheetDemo.tsx`): a `pan({ axis: "y" })` drags it
+- **Bottom sheet** (`--es screen sheet`, `src/SheetDemo.tsx`; recorded on the demo's earlier
+  hand-built version, now `@solid-native/bottom-sheet`: docs/bottom-sheet.md): a `pan({ axis: "y" })` drags it
   (a third of the finger's travel past the top); on release it springs, with the release
   velocity, to the snap point nearest 150 ms ahead. The backdrop's opacity is a UI memo of its
   position; JS gets only the snap index (`toJS`), which switches the backdrop's

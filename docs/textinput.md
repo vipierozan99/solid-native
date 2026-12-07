@@ -17,7 +17,8 @@ let input!: TextInputHandle;
   onChangeText={setCode}
   ref={(handle) => (input = handle)}
 />;
-input.setText("ABC"); // also setSelection(start, end?), clear(), focus(), blur(), input.text, input.selection
+input.setText("ABC"); // cursor at the end; setText(text, { start, end? }) places it
+// also setSelection(start, end?), clear(), focus(), blur(), input.text, input.selection (a TextInputSelection)
 ```
 
 - **Native owns the text.** There's no `value` prop: typing changes the text natively, JS reads

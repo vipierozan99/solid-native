@@ -90,7 +90,8 @@ the screen frozen as it was.
   `setup.ts` installs in dev), as LogBox does. Metro returns source positions and a code frame:
   the source around the first frame that isn't collapsed.
 - `@solid-native/metro-config` collapses framework frames: anything under `node_modules`, and
-  `@solid-native/renderer`, `core` and `animated` wherever they resolve (`packages/*` in this repo). So the code frame
+  every `@solid-native` package wherever it lives (`packages/*` in this repo; the nearest
+  `package.json` with a name says which package a file is in). So the code frame
   and the stack start at the app's code. "Show N framework frames" lists the rest.
 - Paths are shown relative to the project root: what precedes `node_modules` in a framework
   frame's path. A stack with none (a timer's callback) gets it from one frame of the store's own

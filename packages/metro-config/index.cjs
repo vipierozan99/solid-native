@@ -47,12 +47,6 @@ function withSolidNative(config, options = {}) {
   const serializer = config.serializer ?? {};
   const symbolicator = config.symbolicator ?? {};
   const previousCustomizeFrame = symbolicator.customizeFrame;
-  // Framework code, collapsed in the dev overlay's stacks: node_modules, and our packages wherever
-  // they resolve (packages/* in this repo's workspace).
-  const framework = [
-    `${path.sep}node_modules${path.sep}`,
-    ...['renderer', 'core', 'animated'].flatMap((name) => packageDir(`@solid-native/${name}`, config.projectRoot)),
-  ];
   // RN DevTools' Elements tab, for the dev server this config is loaded by (devtools.cjs).
   if (options.devtools !== false) require('./devtools.cjs').installDevtools(config.projectRoot ?? process.cwd());
 
@@ -105,26 +99,43 @@ function withSolidNative(config, options = {}) {
       async customizeFrame(frame) {
         const previous = (await previousCustomizeFrame?.(frame)) ?? {};
         const file = frame.file ?? '';
-        return { ...previous, collapse: Boolean(previous.collapse) || framework.some((dir) => file.includes(dir)) };
+        return { ...previous, collapse: Boolean(previous.collapse) || isFramework(file) };
       },
     },
   };
 }
 
-/** The folder of an installed package (its real path, as Metro reports files), or none. */
-function packageDir(/** @type {string} */ name, /** @type {string | undefined} */ projectRoot) {
-  let dir;
-  try {
-    dir = path.dirname(require.resolve(name, { paths: [projectRoot ?? process.cwd(), __dirname] }));
-  } catch {
-    return [];
-  }
-  const fs = require('fs');
-  for (; dir !== path.dirname(dir); dir = path.dirname(dir)) {
-    const manifest = path.join(dir, 'package.json');
-    if (fs.existsSync(manifest) && JSON.parse(fs.readFileSync(manifest, 'utf8')).name === name) return [fs.realpathSync(dir) + path.sep];
-  }
-  return [];
+const nodeModules = `${path.sep}node_modules${path.sep}`;
+/** @type {Map<string, boolean>} */
+const solidNativeDirs = new Map();
+
+/**
+ * Framework code, collapsed in the dev overlay's stacks: anything under node_modules, and any
+ * `@solid-native/*` package wherever it lives (packages/* in this repo's workspace): the nearest
+ * package.json above the file that has a name names the package.
+ */
+function isFramework(/** @type {string} */ file) {
+  if (!file) return false;
+  return file.includes(nodeModules) || inSolidNativePackage(path.dirname(file));
 }
 
-module.exports = { withSolidNative };
+function inSolidNativePackage(/** @type {string} */ dir) {
+  const known = solidNativeDirs.get(dir);
+  if (known !== undefined) return known;
+  const fs = require('fs');
+  const manifest = path.join(dir, 'package.json');
+  /** @type {unknown} */
+  let name;
+  if (fs.existsSync(manifest)) {
+    try {
+      name = JSON.parse(fs.readFileSync(manifest, 'utf8')).name;
+    } catch {}
+  }
+  // A package.json without a name (`{ "type": "module" }` in a subfolder) isn't a package's root.
+  const result =
+    typeof name === 'string' ? name.startsWith('@solid-native/') : path.dirname(dir) !== dir && inSolidNativePackage(path.dirname(dir));
+  solidNativeDirs.set(dir, result);
+  return result;
+}
+
+module.exports = { withSolidNative, isFramework };

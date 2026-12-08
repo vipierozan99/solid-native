@@ -29,8 +29,9 @@ Status: in progress. Each item is committed on its own.
    it opens them in the overlay.
 5. **Invalid colors** (`SN_INVALID_COLOR`): a color string native can't read becomes nothing.
 6. **Event handlers that aren't functions** (`SN_HANDLER_NOT_FUNCTION`): `onPress={save()}`.
-7. **Props a native view doesn't have** (`SN_UNKNOWN_NATIVE_PROP`): Fabric drops them, so a
-   typo does nothing. Checked against the view's native config.
+7. **Style keys React Native doesn't know** (`SN_UNKNOWN_STYLE_KEY`): Fabric drops them, so a
+   typo does nothing. Checked against RN's list of style keys. Props in general can't be
+   checked the same way: see "Not checked" below.
 8. **A prop written from JS on every frame** (`SN_PROP_EVERY_FRAME`): an animation driven by a
    signal; `createUIMemo` runs it on the UI thread.
 9. **A list that doesn't virtualize** (`SN_LIST_NOT_VIRTUALIZED`): a list that renders every
@@ -121,7 +122,8 @@ A deep link reached a `<Stack>` or `<Tabs>` whose `linking.screens` has no path 
 ### SN_INVALID_SVG_PROP
 
 An SVG prop that can't be read: a reference that isn't `url(#id)`, a length that isn't a number
-or percentage, a `<Use href>` that isn't `#id`, a gradient stop with a bad color or offset.
+or percentage, a `<Use href>` that isn't `#id`, a gradient stop with a bad color or offset. Also
+an `SvgXml` filter primitive that isn't supported yet, which is left out.
 
 ### SN_INVALID_CANVAS_CHILD
 
@@ -151,6 +153,28 @@ usually what calling the function returns, `onPress={save()}`, which runs `save`
 rendering and passes its result (a Promise, `undefined`). Nothing is called on the event. Pass
 the function: `onPress={save}`, or `onPress={() => save(id)}`. `null`, `undefined` and `false`
 mean "no handler" and aren't reported. A Pressable reports it when pressed, at the component.
+
+### SN_UNKNOWN_STYLE_KEY
+
+A style key that isn't one of React Native's: a typo (`backgroundColour`), CSS's spelling
+(`margin-top`), or a web-only property (`transition`). Native drops it, as if unset. The warning
+suggests the key it most likely meant. The list is RN's `ReactNativeStyleAttributes.js`.
+
+### SN_STYLE_FUNCTION
+
+A style value is a function that isn't a UI value: most likely a signal passed without reading
+it, `opacity: opacity` for `opacity: opacity()`. Native gets nothing for it. A function is a
+style value only when it's a UI value from `@solid-native/animated`.
+
+## Not checked
+
+**Props a native view doesn't have.** Fabric drops a prop no view reads, so a typo in one does
+nothing, as with style keys. On Android each view's native config is there
+(`RN$LegacyInterop_UIManager_getConstantsForViewManager`, third-party views included), but it
+isn't the whole list under Fabric: C++ parses some props itself. Measured on the emulator,
+`RCTText`'s config lacks `color`, `fontWeight`, `lineHeight` and `text`, which Fabric's text
+props take. A check against it would warn about correct code. TypeScript catches most of these
+for Solid Native's components.
 
 ## iOS
 

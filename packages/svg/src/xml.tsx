@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
-import { createComponent as solidCreateComponent, type JSX } from "@solid-native/renderer";
+import { createComponent as solidCreateComponent, devWarn, type JSX } from "@solid-native/renderer";
 import {
   Circle,
   ClipPath,
@@ -54,7 +54,7 @@ const warned = new Set<string>();
 const unsupported = (tag: string): Component => () => {
   if (!warned.has(tag)) {
     warned.add(tag);
-    console.warn(`react-native-svg doesn't support the <${tag}> filter yet: it's left out.`);
+    devWarn("SN_INVALID_SVG_PROP", `The <${tag}> filter isn't supported yet: it's left out.`, { key: `filter=${tag}` });
   }
   return null as unknown as JSX.Element;
 };

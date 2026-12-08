@@ -2,7 +2,11 @@ import { createRoot as createOwnerRoot, flush, getOwner, runWithOwner, type Owne
 import { getFabric, getSolidNative, type FabricUIManager, type MeasureCallback, type RawProps, type ShadowNode, type SolidNativeModule } from "./binding";
 import { flattenStyle, toNativeStyleValue, toNativeValue } from "./props";
 import { ariaState, isAriaProp, isAriaTarget, setAria, type AriaState } from "./aria";
-import { isHandler } from "./diagnostics";
+import { devWarn, isHandler } from "./diagnostics";
+import { checkStyleKey } from "./style-keys";
+
+declare const __DEV__: boolean | undefined;
+const dev = typeof __DEV__ !== "undefined" && __DEV__;
 
 /**
  * Strategy A (docs/architecture.md §4): a mutable JS mirror of the host tree. Solid's
@@ -685,6 +689,7 @@ function setStyle(node: HostNode, next: Record<string, unknown>): void {
   }
   for (const key in next) {
     const value = next[key];
+    if (dev && !(key in node.style)) checkStyleKey(key);
     const isUI = uiHandler !== null && uiHandler.isUIValue(value);
     if (isUI || node.uiKeys?.has(key)) {
       if (!node.uiKeys) {
@@ -709,16 +714,13 @@ function setStyle(node: HostNode, next: Record<string, unknown>): void {
   devtoolsHook?.propChanged(node);
 }
 
-declare const __DEV__: boolean | undefined;
-const warnedStyleKeys = new Set<string>();
-
 /** A function as a style value that isn't a UI value: a JS signal passed unread, most likely. */
 function warnStyleFunction(key: string): void {
-  if (typeof __DEV__ === "undefined" || !__DEV__ || warnedStyleKeys.has(key)) return;
-  warnedStyleKeys.add(key);
-  console.warn(
-    `@solid-native/renderer: style.${key} is a function that isn't a UI value. Read a signal where it's used (\`${key}: value()\`); ` +
+  devWarn(
+    "SN_STYLE_FUNCTION",
+    `style.${key} is a function that isn't a UI value. Read a signal where it's used (\`${key}: value()\`); ` +
       "a function is only a style value when it's a UI value from @solid-native/animated (docs/styling.md).",
+    { key },
   );
 }
 

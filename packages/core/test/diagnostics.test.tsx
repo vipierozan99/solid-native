@@ -63,4 +63,14 @@ describe("diagnostics", () => {
     ]);
     expect(events[1]!.ownerPath).toContain("<Card>");
   });
+
+  it("warns about a style key React Native doesn't know, with the one it likely meant", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const capture = OBSERVE!.diagnostics.capture();
+    render(() => <View style={{ backgroundColour: "red", "margin-top": 4 } as never} />);
+    expect(capture.stop().map((e) => e.message)).toEqual([
+      "[SN_UNKNOWN_STYLE_KEY] style.backgroundColour isn't a style React Native knows; it's dropped. Did you mean backgroundColor?",
+      "[SN_UNKNOWN_STYLE_KEY] style.margin-top isn't a style React Native knows; it's dropped. Did you mean marginTop?",
+    ]);
+  });
 });

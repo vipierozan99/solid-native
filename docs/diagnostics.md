@@ -137,6 +137,13 @@ or the name is wrong.
 `setStyleProcessor` replaced another processor for the same style key. Two libraries set one,
 and the last wins.
 
+### SN_INVALID_COLOR
+
+A color prop or style key got a value that isn't a color: a typo (`"blu"`), a CSS form RN
+doesn't take, a `PlatformColor` that doesn't exist. Native gets nothing for it, as if it were
+unset. RN's own color names and formats are those of `@react-native/normalize-colors`: names,
+`#rgb[a]`, `#rrggbb[aa]`, `rgb[a]()`, `hsl[a]()`, `hwb()`, and integers.
+
 ## iOS
 
 Nothing here depends on Android. Item 7 needs the view's config on iOS too: RN reads it from

@@ -1,5 +1,6 @@
 import normalizeColor from "@react-native/normalize-colors";
 import processColorRN from "react-native/Libraries/StyleSheet/processColor";
+import { devWarn } from "./diagnostics";
 import { STYLE_PROCESSORS } from "./style";
 
 /**
@@ -22,7 +23,7 @@ export function toNativeStyleValue(key: string, value: unknown): unknown {
   if (value == null) return null;
   const process = STYLE_PROCESSORS[key];
   if (process) return process(value as never) ?? null;
-  if (COLOR_KEYS.has(key)) return processColor(value);
+  if (COLOR_KEYS.has(key)) return colorProp(key, value);
   return value;
 }
 
@@ -32,8 +33,18 @@ export function toNativeValue(key: string, value: unknown, viewName?: string): u
   if (config?.process && value != null) value = config.process(key, value);
   if (value == null) return null;
   if (typeof value === "function") return true;
-  if (COLOR_KEYS.has(key) || config?.colors.has(key)) return processColor(value);
+  if (COLOR_KEYS.has(key) || config?.colors.has(key)) return colorProp(key, value);
   return value;
+}
+
+/** A color prop or style key's value for native. Dev warns about one native can't read: it draws nothing. */
+function colorProp(key: string, value: unknown): unknown {
+  const color = processColor(value);
+  if (color === null && value != null) {
+    const shown = typeof value === "string" ? `"${value}"` : typeof value === "object" ? JSON.stringify(value) : String(value);
+    devWarn("SN_INVALID_COLOR", `${key}: ${shown} isn't a color; it's dropped, as if unset.`, { key: shown, data: { key, value } });
+  }
+  return color;
 }
 
 export interface ViewPropsConfig {

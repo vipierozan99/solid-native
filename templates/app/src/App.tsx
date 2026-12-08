@@ -79,6 +79,9 @@ function Home() {
         style={({ pressed }) => ({
           marginTop: 32,
           alignSelf: "flex-start",
+          // 48 dp: Material's minimum touch target (SN_SMALL_TOUCH_TARGET under it).
+          minHeight: 48,
+          justifyContent: "center",
           paddingHorizontal: 20,
           paddingVertical: 12,
           borderRadius: 10,

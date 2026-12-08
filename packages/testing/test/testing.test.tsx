@@ -266,7 +266,7 @@ describe("fireEvent", () => {
       const [name, setName] = createSignal("");
       return (
         <View>
-          <TextInput testID="name" value={name()} onChangeText={setName} onSubmitEditing={() => submitted.push(name())} />
+          <TextInput testID="name" onChangeText={setName} onSubmitEditing={() => submitted.push(name())} />
           <Text testID="echo">{`Hi ${name()}`}</Text>
         </View>
       );

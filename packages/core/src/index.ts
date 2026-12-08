@@ -55,7 +55,31 @@ export interface ViewProps extends AccessibilityProps {
    * the layout until its exit ends; `wait` also holds new children back until then.
    */
   presenceMode?: "popLayout" | "sync" | "wait";
-  [prop: string]: unknown;
+  /** Whether the view and its children take touches: RN's `auto`, `none`, `box-none`, `box-only`. */
+  pointerEvents?: "auto" | "none" | "box-none" | "box-only";
+  /** Extends where the view takes touches beyond its bounds (RN's). */
+  hitSlop?: { top?: number; left?: number; bottom?: number; right?: number } | number | null;
+  /** `false` keeps a view that only lays out (no style that draws) in the native tree, as RN's. */
+  collapsable?: boolean;
+  collapsableChildren?: boolean;
+  removeClippedSubviews?: boolean;
+  needsOffscreenAlphaCompositing?: boolean;
+  renderToHardwareTextureAndroid?: boolean;
+  /** Whether a keyboard or D-pad can focus the view (Android). */
+  focusable?: boolean;
+  nextFocusDown?: number;
+  nextFocusForward?: number;
+  nextFocusLeft?: number;
+  nextFocusRight?: number;
+  nextFocusUp?: number;
+  /** The host node: a variable to assign, a callback, or a UI ref (`createUIRef`). */
+  ref?: HostNode | ((node: HostNode) => void);
+  /**
+   * Any native event the view sends (`onScroll`, a library view's `onTabSelected`), and its
+   * UI-thread form (`onScrollUI`, with @vipierozan99/solid-native-animated). Other unknown
+   * props are type errors: a typo like `testId` doesn't pass silently.
+   */
+  [handler: `on${string}`]: ((event: never) => unknown) | undefined;
 }
 
 export function View(props: ViewProps): JSX.Element {
@@ -88,6 +112,27 @@ export interface ScrollViewProps extends ViewProps {
    */
   keyboardDismissMode?: "none" | "on-drag" | "interactive";
   onScrollBeginDrag?: (event: NativeSyntheticEvent) => void;
+  // RN's ScrollView props, passed to native as they are.
+  scrollEnabled?: boolean;
+  showsVerticalScrollIndicator?: boolean;
+  showsHorizontalScrollIndicator?: boolean;
+  nestedScrollEnabled?: boolean;
+  pagingEnabled?: boolean;
+  decelerationRate?: "fast" | "normal" | number;
+  scrollEventThrottle?: number;
+  snapToInterval?: number;
+  snapToOffsets?: readonly number[];
+  snapToAlignment?: "start" | "center" | "end";
+  snapToStart?: boolean;
+  snapToEnd?: boolean;
+  disableIntervalMomentum?: boolean;
+  contentOffset?: { x: number; y: number };
+  overScrollMode?: "auto" | "always" | "never";
+  persistentScrollbar?: boolean;
+  fadingEdgeLength?: number;
+  endFillColor?: string;
+  scrollPerfTag?: string;
+  bounces?: boolean;
 }
 
 const TOUCH_HANDLERS = ["onTouchStart", "onTouchMove", "onTouchEnd", "onTouchCancel"] as const;
@@ -113,7 +158,7 @@ export function ScrollView(props: ScrollViewProps): JSX.Element {
     return value;
   }) as HostNode | undefined;
   const wrapped = !!refresh && android;
-  const outer: ViewProps = {};
+  const outer: Record<string, unknown> = {};
   for (const key of Object.keys(props)) {
     if (SCROLL_OWN.has(key)) continue;
     Object.defineProperty(outer, key, Object.getOwnPropertyDescriptor(props, key)!);
@@ -220,7 +265,8 @@ const CONTENT_HORIZONTAL = { flexDirection: "row" } as const;
  * was most of the cost of creating a list row (docs/benchmark.md). Merged or proxied props
  * (`<View {...rest} />`) can gain keys later, so they still go through `spread`.
  */
-export function applyProps(node: HostNode, props: ViewProps): void {
+export function applyProps(node: HostNode, viewProps: object): void {
+  const props = viewProps as Record<string, unknown>;
   // The renderer's effects are named by what they write (`RCTView.style`), as Solid's DOM output
   // names its own: a diagnostic raised inside one says which prop (docs/diagnostics.md).
   if ($PROXY in props) {

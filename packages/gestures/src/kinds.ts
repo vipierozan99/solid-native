@@ -115,6 +115,11 @@ const TAP: Kind = {
   name: "TapGestureHandler",
   keys: new Set(["minPointers", "numberOfTaps", "maxDeltaX", "maxDeltaY", "maxDurationMs", "maxDelayMs", "maxDist"]),
   rename: { maxDistance: "maxDist", maxDuration: "maxDurationMs", maxDelay: "maxDelayMs" },
+  // A tap activates when the finger lifts, after the JS touch has ended: there's no touch left to
+  // cancel, and RN logs "Can't cancel already finished gesture" for each one that asks.
+  transform: (config) => {
+    if (!("cancelsJSResponder" in config)) config.cancelsJSResponder = false;
+  },
   change: Change.None,
 };
 

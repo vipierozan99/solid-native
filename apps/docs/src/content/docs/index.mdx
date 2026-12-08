@@ -17,7 +17,7 @@ hero:
 import { Aside, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
 <Aside type="caution" title="Status">
-  Android only, checked on the emulator. iOS has never been built. Nothing is published to npm.
+  Android only, checked on the emulator. iOS has never been built. Version 0.0.1 is on npm, as `@vipierozan99/solid-native-*`; `pnpm create @vipierozan99/solid-native <dir>` makes an app.
 </Aside>
 
 ## What works on Android
@@ -45,16 +45,16 @@ import { Aside, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
 | Package | What it is |
 |---|---|
-| `@solid-native/renderer` | Solid universal renderer over `nativeFabricUIManager`: host-node mirror, one commit per task, event routing, JSX types. |
-| `@solid-native/core` | `View`, `Text`, `Pressable`, `ScrollView`, `TextInput`, `List` and the [component kit](guide/components/); `StyleSheet` and [styling](guide/styling/). |
-| `@solid-native/animated` | [UI-thread values](guide/animated/), animations, the keyboard, and [transitions](guide/transitions/). |
-| `@solid-native/gestures` | [Gestures](guide/gestures/) on react-native-gesture-handler's native recognizers. |
-| `@solid-native/navigation` | [Native stack, tabs and drawer](guide/navigation/) on react-native-screens. |
-| `@solid-native/bottom-sheet` | A [bottom sheet](guide/bottom-sheet/) on gestures and animated. |
-| `@solid-native/svg`, `@solid-native/skia` | [SVG](guide/svg/) and [Skia](guide/skia/) as Solid components. |
-| `@solid-native/testing` | [Unit tests for apps](guide/testing/): a Vitest plugin and a Testing Library API. |
-| `@solid-native/expo` | Expo's runtime without React, a config plugin, Expo modules' views as Solid components. |
-| `@solid-native/metro-config`, `@solid-native/babel-preset`, `create-solid-native` | Metro config, the Babel preset, and the [app generator](guide/dx/). |
+| `@vipierozan99/solid-native-renderer` | Solid universal renderer over `nativeFabricUIManager`: host-node mirror, one commit per task, event routing, JSX types. |
+| `@vipierozan99/solid-native-core` | `View`, `Text`, `Pressable`, `ScrollView`, `TextInput`, `List` and the [component kit](guide/components/); `StyleSheet` and [styling](guide/styling/). |
+| `@vipierozan99/solid-native-animated` | [UI-thread values](guide/animated/), animations, the keyboard, and [transitions](guide/transitions/). |
+| `@vipierozan99/solid-native-gestures` | [Gestures](guide/gestures/) on react-native-gesture-handler's native recognizers. |
+| `@vipierozan99/solid-native-navigation` | [Native stack, tabs and drawer](guide/navigation/) on react-native-screens. |
+| `@vipierozan99/solid-native-bottom-sheet` | A [bottom sheet](guide/bottom-sheet/) on gestures and animated. |
+| `@vipierozan99/solid-native-svg`, `@vipierozan99/solid-native-skia` | [SVG](guide/svg/) and [Skia](guide/skia/) as Solid components. |
+| `@vipierozan99/solid-native-testing` | [Unit tests for apps](guide/testing/): a Vitest plugin and a Testing Library API. |
+| `@vipierozan99/solid-native-expo` | Expo's runtime without React, a config plugin, Expo modules' views as Solid components. |
+| `@vipierozan99/solid-native-metro-config`, `@vipierozan99/solid-native-babel-preset`, `@vipierozan99/create-solid-native` | Metro config, the Babel preset, and the [app generator](guide/dx/). |
 
 ## Where to go next
 

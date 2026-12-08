@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { render } from "@solid-native/renderer";
-import { FakeFabric, nextCommit, setColorScheme, setDimensions } from "@solid-native/renderer/testing";
-import { colorScheme, fontScale, Text, View, windowDimensions } from "@solid-native/core";
+import { render } from "@vipierozan99/solid-native-renderer";
+import { FakeFabric, nextCommit, setColorScheme, setDimensions } from "@vipierozan99/solid-native-renderer/testing";
+import { colorScheme, fontScale, Text, View, windowDimensions } from "@vipierozan99/solid-native-core";
 
 const ROOT = 41;
 let fabric: FakeFabric;

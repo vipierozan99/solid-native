@@ -1,8 +1,8 @@
 import { createSignal, flush, Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { render } from "@solid-native/renderer";
-import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
-import { ScrollView, View } from "@solid-native/core";
+import { render } from "@vipierozan99/solid-native-renderer";
+import { FakeFabric, nextCommit } from "@vipierozan99/solid-native-renderer/testing";
+import { ScrollView, View } from "@vipierozan99/solid-native-core";
 import { createScrollOffset, createUIMemo, createUIRef, createUIValue, toJS, type UIRef, type UIValue } from "../src/core";
 import { dispatchCommand, measure, scrollTo } from "../src/refs";
 import { installTestUIThread, type TestUIThread } from "../src/testing";

@@ -1,13 +1,13 @@
 # List: a recycling list
 
-M5 (docs/architecture.md §13). `List` and `SectionList` are in `@solid-native/core` (`src/list.tsx`, `src/section-list.tsx`). It's plain Solid on
+M5 (docs/architecture.md §13). `List` and `SectionList` are in `@vipierozan99/solid-native-core` (`src/list.tsx`, `src/section-list.tsx`). It's plain Solid on
 top of `ScrollView` and `View`, with no native code, so it isn't tied to a platform. It has
 been checked on the Android emulator; iOS isn't built.
 
 ## API
 
 ```tsx
-import { List, type ListHandle } from "@solid-native/core";
+import { List, type ListHandle } from "@vipierozan99/solid-native-core";
 
 let list!: ListHandle;
 <List

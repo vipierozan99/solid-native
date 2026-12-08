@@ -1,5 +1,5 @@
 import { createContext, createSignal, onCleanup, useContext, type Accessor } from "solid-js";
-import { Linking } from "@solid-native/core";
+import { Linking } from "@vipierozan99/solid-native-core";
 
 /**
  * Deep links (docs/navigation.md, "Deep links"): a navigator with a `linking` config turns a URL

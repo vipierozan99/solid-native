@@ -1,13 +1,13 @@
 # Navigation
 
-`@solid-native/navigation` is a native stack, native bottom tabs ("Tabs") and a drawer
+`@vipierozan99/solid-native-navigation` is a native stack, native bottom tabs ("Tabs") and a drawer
 ("Drawer"), with deep links for all three ("Deep links"). In the stack, each screen is a native screen of
 react-native-screens (a fragment under a Material toolbar on Android, a `UINavigationController`
 entry on iOS), so transitions, the header and Back are the platform's. The demo is the example's
 "Native stack" (`--es screen stack`).
 
 ```tsx
-import { Stack, useNavigation } from "@solid-native/navigation";
+import { Stack, useNavigation } from "@vipierozan99/solid-native-navigation";
 
 type Routes = { inbox: undefined; message: { id: number } };
 
@@ -88,7 +88,7 @@ filters the inbox, and a star toggle in the message's header (e2e/header.e2e.ts)
 "Native tabs" (`--es screen tabs`).
 
 ```tsx
-import { Tabs, useTabs } from "@solid-native/navigation";
+import { Tabs, useTabs } from "@vipierozan99/solid-native-navigation";
 
 type TabNames = { home: undefined; inbox: undefined; settings: undefined };
 
@@ -131,14 +131,14 @@ const tabs = useTabs<TabNames>(); // tabs.selected(), tabs.select("settings"), t
 
 ## Drawer
 
-`Drawer` (`@solid-native/navigation/drawer`) is React Navigation's drawer: a panel that slides in
+`Drawer` (`@vipierozan99/solid-native-navigation/drawer`) is React Navigation's drawer: a panel that slides in
 from the side over the screens (or pushes them), opened by a swipe from the edge, `open()` or
-`toggle()`. It is JS, on @solid-native/gestures and @solid-native/animated (optional peers of the
+`toggle()`. It is JS, on @vipierozan99/solid-native-gestures and @vipierozan99/solid-native-animated (optional peers of the
 package, needed only for this entry point): the panel follows the finger and springs on the UI
 thread, so it keeps up while JS is busy. The demo is the example's "Drawer" (`--es screen drawer`).
 
 ```tsx
-import { Drawer, useDrawer } from "@solid-native/navigation/drawer";
+import { Drawer, useDrawer } from "@vipierozan99/solid-native-navigation/drawer";
 
 type Routes = { inbox: undefined; starred: undefined; settings: undefined };
 
@@ -238,7 +238,7 @@ and restores them when it's given that JSON back, as React Navigation's containe
 `initialState` and `onStateChange`:
 
 ```tsx
-import { NavigationContainer, type NavigationState } from "@solid-native/navigation";
+import { NavigationContainer, type NavigationState } from "@vipierozan99/solid-native-navigation";
 
 const saved = await load(); // the app's storage: MMKV, a file, AsyncStorage
 <NavigationContainer initialState={saved} onStateChange={(state) => store(state)}>
@@ -323,7 +323,7 @@ Not built (CLAUDE.md). What would need work:
 
 ## Setup
 
-The app depends on `react-native-screens` (4.31, for RN 0.88) and `@solid-native/navigation`.
+The app depends on `react-native-screens` (4.31, for RN 0.88) and `@vipierozan99/solid-native-navigation`.
 Autolinking builds the native side. On Android, MainActivity sets react-native-screens' fragment
 factory before `super.onCreate`, as its README says: Android would otherwise restore the
 screens' fragments after the process dies, without the JS that owns them, and crash.

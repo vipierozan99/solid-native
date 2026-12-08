@@ -39,7 +39,7 @@ export class FakeFabric implements FabricUIManager {
   install(): this {
     const g = globalThis as { nativeFabricUIManager?: FabricUIManager; nativeModuleProxy?: Record<string, unknown> };
     g.nativeFabricUIManager = this;
-    // Other fakes (RNGH's, @solid-native/gestures/testing) stay installed.
+    // Other fakes (RNGH's, @vipierozan99/solid-native-gestures/testing) stay installed.
     g.nativeModuleProxy = { ...g.nativeModuleProxy, SolidNative: this.solidNative };
     return this;
   }
@@ -225,7 +225,7 @@ const ZERO_LAYOUT: Layout = { x: 0, y: 0, width: 0, height: 0, pageX: 0, pageY: 
 
 export type JSONNode = string | { type: string; props: RawProps; children: JSONNode[] };
 
-/** What @solid-native/gestures' surface wrapper commits around the app: the root view, then its gesture host. */
+/** What @vipierozan99/solid-native-gestures' surface wrapper commits around the app: the root view, then its gesture host. */
 const SURFACE_WRAPPER = ["RNGestureHandlerRootView", "RNGestureHandlerDetector"];
 
 function toJSON(node: FakeNode): JSONNode {

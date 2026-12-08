@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@solid-native/renderer";
-import { FakeFabric, type FakeNode } from "@solid-native/renderer/testing";
-import { FakeGestureHandler } from "@solid-native/gestures/testing";
+import { render } from "@vipierozan99/solid-native-renderer";
+import { FakeFabric, type FakeNode } from "@vipierozan99/solid-native-renderer/testing";
+import { FakeGestureHandler } from "@vipierozan99/solid-native-gestures/testing";
 import { App, ASYNC_DELAY_MS } from "../src/App";
 
 const ROOT = 1;

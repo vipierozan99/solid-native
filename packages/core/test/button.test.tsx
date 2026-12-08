@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSignal } from "solid-js";
-import { render } from "@solid-native/renderer";
-import { FakeFabric, SoundManager } from "@solid-native/renderer/testing";
-import { Button } from "@solid-native/core";
-import { FakeGestureHandler, State, TouchEventType } from "@solid-native/gestures/testing";
+import { render } from "@vipierozan99/solid-native-renderer";
+import { FakeFabric, SoundManager } from "@vipierozan99/solid-native-renderer/testing";
+import { Button } from "@vipierozan99/solid-native-core";
+import { FakeGestureHandler, State, TouchEventType } from "@vipierozan99/solid-native-gestures/testing";
 
 const ROOT = 21;
 const LAYOUT = { x: 0, y: 0, width: 100, height: 40, pageX: 0, pageY: 0 };

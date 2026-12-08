@@ -1,6 +1,6 @@
 import resolveAssetSource from "react-native/Libraries/Image/resolveAssetSource";
 import { getOwner, type Owner } from "solid-js";
-import { createElement, devWarn, registerViewProps, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
+import { createElement, devWarn, registerViewProps, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
 import { forward } from "./forward";
 import { applyProps, type Style, type ViewProps } from "./index";
 import type { ImageStyle, StyleProp, TextStyle } from "./style";

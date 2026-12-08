@@ -89,8 +89,8 @@ the screen frozen as it was.
 - The store posts the frames to Metro's `/symbolicate` (RN's `symbolicateStackTrace`, which
   `setup.ts` installs in dev), as LogBox does. Metro returns source positions and a code frame:
   the source around the first frame that isn't collapsed.
-- `@solid-native/metro-config` collapses framework frames: anything under `node_modules`, and
-  every `@solid-native` package wherever it lives (`packages/*` in this repo; the nearest
+- `@vipierozan99/solid-native-metro-config` collapses framework frames: anything under `node_modules`, and
+  every Solid Native package wherever it lives (`packages/*` in this repo; the nearest
   `package.json` with a name says which package a file is in). So the code frame
   and the stack start at the app's code. "Show N framework frames" lists the rest.
 - Paths are shown relative to the project root: what precedes `node_modules` in a framework
@@ -104,7 +104,7 @@ the screen frozen as it was.
 - In an app made by `create-solid-native`: a throw on `App`'s first line showed `src/App.tsx`'s
   code frame and `App (src/App.tsx:10:41)`, with 48 framework frames folded. A throw in a
   `setTimeout` from a tap handler showed as "Uncaught error" with its code frame. The first case
-  needs the surface to load `@solid-native/core` itself (`surface.ts`): the app threw before it
+  needs the surface to load `@vipierozan99/solid-native-core` itself (`surface.ts`): the app threw before it
   loaded core, which registers the overlay.
 - A throw in `ListDemo`'s body showed as "Render error" with its stack, and Solid didn't halt.
   Saving the fix rendered the screen again.
@@ -145,7 +145,7 @@ the first time one of its exports is used, often inside a component's body. Its 
 then ran under that component's owner: a module-level `createMemo` or UI value was disposed when
 that component went away, and stopped updating with no error. On the web, ES modules run before
 the app renders, so Solid has no such case. The fix runs every module's factory with no owner:
-- `@solid-native/metro-config` adds a polyfill, `module-owner.js`, that wraps Metro's define
+- `@vipierozan99/solid-native-metro-config` adds a polyfill, `module-owner.js`, that wraps Metro's define
   (`__d`), so each factory runs through `global.__solidNativeRunModule` once it exists.
 - The renderer's setup installs that function (`module-scope.ts`): `runWithOwner(null, ...)`,
   which also stops tracking. It holds Solid's `runWithOwner` from the start: loaded lazily, Solid
@@ -169,37 +169,44 @@ there after JS drops their handles. Not done.
 ## New app
 
 `templates/app` is a starter app: a counter and a box sprung on the UI thread, with an Android
-project (no iOS yet). `create-solid-native` copies it:
+project (no iOS yet). `@vipierozan99/create-solid-native` copies it:
 
 ```sh
-node packages/create-solid-native/index.mjs ~/code/my-app --name MyApp --package com.example.myapp
+pnpm create @vipierozan99/solid-native ~/code/my-app --name MyApp --package com.example.myapp
 cd ~/code/my-app && pnpm install && pnpm start   # and, in another terminal: pnpm android
 ```
+
+From a checkout of this repo, `node packages/create-solid-native/index.mjs` takes the same
+arguments.
 
 `--name` defaults to the folder's name in PascalCase, `--package` to `com.<name>`. It renames
 the app, its Android application id and its Kotlin package.
 
-**Where the app goes.**
-- **In this repo** (`apps/<dir>`): the app uses the workspace packages, like the example. Run
-  `pnpm install` at the root.
-- **Anywhere else:** the `@solid-native` packages aren't published, so the CLI packs them from
-  the checkout into the app's `vendor/` and depends on the tarballs (`file:./vendor/…tgz`).
+**Where the packages come from.**
+- **From npm** (the CLI installed by `pnpm create`): the app depends on the packages of the
+  CLI's own version, all published together. Its prepack copies `templates/` into it.
+- **From a checkout, in this repo** (`apps/<dir>`): the app uses the workspace packages, like
+  the example. Run `pnpm install` at the root.
+- **From a checkout, anywhere else:** the CLI packs the packages from the checkout into the
+  app's `vendor/` and depends on the tarballs (`file:./vendor/…tgz`), so the app runs the
+  checkout's code, published or not (the Expo CI job builds one this way).
   `link:`s don't work: Metro doesn't follow them out of the app, and they bring the repo's
   solid-js as a second copy. The app gets its own node_modules in pnpm's hoisted layout, which
   the Gradle paths assume (`nodeLinker: hoisted` in `pnpm-workspace.yaml` for pnpm 11,
-  `node-linker=hoisted` in `.npmrc` for older ones). To take newer packages, run the CLI again
-  in a scratch folder, copy its `vendor/`, and reinstall without the lockfile: pnpm keeps a
-  `file:` tarball it has seen under the same version.
+  `node-linker=hoisted` in `.npmrc` for older ones), whichever way it got its packages. To take
+  a checkout's newer packages, run the CLI again in a scratch folder, copy its `vendor/`, and
+  reinstall without the lockfile: pnpm keeps a `file:` tarball it has seen under the same
+  version.
 
 **The config it uses.** Two packages hold what the example's configs used to:
-- `@solid-native/metro-config`: `withSolidNative(config, { root?, devtools? })` runs the renderer's setup
+- `@vipierozan99/solid-native-metro-config`: `withSolidNative(config, { root?, devtools? })` runs the renderer's setup
   before the entry instead of RN's InitializeCore, resolves LogBox to the renderer's stub, and
   gives libraries a React-free `react-native` (see "Libraries" below). `root` is for a monorepo; `devtools: false` leaves RN DevTools as RN
   ships it, without the Elements tab (docs/devtools.md).
-- `@solid-native/babel-preset`: RN's preset without its React JSX transforms, Solid's JSX
-  compiler (universal, targeting `@solid-native/renderer`) for the app's files and the
-  `@solid-native` packages' (they ship TypeScript source), `process.env.EXPO_OS` inlined, the
-  worklet plugins when `@solid-native/animated` is installed, and `static-styles.cjs`, which
+- `@vipierozan99/solid-native-babel-preset`: RN's preset without its React JSX transforms, Solid's JSX
+  compiler (universal, targeting `@vipierozan99/solid-native-renderer`) for the app's files and the
+  Solid Native packages' (they ship TypeScript source), `process.env.EXPO_OS` inlined, the
+  worklet plugins when `@vipierozan99/solid-native-animated` is installed, and `static-styles.cjs`, which
   makes a `StyleSheet.create` sheet's styles static in JSX (docs/styling.md).
 
 **Lint.** `npm run lint` runs ESLint with `eslint-plugin-solid`'s Solid 2 config
@@ -209,7 +216,7 @@ Off: the plugin's web-only rules (CSS names and units in `style`, HTML nesting).
 as a tracked scope. On the example app it gives 59 warnings and no errors: launch arguments
 read once on purpose, and one-shot timers started from props.
 
-**Tests.** `npm test` runs Vitest with `@solid-native/testing`: one test to start from,
+**Tests.** `npm test` runs Vitest with `@vipierozan99/solid-native-testing`: one test to start from,
 `test/App.test.tsx` (docs/testing.md, "Testing an app").
 
 **Render errors in release.** `App.tsx` wraps the app in `CrashScreen`: in release builds an
@@ -225,7 +232,7 @@ screen in a library, and it would hide crashes from crash reporters that count t
 installed, built and ran. A tap sprang the box, an edit to `App.tsx` applied without a reload, a
 throw in `App` showed the overlay, and saving the fix rendered the app again.
 
-**Not done.** iOS; publishing the packages to npm, which would replace `vendor/`. On Expo:
+**Not done.** iOS. On Expo:
 "Expo" below.
 
 ## Libraries
@@ -233,7 +240,7 @@ throw in `App` showed the overlay, and saving the fix rendered the app again.
 RN libraries import the `react-native` package for its imperative APIs (`Platform`,
 `NativeModules`, `TurboModuleRegistry`, `NativeEventEmitter`, …). Its index can load all of RN,
 so Metro bundles all of it: React, its renderer, and RN's components, whose JSX our Babel setup
-doesn't compile (Hermes then rejects the bundle). `@solid-native/metro-config` resolves
+doesn't compile (Hermes then rejects the bundle). `@vipierozan99/solid-native-metro-config` resolves
 `react-native` (and `react-native/unstable-internals-do-not-use`), imported from anywhere but RN
 itself, to `react-native-without-react.js`: the index's APIs that don't need React. A React
 API (`View`, `Image` as a component, `findNodeHandle`, `requireNativeComponent`) reads as
@@ -247,7 +254,7 @@ more in the example's release bundle than the worklets-only shim it replaced.
 
 A library's native view is a Fabric component: the app links its native code (autolinking),
 and JS creates it by name. Its React wrapper can't be used (it's React), but the view can,
-with `nativeComponent` from `@solid-native/core`:
+with `nativeComponent` from `@vipierozan99/solid-native-core`:
 
 ```tsx
 const Blur = nativeComponent<{ blurAmount?: number; overlayColor?: string; onBlurEnd?: () => void }>(
@@ -263,7 +270,7 @@ and `bubblingEvents` for events the spec types `BubblingEventHandler` (others ar
 native's `topFoo` calls `onFoo`). A `ref` gets the host node: `node.dispatchCommand(name, args)`
 for the spec's commands, `node.measure` for layout. Whatever else the wrapper does in JS
 (defaults, a composition of several views, state) is the app's to redo, as
-`@solid-native/navigation` does for react-native-screens (docs/navigation.md). An Expo
+`@vipierozan99/solid-native-navigation` does for react-native-screens (docs/navigation.md). An Expo
 module's view has its own helper, `requireNativeView` ("Expo" below).
 
 ## Expo
@@ -272,19 +279,20 @@ An app can use Expo's tooling, and Expo's modules whose JS API is imperative (no
 hooks). Checked on the emulator with Expo SDK 58, which pins RN 0.88.1 and React 19.3.0 like this
 repo: an app made by `create-solid-native`, with `expo prebuild` in place of `android/`.
 
-**New app.** `node packages/create-solid-native/index.mjs <dir> --expo`, outside this repo
-(Expo would otherwise be installed into the workspace), then in the app `pnpm install`,
+**New app.** `pnpm create @vipierozan99/solid-native <dir> --expo` (or the checkout's
+`node packages/create-solid-native/index.mjs <dir> --expo`, outside this repo, since Expo would
+otherwise be installed into the workspace), then in the app `pnpm install`,
 `pnpm prebuild` (`expo prebuild -p android`: makes `android/`) and `pnpm android`. It's
 `templates/app` without `android/`, with `templates/expo` over it:
-- `expo@~58.1.1` and `@solid-native/expo` added, packed into `vendor/` with the other packages;
-  RN's CLI removed. `@solid-native/expo` uses the app's `expo` without declaring it as a peer
+- `expo@~58.1.1` and `@vipierozan99/solid-native-expo` added, from npm or `vendor/` like the other packages;
+  RN's CLI removed. `@vipierozan99/solid-native-expo` uses the app's `expo` without declaring it as a peer
   (pnpm would install Expo into this workspace).
 - `app.json`: an `expo` object with the name, slug, `android.package`, and
-  `"plugins": ["@solid-native/expo"]`.
+  `"plugins": ["@vipierozan99/solid-native-expo"]`.
 - `metro.config.js`: `withSolidNative(getDefaultConfig(__dirname))` with `getDefaultConfig`
   from `expo/metro-config`. Expo's dev host asks Metro for `.expo/.virtual-metro-entry`, which
   only Expo's config serves.
-- `index.js`: `import '@solid-native/expo/runtime'` after the renderer's setup, and
+- `index.js`: `import '@vipierozan99/solid-native-expo/runtime'` after the renderer's setup, and
   `registerApp('main', App)`: Expo's `MainActivity` runs "main".
 - Scripts set `EXPO_NO_TYPESCRIPT_SETUP=1`, which stops `expo start` from asking for
   `@types/react`. `android/`, `ios/` and `.expo/` are git-ignored: prebuild makes them.
@@ -297,9 +305,9 @@ plugin's lines in `MainApplication.kt`, and makes Expo's release bundle, which f
 Metro warning. A Gradle build of the app, much longer, runs weekly, by hand, and when a change
 moves the Expo, RN or React version.
 
-**`@solid-native/expo`.**
+**`@vipierozan99/solid-native-expo`.**
 - The config plugin (`app.plugin.js`) adds the two feature-flag overrides
-  `@solid-native/animated` needs to the generated `MainApplication.kt`, as `templates/app` has
+  `@vipierozan99/solid-native-animated` needs to the generated `MainApplication.kt`, as `templates/app` has
   them by hand. Running prebuild again doesn't add them twice. Expo's autolinking finds our
   native modules on its own: they declare them in `react-native.config.js` (Expo reads `.js`
   and `.ts`, not `.cjs`).
@@ -321,7 +329,7 @@ moves the Expo, RN or React version.
   React's renderer stays out. React's core package comes in with `expo-modules-core`, whose
   hooks and native-view adapter import it; nothing calls it.
 
-**Native views** (`@solid-native/expo/views`): `requireNativeView(moduleName, viewName?)` is
+**Native views** (`@vipierozan99/solid-native-expo/views`): `requireNativeView(moduleName, viewName?)` is
 a Solid component over an Expo module's native view, as `requireNativeView` from
 `expo-modules-core` is for React. It names the Fabric component as Expo registers it
 (`ViewManagerAdapter_<module>[_<view>][_<app id>]`), takes the view's events from Expo's view
@@ -335,7 +343,7 @@ module's React wrapper may convert props in JS first; an app using the view does
   `startAnimating`.
 
 ```tsx
-import { requireNativeView } from "@solid-native/expo/views";
+import { requireNativeView } from "@vipierozan99/solid-native-expo/views";
 const Image = requireNativeView<{ source: unknown; contentFit?: string; onLoad?: (e) => void }, { startAnimating(): Promise<void> }>("ExpoImage");
 <Image source={[{ uri, width: 300, height: 200 }]} contentFit="cover" onLoad={…} ref={(image) => image.startAnimating()} />
 ```

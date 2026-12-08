@@ -1,4 +1,4 @@
-import type { FakeFabric, FakeNode } from "@solid-native/renderer/testing";
+import type { FakeFabric, FakeNode } from "@vipierozan99/solid-native-renderer/testing";
 import { State, TouchEventType, type TouchData } from "./events";
 import { flatten, type AnyGesture } from "./gesture";
 import { flushOperations, resetGestureModule, type GestureHandlerModule, type GestureRelations } from "./native";

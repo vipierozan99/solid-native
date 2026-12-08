@@ -2,9 +2,9 @@ import { ReanimatedRecorder } from "@shopify/react-native-skia/lib/module/sksg/R
 import { visit } from "@shopify/react-native-skia/lib/module/sksg/Recorder/Visitor";
 import { SkiaViewNativeId } from "@shopify/react-native-skia/lib/module/views/SkiaViewNativeId";
 import type { Skia as SkiaApiType, SkImage, SkRect } from "@shopify/react-native-skia/lib/module/skia/types";
-import { createUIEffect, createUIValue, runOnUISync, type UIValue } from "@solid-native/animated";
-import type { ViewProps } from "@solid-native/core";
-import { createElement, effect, setProp, type HostNode, type JSX } from "@solid-native/renderer";
+import { createUIEffect, createUIValue, runOnUISync, type UIValue } from "@vipierozan99/solid-native-animated";
+import type { ViewProps } from "@vipierozan99/solid-native-core";
+import { createElement, effect, setProp, type HostNode, type JSX } from "@vipierozan99/solid-native-renderer";
 import { children as resolveChildren, untrack } from "solid-js";
 import { Scene, type SceneNode } from "./scene";
 

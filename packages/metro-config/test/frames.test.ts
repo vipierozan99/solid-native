@@ -20,13 +20,13 @@ function tree(files: Record<string, object>): string {
 describe("which stack frames the dev overlay collapses", () => {
   const root = tree({
     "package.json": { name: "my-app" },
-    "packages/gestures/package.json": { name: "@solid-native/gestures" },
+    "packages/gestures/package.json": { name: "@vipierozan99/solid-native-gestures" },
     "packages/gestures/src/esm/package.json": { type: "module" },
     "packages/other/package.json": { name: "other-lib" },
   });
   const at = (file: string) => path.join(root, file);
 
-  it("collapses every @solid-native package, wherever it lives", () => {
+  it("collapses every Solid Native package, wherever it lives", () => {
     expect(isFramework(at("packages/gestures/src/gesture.ts"))).toBe(true);
   });
 

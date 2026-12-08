@@ -1,4 +1,4 @@
-import { createElement, registerEventTypes, registerViewProps, type HostNode, type JSX, type PhasedEventType } from "@solid-native/renderer";
+import { createElement, registerEventTypes, registerViewProps, type HostNode, type JSX, type PhasedEventType } from "@vipierozan99/solid-native-renderer";
 import { applyProps, type ViewProps } from "./index";
 
 /** What JS needs to know about a native component beyond its name: its RN view config, in short. */

@@ -1,6 +1,6 @@
 import { $PROXY, untrack } from "solid-js";
 import Platform from "react-native/Libraries/Utilities/Platform";
-import { createNativeGesture, GestureDetector, InterceptingGestureDetector, type NativeGesture } from "@solid-native/gestures";
+import { createNativeGesture, GestureDetector, InterceptingGestureDetector, type NativeGesture } from "@vipierozan99/solid-native-gestures";
 import { createKeyboardTaps, KeyboardTapsContext, type KeyboardShouldPersistTaps } from "./keyboard-taps";
 import { Keyboard, trackKeyboard } from "./keyboard";
 import {
@@ -17,12 +17,12 @@ import {
   type HostNode,
   type JSX,
   type NativeSyntheticEvent,
-} from "@solid-native/renderer";
+} from "@vipierozan99/solid-native-renderer";
 
 declare const __DEV__: boolean | undefined;
 const dev = typeof __DEV__ !== "undefined" && __DEV__;
 
-export type { NativeSyntheticEvent } from "@solid-native/renderer";
+export type { NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
 
 import type { StyleProp, ViewStyle } from "./style";
 
@@ -39,13 +39,13 @@ export interface ViewProps extends AccessibilityProps {
   onTouchMove?: (event: NativeSyntheticEvent) => void;
   onTouchEnd?: (event: NativeSyntheticEvent) => void;
   onTouchCancel?: (event: NativeSyntheticEvent) => void;
-  /** Animates the view in when it's inserted (`FadeIn`, ... from @solid-native/animated; docs/transitions.md). */
+  /** Animates the view in when it's inserted (`FadeIn`, ... from @vipierozan99/solid-native-animated; docs/transitions.md). */
   entering?: EnterHandler;
   /** Animates the view out when it's removed; it stays mounted until the animation ends (`FadeOut`, ...). */
   exiting?: ExitHandler;
-  /** Animates the view's frame changes (`LinearTransition`, ... from @solid-native/animated). */
+  /** Animates the view's frame changes (`LinearTransition`, ... from @vipierozan99/solid-native-animated). */
   layout?: unknown;
-  /** A view mounted while another with the same tag is on screen flies from it (@solid-native/animated). */
+  /** A view mounted while another with the same tag is on screen flies from it (@vipierozan99/solid-native-animated). */
   sharedTransitionTag?: string;
   /** The shared transition's timing (`SharedTransition`, a `LinearTransition` variant). */
   sharedTransitionStyle?: unknown;
@@ -343,7 +343,7 @@ export {
 trackKeyboard();
 
 // The dev error overlay (docs/dx.md), drawn over every surface in debug builds.
-import { setDevOverlay } from "@solid-native/renderer";
+import { setDevOverlay } from "@vipierozan99/solid-native-renderer";
 import { DevOverlay } from "./dev-overlay";
 
 if (dev) setDevOverlay(DevOverlay);

@@ -1,5 +1,5 @@
 import { createSignal, Match, Switch, untrack } from "solid-js";
-import { List, SectionList, Text, View, type ListHandle } from "@solid-native/core";
+import { List, SectionList, Text, View, type ListHandle } from "@vipierozan99/solid-native-core";
 import { Button, Row, styles, useScreenTop } from "./App";
 
 type Mode = "sections" | "grid" | "horizontal" | "chat" | "feed";

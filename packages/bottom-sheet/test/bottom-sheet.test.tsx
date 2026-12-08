@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { render } from "@solid-native/renderer";
-import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
-import { installTestUIThread, type TestUIThread } from "@solid-native/animated/testing";
-import { Text } from "@solid-native/core";
-import { BottomSheet, type BottomSheetHandle } from "@solid-native/bottom-sheet";
+import { render } from "@vipierozan99/solid-native-renderer";
+import { FakeFabric, nextCommit } from "@vipierozan99/solid-native-renderer/testing";
+import { installTestUIThread, type TestUIThread } from "@vipierozan99/solid-native-animated/testing";
+import { Text } from "@vipierozan99/solid-native-core";
+import { BottomSheet, type BottomSheetHandle } from "@vipierozan99/solid-native-bottom-sheet";
 
 const ROOT = 51;
 let fabric: FakeFabric;

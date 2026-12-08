@@ -1,9 +1,9 @@
 import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { registerEventTypes, render, type HostNode, type NativeSyntheticEvent } from "@solid-native/renderer";
-import { FakeFabric, nextCommit, type FakeNode } from "@solid-native/renderer/testing";
-import { Text, View } from "@solid-native/core";
-import { allowDiagnostics } from "@solid-native/testing";
+import { registerEventTypes, render, type HostNode, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
+import { FakeFabric, nextCommit, type FakeNode } from "@vipierozan99/solid-native-renderer/testing";
+import { Text, View } from "@vipierozan99/solid-native-core";
+import { allowDiagnostics } from "@vipierozan99/solid-native-testing";
 
 const ROOT = 11;
 let fabric: FakeFabric;

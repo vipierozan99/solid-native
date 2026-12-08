@@ -4,7 +4,7 @@ import { hostOps, isUIValue, liveRoots, RAW_TEXT, setDevtoolsHook, type HostNode
 
 /**
  * The app's side of the Elements tab in RN DevTools (docs/devtools.md). Dev builds install it
- * as `globalThis.__SOLID_NATIVE_DEVTOOLS__`; @solid-native/metro-config's inspector handler
+ * as `globalThis.__SOLID_NATIVE_DEVTOOLS__`; @vipierozan99/solid-native-metro-config's inspector handler
  * calls it with `Runtime.evaluate` to answer the tab's DOM, CSS and Overlay requests, and it
  * reports tree changes back through a binding the handler adds (`Runtime.addBinding`), as
  * the DOM domain's events.
@@ -70,7 +70,7 @@ const isText = (node: HostNode) => node.viewName === RAW_TEXT;
 const shownChildren = (node: HostNode) => node.children.filter((c) => !c.virtual && !own.has(c));
 
 /**
- * What every surface renders inside (`setSurfaceWrapper`): @solid-native/gestures' root view,
+ * What every surface renders inside (`setSurfaceWrapper`): @vipierozan99/solid-native-gestures' root view,
  * then its gesture host. The tree leaves it out, as it does the devtools' own views: a surface
  * shows the app. Detectors the app makes stay in: they're its own host nodes.
  */

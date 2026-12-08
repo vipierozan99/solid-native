@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { PROTOCOL_FILES } from "./protocol-hashes";
 
 /**
- * @solid-native/gestures speaks RNGH's internal JS-to-native protocol (docs/gestures.md,
+ * @vipierozan99/solid-native-gestures speaks RNGH's internal JS-to-native protocol (docs/gestures.md,
  * decision 1): its turbo module and host component specs, its states, its per-gesture native
  * config keys, its event state machine and its relation rules. These are the RNGH files that
  * define them, as of 3.5.1. When an upgrade changes one, this fails: read the diff, update

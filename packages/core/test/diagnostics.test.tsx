@@ -1,6 +1,6 @@
 import { createSignal, flush, OBSERVE } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { allowDiagnostics, fireEvent, render, screen } from "@solid-native/testing";
+import { allowDiagnostics, fireEvent, render, screen } from "@vipierozan99/solid-native-testing";
 import { Image, Pressable, Text, View } from "../src/index";
 
 afterEach(() => vi.restoreAllMocks());

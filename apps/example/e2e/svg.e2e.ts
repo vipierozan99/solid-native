@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { App } from "./driver/app";
 import { hex } from "./driver/image";
 
-// SVG (SvgDemo.tsx, docs/svg.md): @solid-native/svg's components draw with react-native-svg's
+// SVG (SvgDemo.tsx, docs/svg.md): @vipierozan99/solid-native-svg's components draw with react-native-svg's
 // native views, and a UI value in strokeDashoffset fills a ring on the UI thread. Checked by
 // the colors drawn.
 

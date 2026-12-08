@@ -8,7 +8,7 @@ declare const __DEV__: boolean | undefined;
  *
  * Metro's inline requires load a module the first time one of its exports is used, often while
  * a component renders. Its top-level code then ran under that component's owner: a module-level
- * `createMemo` or UI value was disposed when that component went away. @solid-native/metro-config
+ * `createMemo` or UI value was disposed when that component went away. @vipierozan99/solid-native-metro-config
  * wraps each module's factory to run through the function this installs, which runs it with no
  * owner and no tracking, as an ES module evaluated before the app would be.
  */

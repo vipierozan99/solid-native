@@ -1,5 +1,5 @@
-import { createUIMemo, processColorUI } from "@solid-native/animated";
-import { isUIValue } from "@solid-native/renderer";
+import { createUIMemo, processColorUI } from "@vipierozan99/solid-native-animated";
+import { isUIValue } from "@vipierozan99/solid-native-renderer";
 import { getOwner, runWithOwner, type Owner } from "solid-js";
 import type { Props } from "./extract";
 
@@ -60,7 +60,7 @@ export function withUIMemos<T>(memos: UIMemos, fn: () => T): T {
 }
 
 function memos(): UIMemos {
-  if (!current) throw new Error("@solid-native/svg: a UI value in a prop outside an SVG element.");
+  if (!current) throw new Error("@vipierozan99/solid-native-svg: a UI value in a prop outside an SVG element.");
   return current;
 }
 

@@ -15,3 +15,6 @@ templates/*/android/local.properties
 .claude/
 .serena/
 apps/example/e2e/.output/
+
+# create-solid-native: the copy of templates/ its prepack makes
+packages/create-solid-native/templates/

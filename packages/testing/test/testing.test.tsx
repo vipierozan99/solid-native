@@ -1,8 +1,8 @@
 import { createSignal, For, Show } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
-import { Button, Pressable, ScrollView, Switch, Text, TextInput, View } from "@solid-native/core";
-import { createUIValue, withTiming } from "@solid-native/animated";
-import { act, fireEvent, getUIThread, render, screen, waitFor } from "@solid-native/testing";
+import { Button, Pressable, ScrollView, Switch, Text, TextInput, View } from "@vipierozan99/solid-native-core";
+import { createUIValue, withTiming } from "@vipierozan99/solid-native-animated";
+import { act, fireEvent, getUIThread, render, screen, waitFor } from "@vipierozan99/solid-native-testing";
 
 function Counter() {
   const [count, setCount] = createSignal(0);

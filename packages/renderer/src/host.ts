@@ -191,7 +191,7 @@ export interface TransitionLayers {
 /**
  * Each surface's transition overlay, made on first use: a view over the whole surface, always
  * its last child, that draws above everything and takes no touches. Native layout transitions
- * lift views flying across parents into it (@solid-native/animated).
+ * lift views flying across parents into it (@vipierozan99/solid-native-animated).
  */
 export function surfaceOverlays(): HostNode[] {
   return [...roots].map(overlayOf);
@@ -267,7 +267,7 @@ export function beforeCommit(callback: () => void): void {
  * Runs `callback` with `node`'s ShadowNode once the node exists natively: now if it does, else
  * right after `createNode` in the commit that makes it, before that commit completes. For native
  * state a package keeps by the node's ShadowNodeFamily (layout transitions,
- * @solid-native/animated), which every later clone shares.
+ * @vipierozan99/solid-native-animated), which every later clone shares.
  * @internal
  */
 export function whenCreated(node: HostNode, callback: (shadow: ShadowNode) => void): void {
@@ -277,7 +277,7 @@ export function whenCreated(node: HostNode, callback: (shadow: ShadowNode) => vo
 
 /**
  * Handles prop `name` instead of sending it to native: for props a package implements, such
- * as `layout` and `sharedTransitionTag` (@solid-native/animated). `value` is `undefined` when
+ * as `layout` and `sharedTransitionTag` (@vipierozan99/solid-native-animated). `value` is `undefined` when
  * the prop is removed.
  */
 export function registerPropHandler(name: string, handler: PropHandler): void {
@@ -318,7 +318,7 @@ export function afterCommit(callback: () => void, force = true): void {
 }
 
 /**
- * Lets a package that drives props from the UI thread (`@solid-native/animated`) take over
+ * Lets a package that drives props from the UI thread (`@vipierozan99/solid-native-animated`) take over
  * style keys whose values live there. Values the handler recognizes never reach the JS
  * commit; neither do later values of the same key on the same node, because the UI thread's
  * record of the key would override them in every commit.
@@ -348,7 +348,7 @@ export function uiEventType(prop: string): string | null {
   return first >= 65 && first <= 90 ? `top${prop.slice(2, -2)}` : null;
 }
 
-/** Whether `value` is a UI-thread value (`@solid-native/animated`'s), for the devtools. */
+/** Whether `value` is a UI-thread value (`@vipierozan99/solid-native-animated`'s), for the devtools. */
 export function isUIValue(value: unknown): boolean {
   return uiHandler !== null && uiHandler.isUIValue(value);
 }
@@ -771,7 +771,7 @@ function trackFrameChanges(node: HostNode, key: string): void {
     "SN_PROP_EVERY_FRAME",
     `style.${key} of a ${node.viewName} changed from JS on each of ${EVERY_FRAME_RUN} frames in a row: an animation driven by a signal. ` +
       "Each step waits on JS and a commit, and drops frames when JS is busy. A UI value runs it on the UI thread: " +
-      "createUIMemo, withTiming or withSpring from @solid-native/animated (docs/animated.md).",
+      "createUIMemo, withTiming or withSpring from @vipierozan99/solid-native-animated (docs/animated.md).",
     { key: `${node.viewName}.${key}`, severity: "info" },
   );
 }
@@ -781,7 +781,7 @@ function warnStyleFunction(key: string): void {
   devWarn(
     "SN_STYLE_FUNCTION",
     `style.${key} is a function that isn't a UI value. Read a signal where it's used (\`${key}: value()\`); ` +
-      "a function is only a style value when it's a UI value from @solid-native/animated (docs/styling.md).",
+      "a function is only a style value when it's a UI value from @vipierozan99/solid-native-animated (docs/styling.md).",
     { key },
   );
 }

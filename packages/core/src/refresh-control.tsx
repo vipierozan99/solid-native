@@ -1,6 +1,6 @@
 import { flush } from "solid-js";
 import Platform from "react-native/Libraries/Utilities/Platform";
-import { createElement, effect, processColor, registerViewProps, type HostNode, type JSX } from "@solid-native/renderer";
+import { createElement, effect, processColor, registerViewProps, type HostNode, type JSX } from "@vipierozan99/solid-native-renderer";
 import { forward } from "./forward";
 import { applyProps, type ViewProps } from "./index";
 

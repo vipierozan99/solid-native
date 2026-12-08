@@ -4,7 +4,7 @@
  *
  * With inline requires, a module runs the first time one of its exports is used, often while a
  * component renders, under that component's owner. Wrapping every factory at `__d` (Metro's
- * define) hands it to `__solidNativeRunModule`, which @solid-native/renderer's setup installs:
+ * define) hands it to `__solidNativeRunModule`, which @vipierozan99/solid-native-renderer's setup installs:
  * it runs the factory with no owner. Until setup has run, factories run as they are.
  */
 (function wrapDefine() {

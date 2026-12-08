@@ -1,8 +1,8 @@
 import { createEffect, createSignal, untrack } from "solid-js";
-import { Pressable, View, type Style } from "@solid-native/core";
-import { createUIMemo, createUIValue, interpolate, toJS, withSpring, type SpringConfig, type UIValue } from "@solid-native/animated";
-import { createPanGesture, GestureDetector } from "@solid-native/gestures";
-import type { JSX, NativeSyntheticEvent } from "@solid-native/renderer";
+import { Pressable, View, type Style } from "@vipierozan99/solid-native-core";
+import { createUIMemo, createUIValue, interpolate, toJS, withSpring, type SpringConfig, type UIValue } from "@vipierozan99/solid-native-animated";
+import { createPanGesture, GestureDetector } from "@vipierozan99/solid-native-gestures";
+import type { JSX, NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
 
 /**
  * A bottom sheet (docs/bottom-sheet.md): it rests at snap points, follows the finger, and on

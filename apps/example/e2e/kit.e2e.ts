@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { App } from "./driver/app";
 import { hex } from "./driver/image";
 
-// RN's Button, ImageBackground and Image's statics in core (ComponentsDemo.tsx), and @solid-native/bottom-sheet
+// RN's Button, ImageBackground and Image's statics in core (ComponentsDemo.tsx), and @vipierozan99/solid-native-bottom-sheet
 // (SheetDemo.tsx, docs/bottom-sheet.md).
 
 let app: App;

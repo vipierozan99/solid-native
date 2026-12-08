@@ -7,7 +7,7 @@ let loaded = false;
 
 /**
  * Sets what every surface renders inside (`render`, so `registerApp`'s surfaces and tests'
- * alike): `@solid-native/gestures` sets RNGH's root view and its gesture host
+ * alike): `@vipierozan99/solid-native-gestures` sets RNGH's root view and its gesture host
  * (docs/gestures.md, decision 4).
  */
 export function setSurfaceWrapper(wrapper: (app: () => JSX.Element) => JSX.Element): void {
@@ -15,7 +15,7 @@ export function setSurfaceWrapper(wrapper: (app: () => JSX.Element) => JSX.Eleme
 }
 
 /**
- * The wrapper, after loading @solid-native/gestures, which sets it, before the first surface
+ * The wrapper, after loading @vipierozan99/solid-native-gestures, which sets it, before the first surface
  * renders: Metro's inline requires would otherwise load it only when the app first makes a
  * gesture, inside the root view it needed. Optional: an app without it has no wrapper.
  */
@@ -23,7 +23,7 @@ export function surfaceWrapperOf(): ((app: () => JSX.Element) => JSX.Element) | 
   if (!surfaceWrapper && !loaded) {
     loaded = true;
     try {
-      if (typeof require === "function") require("@solid-native/gestures");
+      if (typeof require === "function") require("@vipierozan99/solid-native-gestures");
     } catch (error) {
       if (!missing(error)) throw error;
     }

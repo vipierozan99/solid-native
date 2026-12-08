@@ -104,7 +104,7 @@ struct FabricMutations {
 };
 
 /**
- * A step of the mount pipeline that another package adds (@solid-native/animated's layout
+ * A step of the mount pipeline that another package adds (@vipierozan99/solid-native-animated's layout
  * transitions). It sees every transaction after the reparenting rewrite, may change it, and asks
  * for views to be lifted into the overlay or landed back. It doesn't change the native tree's
  * shape itself: the pipeline does, after every stage has run.

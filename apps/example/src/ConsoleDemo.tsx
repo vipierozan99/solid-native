@@ -1,5 +1,5 @@
 import { createSignal, Show } from "solid-js";
-import { ScrollView, Text } from "@solid-native/core";
+import { ScrollView, Text } from "@vipierozan99/solid-native-core";
 import { Button, Row, Section, styles, useScreenTop } from "./App";
 
 /**

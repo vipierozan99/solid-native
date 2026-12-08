@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@solid-native/renderer";
-import { BackHandler, FakeFabric, type FakeNode } from "@solid-native/renderer/testing";
-import { FakeGestureHandler } from "@solid-native/gestures/testing";
-import { Text } from "@solid-native/core";
-import { matchPath, Stack, Tabs, useNavigation, useTabs, type LinkingConfig, type Navigation, type TabsNavigation } from "@solid-native/navigation";
+import { render } from "@vipierozan99/solid-native-renderer";
+import { BackHandler, FakeFabric, type FakeNode } from "@vipierozan99/solid-native-renderer/testing";
+import { FakeGestureHandler } from "@vipierozan99/solid-native-gestures/testing";
+import { Text } from "@vipierozan99/solid-native-core";
+import { matchPath, Stack, Tabs, useNavigation, useTabs, type LinkingConfig, type Navigation, type TabsNavigation } from "@vipierozan99/solid-native-navigation";
 
 const ROOT = 41;
 let fabric: FakeFabric;

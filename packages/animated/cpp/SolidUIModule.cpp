@@ -529,14 +529,14 @@ jsi::Object SolidUIModule::createApplier(jsi::Runtime &rt, jsi::Object uiRuntime
   if (backend.expired()) {
     throw jsi::JSError(
         rt,
-        "@solid-native/animated: React Native's AnimationBackend is off. Turn on the feature flags "
+        "@vipierozan99/solid-native-animated: React Native's AnimationBackend is off. Turn on the feature flags "
         "useSharedAnimatedBackend and cxxNativeAnimatedEnabled (docs/animated.md).");
   }
   auto uiRuntime = worklets::getWorkletRuntimeFromHolder(rt, uiRuntimeHolder);
   auto serializableDispatcher = worklets::extractSerializable(
       rt,
       jsi::Value(rt, dispatcher),
-      "@solid-native/animated: createApplier's dispatcher must be a serializable worklet.",
+      "@vipierozan99/solid-native-animated: createApplier's dispatcher must be a serializable worklet.",
       worklets::Serializable::ValueType::WorkletType);
   return jsi::Object::createFromHostObject(
       rt, std::make_shared<Applier>(std::move(backend), &uiManager, std::move(uiRuntime), std::move(serializableDispatcher)));

@@ -1,5 +1,5 @@
 import { For } from "solid-js";
-import { PlatformColor, ScrollView, StyleSheet, Text, View } from "@solid-native/core";
+import { PlatformColor, ScrollView, StyleSheet, Text, View } from "@vipierozan99/solid-native-core";
 
 /** Each style RN converts in JS before native (docs/styling.md), as RN's docs write it. */
 const CASES: { label: string; style: Record<string, unknown> }[] = [

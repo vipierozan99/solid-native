@@ -1,8 +1,8 @@
 import type * as D from "@shopify/react-native-skia/lib/module/dom/types";
 import { fitRects, rect2rect } from "@shopify/react-native-skia/lib/module/dom/nodes/datatypes/Fitting";
 import type { SkRect } from "@shopify/react-native-skia/lib/module/skia/types";
-import type { UIMemo } from "@solid-native/animated";
-import type { JSX } from "@solid-native/renderer";
+import type { UIMemo } from "@vipierozan99/solid-native-animated";
+import type { JSX } from "@vipierozan99/solid-native-renderer";
 import { element, ElementState, isElement, type Props, type SceneNode } from "./scene";
 
 /**

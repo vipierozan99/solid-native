@@ -1,7 +1,7 @@
 /**
  * A fake of Skia's native side for tests (Node has no Skia): what canvases record, and the
  * animated values they hand to their views. Install it before rendering a Canvas; the Vitest
- * plugin (@solid-native/testing/vitest) skips the package's native setup.
+ * plugin (@vipierozan99/solid-native-testing/vitest) skips the package's native setup.
  */
 
 /** One call a recording made: the recorder method (`drawCircle`, `saveGroup`, …) and its props. */

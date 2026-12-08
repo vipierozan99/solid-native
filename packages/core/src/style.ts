@@ -1,5 +1,5 @@
 // Style types and `StyleSheet`, as RN's (docs/styling.md). The types are RN's own, widened so a
-// value can also be a UI value from @solid-native/animated (a function the UI thread drives).
+// value can also be a UI value from @vipierozan99/solid-native-animated (a function the UI thread drives).
 import type {
   ColorValue,
   ImageStyle as RNImageStyle,
@@ -7,7 +7,7 @@ import type {
   ViewStyle as RNViewStyle,
 } from "react-native";
 import PixelRatio from "react-native/Libraries/Utilities/PixelRatio";
-import { setStyleProcessor } from "@solid-native/renderer";
+import { setStyleProcessor } from "@vipierozan99/solid-native-renderer";
 
 /**
  * A color from the platform: `PlatformColor("?attr/colorAccent", "@android:color/holo_blue_dark")`
@@ -19,7 +19,7 @@ export { DynamicColorIOS } from "react-native/Libraries/StyleSheet/PlatformColor
 
 export type { ColorValue };
 
-/** A value, or a UI value from @solid-native/animated that gives it (a function the UI thread drives). */
+/** A value, or a UI value from @vipierozan99/solid-native-animated that gives it (a function the UI thread drives). */
 export type UIValued<T> = T | (() => Exclude<T, undefined>);
 
 /** A `transform` array where each entry's values may be UI values. */

@@ -1,6 +1,6 @@
 import { createSignal, For, onCleanup, untrack, type Accessor } from "solid-js";
-import { Pressable, StyleSheet, Text, View } from "@solid-native/core";
-import { observeCommits, type CommitStats, type JSX } from "@solid-native/renderer";
+import { Pressable, StyleSheet, Text, View } from "@vipierozan99/solid-native-core";
+import { observeCommits, type CommitStats, type JSX } from "@vipierozan99/solid-native-renderer";
 
 /**
  * The benchmark screen (docs/benchmark.md). Launched by `apps/example/scripts/bench.mjs` with

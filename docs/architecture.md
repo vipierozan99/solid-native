@@ -157,7 +157,7 @@ UI-thread graph only for animation, gesture and input-transform values (option 3
 
 ## 6. UI-thread reactive graph
 
-Built as `@solid-native/animated` (docs/animated.md).
+Built as `@vipierozan99/solid-native-animated` (docs/animated.md).
 
 - It runs on the `react-native-worklets` UI runtime (split out of Reanimated 4), not a runtime
   of our own. Worklets runs React-free with one Metro redirect.
@@ -224,7 +224,7 @@ Built on Android: docs/textinput.md.
    microtask. Checked with the `mounts` screen (docs/running.md, "One commit per task").
    `measure` on a node that has left the tree doesn't call back, as with React's host instances.
 3. **Worklet closures.** A JS signal read inside a worklet doesn't exist on the UI runtime.
-   *Solved:* `@solid-native/animated/babel` fails the build when a worklet reads a JS signal
+   *Solved:* `@vipierozan99/solid-native-animated/babel` fails the build when a worklet reads a JS signal
    (docs/animated.md, "API"). It works on bindings, so a signal passed through props isn't
    caught.
 4. **Ownership across runtimes.** Disposing a Solid owner must tear down its UI-thread values,
@@ -254,9 +254,9 @@ import {
   createSignal, createMemo, createEffect, action,
   isPending, Loading, For, Show,
 } from "solid-js";
-import { View, Text, TextInput, ScrollView } from "@solid-native/core";
-import { createUIValue, createUIMemo, toUI, toJS, withSpring } from "@solid-native/animated";
-import { createPanGesture, GestureDetector } from "@solid-native/gestures";
+import { View, Text, TextInput, ScrollView } from "@vipierozan99/solid-native-core";
+import { createUIValue, createUIMemo, toUI, toJS, withSpring } from "@vipierozan99/solid-native-animated";
+import { createPanGesture, GestureDetector } from "@vipierozan99/solid-native-gestures";
 
 export function ContactSearch() {
   const [query, setQuery] = createSignal("");

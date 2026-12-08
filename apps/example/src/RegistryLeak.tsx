@@ -1,7 +1,7 @@
 import { createSignal, For, onCleanup, Show } from "solid-js";
-import { observeCommits } from "@solid-native/renderer";
-import { Text, View } from "@solid-native/core";
-import { createUIValue } from "@solid-native/animated";
+import { observeCommits } from "@vipierozan99/solid-native-renderer";
+import { Text, View } from "@vipierozan99/solid-native-core";
+import { createUIValue } from "@vipierozan99/solid-native-animated";
 
 /**
  * Registry growth check (docs/animated.md, "Costs and limits"): mounts 100 boxes whose opacity

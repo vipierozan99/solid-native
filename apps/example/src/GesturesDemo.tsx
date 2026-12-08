@@ -1,7 +1,7 @@
 import { For } from "solid-js";
-import { ScrollView, Text, View } from "@solid-native/core";
-import { createUIMemo, createUIValue, interpolate, withSpring } from "@solid-native/animated";
-import { createPanGesture, GestureDetector } from "@solid-native/gestures";
+import { ScrollView, Text, View } from "@vipierozan99/solid-native-core";
+import { createUIMemo, createUIValue, interpolate, withSpring } from "@vipierozan99/solid-native-animated";
+import { createPanGesture, GestureDetector } from "@vipierozan99/solid-native-gestures";
 import { Button, Row } from "./App";
 
 /**

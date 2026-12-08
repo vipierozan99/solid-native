@@ -1,9 +1,14 @@
 {
-  "name": "@solid-native/testing",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@vipierozan99/solid-native-testing",
+  "version": "0.0.2",
   "type": "module",
   "description": "Testing Solid Native components in Vitest: a plugin that sets Vitest up (JSX, React Native stubs, a fake native side), and a Testing Library API (render, screen, fireEvent, waitFor).",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vipierozan99/solid-native.git",
+    "directory": "packages/testing"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./vitest": {
@@ -23,23 +28,28 @@
     "flow-parser": "^0.327.0"
   },
   "peerDependencies": {
-    "@solid-native/animated": "workspace:*",
-    "@solid-native/babel-preset": "workspace:*",
-    "@solid-native/gestures": "workspace:*",
-    "@solid-native/renderer": "workspace:*",
+    "@vipierozan99/solid-native-animated": "workspace:*",
+    "@vipierozan99/solid-native-babel-preset": "workspace:*",
+    "@vipierozan99/solid-native-gestures": "workspace:*",
+    "@vipierozan99/solid-native-renderer": "workspace:*",
     "@solidjs/babel-plugin": "2.0.3",
     "solid-js": "^2.0.4",
     "vitest": "^5.1.2"
   },
   "peerDependenciesMeta": {
-    "@solid-native/animated": { "optional": true }
+    "@vipierozan99/solid-native-animated": {
+      "optional": true
+    }
   },
   "devDependencies": {
-    "@solid-native/animated": "workspace:*",
-    "@solid-native/babel-preset": "workspace:*",
-    "@solid-native/core": "workspace:*",
-    "@solid-native/gestures": "workspace:*",
-    "@solid-native/renderer": "workspace:*",
+    "@vipierozan99/solid-native-animated": "workspace:*",
+    "@vipierozan99/solid-native-babel-preset": "workspace:*",
+    "@vipierozan99/solid-native-core": "workspace:*",
+    "@vipierozan99/solid-native-gestures": "workspace:*",
+    "@vipierozan99/solid-native-renderer": "workspace:*",
     "solid-js": "2.0.4"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

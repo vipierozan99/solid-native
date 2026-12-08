@@ -1,9 +1,14 @@
 {
-  "name": "@solid-native/core",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@vipierozan99/solid-native-core",
+  "version": "0.0.2",
   "type": "module",
   "description": "Core components (View, Text) for Solid Native.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vipierozan99/solid-native.git",
+    "directory": "packages/core"
+  },
   "exports": {
     ".": "./src/index.ts"
   },
@@ -11,17 +16,20 @@
     "src"
   ],
   "peerDependencies": {
-    "@solid-native/gestures": "workspace:*",
-    "@solid-native/renderer": "workspace:*",
+    "@vipierozan99/solid-native-gestures": "workspace:*",
+    "@vipierozan99/solid-native-renderer": "workspace:*",
     "react-native-gesture-handler": "~3.5.1",
     "react-native-safe-area-context": "^5.11.1",
     "solid-js": "^2.0.4"
   },
   "devDependencies": {
-    "@solid-native/gestures": "workspace:*",
-    "@solid-native/renderer": "workspace:*",
+    "@vipierozan99/solid-native-gestures": "workspace:*",
+    "@vipierozan99/solid-native-renderer": "workspace:*",
     "react-native-gesture-handler": "3.5.1",
     "react-native-safe-area-context": "5.11.1",
     "solid-js": "2.0.4"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

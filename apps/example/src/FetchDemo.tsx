@@ -1,5 +1,5 @@
 import { action, createMemo, createOptimistic, createSignal, Errored, flush, For, isPending, latest, Loading, refresh, Show } from "solid-js";
-import { ScrollView, Text, TextInput, View } from "@solid-native/core";
+import { ScrollView, Text, TextInput, View } from "@vipierozan99/solid-native-core";
 import { Button, Row, Section, styles, useScreenTop } from "./App";
 
 /** A public test API: real requests, with `delay` to make waits visible and `/http/<status>` to fail. */

@@ -1,12 +1,12 @@
 import { skia } from "./fake";
 import { createSignal, flush, Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@solid-native/renderer";
-import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
-import { installTestUIThread, type TestUIThread } from "@solid-native/animated/testing";
-import { createUIMemo, createUIValue, withTiming, type UIValue } from "@solid-native/animated";
-import { BackdropBlur, Blur, Canvas, Circle, Group, Mask, Paint, Path, Rect, Text } from "@solid-native/skia";
-import { allowDiagnostics } from "@solid-native/testing";
+import { render } from "@vipierozan99/solid-native-renderer";
+import { FakeFabric, nextCommit } from "@vipierozan99/solid-native-renderer/testing";
+import { installTestUIThread, type TestUIThread } from "@vipierozan99/solid-native-animated/testing";
+import { createUIMemo, createUIValue, withTiming, type UIValue } from "@vipierozan99/solid-native-animated";
+import { BackdropBlur, Blur, Canvas, Circle, Group, Mask, Paint, Path, Rect, Text } from "@vipierozan99/solid-native-skia";
+import { allowDiagnostics } from "@vipierozan99/solid-native-testing";
 
 const ROOT = 31;
 let fabric: FakeFabric;

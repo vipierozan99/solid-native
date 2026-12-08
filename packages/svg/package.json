@@ -1,9 +1,14 @@
 {
-  "name": "@solid-native/svg",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@vipierozan99/solid-native-svg",
+  "version": "0.0.2",
   "type": "module",
-  "description": "SVG for Solid Native: Solid components over react-native-svg's native views, without its React code. Needs react-native-svg 15.16 and @solid-native/animated in the app.",
+  "description": "SVG for Solid Native: Solid components over react-native-svg's native views, without its React code. Needs react-native-svg 15.16 and @vipierozan99/solid-native-animated in the app.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vipierozan99/solid-native.git",
+    "directory": "packages/svg"
+  },
   "exports": {
     ".": "./src/index.ts"
   },
@@ -11,16 +16,19 @@
     "src"
   ],
   "peerDependencies": {
-    "@solid-native/animated": "workspace:*",
-    "@solid-native/renderer": "workspace:*",
+    "@vipierozan99/solid-native-animated": "workspace:*",
+    "@vipierozan99/solid-native-renderer": "workspace:*",
     "react-native-svg": "^15.16.2",
     "solid-js": "^2.0.4"
   },
   "devDependencies": {
-    "@solid-native/animated": "workspace:*",
-    "@solid-native/core": "workspace:*",
-    "@solid-native/renderer": "workspace:*",
+    "@vipierozan99/solid-native-animated": "workspace:*",
+    "@vipierozan99/solid-native-core": "workspace:*",
+    "@vipierozan99/solid-native-renderer": "workspace:*",
     "react-native-svg": "15.16.2",
     "solid-js": "2.0.4"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

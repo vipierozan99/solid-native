@@ -1,22 +1,32 @@
 {
-  "name": "@solid-native/gestures",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@vipierozan99/solid-native-gestures",
+  "version": "0.0.2",
   "type": "module",
-  "description": "Gestures for Solid Native: react-native-gesture-handler 3.5's native recognizers, driven from Solid (docs/gestures.md). Callbacks run in JS, or on the UI thread when they're worklets (with @solid-native/animated).",
+  "description": "Gestures for Solid Native: react-native-gesture-handler 3.5's native recognizers, driven from Solid (docs/gestures.md). Callbacks run in JS, or on the UI thread when they're worklets (with @vipierozan99/solid-native-animated).",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vipierozan99/solid-native.git",
+    "directory": "packages/gestures"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./testing": "./src/testing.ts"
   },
-  "files": ["src"],
+  "files": [
+    "src"
+  ],
   "peerDependencies": {
-    "@solid-native/renderer": "workspace:*",
+    "@vipierozan99/solid-native-renderer": "workspace:*",
     "react-native-gesture-handler": "~3.5.1",
     "solid-js": "^2.0.4"
   },
   "devDependencies": {
-    "@solid-native/renderer": "workspace:*",
+    "@vipierozan99/solid-native-renderer": "workspace:*",
     "react-native-gesture-handler": "3.5.1",
     "solid-js": "2.0.4"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

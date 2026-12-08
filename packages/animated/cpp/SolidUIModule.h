@@ -9,7 +9,7 @@
 namespace facebook::react {
 
 /**
- * @solid-native/animated's native side: hands the UI graph's prop updates to React Native's
+ * @vipierozan99/solid-native-animated's native side: hands the UI graph's prop updates to React Native's
  * AnimationBackend (react/renderer/animationbackend), which writes non-layout props straight
  * to views, commits layout props to the shadow tree, and keeps the values over JS commits.
  * JS reaches it as `nativeModuleProxy.SolidUI` (src/native.ts); its interface is the codegen

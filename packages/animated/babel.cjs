@@ -1,13 +1,13 @@
-// @solid-native/animated's Babel plugin (architecture §9.3). List it before
+// @vipierozan99/solid-native-animated's Babel plugin (architecture §9.3). List it before
 // `react-native-worklets/plugin`:
 //
-//   plugins: ['@solid-native/animated/babel', 'react-native-worklets/plugin']
+//   plugins: ['@vipierozan99/solid-native-animated/babel', 'react-native-worklets/plugin']
 //
 // - Makes functions worklets (adds the 'worklet' directive) where they can only be worklets:
 //   passed to `createUIMemo`, `createUIEffect` or `runOnUISync`, the value of an `on<Event>UI` JSX prop, or the `format` prop of
-//   @solid-native/core's `TextInput`. A literal there, or a function this file declares and
+//   @vipierozan99/solid-native-core's `TextInput`. A literal there, or a function this file declares and
 //   names there (`const move = (e) => ...; <View onMoveUI={move} />`), also through `a ? f : g`
-//   and `a && f`. `createUIMemo` counts when imported from "@solid-native/animated", or, in
+//   and `a && f`. `createUIMemo` counts when imported from "@vipierozan99/solid-native-animated", or, in
 //   this package's own files, from its modules.
 // - Fails the build when a worklet reads a JS signal: a binding made by one of Solid's reactive
 //   primitives (`createSignal`, `createMemo`, `createStore`, ...) in an enclosing scope. On the
@@ -52,7 +52,7 @@ module.exports = function solidNativeAnimated({ types: t }) {
    * package, or from its sources by a file inside them.
    */
   function isCreateUIMemo(call, callee, filename) {
-    if (TAKES_WORKLET.has(importedName(call, callee, ["@solid-native/animated"]))) return true;
+    if (TAKES_WORKLET.has(importedName(call, callee, ["@vipierozan99/solid-native-animated"]))) return true;
     if (!filename || !filename.startsWith(OWN_SOURCES) || !t.isIdentifier(callee)) return false;
     const binding = call.scope.getBinding(callee.name);
     if (!binding || binding.kind !== "module" || !t.isImportSpecifier(binding.path.node)) return false;
@@ -91,7 +91,7 @@ module.exports = function solidNativeAnimated({ types: t }) {
         throw ref.buildCodeFrameError(
           `"${name}" comes from ${primitive} (solid-js), and this worklet runs on the UI thread, where JS ` +
             `signals don't exist. Mirror it into a UI value outside the worklet (toUI(() => ...) from ` +
-            `@solid-native/animated) and read that, or call JS with scheduleOnRN(fn, ...args).`,
+            `@vipierozan99/solid-native-animated) and read that, or call JS with scheduleOnRN(fn, ...args).`,
         );
       },
     });
@@ -131,11 +131,11 @@ module.exports = function solidNativeAnimated({ types: t }) {
     if (!isWorklet(fn)) fn.node.body.directives.unshift(t.directive(t.directiveLiteral("worklet")));
   }
 
-  /** Whether the attribute is on `<TextInput>` imported from @solid-native/core. */
+  /** Whether the attribute is on `<TextInput>` imported from @vipierozan99/solid-native-core. */
   function isCoreTextInput(attribute) {
     const element = attribute.parentPath.node.name;
     if (!t.isJSXIdentifier(element)) return false;
-    return importedName(attribute, t.identifier(element.name), ["@solid-native/core"]) === "TextInput";
+    return importedName(attribute, t.identifier(element.name), ["@vipierozan99/solid-native-core"]) === "TextInput";
   }
 
   function isInside(path, ancestor) {
@@ -149,7 +149,7 @@ module.exports = function solidNativeAnimated({ types: t }) {
   }
 
   return {
-    name: "@solid-native/animated",
+    name: "@vipierozan99/solid-native-animated",
     visitor: {
       Program: {
         // All in one traversal on entry, before the worklets plugin rewrites worklets.

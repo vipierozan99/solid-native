@@ -22,7 +22,7 @@ class MainApplication : Application(), ReactApplication {
   override fun onCreate() {
     super.onCreate()
     loadReactNative(this)
-    // @solid-native/animated applies UI-thread values through RN's C++ AnimationBackend, which
+    // @vipierozan99/solid-native-animated applies UI-thread values through RN's C++ AnimationBackend, which
     // the stable release leaves off. Set before the React host starts.
     ReactNativeFeatureFlags.dangerouslyForceOverride(
       object : ReactNativeFeatureFlagsProvider by ReactNativeFeatureFlagsOverrides_RNOSS_Stable_Android() {

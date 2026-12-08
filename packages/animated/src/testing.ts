@@ -1,4 +1,4 @@
-import type { HostNode } from "@solid-native/renderer";
+import type { HostNode } from "@vipierozan99/solid-native-renderer";
 import { receiveFromUI, setUIBridge, type UIBridge } from "./core";
 import { installUIGraph, type UIGraph, type UIOp, type UIRefData, type UIUpdate } from "./graph";
 

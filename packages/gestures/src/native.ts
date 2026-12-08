@@ -31,7 +31,7 @@ export function gestureModule(): GestureHandlerModule {
   const found = proxy?.RNGestureHandlerModule as GestureHandlerModule | undefined;
   if (!found) {
     throw new Error(
-      "@solid-native/gestures: react-native-gesture-handler's native module isn't linked. Add react-native-gesture-handler ~3.5.1 to the app and rebuild it.",
+      "@vipierozan99/solid-native-gestures: react-native-gesture-handler's native module isn't linked. Add react-native-gesture-handler ~3.5.1 to the app and rebuild it.",
     );
   }
   module = found;

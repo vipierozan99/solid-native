@@ -1,12 +1,12 @@
 # Skia
 
-`@solid-native/skia` draws with Skia on react-native-skia's native view. Its components are Solid
+`@vipierozan99/solid-native-skia` draws with Skia on react-native-skia's native view. Its components are Solid
 components in place of react-native-skia's React ones. The app installs
 `@shopify/react-native-skia` 2.14 for its native code; this package doesn't load its React code.
 The demo is the example's "Skia" screen (`--es screen skia`).
 
 ```tsx
-import { Blur, Canvas, Circle, Group, LinearGradient, RoundedRect, vec } from "@solid-native/skia";
+import { Blur, Canvas, Circle, Group, LinearGradient, RoundedRect, vec } from "@vipierozan99/solid-native-skia";
 
 <Canvas style={{ width: 200, height: 100 }}>
   <RoundedRect x={0} y={0} width={120} height={100} r={16}>
@@ -20,8 +20,8 @@ import { Blur, Canvas, Circle, Group, LinearGradient, RoundedRect, vec } from "@
 </Canvas>;
 ```
 
-Setup: add `@shopify/react-native-skia` (2.14) and `@solid-native/skia` to the app, then rebuild
-the native app so Skia's native code is linked. The app needs `@solid-native/animated` and
+Setup: add `@shopify/react-native-skia` (2.14) and `@vipierozan99/solid-native-skia` to the app, then rebuild
+the native app so Skia's native code is linked. The app needs `@vipierozan99/solid-native-animated` and
 `react-native-worklets` too, as the template has.
 
 ## When to use it, and when SVG
@@ -60,7 +60,7 @@ Also from react-native-skia, as it exports them: `Skia` (its API: `Skia.Path.Mak
 
 Loading, as accessors that are null until loaded (react-native-skia's hooks, as Solid functions):
 
-| react-native-skia | @solid-native/skia |
+| react-native-skia | @vipierozan99/solid-native-skia |
 | --- | --- |
 | `useImage(source)` | `createImage(source)` |
 | `useAnimatedImage`, `useTypeface`, `useSVG`, `useData` | `createAnimatedImage`, `createTypeface`, `createSVG`, `createData` |
@@ -94,7 +94,7 @@ react-native-skia's `NativeSetup`, which reaches it through the `react-native` i
 
 ## Animating
 
-A UI value from `@solid-native/animated` can go in any prop. It then changes on the UI thread,
+A UI value from `@vipierozan99/solid-native-animated` can go in any prop. It then changes on the UI thread,
 frame by frame, with no JS and no new recording:
 
 ```tsx
@@ -133,24 +133,24 @@ keeps morphing (e2e/skia.e2e.ts).
 
 ## Testing
 
-In Node there's no Skia. `@solid-native/skia/testing` has a fake of its native side:
+In Node there's no Skia. `@vipierozan99/solid-native-skia/testing` has a fake of its native side:
 `installFakeSkia()`, before the package loads, records what canvases draw (the recorder's calls,
 with animated values as `{ shared: "variable0", value }`) and the values handed to their views:
 
 ```tsx
-import { installFakeSkia } from "@solid-native/skia/testing";
-const skia = installFakeSkia(); // in a module imported before @solid-native/skia
+import { installFakeSkia } from "@vipierozan99/solid-native-skia/testing";
+const skia = installFakeSkia(); // in a module imported before @vipierozan99/solid-native-skia
 
 render(() => <Chart />);
 expect(skia.recording().calls).toContainEqual(["drawCircle", expect.objectContaining({ r: 5 })]);
 expect(skia.values()).toEqual([20]); // after UI frames
 ```
 
-The Vitest plugin (`@solid-native/testing/vitest`) skips the package's native setup.
+The Vitest plugin (`@vipierozan99/solid-native-testing/vitest`) skips the package's native setup.
 
 ## Compared with react-native-skia on React
 
-| | react-native-skia (React) | @solid-native/skia |
+| | react-native-skia (React) | @vipierozan99/solid-native-skia |
 | --- | --- | --- |
 | Elements | All of the above | The same, same names and defaults |
 | Animating | Shared values (Reanimated 4) in props | UI values in props; arrays and objects holding them too |
@@ -160,7 +160,7 @@ The Vitest plugin (`@solid-native/testing/vitest`) skips the package's native se
 | `onSize` (a shared value of the canvas's size) | Yes | No: `onLayout` |
 | Offscreen drawing (`drawAsImage`, `Offscreen`) | Yes | No element helper; `Skia.Surface` and `createPicture` are there, untried |
 | Web (CanvasKit) | Yes | No |
-| Gestures | react-native-gesture-handler around the canvas | @solid-native/gestures around the canvas |
+| Gestures | react-native-gesture-handler around the canvas | @vipierozan99/solid-native-gestures around the canvas |
 | Skia's WebGPU / Graphite | Optional | Untried |
 
 ## iOS

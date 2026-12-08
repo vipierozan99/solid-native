@@ -1,5 +1,5 @@
 import Platform from "react-native/Libraries/Utilities/Platform";
-import { createElement, registerViewProps, type JSX } from "@solid-native/renderer";
+import { createElement, registerViewProps, type JSX } from "@vipierozan99/solid-native-renderer";
 import { forward } from "./forward";
 import { applyProps, View, type Style, type ViewProps } from "./index";
 

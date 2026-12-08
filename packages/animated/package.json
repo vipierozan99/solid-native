@@ -1,9 +1,14 @@
 {
-  "name": "@solid-native/animated",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@vipierozan99/solid-native-animated",
+  "version": "0.0.2",
   "type": "module",
   "description": "UI-thread values for Solid Native: createUIValue, createUIMemo, toUI, and UI values in style props. Needs react-native 0.88 and react-native-worklets 0.14 in the app.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vipierozan99/solid-native.git",
+    "directory": "packages/animated"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./testing": "./src/testing.ts",
@@ -19,8 +24,8 @@
     "babel.cjs"
   ],
   "peerDependencies": {
-    "@solid-native/core": "workspace:*",
-    "@solid-native/renderer": "workspace:*",
+    "@vipierozan99/solid-native-core": "workspace:*",
+    "@vipierozan99/solid-native-renderer": "workspace:*",
     "react-native-keyboard-controller": "^1.25.0",
     "solid-js": "^2.0.4"
   },
@@ -30,8 +35,8 @@
     }
   },
   "devDependencies": {
-    "@solid-native/core": "workspace:*",
-    "@solid-native/renderer": "workspace:*",
+    "@vipierozan99/solid-native-core": "workspace:*",
+    "@vipierozan99/solid-native-renderer": "workspace:*",
     "react-native-keyboard-controller": "1.25.0",
     "solid-js": "2.0.4"
   },
@@ -47,5 +52,8 @@
         "SolidUI": "SolidUIModuleProvider"
       }
     }
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
-import { createComponent as solidCreateComponent, devWarn, type JSX } from "@solid-native/renderer";
+import { createComponent as solidCreateComponent, devWarn, type JSX } from "@vipierozan99/solid-native-renderer";
 import {
   Circle,
   ClipPath,

@@ -4,7 +4,7 @@
 NS_ASSUME_NONNULL_BEGIN
 
 /**
- * Hands React Native @solid-native/animated's C++ module, SolidUI (cpp/SolidUIModule.h).
+ * Hands React Native @vipierozan99/solid-native-animated's C++ module, SolidUI (cpp/SolidUIModule.h).
  * Codegen's modulesProvider (package.json codegenConfig) maps the module's name to this class.
  */
 @interface SolidUIModuleProvider : NSObject <RCTModuleProvider>

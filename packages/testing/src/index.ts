@@ -1,8 +1,8 @@
 import { flush, type DiagnosticEvent } from "solid-js";
-import { render as renderRoot, type JSX } from "@solid-native/renderer";
-import { FakeFabric, type FakeNode, type JSONNode, type Layout } from "@solid-native/renderer/testing";
-import { FakeGestureHandler, State } from "@solid-native/gestures/testing";
-import type { TestUIThread } from "@solid-native/animated/testing";
+import { render as renderRoot, type JSX } from "@vipierozan99/solid-native-renderer";
+import { FakeFabric, type FakeNode, type JSONNode, type Layout } from "@vipierozan99/solid-native-renderer/testing";
+import { FakeGestureHandler, State } from "@vipierozan99/solid-native-gestures/testing";
+import type { TestUIThread } from "@vipierozan99/solid-native-animated/testing";
 
 /**
  * A Testing Library for Solid Native (docs/testing.md, "Testing an app"): render a component on
@@ -133,7 +133,7 @@ export function render(app: () => JSX.Element, options: RenderOptions = {}): Ren
   cleanup();
   const fabric = new FakeFabric().install();
   const gestures = new FakeGestureHandler(fabric).install();
-  // @solid-native/animated, when the app uses it: its UI graph runs in the test.
+  // @vipierozan99/solid-native-animated, when the app uses it: its UI graph runs in the test.
   if (animated) uiThread = animated.installTestUIThread();
   const size = options.layout ?? { width: 100, height: 40 };
   // Unset when the render threw.
@@ -174,13 +174,13 @@ export function render(app: () => JSX.Element, options: RenderOptions = {}): Ren
   };
 }
 
-/** Called by the setup file (`@solid-native/testing/vitest`) once animated is known to load. */
+/** Called by the setup file (`@vipierozan99/solid-native-testing/vitest`) once animated is known to load. */
 export function _setAnimated(module: { installTestUIThread(): TestUIThread } | null): void {
   animated = module;
 }
 
 /**
- * @solid-native/animated's test UI thread for this render: run frames (`frames()`), read what
+ * @vipierozan99/solid-native-animated's test UI thread for this render: run frames (`frames()`), read what
  * the graph applied to each view (`applied`). Null when the app doesn't use animated.
  */
 export function getUIThread(): TestUIThread | null {

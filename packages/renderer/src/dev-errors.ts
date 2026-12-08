@@ -29,7 +29,7 @@ export interface StackFrame {
   file: string | null;
   lineNumber: number | null;
   column: number | null;
-  /** A framework frame (node_modules, @solid-native's packages): hidden until asked for. */
+  /** A framework frame (node_modules, Solid Native's packages): hidden until asked for. */
   collapse?: boolean;
 }
 
@@ -193,7 +193,7 @@ export function clearCompileErrors(): void {
 
 let overlay: (() => JSX.Element) | undefined;
 
-/** Sets the component drawn over every surface in dev (`@solid-native/core` sets its DevOverlay). */
+/** Sets the component drawn over every surface in dev (`@vipierozan99/solid-native-core` sets its DevOverlay). */
 export function setDevOverlay(component: () => JSX.Element): void {
   overlay = component;
 }

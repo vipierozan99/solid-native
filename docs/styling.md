@@ -7,7 +7,7 @@ Built and checked on the Android emulator; iOS isn't built.
 ## In short
 
 ```tsx
-import { colorScheme, PlatformColor, StyleSheet, Text, View, windowDimensions } from "@solid-native/core";
+import { colorScheme, PlatformColor, StyleSheet, Text, View, windowDimensions } from "@vipierozan99/solid-native-core";
 
 const styles = StyleSheet.create({
   card: { padding: 16, borderRadius: 12, boxShadow: "0 2px 6px rgba(0,0,0,0.2)" },
@@ -21,7 +21,7 @@ const styles = StyleSheet.create({
 
 - Style keys and values are RN's, CSS-like strings included. Types are RN's `ViewStyle`,
   `TextStyle` and `ImageStyle`, where any value may also be a UI value from
-  @solid-native/animated.
+  @vipierozan99/solid-native-animated.
 - `StyleSheet` is RN's API. A component runs once, so an inline object isn't rebuilt on updates;
   put styles wherever reads best. A sheet's styles in the same file cost nothing per element.
 - The environment is signals: `windowDimensions()`, `screenDimensions()`, `fontScale()`,
@@ -78,7 +78,7 @@ sheet's styles) to a module-level `const` after the sheet, and the attribute nam
 compiler passes an identifier as a value. In `[styles.card, { opacity: x }]` it names
 `styles.card` alone, so the array stays static when `x` is a UI value or a constant. It applies
 only to a module-level `const` assigned once from `StyleSheet.create` imported from
-@solid-native/core.
+@vipierozan99/solid-native-core.
 
 - A sheet imported from another file isn't seen (Babel compiles one file at a time) and still
   costs its effect.

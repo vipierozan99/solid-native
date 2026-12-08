@@ -1,12 +1,12 @@
 # SVG
 
-`@solid-native/svg` draws vector graphics with react-native-svg's native views. Its components are
+`@vipierozan99/solid-native-svg` draws vector graphics with react-native-svg's native views. Its components are
 Solid components in place of react-native-svg's React ones. The app installs react-native-svg
 15.16 for its native code; this package doesn't load its React code. The demo is the example's
 "SVG" screen (`--es screen svg`).
 
 ```tsx
-import { Circle, Defs, LinearGradient, Path, Rect, Stop, Svg, Text } from "@solid-native/svg";
+import { Circle, Defs, LinearGradient, Path, Rect, Stop, Svg, Text } from "@vipierozan99/solid-native-svg";
 
 <Svg width={200} height={100} viewBox="0 0 200 100">
   <Defs>
@@ -22,7 +22,7 @@ import { Circle, Defs, LinearGradient, Path, Rect, Stop, Svg, Text } from "@soli
 </Svg>;
 ```
 
-Setup: add `react-native-svg` (15.16) and `@solid-native/svg` to the app, then rebuild the native
+Setup: add `react-native-svg` (15.16) and `@vipierozan99/solid-native-svg` to the app, then rebuild the native
 app so react-native-svg's native code is linked.
 
 ## What's there
@@ -114,7 +114,7 @@ engine, `css-select` and `css-tree`), and the filters react-native-svg doesn't d
 
 ## Animating
 
-A UI value from `@solid-native/animated` can go in a number prop, in `fill` and `stroke`, and in
+A UI value from `@vipierozan99/solid-native-animated` can go in a number prop, in `fill` and `stroke`, and in
 the transform props. It is then updated on the UI thread, frame by frame, with no JS involved.
 Example: a progress ring whose `strokeDashoffset` follows a timing, and a dot that moves and
 changes color with it:
@@ -146,24 +146,24 @@ This works because the renderer sends a non-style prop that holds a UI value to 
   `strokeDashoffset`, `strokeMiterlimit`) skip it when they hold one: extraction would read a UI
   value as a number.
 - `fill` and `stroke` holding a color: native takes a brush, so a UI memo the package makes
-  converts the color into one on the UI thread (`processColorUI` from `@solid-native/animated`).
+  converts the color into one on the UI thread (`processColorUI` from `@vipierozan99/solid-native-animated`).
 - The transform props (`translateX`, `rotation`, `scale`, `origin`, …, `x`/`y` on a group, and a
   `transform` list or matrix) holding UI values anywhere: a UI memo computes the `matrix` on the
   UI thread, with react-native-svg's transform math ported to a worklet (src/ui.ts).
 
 These memos are made once per element and kept while the UI values they read stay the same.
-The package needs `@solid-native/animated` for them, a peer dependency.
+The package needs `@vipierozan99/solid-native-animated` for them, a peer dependency.
 
 Things that can't be UI values: a paint server in `fill` (`url(#id)`), an SVG transform string
 (`"rotate(45)"`), `points`, and gradient stops.
 
 Each UI-thread change still redraws the whole `<Svg>`: on Android, react-native-svg draws it into
 a bitmap on the CPU whenever any element changes. That's fine for icons, rings and small charts;
-for large canvases or many moving elements, `@solid-native/skia` draws on the GPU (docs/skia.md).
+for large canvases or many moving elements, `@vipierozan99/solid-native-skia` draws on the GPU (docs/skia.md).
 
 ## Compared with react-native-svg on React
 
-| | react-native-svg (React) | @solid-native/svg |
+| | react-native-svg (React) | @vipierozan99/solid-native-svg |
 | --- | --- | --- |
 | Elements | All of the above | The same |
 | Filters | Those it draws natively; others warn | The same |

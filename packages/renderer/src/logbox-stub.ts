@@ -51,6 +51,6 @@ export default {
   addLog: noop,
   addConsoleLog: noop,
   addException,
-  /** Not LogBox's: for @solid-native/metro-config's react-native-without-react.js, under Expo's HMR client. */
+  /** Not LogBox's: for @vipierozan99/solid-native-metro-config's react-native-without-react.js, under Expo's HMR client. */
   clearCompileErrors,
 };

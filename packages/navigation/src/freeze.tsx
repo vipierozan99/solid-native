@@ -1,6 +1,6 @@
 import { createRenderEffect } from "solid-js";
-import { View } from "@solid-native/core";
-import { setFrozen, type HostNode, type JSX } from "@solid-native/renderer";
+import { View } from "@vipierozan99/solid-native-core";
+import { setFrozen, type HostNode, type JSX } from "@vipierozan99/solid-native-renderer";
 
 /**
  * A screen's content, frozen while `frozen()` (the `freezeOnBlur` option, docs/navigation.md

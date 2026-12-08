@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@solid-native/renderer";
-import { FakeFabric } from "@solid-native/renderer/testing";
-import { FakeGestureHandler } from "@solid-native/gestures/testing";
-import { installTestUIThread } from "@solid-native/animated/testing";
-import { Text } from "@solid-native/core";
-import { NavigationContainer, Stack, Tabs, useNavigation, useTabs, type Navigation, type NavigationState, type TabsNavigation } from "@solid-native/navigation";
-import { Drawer, useDrawer, type DrawerNavigation } from "@solid-native/navigation/drawer";
-import { allowDiagnostics } from "@solid-native/testing";
+import { render } from "@vipierozan99/solid-native-renderer";
+import { FakeFabric } from "@vipierozan99/solid-native-renderer/testing";
+import { FakeGestureHandler } from "@vipierozan99/solid-native-gestures/testing";
+import { installTestUIThread } from "@vipierozan99/solid-native-animated/testing";
+import { Text } from "@vipierozan99/solid-native-core";
+import { NavigationContainer, Stack, Tabs, useNavigation, useTabs, type Navigation, type NavigationState, type TabsNavigation } from "@vipierozan99/solid-native-navigation";
+import { Drawer, useDrawer, type DrawerNavigation } from "@vipierozan99/solid-native-navigation/drawer";
+import { allowDiagnostics } from "@vipierozan99/solid-native-testing";
 
 const ROOT = 51;
 let fabric: FakeFabric;

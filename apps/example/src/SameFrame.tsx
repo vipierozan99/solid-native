@@ -1,7 +1,7 @@
 import { createSignal, onCleanup } from "solid-js";
-import { observeCommits, type HostNode } from "@solid-native/renderer";
-import { Text, View } from "@solid-native/core";
-import { toUI } from "@solid-native/animated";
+import { observeCommits, type HostNode } from "@vipierozan99/solid-native-renderer";
+import { Text, View } from "@vipierozan99/solid-native-core";
+import { toUI } from "@vipierozan99/solid-native-animated";
 
 /**
  * Same-frame check (architecture §9.1, docs/animated.md "Same frame"). Each step, one
@@ -17,7 +17,7 @@ import { toUI } from "@solid-native/animated";
  * - `after-commit`: the same push, but from the renderer's rendering update, right after its
  *   commit (here through `observeCommits`).
  * - `toUI`: B's translateX, or its width with kind `width`, is a `toUI` value of the step,
- *   through @solid-native/animated: what apps use.
+ *   through @vipierozan99/solid-native-animated: what apps use.
  * Kinds, for the pushes: `typed` (default) and `raw` translateX, or `width` (see
  * SolidUISpike.cpp). A third part, `busy` or `busy<ms>`, keeps the task running 8 (or <ms>) ms after
  * its changes, so anything mounted during the task gets a head start on the commit.

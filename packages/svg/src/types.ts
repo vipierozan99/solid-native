@@ -1,17 +1,17 @@
-import type { HostNode, JSX, NativeSyntheticEvent } from "@solid-native/renderer";
+import type { HostNode, JSX, NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
 import type { PressProps } from "./press";
 
 export type { PressProps };
 
 /**
  * Props, as react-native-svg names them (its `types.ts`). A number prop can also take a UI value
- * from `@solid-native/animated` (`createUIValue`, `createUIMemo`, …): it then changes on the UI
+ * from `@vipierozan99/solid-native-animated` (`createUIValue`, `createUIMemo`, …): it then changes on the UI
  * thread, frame by frame, without JS (docs/svg.md, "Animating").
  */
 
 /** A number, a string with units (`"10"`, `"50%"`), or a UI value. */
 export type NumberProp = number | string | UIValue;
-/** `@solid-native/animated`'s UI values, seen from here: anything that isn't a number or string. */
+/** `@vipierozan99/solid-native-animated`'s UI values, seen from here: anything that isn't a number or string. */
 export type UIValue = object;
 export type NumberArray = NumberProp | readonly NumberProp[];
 /**

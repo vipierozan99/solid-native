@@ -1,9 +1,14 @@
 {
-  "name": "@solid-native/bottom-sheet",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@vipierozan99/solid-native-bottom-sheet",
+  "version": "0.0.2",
   "type": "module",
-  "description": "A bottom sheet for Solid Native: snap points, drag and fling, a backdrop, on the UI thread (@solid-native/gestures and @solid-native/animated).",
+  "description": "A bottom sheet for Solid Native: snap points, drag and fling, a backdrop, on the UI thread (@vipierozan99/solid-native-gestures and @vipierozan99/solid-native-animated).",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vipierozan99/solid-native.git",
+    "directory": "packages/bottom-sheet"
+  },
   "exports": {
     ".": "./src/index.tsx"
   },
@@ -11,17 +16,20 @@
     "src"
   ],
   "peerDependencies": {
-    "@solid-native/animated": "workspace:*",
-    "@solid-native/core": "workspace:*",
-    "@solid-native/gestures": "workspace:*",
-    "@solid-native/renderer": "workspace:*",
+    "@vipierozan99/solid-native-animated": "workspace:*",
+    "@vipierozan99/solid-native-core": "workspace:*",
+    "@vipierozan99/solid-native-gestures": "workspace:*",
+    "@vipierozan99/solid-native-renderer": "workspace:*",
     "solid-js": "^2.0.4"
   },
   "devDependencies": {
-    "@solid-native/animated": "workspace:*",
-    "@solid-native/core": "workspace:*",
-    "@solid-native/gestures": "workspace:*",
-    "@solid-native/renderer": "workspace:*",
+    "@vipierozan99/solid-native-animated": "workspace:*",
+    "@vipierozan99/solid-native-core": "workspace:*",
+    "@vipierozan99/solid-native-gestures": "workspace:*",
+    "@vipierozan99/solid-native-renderer": "workspace:*",
     "solid-js": "2.0.4"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

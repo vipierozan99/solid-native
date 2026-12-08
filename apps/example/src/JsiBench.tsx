@@ -1,5 +1,5 @@
 import { createSignal, For } from "solid-js";
-import { Text, View } from "@solid-native/core";
+import { Text, View } from "@vipierozan99/solid-native-core";
 
 /**
  * Per-call costs of Fabric's JSI binding (`nativeFabricUIManager`), to size M2's binding

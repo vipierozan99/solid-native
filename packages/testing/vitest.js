@@ -1,17 +1,17 @@
-// @solid-native/testing/vitest: the Vitest plugin for Solid Native components (docs/testing.md,
+// @vipierozan99/solid-native-testing/vitest: the Vitest plugin for Solid Native components (docs/testing.md,
 // "Testing an app"). Plain JavaScript: Vitest loads it with the config, before any transform.
 //
 //   import { defineConfig } from "vitest/config";
-//   import { solidNative } from "@solid-native/testing/vitest";
+//   import { solidNative } from "@vipierozan99/solid-native-testing/vitest";
 //   export default defineConfig({ plugins: [solidNative()] });
 //
 // What it sets up:
-// - JSX compiled as Metro compiles it: Solid's universal transform onto @solid-native/renderer,
+// - JSX compiled as Metro compiles it: Solid's universal transform onto @vipierozan99/solid-native-renderer,
 //   with the babel preset's static styles and component names and locations.
-// - The @solid-native packages compiled from their sources, wherever they're installed.
+// - The Solid Native packages compiled from their sources, wherever they're installed.
 // - React Native's style converters run as they are (Flow stripped); the RN modules that can't
-//   load in Node resolve to the renderer's stubs (@solid-native/renderer/testing).
-// - @solid-native/animated without its native bridge (react-native-worklets can't load in
+//   load in Node resolve to the renderer's stubs (@vipierozan99/solid-native-renderer/testing).
+// - @vipierozan99/solid-native-animated without its native bridge (react-native-worklets can't load in
 //   Node): `render` runs its UI graph in the test (installTestUIThread).
 // - A setup file: a fake gesture handler module, and cleanup after each test.
 import fs from "node:fs";
@@ -22,9 +22,9 @@ import { transformAsync } from "@babel/core";
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
-const staticStyles = require("@solid-native/babel-preset/static-styles.cjs");
-const sourceNames = require("@solid-native/babel-preset/source-names.cjs");
-const stubsDir = path.join(path.dirname(require.resolve("@solid-native/renderer/testing")), "react-native");
+const staticStyles = require("@vipierozan99/solid-native-babel-preset/static-styles.cjs");
+const sourceNames = require("@vipierozan99/solid-native-babel-preset/source-names.cjs");
+const stubsDir = path.join(path.dirname(require.resolve("@vipierozan99/solid-native-renderer/testing")), "react-native");
 
 /** The renderer's stand-in for an RN module that can't load in Node. */
 const rnStub = (name) => path.join(stubsDir, `${name}.ts`);
@@ -48,8 +48,8 @@ const STUBS = {
 // Without "browser", Node resolves solid-js to its server build, which has no reactivity.
 const conditions = ["browser", "development"];
 
-/** A file of ours to compile: the app's own, or an @solid-native package's (installed or linked). */
-const ours = (id) => !id.includes("node_modules") || id.includes("/@solid-native/");
+/** A file of ours to compile: the app's own, or a Solid Native package's (installed or linked). */
+const ours = (id) => !id.includes("node_modules") || id.includes("/@vipierozan99/solid-native-");
 
 /** Compiles JSX the same way Metro does: Solid's universal transform targeting our renderer. */
 function solidUniversal() {
@@ -64,7 +64,7 @@ function solidUniversal() {
         configFile: false,
         sourceMaps: true,
         presets: [[require.resolve("@babel/preset-typescript"), { isTSX: true, allExtensions: true }]],
-        plugins: [staticStyles, sourceNames, [require.resolve("@solidjs/babel-plugin"), { moduleName: "@solid-native/renderer", generate: "universal" }]],
+        plugins: [staticStyles, sourceNames, [require.resolve("@solidjs/babel-plugin"), { moduleName: "@vipierozan99/solid-native-renderer", generate: "universal" }]],
       });
       return result?.code ? { code: result.code, map: result.map } : null;
     },
@@ -76,7 +76,7 @@ const EMPTY = "\0solid-native:empty";
 /**
  * RN's style converters (the renderer's style.ts) run in tests as they are: their Flow types
  * stripped, and their CommonJS requires (mixed with imports) made imports. Also drops
- * @solid-native/animated's native bridge.
+ * @vipierozan99/solid-native-animated's native bridge.
  */
 function rnFlow() {
   return {
@@ -85,8 +85,8 @@ function rnFlow() {
     resolveId(source, importer) {
       // The animated package's native bridge loads react-native-worklets; tests run its UI graph
       // in-process instead (render installs it). The skia package's installs Skia's native module,
-      // which tests replace with a fake (@solid-native/skia/testing).
-      if (source === "./native" && importer && /[/\\](@solid-native|packages)[/\\](animated|skia)[/\\]src[/\\]index\.ts$/.test(importer)) return EMPTY;
+      // which tests replace with a fake (@vipierozan99/solid-native-skia/testing).
+      if (source === "./native" && importer && /(?:[/\\]@vipierozan99[/\\]solid-native-|[/\\]packages[/\\])(animated|skia)[/\\]src[/\\]index\.ts$/.test(importer)) return EMPTY;
       // Platform-specific files (`Platform.android.js`): Node knows no platforms. Platform itself
       // is the stub the components use.
       if (!importer?.includes("node_modules/react-native/Libraries/") || !source.startsWith(".")) return null;
@@ -169,7 +169,7 @@ export function solidNative(options = {}) {
         ssr: { resolve: { conditions, externalConditions: conditions } },
         test: {
           setupFiles: options.setup === false ? [] : [path.join(here, "src/setup.ts")],
-          server: { deps: { inline: [/solid-js/, /@solidjs\//, /react-native\/Libraries/, /react-native-svg/, /@shopify\/react-native-skia/, /@solid-native\//] } },
+          server: { deps: { inline: [/solid-js/, /@solidjs\//, /react-native\/Libraries/, /react-native-svg/, /@shopify\/react-native-skia/, /@vipierozan99\/solid-native-/] } },
         },
       };
     },

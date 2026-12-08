@@ -1,5 +1,5 @@
 import { createMemo, Show, untrack, type Accessor } from "solid-js";
-import type { JSX } from "@solid-native/renderer";
+import type { JSX } from "@vipierozan99/solid-native-renderer";
 import { List, type ListHandle, type ListProps, type ViewToken } from "./list";
 
 /** A section: its items in `data`, and whatever else its header and footer read. */

@@ -247,7 +247,7 @@ export function parseColor(color: unknown): number | null {
 
 /**
  * What Fabric takes for a color prop: signed ARGB (see the renderer's `processColor`). A worklet:
- * for native props that hold a color inside a struct (@solid-native/svg's brushes). Null when
+ * for native props that hold a color inside a struct (@vipierozan99/solid-native-svg's brushes). Null when
  * `color` isn't one.
  */
 export function processColorUI(color: unknown): number | null {

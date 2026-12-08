@@ -1,5 +1,5 @@
 import { onCleanup } from "solid-js";
-import type { GestureResponderEvent } from "@solid-native/renderer";
+import type { GestureResponderEvent } from "@vipierozan99/solid-native-renderer";
 import type { Props } from "./extract";
 
 /** The press props a shape takes, as react-native-svg's (and Pressable's) names. */

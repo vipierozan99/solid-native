@@ -1,4 +1,4 @@
-import { devWarn, isUIValue } from "@solid-native/renderer";
+import { devWarn, isUIValue } from "@vipierozan99/solid-native-renderer";
 import { holdsUI, TRANSFORM_KEYS, uiBrush, uiMatrix } from "./ui";
 // react-native-svg's own prop extraction (no React), as its package ships it compiled
 // (lib/module). Typed by ./react-native-svg.d.ts.
@@ -28,7 +28,7 @@ export function idOf(prop: string, value: unknown): string | undefined {
 }
 
 /**
- * Props that may hold UI values (`@solid-native/animated`): they go to native untouched, so the
+ * Props that may hold UI values (`@vipierozan99/solid-native-animated`): they go to native untouched, so the
  * renderer sends them to the UI thread, instead of through extraction, which would read them as
  * numbers. The inherited ones are named in `propList`, as extraction would.
  */

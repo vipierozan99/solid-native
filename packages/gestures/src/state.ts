@@ -9,7 +9,7 @@ function setGestureState(handlerTag: number, state: number): void {
   const global = globalThis as unknown as { _setGestureStateSync?: SetState; _setGestureStateAsync?: SetState };
   if (global._setGestureStateSync) global._setGestureStateSync(handlerTag, state);
   else if (global._setGestureStateAsync) global._setGestureStateAsync(handlerTag, state);
-  else throw new Error("@solid-native/gestures: RNGH's state bindings aren't installed on this runtime.");
+  else throw new Error("@vipierozan99/solid-native-gestures: RNGH's state bindings aren't installed on this runtime.");
 }
 
 /**

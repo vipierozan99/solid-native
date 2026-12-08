@@ -1,5 +1,5 @@
 import { createContext, createEffect, createMemo, createSignal, onCleanup, untrack, useContext, type Accessor } from "solid-js";
-import type { JSX } from "@solid-native/renderer";
+import type { JSX } from "@vipierozan99/solid-native-renderer";
 
 /**
  * Navigation state as JSON (docs/navigation.md, "Saving the state"): which screens are open, in

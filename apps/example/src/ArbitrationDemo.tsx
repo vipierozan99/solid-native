@@ -1,8 +1,8 @@
 import { createSignal, For } from "solid-js";
 import { scheduleOnRN } from "react-native-worklets";
-import { Modal, Pressable, ScrollView, Switch, Text, View } from "@solid-native/core";
-import { createUIValue, withSpring } from "@solid-native/animated";
-import { createPanGesture, GestureDetector } from "@solid-native/gestures";
+import { Modal, Pressable, ScrollView, Switch, Text, View } from "@vipierozan99/solid-native-core";
+import { createUIValue, withSpring } from "@vipierozan99/solid-native-animated";
+import { createPanGesture, GestureDetector } from "@vipierozan99/solid-native-gestures";
 import { Button, Row, styles, useScreenTop } from "./App";
 
 /**

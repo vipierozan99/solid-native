@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import { ScrollView, Switch, Text, TextInput, type KeyboardShouldPersistTaps, type TextInputHandle } from "@solid-native/core";
+import { ScrollView, Switch, Text, TextInput, type KeyboardShouldPersistTaps, type TextInputHandle } from "@vipierozan99/solid-native-core";
 import { Button, Row, Section, styles, useScreenTop } from "./App";
 
 const box = {

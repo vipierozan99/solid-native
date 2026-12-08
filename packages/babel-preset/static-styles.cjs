@@ -20,7 +20,7 @@
  * sheet member is moved on its own; whether Solid still makes an effect is then up to the rest.
  *
  * Only what can't change is moved: a member of a module-level `const` assigned once, from
- * `StyleSheet.create(...)` with `StyleSheet` imported from @solid-native/core (`create` freezes
+ * `StyleSheet.create(...)` with `StyleSheet` imported from @vipierozan99/solid-native-core (`create` freezes
  * its styles in dev), and arrays made only of such members (with `null`, `false`, `undefined`).
  * A sheet imported from another module isn't seen: Babel compiles one file at a time.
  *
@@ -118,7 +118,7 @@ function isCoreStyleSheet(identifier, t) {
   const imported = binding.path.node.imported;
   const name = t.isIdentifier(imported) ? imported.name : imported.value;
   const source = /** @type {import('@babel/types').ImportDeclaration} */ (binding.path.parent).source.value;
-  return name === 'StyleSheet' && source === '@solid-native/core';
+  return name === 'StyleSheet' && source === '@vipierozan99/solid-native-core';
 }
 
 /**

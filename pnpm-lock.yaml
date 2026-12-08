@@ -14,9 +14,6 @@ importers:
       '@babel/preset-typescript':
         specifier: ^7.29.0
         version: 7.29.17(@babel/core@7.29.17)
-      '@solid-native/testing':
-        specifier: workspace:*
-        version: link:packages/testing
       '@solidjs/babel-plugin':
         specifier: 2.0.3
         version: 2.0.3(@babel/core@7.29.17)
@@ -26,6 +23,9 @@ importers:
       '@types/node':
         specifier: ^26.6.0
         version: 26.6.11
+      '@vipierozan99/solid-native-testing':
+        specifier: workspace:*
+        version: link:packages/testing
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -63,28 +63,28 @@ importers:
       '@shopify/react-native-skia':
         specifier: ^2.14.0
         version: 2.14.0(cee9fefb8dc23b954a02d3a1b5da79db)
-      '@solid-native/animated':
+      '@vipierozan99/solid-native-animated':
         specifier: workspace:*
         version: link:../../packages/animated
-      '@solid-native/bottom-sheet':
+      '@vipierozan99/solid-native-bottom-sheet':
         specifier: workspace:*
         version: link:../../packages/bottom-sheet
-      '@solid-native/core':
+      '@vipierozan99/solid-native-core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@solid-native/gestures':
+      '@vipierozan99/solid-native-gestures':
         specifier: workspace:*
         version: link:../../packages/gestures
-      '@solid-native/navigation':
+      '@vipierozan99/solid-native-navigation':
         specifier: workspace:*
         version: link:../../packages/navigation
-      '@solid-native/renderer':
+      '@vipierozan99/solid-native-renderer':
         specifier: workspace:*
         version: link:../../packages/renderer
-      '@solid-native/skia':
+      '@vipierozan99/solid-native-skia':
         specifier: workspace:*
         version: link:../../packages/skia
-      '@solid-native/svg':
+      '@vipierozan99/solid-native-svg':
         specifier: workspace:*
         version: link:../../packages/svg
       react:
@@ -142,22 +142,22 @@ importers:
       '@react-native/metro-config':
         specifier: 0.88.1
         version: 0.88.1(@babel/core@7.29.17)
-      '@solid-native/babel-preset':
-        specifier: workspace:*
-        version: link:../../packages/babel-preset
-      '@solid-native/metro-config':
-        specifier: workspace:*
-        version: link:../../packages/metro-config
       '@solidjs/babel-plugin':
         specifier: 2.0.3
         version: 2.0.3(@babel/core@7.29.17)
+      '@vipierozan99/solid-native-babel-preset':
+        specifier: workspace:*
+        version: link:../../packages/babel-preset
+      '@vipierozan99/solid-native-metro-config':
+        specifier: workspace:*
+        version: link:../../packages/metro-config
 
   packages/animated:
     devDependencies:
-      '@solid-native/core':
+      '@vipierozan99/solid-native-core':
         specifier: workspace:*
         version: link:../core
-      '@solid-native/renderer':
+      '@vipierozan99/solid-native-renderer':
         specifier: workspace:*
         version: link:../renderer
       react-native-keyboard-controller:
@@ -172,28 +172,28 @@ importers:
       '@react-native/babel-preset':
         specifier: 0.88.1
         version: 0.88.1(@babel/core@7.29.17)
-      '@solid-native/animated':
-        specifier: workspace:*
-        version: link:../animated
       '@solidjs/babel-plugin':
         specifier: 2.0.3
         version: 2.0.3(@babel/core@7.29.17)
+      '@vipierozan99/solid-native-animated':
+        specifier: workspace:*
+        version: link:../animated
       react-native-worklets:
         specifier: 0.14.1
         version: 0.14.1(@babel/core@7.29.17)(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(react-native@0.88.1(@babel/core@7.29.17)(@react-native-community/cli@20.2.0(typescript@7.0.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
 
   packages/bottom-sheet:
     devDependencies:
-      '@solid-native/animated':
+      '@vipierozan99/solid-native-animated':
         specifier: workspace:*
         version: link:../animated
-      '@solid-native/core':
+      '@vipierozan99/solid-native-core':
         specifier: workspace:*
         version: link:../core
-      '@solid-native/gestures':
+      '@vipierozan99/solid-native-gestures':
         specifier: workspace:*
         version: link:../gestures
-      '@solid-native/renderer':
+      '@vipierozan99/solid-native-renderer':
         specifier: workspace:*
         version: link:../renderer
       solid-js:
@@ -202,10 +202,10 @@ importers:
 
   packages/core:
     devDependencies:
-      '@solid-native/gestures':
+      '@vipierozan99/solid-native-gestures':
         specifier: workspace:*
         version: link:../gestures
-      '@solid-native/renderer':
+      '@vipierozan99/solid-native-renderer':
         specifier: workspace:*
         version: link:../renderer
       react-native-gesture-handler:
@@ -222,10 +222,10 @@ importers:
 
   packages/expo:
     devDependencies:
-      '@solid-native/core':
+      '@vipierozan99/solid-native-core':
         specifier: workspace:*
         version: link:../core
-      '@solid-native/renderer':
+      '@vipierozan99/solid-native-renderer':
         specifier: workspace:*
         version: link:../renderer
       solid-js:
@@ -234,7 +234,7 @@ importers:
 
   packages/gestures:
     devDependencies:
-      '@solid-native/renderer':
+      '@vipierozan99/solid-native-renderer':
         specifier: workspace:*
         version: link:../renderer
       react-native-gesture-handler:
@@ -246,7 +246,7 @@ importers:
 
   packages/metro-config:
     dependencies:
-      '@solid-native/renderer':
+      '@vipierozan99/solid-native-renderer':
         specifier: workspace:*
         version: link:../renderer
       react-native:
@@ -255,16 +255,16 @@ importers:
 
   packages/navigation:
     devDependencies:
-      '@solid-native/animated':
+      '@vipierozan99/solid-native-animated':
         specifier: workspace:*
         version: link:../animated
-      '@solid-native/core':
+      '@vipierozan99/solid-native-core':
         specifier: workspace:*
         version: link:../core
-      '@solid-native/gestures':
+      '@vipierozan99/solid-native-gestures':
         specifier: workspace:*
         version: link:../gestures
-      '@solid-native/renderer':
+      '@vipierozan99/solid-native-renderer':
         specifier: workspace:*
         version: link:../renderer
       solid-js:
@@ -293,13 +293,13 @@ importers:
       '@shopify/react-native-skia':
         specifier: 2.14.0
         version: 2.14.0(cee9fefb8dc23b954a02d3a1b5da79db)
-      '@solid-native/animated':
+      '@vipierozan99/solid-native-animated':
         specifier: workspace:*
         version: link:../animated
-      '@solid-native/core':
+      '@vipierozan99/solid-native-core':
         specifier: workspace:*
         version: link:../core
-      '@solid-native/renderer':
+      '@vipierozan99/solid-native-renderer':
         specifier: workspace:*
         version: link:../renderer
       solid-js:
@@ -308,13 +308,13 @@ importers:
 
   packages/svg:
     devDependencies:
-      '@solid-native/animated':
+      '@vipierozan99/solid-native-animated':
         specifier: workspace:*
         version: link:../animated
-      '@solid-native/core':
+      '@vipierozan99/solid-native-core':
         specifier: workspace:*
         version: link:../core
-      '@solid-native/renderer':
+      '@vipierozan99/solid-native-renderer':
         specifier: workspace:*
         version: link:../renderer
       react-native-svg:
@@ -345,19 +345,19 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(terser@5.51.4)(yaml@2.9.1))
     devDependencies:
-      '@solid-native/animated':
+      '@vipierozan99/solid-native-animated':
         specifier: workspace:*
         version: link:../animated
-      '@solid-native/babel-preset':
+      '@vipierozan99/solid-native-babel-preset':
         specifier: workspace:*
         version: link:../babel-preset
-      '@solid-native/core':
+      '@vipierozan99/solid-native-core':
         specifier: workspace:*
         version: link:../core
-      '@solid-native/gestures':
+      '@vipierozan99/solid-native-gestures':
         specifier: workspace:*
         version: link:../gestures
-      '@solid-native/renderer':
+      '@vipierozan99/solid-native-renderer':
         specifier: workspace:*
         version: link:../renderer
       solid-js:
@@ -366,16 +366,16 @@ importers:
 
   templates/app:
     dependencies:
-      '@solid-native/animated':
+      '@vipierozan99/solid-native-animated':
         specifier: workspace:*
         version: link:../../packages/animated
-      '@solid-native/core':
+      '@vipierozan99/solid-native-core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@solid-native/gestures':
+      '@vipierozan99/solid-native-gestures':
         specifier: workspace:*
         version: link:../../packages/gestures
-      '@solid-native/renderer':
+      '@vipierozan99/solid-native-renderer':
         specifier: workspace:*
         version: link:../../packages/renderer
       react:
@@ -418,18 +418,18 @@ importers:
       '@react-native/metro-config':
         specifier: 0.88.1
         version: 0.88.1(@babel/core@7.29.17)
-      '@solid-native/babel-preset':
-        specifier: workspace:*
-        version: link:../../packages/babel-preset
-      '@solid-native/metro-config':
-        specifier: workspace:*
-        version: link:../../packages/metro-config
-      '@solid-native/testing':
-        specifier: workspace:*
-        version: link:../../packages/testing
       '@solidjs/babel-plugin':
         specifier: 2.0.3
         version: 2.0.3(@babel/core@7.29.17)
+      '@vipierozan99/solid-native-babel-preset':
+        specifier: workspace:*
+        version: link:../../packages/babel-preset
+      '@vipierozan99/solid-native-metro-config':
+        specifier: workspace:*
+        version: link:../../packages/metro-config
+      '@vipierozan99/solid-native-testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       eslint:
         specifier: ^10.16.0
         version: 10.16.0

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createSignal, untrack } from "solid-js";
-import { render } from "@solid-native/renderer";
-import { DeviceEventEmitter, FakeFabric, nextCommit, statusBarCalls } from "@solid-native/renderer/testing";
+import { render } from "@vipierozan99/solid-native-renderer";
+import { DeviceEventEmitter, FakeFabric, nextCommit, statusBarCalls } from "@vipierozan99/solid-native-renderer/testing";
 import {
   ActivityIndicator,
   Image,
@@ -19,7 +19,7 @@ import {
   Text,
   TextInput,
   View,
-} from "@solid-native/core";
+} from "@vipierozan99/solid-native-core";
 import { setImageLoader } from "../src/image";
 
 const ROOT = 41;

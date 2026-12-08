@@ -1,5 +1,5 @@
 import { createSignal, For } from "solid-js";
-import { Pressable, ScrollView, Text, View } from "@solid-native/core";
+import { Pressable, ScrollView, Text, View } from "@vipierozan99/solid-native-core";
 import {
   createScrollOffset,
   createUIMemo,
@@ -10,8 +10,8 @@ import {
   readOnUI,
   scrollTo,
   toJS,
-} from "@solid-native/animated";
-import { createTapGesture, GestureDetector } from "@solid-native/gestures";
+} from "@vipierozan99/solid-native-animated";
+import { createTapGesture, GestureDetector } from "@vipierozan99/solid-native-gestures";
 import { styles } from "./App";
 
 const ROW = 60;

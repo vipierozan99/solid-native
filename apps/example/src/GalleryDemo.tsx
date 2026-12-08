@@ -1,5 +1,5 @@
 import { createSignal, For, onCleanup } from "solid-js";
-import { ScrollView, Text, View } from "@solid-native/core";
+import { ScrollView, Text, View } from "@vipierozan99/solid-native-core";
 import {
   createUIMemo,
   createUIValue,
@@ -12,7 +12,7 @@ import {
   withTiming,
   type EasingFunction,
   type SpringConfig,
-} from "@solid-native/animated";
+} from "@vipierozan99/solid-native-animated";
 import { Button, Row, Section, styles, useScreenTop } from "./App";
 
 /** How far the dots travel, dp. */

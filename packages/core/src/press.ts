@@ -1,6 +1,6 @@
 import { createContext, getOwner, OBSERVE, onCleanup, useContext, type Owner } from "solid-js";
-import { createTapGesture, GestureStateManager, type AnyGesture, type TapGesture } from "@solid-native/gestures";
-import { devWarn, isHandler, type GestureResponderEvent, type HostNode } from "@solid-native/renderer";
+import { createTapGesture, GestureStateManager, type AnyGesture, type TapGesture } from "@vipierozan99/solid-native-gestures";
+import { devWarn, isHandler, type GestureResponderEvent, type HostNode } from "@vipierozan99/solid-native-renderer";
 import SoundManager from "react-native/Libraries/Components/Sound/SoundManager";
 import Platform from "react-native/Libraries/Utilities/Platform";
 import { KeyboardTapsContext } from "./keyboard-taps";

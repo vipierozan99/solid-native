@@ -1,6 +1,6 @@
 import { OBSERVE } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { allowDiagnostics, render } from "@solid-native/testing";
+import { allowDiagnostics, render } from "@vipierozan99/solid-native-testing";
 import { devWarn } from "../src/diagnostics";
 
 afterEach(() => vi.restoreAllMocks());

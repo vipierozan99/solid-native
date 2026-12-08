@@ -1,11 +1,11 @@
 import { createSignal, flush, OBSERVE } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@solid-native/renderer";
-import { FakeFabric, nextCommit, type FakeNode } from "@solid-native/renderer/testing";
-import { allowDiagnostics } from "@solid-native/testing";
+import { render } from "@vipierozan99/solid-native-renderer";
+import { FakeFabric, nextCommit, type FakeNode } from "@vipierozan99/solid-native-renderer/testing";
+import { allowDiagnostics } from "@vipierozan99/solid-native-testing";
 // The animated package's core, without its native module (as its own tests do).
 import { createUIValue } from "../../animated/src/core";
-import { installTestUIThread, type TestUIThread } from "@solid-native/animated/testing";
+import { installTestUIThread, type TestUIThread } from "@vipierozan99/solid-native-animated/testing";
 import {
   Circle,
   ClipPath,
@@ -35,7 +35,7 @@ import {
   Text,
   TSpan,
   Use,
-} from "@solid-native/svg";
+} from "@vipierozan99/solid-native-svg";
 
 const ROOT = 21;
 let fabric: FakeFabric;

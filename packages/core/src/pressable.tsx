@@ -1,7 +1,7 @@
 import type { AccessibilityProps } from "./accessibility-props";
 import { createSignal, omit, untrack } from "solid-js";
-import { attachVirtualGesture, GestureDetector, type AnyGesture } from "@solid-native/gestures";
-import type { GestureResponderEvent, HostNode, JSX, NativeSyntheticEvent } from "@solid-native/renderer";
+import { attachVirtualGesture, GestureDetector, type AnyGesture } from "@vipierozan99/solid-native-gestures";
+import type { GestureResponderEvent, HostNode, JSX, NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
 import { View, type Style } from "./index";
 import { createPress, PressScopeContext, type RectOrSize } from "./press";
 

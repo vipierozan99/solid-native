@@ -28,7 +28,7 @@ starts.
 when something looks wrong.
 
 The app opens on the playground menu (`src/Playground.tsx`), the first screen of a native stack
-(`@solid-native/navigation`). Each demo opens above it with a native header: its back arrow, or
+(`@vipierozan99/solid-native-navigation`). Each demo opens above it with a native header: its back arrow, or
 Back, returns to the menu. `--es screen <id>` opens a demo directly, with the menu under it:
 
 ```bash

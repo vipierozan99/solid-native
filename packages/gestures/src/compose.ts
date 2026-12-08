@@ -6,7 +6,7 @@ function compose(type: ComposedType, gestures: AnyGesture[]): ComposedGesture {
   const flat = gestures.flatMap((gesture) => (isComposed(gesture) && gesture.type === type ? gesture.gestures : [gesture]));
   const handlerTags = flat.flatMap((gesture) => flatten(gesture).map((single) => single.handlerTag));
   if (new Set(handlerTags).size !== handlerTags.length) {
-    throw new Error("@solid-native/gestures: a gesture can be used only once in a composition.");
+    throw new Error("@vipierozan99/solid-native-gestures: a gesture can be used only once in a composition.");
   }
   return { type, gestures: flat, handlerTags };
 }

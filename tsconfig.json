@@ -6,7 +6,7 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "jsx": "preserve",
-    "jsxImportSource": "@solid-native/renderer",
+    "jsxImportSource": "@vipierozan99/solid-native-renderer",
     "skipLibCheck": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,

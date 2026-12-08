@@ -1,4 +1,4 @@
-import { observeCommits, type CommitStats } from "@solid-native/renderer";
+import { observeCommits, type CommitStats } from "@vipierozan99/solid-native-renderer";
 import { Bench } from "./Bench";
 import { JsiBench } from "./JsiBench";
 import { UISpike } from "./UISpike";
@@ -11,7 +11,7 @@ import { BoxesBench } from "./BoxesBench";
 import { ListBench } from "./ListBench";
 import { DiagnosticsDemo } from "./DiagnosticsDemo";
 import { FreezeBench } from "./FreezeBench";
-import { SafeAreaProvider } from "@solid-native/core";
+import { SafeAreaProvider } from "@vipierozan99/solid-native-core";
 import { findDemo, Playground } from "./Playground";
 
 /**

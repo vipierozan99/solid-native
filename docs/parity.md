@@ -230,7 +230,7 @@ docs/dx.md and docs/devtools.md have the details.
 | Feature | Status | Notes | Effort |
 |---|---|---|---|
 | Unit tests with a fake native side (Jest + RN's preset) | Different | Vitest, not Jest: `@vipierozan99/solid-native-testing/vitest` sets it up (testing.md, "Testing an app"). New apps have it, with a test. | |
-| Testing Library (`render`, `screen`, `fireEvent`) | Partial | `render`, `screen`, the `getBy`/`queryBy`/`findBy` queries by testID, text, placeholder and label, `fireEvent` (press, long press, text, scroll, layout, any event), `waitFor`, `act`, role queries (`getByRole` with name and state, as RN Testing Library's). No jest-native matchers. | S |
+| Testing Library (`render`, `screen`, `fireEvent`) | Partial | `render`, `screen`, the `getBy`/`queryBy`/`findBy` queries by testID, text, placeholder and label, `fireEvent` (press, long press, text, scroll, layout, any event), `waitFor`, `act`, role queries (`getByRole` with name and state, as RN Testing Library's). Hidden views left out of every query, as RN Testing Library's (`includeHiddenElements`). No jest-native matchers. | S |
 | E2E (Maestro, Detox) | Partial | The repo's emulator scenario tests (testing.md, L3) aren't packaged for apps. `testID` reaches the accessibility tree, so Maestro should work unchanged; not set up. | S |
 
 ## Shipping
@@ -248,9 +248,9 @@ In priority order.
 
 1. **iOS** (L). Half the users, and Expo's DX assumes it. It is the main risk: the binding, the
    scheduler, the UI graph and the transitions were made on Android only.
-2. **Dogfooding fixes** (S to M). 0.0.1 is on npm; TODO.md lists what a todo app built on it
-   hit: the test harness (presses that unmount, hidden List rows in queries), `autoFocus`,
-   a dropped tap after List re-binds rows, and the release steps.
+2. **More dogfooding** (S each). 0.0.1 is on npm; what a todo app built on it hit is fixed
+   (TODO.md), but for a dropped tap after a List re-binds rows, which didn't reproduce. Build
+   the next app, release 0.0.2 with `pnpm release`.
 3. **Navigation breadth**. Header views and the drawer are done; a file-based layer (L) is left.
    Shared transitions across screens are done (docs/transitions.md, decisions 28 to 31);
    Android predictive back can't scrub them until react-native-screens supports it.

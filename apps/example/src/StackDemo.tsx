@@ -175,7 +175,7 @@ function Compose() {
         <Text style={{ marginLeft: 12 }}>To Ada</Text>
       </View>
       <Text style={styles.sectionTitle}>Body</Text>
-      <TextInput testID="body" multiline value={text()} onChangeText={setText} style={{ minHeight: 120, backgroundColor: "white", borderRadius: 8, padding: 12, marginBottom: 12, textAlignVertical: "top" }} />
+      <TextInput testID="body" multiline onChangeText={setText} style={{ minHeight: 120, backgroundColor: "white", borderRadius: 8, padding: 12, marginBottom: 12, textAlignVertical: "top" }} />
       <Row>
         <Button testID="send" label={`Send (${text().length})`} onPress={() => nav.pop()} />
       </Row>

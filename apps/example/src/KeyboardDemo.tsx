@@ -17,6 +17,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  type TextInputHandle,
   View,
   windowDimensions,
 } from "@vipierozan99/solid-native-core";
@@ -62,10 +63,13 @@ function Chat() {
   const composerBottom = createUIMemo(
     () => 12 + Math.max(0, barUI() - height()),
   );
+  // Native owns the input's text: clearing it is a command through its handle.
+  let input: TextInputHandle | undefined;
   const send = () => {
     if (!draft()) return;
     setMessages([...messages(), draft()]);
     setDraft("");
+    input?.clear();
   };
 
   return (
@@ -143,7 +147,7 @@ function Chat() {
         >
           <TextInput
             testID="message"
-            value={draft()}
+            ref={(handle) => (input = handle)}
             onChangeText={setDraft}
             onSubmitEditing={send}
             placeholder="Message"

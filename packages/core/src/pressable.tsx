@@ -2,14 +2,14 @@ import type { AccessibilityProps } from "./accessibility-props";
 import { createSignal, omit, untrack } from "solid-js";
 import { attachVirtualGesture, GestureDetector, type AnyGesture } from "@vipierozan99/solid-native-gestures";
 import type { GestureResponderEvent, HostNode, JSX, NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
-import { View, type Style } from "./index";
+import { View, type Style, type ViewProps } from "./index";
 import { createPress, PressScopeContext, type RectOrSize } from "./press";
 
 export interface PressableState {
   readonly pressed: boolean;
 }
 
-export interface PressableProps extends AccessibilityProps {
+export interface PressableProps extends AccessibilityProps, Omit<ViewProps, "children" | "style" | "hitSlop" | "focusable" | "onFocus" | "onBlur" | keyof AccessibilityProps> {
   /** A function child is called once with a reactive state: read `state.pressed`, don't destructure. */
   children?: JSX.Element | ((state: PressableState) => JSX.Element);
   style?: Style | ((state: PressableState) => Style);
@@ -43,7 +43,6 @@ export interface PressableProps extends AccessibilityProps {
   /** Gestures that wait for the press to fail. */
   block?: AnyGesture | readonly AnyGesture[];
   testID?: string;
-  [prop: string]: unknown;
 }
 
 /**

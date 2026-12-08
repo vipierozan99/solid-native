@@ -101,12 +101,12 @@ The API, after React Native Testing Library:
 
 | | |
 | --- | --- |
-| `render(() => <App />, { layout? })` | Renders on a fresh fake Fabric and commits. Every view gets a layout (100 × 40 by default): a press checks the finger is inside the view. Returns the queries, `unmount`, `toJSON`, `debug`. |
+| `render(() => <App />, { layout? })` | Renders on a fresh fake Fabric and commits. Every view gets a layout (100 × 40 by default): a press checks the finger is inside the view. Those sizes are made up, so `SN_SMALL_TOUCH_TARGET` stays off until the test gives sizes (`layout`, or `fireEvent.layout`). Returns the queries, `unmount`, `toJSON`, `debug`. |
 | `screen` | The queries, over the last render. |
-| `getBy…`, `getAllBy…`, `queryBy…`, `queryAllBy…`, `findBy…` | By `TestId`, `Text` (a text's whole content, nested texts included; a string or a RegExp), `PlaceholderText`, `LabelText` (`accessibilityLabel`), `Role`. `getBy` throws on none or several; `queryBy` returns null; `findBy` waits. |
+| `getBy…`, `getAllBy…`, `queryBy…`, `queryAllBy…`, `findBy…` | By `TestId`, `Text` (a text's whole content, nested texts included; a string or a RegExp), `PlaceholderText`, `LabelText` (`accessibilityLabel`), `Role`. `getBy` throws on none or several; `queryBy` returns null; `findBy` waits. Hidden views (`display: "none"`, `aria-hidden` and the like, by themselves or an ancestor) are left out, as RN Testing Library leaves them out: a `List`'s recycled rows stay mounted and hidden, with their testIDs. `{ includeHiddenElements: true }` includes them. |
 | `getByRole(role, { name, disabled, selected, checked, busy, expanded, value })` | As RN Testing Library's: views a screen reader reads (`accessible` ones, texts, inputs, switches) with that `role` or `accessibilityRole`, not hidden (`aria-hidden`, `display: "none"`; `includeHiddenElements` for those). `name` is the label, the views in `aria-labelledby`, else the text inside: `getByRole("button", { name: "Save" })`. |
 | `TestElement` | What queries return: `type` (`RCTView`, `RCTText`, …), `props` (as native has them: style flattened in), `text`, `children`, `parent`, `mounted`. Read when asked, so an element stays current as the app updates. |
-| `fireEvent.press(el)` | A tap on the element or the pressable around it (a Text in a Pressable): through the gesture handler, as on device. `longPress(el, ms)` too. |
+| `fireEvent.press(el)` | A tap on the element or the pressable around it (a Text in a Pressable): through the gesture handler, as on device. An `onPress` that unmounts its own Pressable (Dismiss, Close) works: the handler gets nothing more, as on device. `longPress(el, ms)` too. |
 | `fireEvent.changeText(el, text)`, `submitEditing(el)` | A TextInput's events. |
 | `fireEvent.scroll(el, y)`, `layout(el, { width, height })` | `onScroll`, `onLayout`. |
 | `fireEvent(el, "focus", payload)` | Any native event, by name (`topFocus`). |
@@ -115,6 +115,22 @@ The API, after React Native Testing Library:
 | `allowDiagnostics(...codes)` | With `diagnostics: "fail"`: this test may raise these codes (none given: any). |
 | `act(work)` | Runs `work` and commits: for changes made from the test itself (setting a signal). Events already do it. |
 | `getUIThread()` | Animated's test UI thread for the render: `frames()` runs animations, `applied` has what they set on each view. |
+
+**State without a screen.** Logic made of signals (a store with `add`, `toggle`) can be tested
+without `render`. Create it in a root and write to it from outside the root: Solid 2 doesn't
+allow writes inside an owned scope (a component's or a root's body), and says so with
+`REACTIVE_WRITE_IN_OWNED_SCOPE`. Writes are batched: read the result after `flush()`.
+
+```ts
+import { createRoot, flush } from "solid-js";
+
+it("toggles a todo", () => {
+  const todos = createRoot(() => createTodos(memoryStorage)); // created in the root
+  todos.add("Milk"); // written outside it
+  flush();
+  expect(todos.activeCount()).toBe(1);
+});
+```
 
 What it doesn't do: layout (views don't size themselves; give sizes with `fireEvent.layout`),
 native views' own behavior (a ScrollView doesn't scroll by itself), and pixels. Those need the

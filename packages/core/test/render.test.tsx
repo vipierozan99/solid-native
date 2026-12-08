@@ -501,3 +501,17 @@ describe("async", () => {
     expect(fabric.calls.completeRoot).toBe(1);
   });
 });
+
+describe("ViewProps types", () => {
+  it("take RN's props, refs and any native event, and reject unknown props", () => {
+    // Compiled, not rendered: the checks are tsc's.
+    const views = () => [
+      <View pointerEvents="none" collapsable={false} ref={(node) => node} onWobble={() => {}} onScrollUI={() => {}} />,
+      // @ts-expect-error a typo of testID
+      <View testId="x" />,
+      // @ts-expect-error not a pointerEvents value
+      <View pointerEvents="nothing" />,
+    ];
+    expect(typeof views).toBe("function");
+  });
+});

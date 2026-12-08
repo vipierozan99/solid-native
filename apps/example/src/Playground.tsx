@@ -32,6 +32,8 @@ import { TabsDemo } from "./TabsDemo";
 import { ConsoleDemo } from "./ConsoleDemo";
 import { FetchDemo } from "./FetchDemo";
 import { MountChecks } from "./MountChecks";
+import { FocusDemo } from "./FocusDemo";
+import { App as TodoApp } from "./todo/TodoApp";
 import { Bench } from "./Bench";
 import { UISpike } from "./UISpike";
 import { SameFrame } from "./SameFrame";
@@ -254,6 +256,18 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
   {
     group: "Checks and measurements",
     demos: [
+      {
+        id: "focus",
+        title: "Focus and the keyboard",
+        detail: "autoFocus on a screen and in a Modal, focus() from a Modal's onShow: the keyboard comes up each time",
+        render: () => <FocusDemo />,
+      },
+      {
+        id: "todo",
+        title: "The dogfooding todo app",
+        detail: "0.0.1's todo app, storage in memory: for the dropped tap after a filter change",
+        render: () => <TodoApp />,
+      },
       {
         id: "mounts",
         title: "Mount checks",

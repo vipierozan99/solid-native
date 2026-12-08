@@ -91,7 +91,7 @@ export class FakeGestureHandler implements GestureHandlerModule {
     this.setState(gesture, State.BEGAN, data);
     this.setState(gesture, State.ACTIVE, data);
     const tag = typeof gesture === "number" ? gesture : flatten(gesture)[0]!.handlerTag;
-    if (this.live(tag)) this.setState(gesture, State.END, data);
+    if (this.isLive(tag)) this.setState(gesture, State.END, data);
   }
 
   /** The handler tags of the detector around the committed node with `testID` (its parent). */
@@ -132,10 +132,11 @@ export class FakeGestureHandler implements GestureHandlerModule {
     const tag = this.tagsOn(node)[0]!;
     this.setState(tag, State.ACTIVE, data);
     // The press may have unmounted it (a Dismiss button): native sends a dropped handler nothing.
-    if (this.live(tag)) this.setState(tag, State.END, data);
+    if (this.isLive(tag)) this.setState(tag, State.END, data);
   }
 
-  private live(tag: number): boolean {
+  /** Whether the handler is still attached: a press can unmount the view it's on, and native sends a dropped handler nothing. */
+  isLive(tag: number): boolean {
     flushOperations();
     const handler = this.handlers.get(tag);
     return handler !== undefined && !handler.dropped;

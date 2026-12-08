@@ -1,5 +1,5 @@
 import { flush, type DiagnosticEvent } from "solid-js";
-import { render as renderRoot, type JSX } from "@vipierozan99/solid-native-renderer";
+import { muteDevWarnings, render as renderRoot, type JSX } from "@vipierozan99/solid-native-renderer";
 import { FakeFabric, type FakeNode, type JSONNode, type Layout } from "@vipierozan99/solid-native-renderer/testing";
 import { FakeGestureHandler, State } from "@vipierozan99/solid-native-gestures/testing";
 import type { TestUIThread } from "@vipierozan99/solid-native-animated/testing";
@@ -108,7 +108,9 @@ function walk(nodes: readonly FakeNode[] | undefined, visit: (node: FakeNode, pa
 export interface RenderOptions {
   /**
    * The size every view reports for its layout (`onLayout`, `measure`), in dp. Default 100 × 40:
-   * a press checks that the finger is inside the view, so views need a size.
+   * a press checks that the finger is inside the view, so views need a size. The sizes are made
+   * up until the test gives one (this, or `fireEvent.layout`), so the touch-target check
+   * (`SN_SMALL_TOUCH_TARGET`) is off until then.
    */
   layout?: { width: number; height: number };
 }
@@ -136,6 +138,7 @@ export function render(app: () => JSX.Element, options: RenderOptions = {}): Ren
   // @vipierozan99/solid-native-animated, when the app uses it: its UI graph runs in the test.
   if (animated) uiThread = animated.installTestUIThread();
   const size = options.layout ?? { width: 100, height: 40 };
+  muteDevWarnings(options.layout ? [] : ["SN_SMALL_TOUCH_TARGET"]);
   // Unset when the render threw.
   let dispose: (() => void) | undefined;
   const state: Rendered = {
@@ -209,6 +212,7 @@ export function _unexpectedDiagnostics(events: readonly DiagnosticEvent[]): Diag
 
 /** Unmounts what `render` rendered. The setup file calls it after each test. */
 export function cleanup(): void {
+  muteDevWarnings([]);
   if (!rendered) return;
   const state = rendered;
   rendered = null;
@@ -255,8 +259,18 @@ const byText = (text: TextMatch): Finder => (nodes) => {
   return found.filter((n) => !inside.has(n.tag));
 };
 
+/** What every query takes. */
+export interface QueryOptions {
+  /**
+   * Also match views hidden by themselves or an ancestor (`display: "none"`, `aria-hidden`,
+   * `accessibilityElementsHidden`, `importantForAccessibility: "no-hide-descendants"`): a
+   * `List`'s recycled rows, for one. Default false, as RN Testing Library's.
+   */
+  includeHiddenElements?: boolean;
+}
+
 /** What `getByRole` and its kin match besides the role, as RN Testing Library's do. */
-export interface RoleOptions {
+export interface RoleOptions extends QueryOptions {
   /** The accessible name: its label (`accessibilityLabel`, `aria-label`, `aria-labelledby`), else its text. */
   name?: TextMatch;
   /** `accessibilityState` (or `aria-*`): `disabled`, `selected` and `busy` are false when unset. */
@@ -268,8 +282,6 @@ export interface RoleOptions {
   expanded?: boolean;
   /** `accessibilityValue` (or `aria-value*`): the keys given must match. */
   value?: { min?: number; max?: number; now?: number; text?: TextMatch };
-  /** Also match views hidden from screen readers (`aria-hidden`, `display: "none"`). Default false. */
-  includeHiddenElements?: boolean;
 }
 
 /** Host views a screen reader reads without `accessible` (RN Testing Library's list). */
@@ -280,13 +292,21 @@ function isAccessibilityElement(node: FakeNode): boolean {
   return ACCESSIBLE_BY_DEFAULT.has(node.viewName);
 }
 
-/** Hidden from screen readers: by itself or an ancestor (`aria-hidden`, `display: "none"`). */
-function isHidden(node: FakeNode): boolean {
-  for (let n: FakeNode | undefined = node; n; n = current().parentOf(n.tag)) {
-    const p = n.props;
-    if (p.display === "none" || p.importantForAccessibility === "no-hide-descendants" || p.accessibilityElementsHidden === true) return true;
-  }
-  return false;
+/** The views hidden by themselves or an ancestor (`display: "none"`, `aria-hidden`, ...): one walk of the screen. */
+function hiddenTags(): Set<number> {
+  const hidden = new Set<number>();
+  walk(current().fabric.root(ROOT), (node, parent) => {
+    const p = node.props;
+    if (
+      (parent && hidden.has(parent.tag)) ||
+      p.display === "none" ||
+      p.importantForAccessibility === "no-hide-descendants" ||
+      p.accessibilityElementsHidden === true
+    ) {
+      hidden.add(node.tag);
+    }
+  });
+  return hidden;
 }
 
 /** The accessible name: the label, else the views it's labelled by, else its text. */
@@ -325,7 +345,6 @@ const byRole = (role: TextMatch, options: RoleOptions = {}): Finder => (nodes) =
     (n) =>
       matches(n.props.role ?? n.props.accessibilityRole, role) &&
       isAccessibilityElement(n) &&
-      (options.includeHiddenElements || !isHidden(n)) &&
       (options.name === undefined || matches(nameOf(n), options.name)) &&
       matchesState(n, options),
   );
@@ -339,21 +358,25 @@ function describeQuery(kind: string, match: TextMatch, options?: RoleOptions): s
   return described;
 }
 
+/**
+ * Queries leave out hidden views (`display: "none"` and the like, `QueryOptions`) unless asked:
+ * a `List` keeps recycled rows mounted and hidden, still bound to items, with their testIDs.
+ */
 export interface Queries {
-  getByTestId(id: TextMatch): TestElement;
-  getAllByTestId(id: TextMatch): TestElement[];
-  queryByTestId(id: TextMatch): TestElement | null;
-  queryAllByTestId(id: TextMatch): TestElement[];
-  findByTestId(id: TextMatch, options?: WaitForOptions): Promise<TestElement>;
-  getByText(text: TextMatch): TestElement;
-  getAllByText(text: TextMatch): TestElement[];
-  queryByText(text: TextMatch): TestElement | null;
-  queryAllByText(text: TextMatch): TestElement[];
-  findByText(text: TextMatch, options?: WaitForOptions): Promise<TestElement>;
-  getByPlaceholderText(text: TextMatch): TestElement;
-  queryByPlaceholderText(text: TextMatch): TestElement | null;
-  getByLabelText(text: TextMatch): TestElement;
-  queryByLabelText(text: TextMatch): TestElement | null;
+  getByTestId(id: TextMatch, options?: QueryOptions): TestElement;
+  getAllByTestId(id: TextMatch, options?: QueryOptions): TestElement[];
+  queryByTestId(id: TextMatch, options?: QueryOptions): TestElement | null;
+  queryAllByTestId(id: TextMatch, options?: QueryOptions): TestElement[];
+  findByTestId(id: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
+  getByText(text: TextMatch, options?: QueryOptions): TestElement;
+  getAllByText(text: TextMatch, options?: QueryOptions): TestElement[];
+  queryByText(text: TextMatch, options?: QueryOptions): TestElement | null;
+  queryAllByText(text: TextMatch, options?: QueryOptions): TestElement[];
+  findByText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
+  getByPlaceholderText(text: TextMatch, options?: QueryOptions): TestElement;
+  queryByPlaceholderText(text: TextMatch, options?: QueryOptions): TestElement | null;
+  getByLabelText(text: TextMatch, options?: QueryOptions): TestElement;
+  queryByLabelText(text: TextMatch, options?: QueryOptions): TestElement | null;
   /**
    * By role (`role` or `accessibilityRole`), among the views a screen reader reads: `accessible`
    * ones (a Pressable, a Button), texts, inputs and switches. `name` matches the label, else the
@@ -367,41 +390,54 @@ export interface Queries {
 }
 
 function bind(nodes: () => FakeNode[]): Queries {
-  const all = (find: Finder) => find(nodes()).map((n) => new TestElement(n.tag));
+  const all = (find: Finder, options?: QueryOptions) => {
+    let candidates = nodes();
+    if (!options?.includeHiddenElements) {
+      const hidden = hiddenTags();
+      candidates = candidates.filter((n) => !hidden.has(n.tag));
+    }
+    return find(candidates).map((n) => new TestElement(n.tag));
+  };
   const query = (kind: string, find: Finder, match: TextMatch, options?: RoleOptions) => {
-    const found = all(find);
+    const found = all(find, options);
     if (found.length > 1) throw new Error(`Found ${found.length} views by ${describeQuery(kind, match, options)}; use getAllBy… for several.`);
     return found[0] ?? null;
   };
   const get = (kind: string, find: Finder, match: TextMatch, options?: RoleOptions) => {
     const found = query(kind, find, match, options);
-    if (!found) throw new Error(`No view found by ${describeQuery(kind, match, options)}.\n\n${JSON.stringify(current().fabric.toJSON(ROOT), null, 2)}`);
+    if (!found) throw new Error(`No view found by ${describeQuery(kind, match, options)}.${hiddenNote(find, options)}\n\n${JSON.stringify(current().fabric.toJSON(ROOT), null, 2)}`);
     return found;
   };
   const getAll = (kind: string, find: Finder, match: TextMatch, options?: RoleOptions) => {
-    const found = all(find);
-    if (found.length === 0) throw new Error(`No view found by ${describeQuery(kind, match, options)}.`);
+    const found = all(find, options);
+    if (found.length === 0) throw new Error(`No view found by ${describeQuery(kind, match, options)}.${hiddenNote(find, options)}`);
     return found;
   };
+  /** When a query found nothing visible: how many hidden views it would have matched. */
+  const hiddenNote = (find: Finder, options?: QueryOptions) => {
+    if (options?.includeHiddenElements) return "";
+    const hidden = all(find, { includeHiddenElements: true }).length;
+    return hidden ? ` ${hidden} hidden view${hidden > 1 ? "s" : ""} match (display: "none" or the like); pass { includeHiddenElements: true } to include them.` : "";
+  };
   return {
-    getByTestId: (id) => get("testID", byTestId(id), id),
-    getAllByTestId: (id) => getAll("testID", byTestId(id), id),
-    queryByTestId: (id) => query("testID", byTestId(id), id),
-    queryAllByTestId: (id) => all(byTestId(id)),
-    findByTestId: (id, options) => waitFor(() => get("testID", byTestId(id), id), options),
-    getByText: (text) => get("text", byText(text), text),
-    getAllByText: (text) => getAll("text", byText(text), text),
-    queryByText: (text) => query("text", byText(text), text),
-    queryAllByText: (text) => all(byText(text)),
-    findByText: (text, options) => waitFor(() => get("text", byText(text), text), options),
-    getByPlaceholderText: (text) => get("placeholder", byPlaceholder(text), text),
-    queryByPlaceholderText: (text) => query("placeholder", byPlaceholder(text), text),
-    getByLabelText: (text) => get("label", byLabel(text), text),
-    queryByLabelText: (text) => query("label", byLabel(text), text),
+    getByTestId: (id, options) => get("testID", byTestId(id), id, options),
+    getAllByTestId: (id, options) => getAll("testID", byTestId(id), id, options),
+    queryByTestId: (id, options) => query("testID", byTestId(id), id, options),
+    queryAllByTestId: (id, options) => all(byTestId(id), options),
+    findByTestId: (id, { timeout, interval, ...options } = {}) => waitFor(() => get("testID", byTestId(id), id, options), { timeout, interval }),
+    getByText: (text, options) => get("text", byText(text), text, options),
+    getAllByText: (text, options) => getAll("text", byText(text), text, options),
+    queryByText: (text, options) => query("text", byText(text), text, options),
+    queryAllByText: (text, options) => all(byText(text), options),
+    findByText: (text, { timeout, interval, ...options } = {}) => waitFor(() => get("text", byText(text), text, options), { timeout, interval }),
+    getByPlaceholderText: (text, options) => get("placeholder", byPlaceholder(text), text, options),
+    queryByPlaceholderText: (text, options) => query("placeholder", byPlaceholder(text), text, options),
+    getByLabelText: (text, options) => get("label", byLabel(text), text, options),
+    queryByLabelText: (text, options) => query("label", byLabel(text), text, options),
     getByRole: (role, options) => get("role", byRole(role, options), role, options),
     getAllByRole: (role, options) => getAll("role", byRole(role, options), role, options),
     queryByRole: (role, options) => query("role", byRole(role, options), role, options),
-    queryAllByRole: (role, options) => all(byRole(role, options)),
+    queryAllByRole: (role, options) => all(byRole(role, options), options),
     findByRole: (role, { timeout, interval, ...options } = {}) => waitFor(() => get("role", byRole(role, options), role, options), { timeout, interval }),
   };
 }
@@ -480,6 +516,15 @@ function dispatch(element: TestElement, type: string, payload: Record<string, un
   });
 }
 
+/**
+ * Moves a press's handler on, as native would: a handler whose view went (an `onPress` that
+ * unmounted its own Pressable: Dismiss, Clear, Close) gets nothing more.
+ */
+function step(handler: number, state: State): void {
+  const { gestures } = current();
+  if (gestures.isLive(handler)) gestures.setState(handler, state, INSIDE);
+}
+
 let eventCount = 0;
 
 /**
@@ -498,27 +543,39 @@ export const fireEvent = Object.assign(
      * duration has passed.
      */
     press(element: TestElement): void {
-      const { fabric, gestures } = current();
+      const { fabric } = current();
       const [, handler] = pressable(element);
       fabric.runTask(() => {
-        gestures.setState(handler!, State.BEGAN, INSIDE);
-        gestures.setState(handler!, State.ACTIVE, INSIDE);
-        gestures.setState(handler!, State.END, INSIDE);
-        flush();
+        try {
+          step(handler!, State.BEGAN);
+          step(handler!, State.ACTIVE);
+          step(handler!, State.END);
+        } finally {
+          flush();
+        }
       });
     },
     /** A long press: down, held past `delayLongPress`, then up. Needs fake timers to wait. */
     async longPress(element: TestElement, ms = 600): Promise<void> {
-      const { fabric, gestures } = current();
+      const { fabric } = current();
       const [, handler] = pressable(element);
-      fabric.runTask(() => gestures.setState(handler!, State.BEGAN, INSIDE));
+      fabric.runTask(() => {
+        try {
+          step(handler!, State.BEGAN);
+        } finally {
+          flush();
+        }
+      });
       const clock = fakeClock();
       if (clock) await clock.advanceTimersByTimeAsync(ms);
       else await new Promise((resolve) => setTimeout(resolve, ms));
       fabric.runTask(() => {
-        gestures.setState(handler!, State.ACTIVE, INSIDE);
-        gestures.setState(handler!, State.END, INSIDE);
-        flush();
+        try {
+          step(handler!, State.ACTIVE);
+          step(handler!, State.END);
+        } finally {
+          flush();
+        }
       });
     },
     /** Typing in a TextInput: native reports its whole new text (`onChangeText`, `onChange`). */
@@ -545,6 +602,8 @@ export const fireEvent = Object.assign(
       const { fabric } = current();
       const full = { x: 0, y: 0, ...layout };
       fabric.setLayout(current().find(element.tag)!, { ...full, pageX: full.x, pageY: full.y });
+      // The test gives sizes now: check touch targets against them.
+      muteDevWarnings([]);
       dispatch(element, "topLayout", { layout: full });
     },
   },

@@ -26,7 +26,9 @@ list.scrollToIndex(500);
 
 - `children(item, index)` renders a row. Both are accessors, and they **change over the row's
   life**: rows are recycled. Read them where they're used (in JSX, in memos), not once at the
-  top of the row.
+  top of the row. Solid 2's `<For>` is the other way round: its item is a plain value (only the
+  index is an accessor), because a `For` row lives with its item. A `List` slot shows one item,
+  then another as you scroll, so the item has to be read through `item()`.
 - `itemHeight`: every row's exact height. Without it, rows are measured as they appear
   (`onLayout`). Rows not measured yet count as the average of the measured ones, or as
   `estimatedItemHeight` (default 48) before any are measured.

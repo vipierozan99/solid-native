@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSignal } from "solid-js";
 import { render } from "@vipierozan99/solid-native-renderer";
 import { FakeFabric, nextCommit } from "@vipierozan99/solid-native-renderer/testing";
@@ -65,6 +65,27 @@ describe("TextInput", () => {
       [tag, "setTextAndSelection", [4, "", 0, 0]],
       [tag, "focus", []],
     ]);
+  });
+
+  it("asks for focus again while the keyboard stays down, until the input loses focus", async () => {
+    vi.useFakeTimers();
+    try {
+      let handle!: TextInputHandle;
+      dispose = render((() => <TextInput testID="input" ref={(h) => (handle = h)} />) as never, ROOT);
+      await vi.advanceTimersByTimeAsync(0);
+      const tag = fabric.findByTestID(ROOT, "input").tag;
+      const focuses = () => fabric.commands.filter(([t, name]) => t === tag && name === "focus").length;
+      handle.focus();
+      expect(focuses()).toBe(1);
+      // The keyboard never comes up here (no native side): each retry asks again.
+      await vi.advanceTimersByTimeAsync(160);
+      expect(focuses()).toBe(3);
+      fabric.dispatchEvent(fabric.findByTestID(ROOT, "input"), "topBlur", {});
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(focuses()).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("puts the cursor after the formatted text before it", async () => {

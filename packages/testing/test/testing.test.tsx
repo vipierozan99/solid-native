@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
-import { Button, Pressable, ScrollView, Switch, Text, TextInput, View } from "@vipierozan99/solid-native-core";
+import { Button, List, Pressable, ScrollView, Switch, Text, TextInput, View } from "@vipierozan99/solid-native-core";
 import { createUIValue, withTiming } from "@vipierozan99/solid-native-animated";
 import { act, fireEvent, getUIThread, render, screen, waitFor } from "@vipierozan99/solid-native-testing";
 
@@ -155,6 +155,35 @@ describe("role queries", () => {
   });
 });
 
+describe("hidden views", () => {
+  it("are left out of every query unless asked for, and a failed query says they match", () => {
+    render(() => (
+      <View>
+        <Text testID="row">shown</Text>
+        <View style={{ display: "none" }}>
+          <Text testID="row">recycled</Text>
+        </View>
+      </View>
+    ));
+    expect(screen.getByTestId("row").text).toBe("shown");
+    expect(screen.queryAllByText("recycled")).toEqual([]);
+    expect(screen.getAllByTestId("row", { includeHiddenElements: true })).toHaveLength(2);
+    expect(() => screen.getByText("recycled")).toThrow(/1 hidden view match/);
+  });
+
+  it("leave out a List's recycled rows", () => {
+    const [items, setItems] = createSignal(["a", "b"]);
+    render(() => (
+      <List style={{ height: 400 }} each={items()} key={(item) => item}>
+        {(item) => <Text testID={`row-${item()}`}>{item()}</Text>}
+      </List>
+    ));
+    fireEvent.layout(screen.getByTestId("row-a"), { width: 100, height: 40 });
+    act(() => setItems(["b"]));
+    expect(screen.queryAllByTestId(/^row-/).map((row) => row.text)).toEqual(["b"]);
+  });
+});
+
 describe("fireEvent", () => {
   it("presses a Pressable, or the pressable around a text", () => {
     const pressed = vi.fn();
@@ -184,6 +213,48 @@ describe("fireEvent", () => {
     }
   });
 
+  it("presses a Pressable whose onPress unmounts it, and shows what onPress wrote", () => {
+    const [shown, setShown] = createSignal(true);
+    const [count, setCount] = createSignal(0);
+    render(() => (
+      <View>
+        <Text testID="count">{`${count()}`}</Text>
+        <Show when={shown()}>
+          <Pressable
+            testID="dismiss"
+            onPress={() => {
+              setCount(1);
+              setShown(false);
+            }}
+          >
+            <Text>Dismiss</Text>
+          </Pressable>
+        </Show>
+      </View>
+    ));
+    fireEvent.press(screen.getByTestId("dismiss"));
+    expect(screen.queryByTestId("dismiss")).toBeNull();
+    expect(screen.getByTestId("count").text).toBe("1");
+  });
+
+  it("long-presses a Pressable whose onLongPress unmounts it", async () => {
+    vi.useFakeTimers();
+    try {
+      const [shown, setShown] = createSignal(true);
+      render(() => (
+        <Show when={shown()}>
+          <Pressable onLongPress={() => setShown(false)}>
+            <Text>Hold to close</Text>
+          </Pressable>
+        </Show>
+      ));
+      await fireEvent.longPress(screen.getByText("Hold to close"));
+      expect(screen.queryByText("Hold to close")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("throws when nothing around the element can be pressed", () => {
     render(() => <Text>plain</Text>);
     expect(() => fireEvent.press(screen.getByText("plain"))).toThrow(/nothing pressable/);
@@ -195,7 +266,7 @@ describe("fireEvent", () => {
       const [name, setName] = createSignal("");
       return (
         <View>
-          <TextInput testID="name" value={name()} onChangeText={setName} onSubmitEditing={() => submitted.push(name())} />
+          <TextInput testID="name" onChangeText={setName} onSubmitEditing={() => submitted.push(name())} />
           <Text testID="echo">{`Hi ${name()}`}</Text>
         </View>
       );
@@ -219,6 +290,27 @@ describe("fireEvent", () => {
     fireEvent.layout(screen.getByTestId("list"), { width: 300, height: 500 });
     fireEvent(screen.getByTestId("input"), "focus", { target: 0 });
     expect(seen).toEqual([120, 300, "focus"]);
+  });
+});
+
+describe("the touch-target check", () => {
+  it("is off with the made-up default sizes, and checks a layout the test gives", () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    try {
+      const small = () => (
+        <Pressable onPress={() => {}}>
+          <Text>Tap</Text>
+        </Pressable>
+      );
+      render(small);
+      fireEvent.press(screen.getByText("Tap"));
+      expect(info.mock.calls.flat().join(" ")).not.toMatch(/SN_SMALL_TOUCH_TARGET/);
+      render(small, { layout: { width: 30, height: 30 } });
+      fireEvent.press(screen.getByText("Tap"));
+      expect(info.mock.calls.flat().join(" ")).toMatch(/SN_SMALL_TOUCH_TARGET/);
+    } finally {
+      info.mockRestore();
+    }
   });
 });
 

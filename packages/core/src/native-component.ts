@@ -31,7 +31,8 @@ export interface NativeComponentConfig {
  * <Blur blurAmount={10} overlayColor="#0003" style={{ flex: 1 }} />
  * ```
  */
-export function nativeComponent<P extends object = {}>(
+// Untyped (no P), a native view takes any prop: its props are the library's, not RN's View's.
+export function nativeComponent<P extends object = { [prop: string]: unknown }>(
   viewName: string,
   config: NativeComponentConfig = {},
 ): (props: P & ViewProps & { ref?: (node: HostNode) => void }) => JSX.Element {

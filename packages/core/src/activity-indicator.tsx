@@ -51,7 +51,7 @@ export function ActivityIndicator(props: ActivityIndicatorProps): JSX.Element {
         return [CONTAINER, props.style];
       },
       children: spinner,
-    }),
+    }) as ViewProps,
   );
 }
 

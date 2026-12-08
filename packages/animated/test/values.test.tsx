@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { render } from "@solid-native/renderer";
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
 import { View } from "@solid-native/core";
-import { createUIEffect, createUIMemo, createUIValue, runOnUISync, toJS, toUI, type UIValue } from "../src/core";
+import { createUIEffect, createUIMemo, createUIValue, readOnUI, runOnUISync, toJS, toUI, type UIValue } from "../src/core";
 import { Easing, withDecay, withDelay, withRepeat, withSequence, withSpring, withTiming } from "../src/animations";
 import { interpolate, interpolateColor, parseColor, processColorUI } from "../src/colors";
 import { installTestUIThread, type TestUIThread } from "../src/testing";
@@ -109,6 +109,28 @@ describe("runOnUISync", () => {
       return <View />;
     });
     expect(read()).toEqual([6, 4]);
+  });
+});
+
+describe("readOnUI", () => {
+  it("reads a UI value's or memo's current value from JS, and a set once its task commits", async () => {
+    let x!: UIValue<number>;
+    let doubled!: () => number;
+    await mount(() => {
+      x = createUIValue(3);
+      doubled = createUIMemo(() => {
+        "worklet";
+        return x() * 2;
+      });
+      return <View />;
+    });
+    expect(readOnUI(x)).toBe(3);
+    expect(readOnUI(doubled)).toBe(6);
+    x.set(5);
+    expect(readOnUI(x)).toBe(3);
+    await nextCommit();
+    expect(readOnUI(x)).toBe(5);
+    expect(readOnUI(doubled)).toBe(10);
   });
 });
 

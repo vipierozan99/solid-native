@@ -10,6 +10,7 @@ export {
   createUIMemo,
   createUIRef,
   createUIValue,
+  readOnUI,
   runOnUISync,
   toJS,
   toUI,

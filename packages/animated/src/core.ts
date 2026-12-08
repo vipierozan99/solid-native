@@ -192,6 +192,23 @@ export function runOnUISync<A extends unknown[], R>(fn: (...args: A) => R, ...ar
   return getBridge().runSync(fn, args);
 }
 
+// A worklet declaration: the worklets plugin makes it a constant, so it stays above its use.
+function readSource<T>(source: UIMemo<T>): T {
+  "worklet";
+  return source();
+}
+
+/**
+ * The current value of a UI value or memo, read from JS: Reanimated's `sv.value` on the JS
+ * thread. `runOnUISync` underneath, so JS waits for the UI runtime's lock (until the UI thread
+ * finishes the frame it's on, if it's in one). Untracked: for a value JS reacts to, use `toJS`.
+ * A `set` from JS reaches the UI thread with the commit of its task, so a read in the same task
+ * returns the value from before it.
+ */
+export function readOnUI<T>(source: UIMemo<T>): T {
+  return getBridge().runSync(readSource, [source as UIMemo<unknown>]) as T;
+}
+
 /**
  * A watcher on the UI graph: `source`'s values go to `sink` on JS, to native's progress
  * (`"native"`), or nowhere (`"effect"`: reading `source` is the point), until `stop`, which is

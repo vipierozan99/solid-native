@@ -34,6 +34,10 @@ const height = createUIMemo(() => {
 - `runOnUISync(worklet, ...args)`: runs a worklet on the UI thread now and returns its result,
   with UI values at their current values; JS waits. For occasional work (@solid-native/skia
   reads a canvas's animated values with it when it records the drawing), never per frame.
+- `readOnUI(source)`: a UI value's or memo's current value, read from JS (Reanimated's
+  `sv.value` on the JS thread). It's `runOnUISync` with a worklet that reads `source`, so JS
+  waits the same way. Untracked; for a value JS reacts to, `toJS`. A `set` from JS reaches the
+  UI thread with its task's commit, so a read in the same task still gets the value from before.
 - `toUI(fn)`: a JS expression mirrored to the UI thread. Each change arrives with the commit of
   the task that made it.
 - **Style values.** A style key whose value holds UI values (`opacity: x`,
@@ -236,7 +240,7 @@ keeps Reanimated's names where it can.
 |---|---|
 | `useSharedValue(0)` | `createUIValue(0)` |
 | `sv.value` in a worklet; `sv.value = v` | `x()` (tracked); `x.set(v)` |
-| `sv.value` read from JS (synchronous) | Not possible: JS can't read a UI value. `toJS(x)` mirrors it into a JS signal, at most once per UI flush |
+| `sv.value` read from JS (synchronous) | `readOnUI(x)`, which blocks as Reanimated's does (`runOnUISync`); a `set` from the same task isn't seen until its commit. `toJS(x)` mirrors it into a JS signal instead, at most once per UI flush |
 | `sv.value = v` from JS (lands on the UI thread when it gets there) | `x.set(v)`: delivered with the JS commit of the same task, so it lands in the same frame as the JS changes made alongside it |
 | `useDerivedValue(() => ...)` | `createUIMemo(() => { "worklet"; ... })`, which depends on what it read last time, as a Solid memo |
 | `useAnimatedStyle(() => ({ opacity: sv.value }))` on an `Animated.View` | A UI value or memo directly in any component's style: `<View style={{ opacity: x }} />`. No `Animated.*` components |

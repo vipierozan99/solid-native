@@ -140,7 +140,7 @@ docs/animated.md and docs/transitions.md have the details.
 | Shared values, derived values, animated styles | Different | `createUIValue`, `createUIMemo`, a UI value in any `style`. No `Animated.*` components or hooks. | |
 | `withTiming`, `withSpring`, `withDecay`, `withDelay`, `withSequence`, `withRepeat`, `Easing`, `interpolate`, `interpolateColor` | Same | Same names and main options. | |
 | `runOnJS`, `useAnimatedReaction` | Different | `scheduleOnRN`, `toJS`. | |
-| Reading a shared value synchronously from JS | Missing | By design. `toJS` mirrors it to a signal. | |
+| Reading a shared value synchronously from JS | Different | `readOnUI(x)` in place of `sv.value`: a blocking read, as Reanimated's. `toJS` mirrors it to a signal (animated.md, "API"). | |
 | `useAnimatedProps` | Different | No hook: a UI value goes in any prop (`strokeDashoffset` on an SVG circle). | |
 | `entering`, `exiting`, `layout`, `sharedTransitionTag`, `Keyframe` | Same | Same props and builders, on a different mechanism. Limits are in transitions.md, "Limitations". | |
 | `useAnimatedKeyboard`, `useScrollViewOffset`, `useAnimatedRef`, `measure`, `scrollTo`, `dispatchCommand` | Different | `keyboardHeight()`, `keyboardProgress()`, `createScrollOffset(ref)`, `createUIRef()`; `measure`, `scrollTo` and `dispatchCommand` take the ref in a worklet (animated.md, "Refs"). | |

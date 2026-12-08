@@ -187,7 +187,7 @@ docs/navigation.md has the details.
 | Drawer | Same | JS on gestures and UI values (navigation.md, "Drawer"). The system's back gesture takes the edge (no exclusion rects). | |
 | Deep links, linking config | Partial | `linking` on `Stack`, `Tabs` and `Drawer`: prefixes, path patterns with params and `parse`, query strings, nested navigators, the URL the app opened with. No custom `getStateFromPath`. | S |
 | State persistence | Same | `NavigationContainer` with `initialState` and `onStateChange`: the nested state as JSON (navigation.md, "Saving the state"). | |
-| Freezing hidden screens | Missing | | S |
+| Freezing hidden screens | Missing | Measured: a hidden screen costs what a shown one does on each update it reads (navigation.md, "Hidden screens"). | M |
 | File-based routing (Expo Router) | Missing | | L |
 | Typed routes | Same | `Stack<Routes>`, `Drawer<Routes>`, `useNavigation<Routes>()`, `useDrawer<Routes>()`. | |
 

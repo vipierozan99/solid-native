@@ -261,6 +261,27 @@ const saved = await load(); // the app's storage: MMKV, a file, AsyncStorage
   memory, and its Remount makes the tabs again from it; message 1, pushed in the inbox tab before,
   is there after, and Back pops it.
 
+## Hidden screens
+
+A screen under the top of a stack, or in a tab that isn't selected, stays mounted, and keeps
+updating: Solid runs its effects when what they read changes, and native clones and lays out
+its views. React Navigation can freeze such screens (`freezeOnBlur`, react-freeze: no
+re-render); nothing here does yet.
+
+Measured (`FreezeBench.tsx`: `--es screen freeze --es scenario <hidden>`, `[FreezeBench]` in
+logcat): a stack of screens with 100 texts each, all reading one signal changed every frame;
+the time from the change to the end of the native commit, on the emulator, debug build:
+
+| Hidden screens | Per frame | Native commit | Nodes cloned |
+|---|---|---|---|
+| 0 | 22.6 ms | 20.5 ms | 206 |
+| 4 | 39.7 ms | 29.4 ms | 1018 |
+| 9 | 60.1 ms | 39.7 ms | 2033 |
+
+A hidden screen costs what a shown one does, about half in JS (effects) and half in Fabric
+(clones, layout, mount). It matters when something every screen reads changes often (a clock,
+a live store); a change on a user's action costs once.
+
 ## iOS
 
 Not built (CLAUDE.md). What would need work:

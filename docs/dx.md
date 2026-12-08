@@ -205,7 +205,7 @@ the app, its Android application id and its Kotlin package.
 
 **Where the packages come from.**
 - **From npm** (the CLI installed by `pnpm create`): the app depends on the packages of the
-  CLI's own version (`0.0.1`), all published together. Its prepack copies `templates/` into it.
+  CLI's own version, all published together. Its prepack copies `templates/` into it.
 - **From a checkout, in this repo** (`apps/<dir>`): the app uses the workspace packages, like
   the example. Run `pnpm install` at the root.
 - **From a checkout, anywhere else:** the CLI packs the packages from the checkout into the

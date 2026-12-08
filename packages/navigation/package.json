@@ -1,6 +1,6 @@
 {
   "name": "@vipierozan99/solid-native-navigation",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "type": "module",
   "description": "A native stack, native bottom tabs and a drawer for Solid Native, on react-native-screens' native views, with deep links. Needs react-native-screens 4.31 in the app; the drawer (@vipierozan99/solid-native-navigation/drawer) needs @vipierozan99/solid-native-animated and @vipierozan99/solid-native-gestures.",
   "license": "UNLICENSED",

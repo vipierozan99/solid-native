@@ -1,6 +1,6 @@
 {
   "name": "@vipierozan99/solid-native-renderer",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "type": "module",
   "description": "Solid universal renderer targeting React Native's Fabric (nativeFabricUIManager).",
   "license": "UNLICENSED",

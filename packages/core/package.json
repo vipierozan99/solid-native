@@ -1,6 +1,6 @@
 {
   "name": "@vipierozan99/solid-native-core",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "type": "module",
   "description": "Core components (View, Text) for Solid Native.",
   "license": "UNLICENSED",

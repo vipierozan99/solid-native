@@ -1,6 +1,6 @@
 {
   "name": "@vipierozan99/create-solid-native",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Creates a Solid Native app: npm create @vipierozan99/solid-native <dir> [--expo].",
   "license": "UNLICENSED",
   "repository": {

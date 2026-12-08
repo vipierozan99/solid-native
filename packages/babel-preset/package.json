@@ -1,6 +1,6 @@
 {
   "name": "@vipierozan99/solid-native-babel-preset",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Babel preset for Solid Native apps: RN's preset without its React JSX, Solid's JSX for the app's own code, worklets.",
   "license": "UNLICENSED",
   "repository": {

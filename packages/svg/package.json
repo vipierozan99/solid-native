@@ -1,6 +1,6 @@
 {
   "name": "@vipierozan99/solid-native-svg",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "type": "module",
   "description": "SVG for Solid Native: Solid components over react-native-svg's native views, without its React code. Needs react-native-svg 15.16 and @vipierozan99/solid-native-animated in the app.",
   "license": "UNLICENSED",

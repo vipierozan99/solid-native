@@ -1,6 +1,6 @@
 {
   "name": "@vipierozan99/solid-native-animated",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "type": "module",
   "description": "UI-thread values for Solid Native: createUIValue, createUIMemo, toUI, and UI values in style props. Needs react-native 0.88 and react-native-worklets 0.14 in the app.",
   "license": "UNLICENSED",

@@ -1,6 +1,6 @@
 {
   "name": "@vipierozan99/solid-native-testing",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "type": "module",
   "description": "Testing Solid Native components in Vitest: a plugin that sets Vitest up (JSX, React Native stubs, a fake native side), and a Testing Library API (render, screen, fireEvent, waitFor).",
   "license": "UNLICENSED",

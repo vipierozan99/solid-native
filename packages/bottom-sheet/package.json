@@ -1,6 +1,6 @@
 {
   "name": "@vipierozan99/solid-native-bottom-sheet",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "type": "module",
   "description": "A bottom sheet for Solid Native: snap points, drag and fling, a backdrop, on the UI thread (@vipierozan99/solid-native-gestures and @vipierozan99/solid-native-animated).",
   "license": "UNLICENSED",

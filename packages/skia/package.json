@@ -1,6 +1,6 @@
 {
   "name": "@vipierozan99/solid-native-skia",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "type": "module",
   "description": "Skia for Solid Native: a Canvas and Solid components over @shopify/react-native-skia's native drawing, without its React code. Needs @shopify/react-native-skia 2.14 and @vipierozan99/solid-native-animated in the app.",
   "license": "UNLICENSED",

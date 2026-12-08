@@ -17,6 +17,7 @@ export {
   isUIValue,
   observeCommits,
   registerPropHandler,
+  setFrozen,
   setTransitionStyle,
   setUIPropsHandler,
   surfaceOverlays,

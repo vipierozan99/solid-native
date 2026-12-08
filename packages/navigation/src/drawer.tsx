@@ -35,6 +35,7 @@ import {
   type Link,
   type LinkingConfig,
 } from "./linking";
+import { Freeze } from "./freeze";
 import { createSlot, restorable, routeState, StateSlotContext, useStateSlot, type NavigationState, type StateSlot } from "./state";
 
 /**
@@ -50,6 +51,11 @@ export type DrawerRoutes = Record<string, object | undefined>;
 
 /** A drawer screen's look. Names follow React Navigation's drawer where they overlap. */
 export interface DrawerOptions {
+  /**
+   * Freezes the screen's content while another is shown (docs/navigation.md, "Hidden
+   * screens"). Read when the screen is first shown. Default false.
+   */
+  freezeOnBlur?: boolean;
   /** The item's label in the default drawer content. */
   title?: string;
   /** The item's color while it's the current screen. Default #2c4f7c. */
@@ -439,7 +445,13 @@ export function Drawer<R extends DrawerRoutes>(
                 >
                   <LinkContext value={screen.link}>
                     <StateSlotContext value={screen.child.slot}>
-                      <Component params={screen.params()} />
+                      {untrack(() => screen.options().freezeOnBlur) ? (
+                        <Freeze frozen={() => selected() !== screen.name}>
+                          <Component params={screen.params()} />
+                        </Freeze>
+                      ) : (
+                        <Component params={screen.params()} />
+                      )}
                     </StateSlotContext>
                   </LinkContext>
                 </DrawerContext>

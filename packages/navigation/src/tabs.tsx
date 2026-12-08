@@ -6,6 +6,7 @@ import { nativeComponent, type Style } from "@solid-native/core";
 import { devWarn, addIdleCheck, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
 import { TabReselectContext } from "./contexts";
 import { LinkContext, matchPath, useLinks, type Link, type LinkingConfig } from "./linking";
+import { Freeze } from "./freeze";
 import { createSlot, restorable, routeState, StateSlotContext, useStateSlot, type NavigationState, type StateSlot } from "./state";
 
 /**
@@ -31,6 +32,11 @@ export type TabIcon = number | { uri: string; width?: number; height?: number; s
 
 /** A tab's look. Names follow React Navigation's bottom tabs where they overlap. */
 export interface TabOptions {
+  /**
+   * Freezes the tab's content while another tab is selected (docs/navigation.md, "Hidden
+   * screens"). Read when the tabs are made. Default false.
+   */
+  freezeOnBlur?: boolean;
   /** The bar item's label. */
   title?: string;
   icon?: TabIcon;
@@ -258,7 +264,13 @@ export function Tabs<R extends TabRoutes>(props: TabsProps<R>): JSX.Element {
                   >
                     <LinkContext value={tab.link}>
                       <StateSlotContext value={tab.child.slot}>
-                        <Component />
+                        {untrack(() => options().freezeOnBlur) ? (
+                          <Freeze frozen={() => selected() !== tab.name}>
+                            <Component />
+                          </Freeze>
+                        ) : (
+                          <Component />
+                        )}
                       </StateSlotContext>
                     </LinkContext>
                   </TabReselectContext>

@@ -4,6 +4,7 @@ import { nativeComponent, SharedTransitionScopeContext, type SharedTransitionGro
 import { devWarn, addIdleCheck, type HostNode, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
 import { TabReselectContext } from "./contexts";
 import { LinkContext, matchPath, useLinks, type Link, type LinkingConfig } from "./linking";
+import { Freeze } from "./freeze";
 import { createSlot, restorable, routeState, StateSlotContext, useStateSlot, type NavigationState, type StateSlot } from "./state";
 
 /**
@@ -100,6 +101,12 @@ export type StackAnimation = "default" | "flip" | "simple_push" | "none" | "fade
 
 /** A screen's look and behavior. Names follow React Navigation's native stack where they overlap. */
 export interface ScreenOptions {
+  /**
+   * Freezes the screen's content while another covers it (docs/navigation.md, "Hidden
+   * screens"): its changes wait on the JS side, and native gets them when it's on top again.
+   * Read when the screen is made. Default false.
+   */
+  freezeOnBlur?: boolean;
   title?: string;
   /** `false` hides the header. */
   headerShown?: boolean;
@@ -208,6 +215,8 @@ export interface StackProps<R extends Routes> {
 export type InitialRoute<R extends Routes> = (keyof R & string) | { name: keyof R & string; params?: unknown };
 
 let nextKey = 0;
+/** Presentations that show the screen under them. */
+const TRANSPARENT = new Set<string>(["transparentModal", "containedTransparentModal"]);
 
 export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
   // Read once, at creation: untracked, so reactive props (a spread's) don't warn about it.
@@ -248,6 +257,8 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
   // The screen a push or pop brought to the top, until native says it appeared (its transition
   // ended): the end-to-end tests' idle() waits for it.
   let appearing: string | undefined;
+  // The screen that last appeared (its transition ended): screens under it can freeze.
+  const [appeared, setAppeared] = createSignal<string | undefined>(undefined, { ownedWrite: true });
   onCleanup(addIdleCheck("screen transition", () => appearing !== undefined));
   const setEntries = (change: (list: Entry[]) => Entry[]) =>
     setList((list) => {
@@ -285,6 +296,18 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
     isFocused: () => !self || entries().at(-1) === self,
     routes: () => entries().map(({ key, name, params }) => ({ key, name, params })),
   });
+
+  /**
+   * Whether `e` can't be seen: a screen above it that isn't transparent covers it, and the top
+   * screen has finished appearing (during a push both show).
+   */
+  const covered = (e: Entry): boolean => {
+    const list = entries();
+    const index = list.indexOf(e);
+    const top = list.at(-1)!;
+    if (index < 0 || e === top || !(appeared() === top.key || top.instant())) return false;
+    return list.slice(index + 1).some((above) => !TRANSPARENT.has(above.options().presentation ?? "push"));
+  };
 
   // The tab this stack is in was tapped again: back to the first screen.
   useContext(TabReselectContext)?.(() => setEntries((list) => list.slice(0, 1)));
@@ -347,6 +370,7 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
               onHeaderBackButtonClicked={() => dismissed(e.key)}
               onAppear={() => {
                 if (appearing === e.key) appearing = undefined;
+                setAppeared(e.key);
                 e.setInstant(false);
               }}
               // react-native-screens always passes these to a native stack's screens.
@@ -359,7 +383,13 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
                     <TabReselectContext value={null}>
                       <SharedTransitionScopeContext value={{ group, key: e.key }}>
                         <StateSlotContext value={e.child.slot}>
-                          <Component params={e.params} />
+                          {untrack(() => options().freezeOnBlur) ? (
+                            <Freeze frozen={() => covered(e)}>
+                              <Component params={e.params} />
+                            </Freeze>
+                          ) : (
+                            <Component params={e.params} />
+                          )}
                         </StateSlotContext>
                       </SharedTransitionScopeContext>
                     </TabReselectContext>

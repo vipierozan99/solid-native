@@ -88,6 +88,12 @@ export class HostNode {
   overlay: HostNode | null = null;
   /** `whenCreated` callbacks waiting for the node's `createNode`. @internal */
   onCreated: ((shadow: ShadowNode) => void)[] | null = null;
+  /**
+   * Frozen (`setFrozen`): changes in its subtree wait here, and native keeps what it last had,
+   * until it's unfrozen. `dirty` on it means changes are waiting.
+   * @internal
+   */
+  frozen = false;
 
   constructor(
     /** Fixed once built; before that `insertNode` may switch a text between RCTText and RCTVirtualText. */
@@ -801,8 +807,13 @@ function childrenChanged(node: HostNode): void {
 }
 
 function markDirty(node: HostNode): void {
-  // Stopping at the first dirty ancestor keeps marking amortized O(1) per flush.
-  for (let n: HostNode | null = node; n && !n.dirty; n = n.parent) n.dirty = true;
+  // Stopping at the first dirty ancestor keeps marking amortized O(1) per flush. A frozen node
+  // (built: an unbuilt one is built anyway) keeps its subtree's changes: nothing above it is
+  // marked, so the commit leaves the subtree as native has it.
+  for (let n: HostNode | null = node; n && !n.dirty; n = n.parent) {
+    n.dirty = true;
+    if (n.frozen && n.shadow) return;
+  }
   if (!scheduled) {
     scheduled = true;
     scheduleCommit();
@@ -893,6 +904,8 @@ function build(node: HostNode, rootTag: number, fabric: FabricUIManager): Shadow
     );
   }
   if (!node.dirty) return node.shadow!;
+  // Its changes wait until it's unfrozen (setFrozen).
+  if (node.frozen && node.shadow) return node.shadow;
   let shadow: ShadowNode;
   if (node.shadow === null) {
     shadow = fabric.createNode(node.tag, node.viewName, rootTag, { ...node.nativeProps }, node);
@@ -909,7 +922,8 @@ function build(node: HostNode, rootTag: number, fabric: FabricUIManager): Shadow
     node.shadowChildCount = count;
   } else {
     // A rebuilt child always has a new ShadowNode, so the parent must point at it.
-    const newChildren = node.childrenChanged || node.children.some((c) => c.dirty);
+    // A frozen child's waiting changes don't count: it keeps its ShadowNode.
+    const newChildren = node.childrenChanged || node.children.some((c) => c.dirty && !(c.frozen && c.shadow));
     const props = node.pendingProps;
     if (newChildren || props) cloned++;
     if (newChildren) {
@@ -935,6 +949,21 @@ function build(node: HostNode, rootTag: number, fabric: FabricUIManager): Shadow
   node.childrenChanged = false;
   node.dirty = false;
   return shadow;
+}
+
+/**
+ * Freezes or unfreezes a node's subtree (navigation's `freezeOnBlur`: a screen no one sees).
+ * Frozen, what changes in it stays on the JS side: no clones, no layout, no mount, while Solid
+ * keeps the node current. Unfrozen, the next commit sends all of it. UI-thread values still
+ * animate it, as they go to native directly.
+ */
+export function setFrozen(node: HostNode, frozen: boolean): void {
+  if (node.frozen === frozen) return;
+  node.frozen = frozen;
+  if (frozen || !node.dirty) return;
+  // Changes waited under it: mark the path above it now.
+  node.dirty = false;
+  markDirty(node);
 }
 
 function buildChildren(node: HostNode, rootTag: number, fabric: FabricUIManager): ShadowNode[] {

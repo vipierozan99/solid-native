@@ -265,8 +265,17 @@ const saved = await load(); // the app's storage: MMKV, a file, AsyncStorage
 
 A screen under the top of a stack, or in a tab that isn't selected, stays mounted, and keeps
 updating: Solid runs its effects when what they read changes, and native clones and lays out
-its views. React Navigation can freeze such screens (`freezeOnBlur`, react-freeze: no
-re-render); nothing here does yet.
+its views. `freezeOnBlur: true` in a screen's options (Stack, Tabs, Drawer; or in
+`screenOptions` for all) freezes its content while it can't be seen, as React Navigation's
+option does:
+
+- A stack's screen freezes once a screen that isn't transparent covers it and has finished
+  appearing (both show during a push); a tab, or a drawer's screen, while another is selected.
+- Frozen, its views' changes stay on the JS side (the renderer's `setFrozen`): no clones, no
+  layout, no mount. Solid still runs its effects, so it stays current, and native gets
+  everything in the commit that shows it again. UI-thread values still animate it.
+- Off by default, as in React Navigation: a frozen screen's `onLayout` and measurements are as
+  they were when it froze.
 
 Measured (`FreezeBench.tsx`: `--es screen freeze --es scenario <hidden>`, `[FreezeBench]` in
 logcat): a stack of screens with 100 texts each, all reading one signal changed every frame;
@@ -280,7 +289,16 @@ the time from the change to the end of the native commit, on the emulator, debug
 
 A hidden screen costs what a shown one does, about half in JS (effects) and half in Fabric
 (clones, layout, mount). It matters when something every screen reads changes often (a clock,
-a live store); a change on a user's action costs once.
+a live store); a change on a user's action costs once. With `freezeOnBlur` (`<hidden>-freeze`):
+
+| Hidden screens | Per frame | Native commit | Nodes cloned |
+|---|---|---|---|
+| 4, frozen | 30.5 ms | 24.2 ms | 209 |
+| 9, frozen | 34.0 ms | 23.6 ms | 209 |
+
+The Fabric half is gone; the effects still run (about 1 ms a screen here). Checked on the
+emulator (`apps/example/e2e/freeze.e2e.ts`): the covered screens show the last value once
+they're on top again, read from native's accessibility tree.
 
 ## iOS
 

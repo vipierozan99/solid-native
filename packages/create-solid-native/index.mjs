@@ -93,7 +93,12 @@ for (const file of walk(target)) {
 }
 if (!inWorkspace) {
   // pnpm 11 reads nodeLinker from pnpm-workspace.yaml, older ones from .npmrc.
-  writeFileSync(join(target, "pnpm-workspace.yaml"), "nodeLinker: hoisted\n");
+  // From npm: pnpm 11 holds back packages younger than its minimumReleaseAge, and ours come out
+  // together, so a release would be held back whole for its first day.
+  writeFileSync(
+    join(target, "pnpm-workspace.yaml"),
+    "nodeLinker: hoisted\n" + (published ? 'minimumReleaseAgeExclude:\n  - "@vipierozan99/*"\n' : ""),
+  );
   writeFileSync(join(target, ".npmrc"), "node-linker=hoisted\n");
   if (!published) packVendored();
 }

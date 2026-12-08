@@ -1,6 +1,6 @@
 import { createSignal, Errored } from "solid-js";
 import type { JSX } from "@vipierozan99/solid-native-renderer";
-import { Pressable, SafeAreaProvider, safeAreaInsets, Text, View } from "@vipierozan99/solid-native-core";
+import { Pressable, SafeAreaProvider, safeAreaInsets, StatusBar, Text, View } from "@vipierozan99/solid-native-core";
 import { createUIValue, withSpring } from "@vipierozan99/solid-native-animated";
 
 declare const __DEV__: boolean;
@@ -66,6 +66,8 @@ function Home() {
 
   return (
     <View style={{ flex: 1, paddingTop: insets().top + 48, paddingHorizontal: 24, backgroundColor: "#f6f7f9" }}>
+      {/* Dark icons on the light background: the system's default may be light ones. */}
+      <StatusBar barStyle="dark-content" />
       <Text style={{ fontSize: 32, fontWeight: "700", color: "#111" }}>Hello, Solid Native</Text>
       <Text style={{ fontSize: 16, color: "#4a5568", marginTop: 8 }}>Edit src/App.tsx and save.</Text>
 

@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 // Creates a Solid Native app from templates/app (docs/dx.md, "New app"):
 //
-//   node packages/create-solid-native/index.mjs <dir> [--name MyApp] [--package com.example.myapp]
+//   node packages/create-solid-native/index.mjs <dir> [--name MyApp] [--package com.example.myapp] [--expo]
+//
+// --expo: on Expo's tooling (templates/expo over templates/app; docs/dx.md, "Expo"): no
+//   android/ (`expo prebuild` makes it), Expo's Metro config and CLI, @solid-native/expo's
+//   config plugin. Outside this repo only: Expo would be installed into the workspace.
 //
 // --name: the app's name (app.json, the registered component, the Android project). Default:
 //   <dir>'s last part, in PascalCase.
@@ -21,13 +25,16 @@ import { parseArgs } from "node:util";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const template = join(repo, "templates", "app");
+const expoTemplate = join(repo, "templates", "expo");
+/** What the Expo variant installs: Expo SDK 58, which pins this repo's RN and React. */
+const EXPO_VERSION = "~58.1.1";
 
 const { values: args, positionals } = parseArgs({
   allowPositionals: true,
-  options: { name: { type: "string" }, package: { type: "string" } },
+  options: { name: { type: "string" }, package: { type: "string" }, expo: { type: "boolean" } },
 });
 if (positionals.length !== 1) {
-  console.error("Usage: create-solid-native <dir> [--name MyApp] [--package com.example.myapp]");
+  console.error("Usage: create-solid-native <dir> [--name MyApp] [--package com.example.myapp] [--expo]");
   process.exit(1);
 }
 const target = resolve(positionals[0]);
@@ -39,19 +46,28 @@ if (existsSync(target) && readdirSync(target).length > 0) fail(`${target} exists
 
 // In the workspace: apps/<dir> or templates/<dir>, two levels down, like the template.
 const inWorkspace = [join(repo, "apps"), join(repo, "templates")].includes(dirname(target));
+const expo = args.expo === true;
+if (expo && inWorkspace) fail("--expo makes an app outside this repo: Expo would be installed into the workspace.");
 
 const SKIP = new Set(["node_modules", "build", ".gradle", ".cxx", ".kotlin"]);
-cpSync(template, target, { recursive: true, filter: (src) => !SKIP.has(basename(src)) });
+// The Expo variant has no android/: prebuild makes it.
+const skipped = (src) => SKIP.has(basename(src)) || (expo && src === join(template, "android"));
+cpSync(template, target, { recursive: true, filter: (src) => !skipped(src) });
 renameSync(join(target, "gitignore"), join(target, ".gitignore"));
 
-// The Kotlin package's folder.
-const javaRoot = join(target, "android/app/src/main/java");
-const from = join(javaRoot, "com/hellosolid");
-const to = join(javaRoot, ...pkg.split("."));
-mkdirSync(to, { recursive: true });
-for (const file of readdirSync(from)) renameSync(join(from, file), join(to, file));
-rmSync(join(javaRoot, "com/hellosolid"), { recursive: true });
-removeEmptyDirs(join(javaRoot, "com"));
+if (expo) {
+  cpSync(expoTemplate, target, { recursive: true });
+  toExpo();
+} else {
+  // The Kotlin package's folder.
+  const javaRoot = join(target, "android/app/src/main/java");
+  const from = join(javaRoot, "com/hellosolid");
+  const to = join(javaRoot, ...pkg.split("."));
+  mkdirSync(to, { recursive: true });
+  for (const file of readdirSync(from)) renameSync(join(from, file), join(to, file));
+  rmSync(join(javaRoot, "com/hellosolid"), { recursive: true });
+  removeEmptyDirs(join(javaRoot, "com"));
+}
 
 const kebab = name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 for (const file of walk(target)) {
@@ -69,12 +85,35 @@ if (!inWorkspace) {
   packVendored();
 }
 
-console.log(`Created ${name} (${pkg}) in ${target}`);
+console.log(`Created ${name} (${pkg}) in ${target}${expo ? ", on Expo" : ""}`);
 console.log(
-  inWorkspace
-    ? "Next: pnpm install (at the repo root), then in the app: pnpm start, and pnpm android."
-    : "Next, in the app: pnpm install, pnpm start, and pnpm android.",
+  expo
+    ? "Next, in the app: pnpm install, pnpm prebuild (makes android/), and pnpm android."
+    : inWorkspace
+      ? "Next: pnpm install (at the repo root), then in the app: pnpm start, and pnpm android."
+      : "Next, in the app: pnpm install, pnpm start, and pnpm android.",
 );
+
+/**
+ * The Expo variant's package.json and .gitignore: Expo's CLI in place of RN's, and
+ * @solid-native/expo (packed into vendor/ with the rest). android/ and ios/ are prebuild's.
+ */
+function toExpo() {
+  const file = join(target, "package.json");
+  const json = JSON.parse(readFileSync(file, "utf8"));
+  json.scripts = {
+    ...json.scripts,
+    // Expo's TypeScript setup would ask for @types/react; Solid has its own JSX types.
+    start: "EXPO_NO_TYPESCRIPT_SETUP=1 expo start",
+    android: "EXPO_NO_TYPESCRIPT_SETUP=1 expo run:android",
+    prebuild: "expo prebuild -p android",
+  };
+  json.dependencies = { ...json.dependencies, expo: EXPO_VERSION, "@solid-native/expo": "workspace:*" };
+  for (const dep of ["@react-native-community/cli", "@react-native-community/cli-platform-android"]) delete json.devDependencies[dep];
+  writeFileSync(file, JSON.stringify(json, null, 2) + "\n");
+  const ignore = join(target, ".gitignore");
+  writeFileSync(ignore, readFileSync(ignore, "utf8") + "\n# Expo: android/ and ios/ are made by `expo prebuild`\n/android\n/ios\n.expo/\n");
+}
 
 /** Rewrites the template's monorepo paths for an app with its own node_modules. */
 function outsideRepo(file, text) {

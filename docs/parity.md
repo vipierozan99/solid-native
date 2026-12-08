@@ -222,7 +222,7 @@ docs/dx.md and docs/devtools.md have the details.
 | DevTools: Elements tab, element inspector | Ahead | A live native view tree with editable styles. RN has none. | |
 | Component tree and props (React DevTools) | Missing | A Solid tree with signals is planned (devtools.md, "Plan"). | L |
 | Performance and Memory tabs | Unchecked | | S |
-| New app (`create-expo-app`) | Partial | `create-solid-native` copies a template and packs our packages into `vendor/`. There's no npm and no `--expo` option. | M |
+| New app (`create-expo-app`) | Partial | `create-solid-native` copies a template and packs our packages into `vendor/`; `--expo` makes it on Expo's tooling, with prebuild in place of `android/` (dx.md, "Expo"). There's no npm. | M |
 | TypeScript | Same | | |
 
 ## Testing
@@ -248,8 +248,8 @@ In priority order.
 
 1. **iOS** (L). Half the users, and Expo's DX assumes it. It is the main risk: the binding, the
    scheduler, the UI graph and the transitions were made on Android only.
-2. **npm packages and `create-solid-native --expo`** (M). This makes the first run as short as
-   `create-expo-app`'s, with no `vendor/` tarballs.
+2. **npm packages** (M). This makes the first run as short as `create-expo-app`'s, with no
+   `vendor/` tarballs. `create-solid-native --expo` is done.
 3. **Navigation breadth**. Header views and the drawer are done; a file-based layer (L) is left.
    Shared transitions across screens are done (docs/transitions.md, decisions 28 to 31);
    Android predictive back can't scrub them until react-native-screens supports it.

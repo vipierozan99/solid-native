@@ -225,8 +225,8 @@ screen in a library, and it would hide crashes from crash reporters that count t
 installed, built and ran. A tap sprang the box, an edit to `App.tsx` applied without a reload, a
 throw in `App` showed the overlay, and saving the fix rendered the app again.
 
-**Not done.** iOS; publishing the packages to npm, which would replace `vendor/`; a
-`create-solid-native --expo`.
+**Not done.** iOS; publishing the packages to npm, which would replace `vendor/`. On Expo:
+"Expo" below.
 
 ## Libraries
 
@@ -272,20 +272,30 @@ An app can use Expo's tooling, and Expo's modules whose JS API is imperative (no
 hooks). Checked on the emulator with Expo SDK 58, which pins RN 0.88.1 and React 19.3.0 like this
 repo: an app made by `create-solid-native`, with `expo prebuild` in place of `android/`.
 
-**Setup.**
-1. `pnpm add expo@~58.1.1`, and `@solid-native/expo`: the CLI doesn't vendor it, so
-   `pnpm pack --pack-destination <app>/vendor` in `packages/expo`, then
-   `pnpm add -D file:./vendor/solid-native-expo-0.0.0.tgz`. It uses the app's `expo` without
-   declaring it as a peer (pnpm would install Expo into this workspace).
-2. `app.json`: an `expo` object with the name, slug, `android.package`, and
-   `"plugins": ["@solid-native/expo"]`.
-3. `metro.config.js`: `withSolidNative(getDefaultConfig(__dirname))` with `getDefaultConfig`
-   from `expo/metro-config`. Expo's dev host asks Metro for `.expo/.virtual-metro-entry`, which
-   only Expo's config serves.
-4. `index.js`: `import '@solid-native/expo/runtime'` after the renderer's setup, if the app
-   uses Expo's modules; and `registerApp('main', App)`: Expo's `MainActivity` runs "main".
-5. `npx expo prebuild -p android`, then `expo start` and `expo run:android` (or Gradle).
-   `EXPO_NO_TYPESCRIPT_SETUP=1` stops `expo start` from asking for `@types/react`.
+**New app.** `node packages/create-solid-native/index.mjs <dir> --expo`, outside this repo
+(Expo would otherwise be installed into the workspace), then in the app `pnpm install`,
+`pnpm prebuild` (`expo prebuild -p android`: makes `android/`) and `pnpm android`. It's
+`templates/app` without `android/`, with `templates/expo` over it:
+- `expo@~58.1.1` and `@solid-native/expo` added, packed into `vendor/` with the other packages;
+  RN's CLI removed. `@solid-native/expo` uses the app's `expo` without declaring it as a peer
+  (pnpm would install Expo into this workspace).
+- `app.json`: an `expo` object with the name, slug, `android.package`, and
+  `"plugins": ["@solid-native/expo"]`.
+- `metro.config.js`: `withSolidNative(getDefaultConfig(__dirname))` with `getDefaultConfig`
+  from `expo/metro-config`. Expo's dev host asks Metro for `.expo/.virtual-metro-entry`, which
+  only Expo's config serves.
+- `index.js`: `import '@solid-native/expo/runtime'` after the renderer's setup, and
+  `registerApp('main', App)`: Expo's `MainActivity` runs "main".
+- Scripts set `EXPO_NO_TYPESCRIPT_SETUP=1`, which stops `expo start` from asking for
+  `@types/react`. `android/`, `ios/` and `.expo/` are git-ignored: prebuild makes them.
+
+An existing app made without `--expo` can make the same changes by hand.
+
+**CI** (`.github/workflows/expo.yml`) makes an app with `--expo` outside the checkout, as a
+user would. When the packages or templates it's made from change, it runs prebuild, checks the
+plugin's lines in `MainApplication.kt`, and makes Expo's release bundle, which fails on any
+Metro warning. A Gradle build of the app, much longer, runs weekly, by hand, and when a change
+moves the Expo, RN or React version.
 
 **`@solid-native/expo`.**
 - The config plugin (`app.plugin.js`) adds the two feature-flag overrides
@@ -341,4 +351,6 @@ const Image = requireNativeView<{ source: unknown; contentFit?: string; onLoad?:
   or `expo-dev-client`) does; `expo-dev-client` wasn't tried.
 - `registerRootComponent` and the `expo` package's entry (React's `AppRegistry`).
 - EAS Build wasn't tried; it runs the same prebuild and Gradle.
-- iOS.
+- iOS. `--expo` apps prebuild Android only (`-p android`), and the config plugin only edits
+  `MainApplication.kt`. On iOS the same two feature flags would go in the generated
+  `AppDelegate` (an `ios.appDelegate` mod), which is possible; nothing here can check it.

@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "HelloSolid",
+    "slug": "hello-solid",
+    "version": "0.0.1",
+    "android": { "package": "com.hellosolid" },
+    "plugins": ["@solid-native/expo"]
+  }
+}

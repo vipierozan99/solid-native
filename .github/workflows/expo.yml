@@ -1,0 +1,110 @@
+# The Expo template (docs/dx.md, "Expo"): an app made by `create-solid-native --expo`, outside
+# the repo as a user would make it.
+#
+# - prebuild (minutes): `expo prebuild` with our config plugin, and Expo's release bundle. Runs
+#   when what the app is made from changes.
+# - build (a Gradle build of the app, much longer): weekly, by hand, and when a change moves
+#   the Expo, RN or React version.
+name: Expo template
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - packages/expo/**
+      - packages/metro-config/**
+      - packages/babel-preset/**
+      - packages/renderer/**
+      - packages/create-solid-native/**
+      - templates/**
+      - pnpm-lock.yaml
+      - .github/workflows/expo.yml
+  pull_request:
+    paths: *paths
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+defaults:
+  run:
+    # With pipefail: a failing command piped into tee fails the step.
+    shell: bash
+
+jobs:
+  prebuild:
+    runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.versions.outputs.changed }}
+    env:
+      # Next to the checkout, outside the repo.
+      APP: ${{ github.workspace }}/../expoapp
+      CI: "1"
+      EXPO_NO_TYPESCRIPT_SETUP: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Did the change move the Expo, RN or React version?
+        id: versions
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          changed=false
+          if [ -n "$BASE" ] && git cat-file -e "$BASE" 2>/dev/null &&
+            git diff "$BASE" HEAD -- templates/app/package.json packages/create-solid-native/index.mjs |
+              grep -qE '^[-+].*("expo"|"react-native"|"react"|EXPO_VERSION)'; then
+            changed=true
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+      - run: node packages/create-solid-native/index.mjs "$APP" --expo
+      - run: pnpm install </dev/null
+        working-directory: ${{ env.APP }}
+      - run: pnpm prebuild </dev/null
+        working-directory: ${{ env.APP }}
+      - name: The config plugin added the feature flags
+        working-directory: ${{ env.APP }}
+        run: |
+          file=android/app/src/main/java/com/expoapp/MainApplication.kt
+          grep -q "useSharedAnimatedBackend(): Boolean = true" "$file"
+          grep -q "cxxNativeAnimatedEnabled(): Boolean = true" "$file"
+      - name: Release bundle
+        working-directory: ${{ env.APP }}
+        run: |
+          mkdir -p out
+          npx expo export:embed --platform android --dev false --minify true --entry-file index.js \
+            --bundle-output out/index.android.bundle --assets-dest out/res 2>&1 | tee out/log
+          # A bundle that warns (a deep import past a package's exports, say) fails.
+          ! grep -q "WARN" out/log
+
+  build:
+    needs: prebuild
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || needs.prebuild.outputs.versions == 'true'
+    runs-on: ubuntu-latest
+    env:
+      # Next to the checkout, outside the repo.
+      APP: ${{ github.workspace }}/../expoapp
+      CI: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: pnpm install --frozen-lockfile
+      - run: node packages/create-solid-native/index.mjs "$APP" --expo
+      - run: pnpm install </dev/null && pnpm prebuild </dev/null
+        working-directory: ${{ env.APP }}
+      # One ABI, as on the emulator: the build is the check, not the APK.
+      - run: ./gradlew assembleDebug -PreactNativeArchitectures=x86_64 --console=plain
+        working-directory: ${{ env.APP }}/android

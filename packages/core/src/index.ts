@@ -19,6 +19,9 @@ import {
   type NativeSyntheticEvent,
 } from "@solid-native/renderer";
 
+declare const __DEV__: boolean | undefined;
+const dev = typeof __DEV__ !== "undefined" && __DEV__;
+
 export type { NativeSyntheticEvent } from "@solid-native/renderer";
 
 import type { StyleProp, ViewStyle } from "./style";
@@ -218,14 +221,16 @@ const CONTENT_HORIZONTAL = { flexDirection: "row" } as const;
  * (`<View {...rest} />`) can gain keys later, so they still go through `spread`.
  */
 export function applyProps(node: HostNode, props: ViewProps): void {
+  // The renderer's effects are named by what they write (`RCTView.style`), as Solid's DOM output
+  // names its own: a diagnostic raised inside one says which prop (docs/diagnostics.md).
   if ($PROXY in props) {
-    spread(node, props);
+    spread(node, props, false, dev ? { name: `${node.viewName}.spread` } : undefined);
     return;
   }
   let dynamic: string[] | undefined;
   for (const key of Object.keys(props)) {
     const desc = Object.getOwnPropertyDescriptor(props, key)!;
-    if (key === "children") insert(node, desc.get ? () => props.children : desc.value);
+    if (key === "children") insert(node, desc.get ? () => props.children : desc.value, undefined, undefined, dev ? { name: `${node.viewName}.children` } : undefined);
     else if (key === "ref") ref(() => props.ref as (node: HostNode) => void, node);
     else if (desc.get) (dynamic ??= []).push(key);
     else setProp(node, key, desc.value);
@@ -239,6 +244,7 @@ export function applyProps(node: HostNode, props: ViewProps): void {
         if (values[i] !== prev?.[i]) setProp(node, keys[i]!, values[i], prev?.[i]);
       }
     },
+    dev ? { name: keys.map((key) => `${node.viewName}.${key}`).join(", ") } : undefined,
   );
 }
 
@@ -338,6 +344,6 @@ trackKeyboard();
 // The dev error overlay (docs/dx.md), drawn over every surface in debug builds.
 import { setDevOverlay } from "@solid-native/renderer";
 import { DevOverlay } from "./dev-overlay";
-declare const __DEV__: boolean | undefined;
-if (typeof __DEV__ !== "undefined" && __DEV__) setDevOverlay(DevOverlay);
+
+if (dev) setDevOverlay(DevOverlay);
 export { DevOverlay } from "./dev-overlay";

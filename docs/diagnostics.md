@@ -51,7 +51,8 @@ Status: in progress. Each item is committed on its own.
 
 The second line is the component path, outermost first; the third, where the innermost
 component is written (dev builds compile each component call with its tag and location:
-`@solid-native/babel-preset`'s `source-names.cjs`). Solid's own warnings get both too. Each warning is printed once per code
+`@solid-native/babel-preset`'s `source-names.cjs`). Solid's own warnings get both too. A warning raised while a native prop is written ends its
+path with the view and the prop: `in <Card> › <View> › RCTView.style`. Each warning is printed once per code
 and value (one per bad color, not one per render). The link is printed the first time a code
 shows up.
 

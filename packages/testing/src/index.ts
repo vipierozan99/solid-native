@@ -136,11 +136,12 @@ export function render(app: () => JSX.Element, options: RenderOptions = {}): Ren
   // @solid-native/animated, when the app uses it: its UI graph runs in the test.
   if (animated) uiThread = animated.installTestUIThread();
   const size = options.layout ?? { width: 100, height: 40 };
-  let dispose!: () => void;
+  // Unset when the render threw.
+  let dispose: (() => void) | undefined;
   const state: Rendered = {
     fabric,
     gestures,
-    dispose: () => dispose(),
+    dispose: () => dispose?.(),
     find(tag) {
       let found: FakeNode | undefined;
       walk(fabric.root(ROOT), (node) => (node.tag === tag ? ((found = node), true) : false));

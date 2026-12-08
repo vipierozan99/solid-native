@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMemo, createSignal, Errored, Loading } from "solid-js";
-import { clearDevErrors, devWarn, installDiagnosticsOverlay, registerApp, setDevOverlay } from "@solid-native/renderer";
+import { clearDevErrors, devWarn, installDiagnosticsOverlay, registerApp, setDevOverlay, setDevWarningBadge } from "@solid-native/renderer";
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
 import { FakeGestureHandler } from "@solid-native/gestures/testing";
 import { DevOverlay, RefreshControl, ScrollView, Text, View } from "@solid-native/core";
@@ -242,6 +242,31 @@ describe("dev overlay", () => {
       expect(has("devOverlay")).toBe(false);
       expect(has("devOverlayWarnings")).toBe(false);
     } finally {
+      console.warn = warn;
+      stop();
+    }
+  });
+  it("hides the badge when told to (e2e runs), and shows it again", async () => {
+    allowDiagnostics("SN_INVALID_COLOR");
+    const stop = installDiagnosticsOverlay();
+    const warn = console.warn;
+    console.warn = () => {};
+    setDevWarningBadge(false);
+    try {
+      registerApp("Overlay", () => {
+        devWarn("SN_INVALID_COLOR", "Not a color.", { key: "x" });
+        return <View testID="screen" />;
+      });
+      native.RN$AppRegistry.runApplication("Overlay", { rootTag: ROOT });
+      await nextCommit();
+      await nextCommit();
+      expect(has("devOverlayWarnings")).toBe(false);
+      setDevWarningBadge(true);
+      await nextCommit();
+      await nextCommit();
+      expect(has("devOverlayWarnings")).toBe(true);
+    } finally {
+      setDevWarningBadge(true);
       console.warn = warn;
       stop();
     }

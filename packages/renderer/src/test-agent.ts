@@ -1,5 +1,7 @@
+import { OBSERVE } from "solid-js";
 import RCTDeviceEventEmitter from "react-native/Libraries/EventEmitter/RCTDeviceEventEmitter";
 import { getFabric } from "./binding";
+import { setDevWarningBadge } from "./dev-errors";
 import { commitPending, liveRoots, RAW_TEXT, type HostNode } from "./host";
 
 /**
@@ -172,6 +174,10 @@ const api = {
     };
     nextFrame(tick);
   },
+  /** Shows or hides the dev overlay's warnings badge (the driver hides it: it would take taps). */
+  setWarningBadge(shown: boolean): void {
+    setDevWarningBadge(shown);
+  },
   /** Calls a probe (`addTestProbe`); throws if none has that name. */
   probe(name: string, ...args: unknown[]): unknown {
     const probe = probes.get(name);
@@ -180,8 +186,27 @@ const api = {
   },
 };
 
+/** A diagnostic as a test reads it (docs/diagnostics.md). */
+export interface TestDiagnostic {
+  code: string;
+  severity: string;
+  message: string;
+  ownerPath?: string[];
+  loc?: string;
+}
+
+/** Diagnostics since the app started or the last `take`; the newest 500. */
+const diagnostics: TestDiagnostic[] = [];
+
 export function installTestAgent(): void {
   (globalThis as Record<string, unknown>).__SOLID_NATIVE_TEST__ = api;
+  // Solid's and Solid Native's dev diagnostics, for tests to check: `probe("diagnostics", "take")`
+  // returns them and starts afresh, "peek" leaves them.
+  OBSERVE?.diagnostics.subscribe((event) => {
+    diagnostics.push({ code: String(event.code), severity: event.severity, message: event.message, ownerPath: event.ownerPath, loc: event.loc });
+    if (diagnostics.length > 500) diagnostics.shift();
+  });
+  addTestProbe("diagnostics", (action: "take" | "peek" = "peek") => (action === "take" ? diagnostics.splice(0) : diagnostics.slice()));
   // Back reaches JS as this event. BackHandler listens to it too, but stops at the first of its
   // listeners that handles it, so the count can't be one of those.
   RCTDeviceEventEmitter.addListener("hardwareBackPress", noteInput);

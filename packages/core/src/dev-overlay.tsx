@@ -1,5 +1,5 @@
 import { createSignal, getOwner, onCleanup, OBSERVE, Show } from "solid-js";
-import { devErrors, subscribeDevErrors, type DevError, type StackFrame } from "@solid-native/renderer";
+import { devErrors, devWarningBadge, subscribeDevErrors, type DevError, type StackFrame } from "@solid-native/renderer";
 import { ElementInspector } from "./element-inspector";
 import { Pressable } from "./pressable";
 import { ScrollView, Text, View } from "./index";
@@ -17,6 +17,8 @@ export function DevOverlay() {
   const owner = getOwner();
   if (owner) OBSERVE?.exclude(owner);
   const [entries, setEntries] = createSignal<readonly DevError[]>(devErrors());
+  // Off in e2e runs (setDevWarningBadge).
+  const [badge, setBadge] = createSignal(devWarningBadge());
   // The newest entry's id when Dismiss was pressed: an error reported after it (ids only grow)
   // shows the overlay again, and a warning the badge, even if older ones were cleared meanwhile.
   const [dismissedThrough, setDismissedThrough] = createSignal(-1);
@@ -32,6 +34,7 @@ export function DevOverlay() {
     subscribeDevErrors((next) => {
       const before = errorCount();
       setEntries(next);
+      setBadge(devWarningBadge());
       // A new error is the one to see; a new warning doesn't move what's shown.
       const after = next.filter((e) => e.kind !== "warning").length;
       if (after > before) setIndex(after - 1);
@@ -49,7 +52,7 @@ export function DevOverlay() {
   return (
     <>
       <ElementInspector />
-      <Show when={!shown() && newWarnings() > 0}>
+      <Show when={badge() && !shown() && newWarnings() > 0}>
         <Pressable
           testID="devOverlayWarnings"
           onPress={() => {

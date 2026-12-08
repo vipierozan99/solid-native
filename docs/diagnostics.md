@@ -71,6 +71,10 @@ expect(capture.stop()).toEqual([]);
 `solidNative({ diagnostics: "fail" })`: a test that raises a warning it didn't allow with
 `allowDiagnostics(code)` fails (testing.md). This repo's tests and new apps run that way.
 
+On a device, `apps/example/e2e/diagnostics.e2e.ts` (testing.md, L3) checks the ones that need
+real layout and frames: each code from a scenario in `DiagnosticsDemo.tsx`, located at its JSX;
+the same views done right raise nothing; and the playground's demos raise no warning.
+
 ## In the dev overlay
 
 Warnings don't cover the app as errors do. A badge at the bottom left counts the new ones;
@@ -78,6 +82,10 @@ tapping it opens them in the overlay, after any errors, with the code, the compo
 it's written and the docs link. Dismiss hides the badge until the next warning. Advisory ones
 (`info`) are there too, marked "Advisory". Applying an edit clears them, and lets the code that
 warned warn again.
+
+The e2e driver hides the badge (`setDevWarningBadge(false)`), as Detox hides LogBox: it sits over
+the app, and a bottom tab bar's first tab is under it. Tests read the warnings with
+`app.diagnostics()` instead.
 
 ## Codes
 

@@ -138,7 +138,8 @@ What's built:
   `__SOLID_NATIVE_TEST__`: `queryAll`, `busy`, `inputs`, `idle`, `probe`. Packages register what
   makes the app busy with `addIdleCheck` (animated: UI animations and layout transitions;
   navigation: a screen transition, a tab selection) and what tests can read with `addTestProbe` (animated:
-  `layoutTransitions`, the animator's counters; `layoutTrace`, below).
+  `layoutTransitions`, the animator's counters; `layoutTrace`, below); the agent's own `diagnostics`: Solid's and
+  Solid Native's dev diagnostics since the last take, which `app.diagnostics()` returns).
 - **Driver**: `apps/example/e2e/driver/` (`app.ts`, `adb.ts`, `cdp.ts`, `trace.ts`,
   `global-setup.ts`, `image.ts`, `snapshots.ts`). `open`, `openURL`/`sendURL`, `idle`,
   `queryAll`/`query`/`waitFor`, `tap`/`tapAt`, `swipe`, `back`, `headerBack`, `reveal`, `probe`, `busy`, `startTrace`/`takeTrace`, `screenshot`/`snapshot`, and
@@ -153,7 +154,13 @@ What's built:
   - `overlay`: the overlay's children bottom to top whenever they change, with which are copies
     of kept views.
 - **Tests**: `apps/example/e2e/*.e2e.ts`: the stack, tabs, drawer, header, deep links
-  (`navigation`), lists, keyboard, refs, the kit, SVG, Skia and Transitions demos. The first,
+  (`navigation`), lists, keyboard, refs, the kit, SVG, Skia and Transitions demos. `diagnostics.e2e.ts`
+  checks the dev diagnostics (docs/diagnostics.md) with real layout and frames: each mistake in
+  `DiagnosticsDemo.tsx` (`--es screen diagnostics --es scenario <name>`) raises its code at its
+  JSX's line, the same things done right raise none, a warning reaches logcat and the overlay's
+  badge, and no playground demo warns when opened. `open` hides the overlay's warnings badge: it
+  sits over the app and took the tabs test's tap on the first tab (`app.showWarningBadge()` shows
+  it). The first,
   `stack.e2e.ts`, is the stack demo's push and pop of message 1: the
   crossfade's order (the counterpart stays opaque until the last fifth), the z-order in the
   overlay (the counterpart, or the popped screen's copy, under the arriving view), every prop a

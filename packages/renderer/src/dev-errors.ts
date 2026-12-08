@@ -84,6 +84,23 @@ function notify(): void {
   });
 }
 
+let warningBadge = true;
+
+/** Whether the dev overlay shows its badge for new warnings (docs/diagnostics.md). */
+export function devWarningBadge(): boolean {
+  return warningBadge;
+}
+
+/**
+ * Shows or hides the dev overlay's warnings badge. The e2e driver hides it, as Detox hides
+ * LogBox: the badge sits over the app (a bottom tab bar) and would take a test's taps. Warnings
+ * are still collected, and reach `OBSERVE.diagnostics` and the console.
+ */
+export function setDevWarningBadge(shown: boolean): void {
+  warningBadge = shown;
+  notify();
+}
+
 export function devErrors(): readonly DevError[] {
   return errors;
 }

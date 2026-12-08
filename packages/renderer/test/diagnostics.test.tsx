@@ -50,3 +50,15 @@ describe("devWarn", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 });
+
+describe("dev overlay warnings", () => {
+  it("keep one entry for the same warning from the same place", async () => {
+    const { clearDevErrors, devErrors, reportDevWarning } = await import("../src/dev-errors");
+    const warning = { code: "STRICT_READ_UNTRACKED", message: "read", ownerPath: ["<App>"], loc: "src/App.tsx:1:1" };
+    reportDevWarning(warning);
+    reportDevWarning({ ...warning });
+    reportDevWarning({ ...warning, loc: "src/App.tsx:2:1" });
+    expect(devErrors().filter((e) => e.kind === "warning")).toHaveLength(2);
+    clearDevErrors();
+  });
+});

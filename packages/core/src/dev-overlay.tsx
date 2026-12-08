@@ -71,9 +71,11 @@ export function DevOverlay() {
             </Text>
           </View>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }}>
-            <Text style={{ color: "#e2e8f0", fontSize: 12, fontFamily: "monospace" }}>{rest(current()?.message ?? "")}</Text>
+            <Show when={rest(current()?.message ?? "")}>
+              <Text style={{ color: "#e2e8f0", fontSize: 12, fontFamily: "monospace", marginBottom: 12 }}>{rest(current()?.message ?? "")}</Text>
+            </Show>
             <Show when={current()?.kind === "warning"}>
-              <Text testID="devOverlayWhere" style={{ color: "#a0aec0", fontSize: 12, fontFamily: "monospace", marginTop: 12 }}>
+              <Text testID="devOverlayWhere" style={{ color: "#a0aec0", fontSize: 12, fontFamily: "monospace" }}>
                 {whereText(current())}
               </Text>
             </Show>
@@ -153,10 +155,16 @@ const KIND_COLOR: Record<Kind, string> = {
   advisory: "#2b6cb0",
 };
 
-/** A warning's component path, where it's written, and its docs. */
+/**
+ * A warning's component path, where it's written, and its docs. The path keeps the components
+ * and what it ends in (a binding, `RCTView.style`), not the computations between them; the
+ * console has it whole.
+ */
 function whereText(warning: DevError | undefined): string {
   const lines: string[] = [];
-  if (warning?.ownerPath?.length) lines.push(`in ${warning.ownerPath.join(" › ")}`);
+  const path = warning?.ownerPath ?? [];
+  const shown = path.filter((name, i) => name.startsWith("<") || i === path.length - 1);
+  if (shown.length) lines.push(`in ${shown.join(" › ")}`);
   if (warning?.loc) lines.push(`at ${warning.loc}`);
   if (warning?.url) lines.push(warning.url);
   return lines.join("\n");

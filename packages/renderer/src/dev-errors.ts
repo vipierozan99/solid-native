@@ -124,8 +124,11 @@ const MAX_WARNINGS = 50;
 
 /** Reports a diagnostic to the overlay, as a warning (./diagnostics.ts subscribes it to Solid's). */
 export function reportDevWarning(warning: { code: string; message: string; ownerPath?: readonly string[]; loc?: string; url?: string; advisory?: boolean }): void {
-  const entry: DevError = { id: nextId++, kind: "warning", ...warning };
   const kept = errors.filter((e) => e.kind === "warning");
+  // Solid warns each time the code runs: the same warning from the same place is one entry.
+  const same = (e: DevError) => e.code === warning.code && e.message === warning.message && e.loc === warning.loc && e.ownerPath?.join() === warning.ownerPath?.join();
+  if (kept.some(same)) return;
+  const entry: DevError = { id: nextId++, kind: "warning", ...warning };
   const drop = kept.length >= MAX_WARNINGS ? kept[0] : undefined;
   errors = [...(drop ? errors.filter((e) => e !== drop) : errors), entry];
   notify();

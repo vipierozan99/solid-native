@@ -3,6 +3,7 @@ import { createSignal } from "solid-js";
 import { render } from "@solid-native/renderer";
 import { FakeFabric } from "@solid-native/renderer/testing";
 import { requireNativeView, type ExpoViewHandle } from "@solid-native/expo/views";
+import { allowDiagnostics } from "@solid-native/testing";
 
 const ROOT = 41;
 let fabric: FakeFabric;
@@ -59,6 +60,7 @@ describe("requireNativeView", () => {
   });
 
   it("names a module's named view, and warns when the module has no such view", async () => {
+    allowDiagnostics("SN_NO_NATIVE_VIEW");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const Gradient = requireNativeView("ExpoLinearGradient", "Gradient");
     expect(warn).toHaveBeenCalledOnce();

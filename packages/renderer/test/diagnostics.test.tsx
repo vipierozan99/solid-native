@@ -1,6 +1,6 @@
 import { OBSERVE } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render } from "@solid-native/testing";
+import { allowDiagnostics, render } from "@solid-native/testing";
 import { devWarn } from "../src/diagnostics";
 
 afterEach(() => vi.restoreAllMocks());
@@ -16,6 +16,7 @@ function Outer() {
 
 describe("devWarn", () => {
   it("reports on OBSERVE.diagnostics and the console, with the component path and a docs link", () => {
+    allowDiagnostics("SN_INVALID_COLOR");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const capture = OBSERVE!.diagnostics.capture();
     render(() => <Outer />);
@@ -33,6 +34,7 @@ describe("devWarn", () => {
   });
 
   it("warns once per code and key; the docs link only the first time for a code", () => {
+    allowDiagnostics("SN_INVALID_COLOR");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     devWarn("SN_INVALID_COLOR", "a", { key: "a" });
     devWarn("SN_INVALID_COLOR", "a", { key: "a" });

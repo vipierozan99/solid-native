@@ -3,6 +3,7 @@ import { createSignal } from "solid-js";
 import { render } from "@solid-native/renderer";
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
 import { TextInput, type TextInputHandle } from "@solid-native/core";
+import { allowDiagnostics } from "@solid-native/testing";
 
 const ROOT = 31;
 let fabric: FakeFabric;
@@ -46,6 +47,7 @@ describe("TextInput", () => {
   });
 
   it("writes through commands with the last event count, formatted", async () => {
+    allowDiagnostics("SN_TEXT_INPUT_FORMAT_ON_JS");
     let handle!: TextInputHandle;
     await mount(() => <TextInput testID="input" format={upper} ref={(h) => (handle = h)} />);
     const tag = fabric.findByTestID(ROOT, "input").tag;
@@ -66,6 +68,7 @@ describe("TextInput", () => {
   });
 
   it("puts the cursor after the formatted text before it", async () => {
+    allowDiagnostics("SN_TEXT_INPUT_FORMAT_ON_JS");
     const seen: string[] = [];
     await mount(() => <TextInput testID="input" format={upper} onChangeText={(t) => seen.push(t)} />);
     const tag = fabric.findByTestID(ROOT, "input").tag;

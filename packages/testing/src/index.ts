@@ -1,4 +1,4 @@
-import { flush } from "solid-js";
+import { flush, type DiagnosticEvent } from "solid-js";
 import { render as renderRoot, type JSX } from "@solid-native/renderer";
 import { FakeFabric, type FakeNode, type JSONNode, type Layout } from "@solid-native/renderer/testing";
 import { FakeGestureHandler, State } from "@solid-native/gestures/testing";
@@ -185,6 +185,26 @@ export function _setAnimated(module: { installTestUIThread(): TestUIThread } | n
  */
 export function getUIThread(): TestUIThread | null {
   return uiThread;
+}
+
+let allowed = new Set<string>();
+
+/**
+ * Allows dev warnings with these codes in the current test (`"STRICT_READ_UNTRACKED"`,
+ * `"SN_INVALID_COLOR"`), or any with none: with the plugin's `diagnostics: "fail"`, a test that
+ * raises one it didn't allow fails (docs/diagnostics.md).
+ */
+export function allowDiagnostics(...codes: string[]): void {
+  if (codes.length === 0) allowed.add("*");
+  for (const code of codes) allowed.add(code);
+}
+
+/** @internal The setup file, after each test: its warnings it didn't allow. Advisory ones never count. */
+export function _unexpectedDiagnostics(events: readonly DiagnosticEvent[]): DiagnosticEvent[] {
+  const allow = allowed;
+  allowed = new Set();
+  if (allow.has("*")) return [];
+  return events.filter((e) => e.severity !== "info" && !allow.has(String(e.code)));
 }
 
 /** Unmounts what `render` rendered. The setup file calls it after each test. */

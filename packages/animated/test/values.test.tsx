@@ -7,6 +7,7 @@ import { createUIEffect, createUIMemo, createUIValue, runOnUISync, toJS, toUI, t
 import { Easing, withDecay, withDelay, withRepeat, withSequence, withSpring, withTiming } from "../src/animations";
 import { interpolate, interpolateColor, parseColor, processColorUI } from "../src/colors";
 import { installTestUIThread, type TestUIThread } from "../src/testing";
+import { allowDiagnostics } from "@solid-native/testing";
 
 const ROOT = 11;
 let fabric: FakeFabric;
@@ -427,6 +428,7 @@ describe("colors", () => {
   });
 
   it("converts color strings from UI values in color keys only", async () => {
+    allowDiagnostics("SN_UNKNOWN_STYLE_KEY");
     let tint!: UIValue<string>;
     await mount(() => {
       tint = createUIValue("red");

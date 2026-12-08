@@ -16,12 +16,16 @@ import {
   useDrawer,
   type DrawerNavigation,
 } from "@solid-native/navigation/drawer";
+import { allowDiagnostics } from "@solid-native/testing";
 
 const ROOT = 61;
 let fabric: FakeFabric;
 let gh: FakeGestureHandler;
 let ui: TestUIThread;
 let dispose: (() => void) | undefined;
+
+// Drawer reads safe-area insets; these tests render it with no SafeAreaProvider.
+beforeEach(() => allowDiagnostics("SN_NO_SAFE_AREA_PROVIDER"));
 
 beforeEach(() => {
   vi.useFakeTimers();

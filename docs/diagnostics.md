@@ -12,7 +12,7 @@ checks are behind `__DEV__`.
 
 ## Plan
 
-Status: in progress. Each item is committed on its own.
+Status: done. Each item was committed on its own.
 
 1. **A channel for our own warnings.** `devWarn` (renderer) sends a diagnostic with an `SN_`
    code through `OBSERVE.diagnostics.emit`, so it reaches the same subscribers as Solid's. It
@@ -66,6 +66,10 @@ const capture = OBSERVE!.diagnostics.capture();
 render(() => <Screen />);
 expect(capture.stop()).toEqual([]);
 ```
+
+`@solid-native/testing`'s Vitest plugin does this for every test with
+`solidNative({ diagnostics: "fail" })`: a test that raises a warning it didn't allow with
+`allowDiagnostics(code)` fails (testing.md). This repo's tests and new apps run that way.
 
 ## In the dev overlay
 

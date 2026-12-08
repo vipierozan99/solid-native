@@ -7,6 +7,7 @@ import { DevOverlay, RefreshControl, ScrollView, Text, View } from "@solid-nativ
 import { hot, refreshRuntime } from "../../renderer/src/refresh";
 import { RETRY_DELAY, setSymbolicator } from "../../renderer/src/dev-errors";
 import LogBox from "../../renderer/src/logbox-stub";
+import { allowDiagnostics } from "@solid-native/testing";
 
 const ROOT = 61;
 const native = globalThis as unknown as {
@@ -212,6 +213,7 @@ describe("dev overlay", () => {
   });
 
   it("counts warnings in a badge, without covering the app, and opens them from it", async () => {
+    allowDiagnostics("SN_INVALID_COLOR");
     const stop = installDiagnosticsOverlay();
     const warn = console.warn;
     console.warn = () => {};

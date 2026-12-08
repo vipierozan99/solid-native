@@ -19,6 +19,7 @@ import {
   type PanGesture,
 } from "@solid-native/gestures";
 import { FakeGestureHandler } from "@solid-native/gestures/testing";
+import { allowDiagnostics } from "@solid-native/testing";
 
 const ROOT = 31;
 let fabric: FakeFabric;
@@ -333,6 +334,7 @@ describe("gestures", () => {
   });
 
   it("warns once about a gesture made with no owner, whose handler is never dropped", async () => {
+    allowDiagnostics("NO_OWNER_EFFECT", "SN_NO_OWNER");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     (globalThis as { __DEV__?: boolean }).__DEV__ = true;
     try {
@@ -374,6 +376,7 @@ describe("gestures", () => {
   });
 
   it("warns about options a kind doesn't have", async () => {
+    allowDiagnostics("SN_UNKNOWN_GESTURE_OPTION");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     (globalThis as { __DEV__?: boolean }).__DEV__ = true;
     await mount(() => {

@@ -2,6 +2,7 @@ import { createSignal, flush, OBSERVE } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "@solid-native/renderer";
 import { FakeFabric, nextCommit, type FakeNode } from "@solid-native/renderer/testing";
+import { allowDiagnostics } from "@solid-native/testing";
 // The animated package's core, without its native module (as its own tests do).
 import { createUIValue } from "../../animated/src/core";
 import { installTestUIThread, type TestUIThread } from "@solid-native/animated/testing";
@@ -245,6 +246,7 @@ describe("text", () => {
 
 describe("UI values", () => {
   it("go to the UI thread untouched, in numeric props and in the ones extraction reads", async () => {
+    allowDiagnostics("SN_NO_OWNER");
     const offset = createUIValue(10);
     const radius = createUIValue(3);
     await mount(() => (
@@ -264,6 +266,7 @@ describe("UI values", () => {
     (m as number[]).forEach((n, i) => expect(n).toBeCloseTo(expected[i]!, 6));
 
   it("convert fill and stroke colors to brushes on the UI thread, and follow their changes", async () => {
+    allowDiagnostics("SN_NO_OWNER");
     const color = createUIValue("red");
     await mount(() => (
       <Svg>
@@ -280,6 +283,7 @@ describe("UI values", () => {
   });
 
   it("compute the matrix on the UI thread from transform props and RN-style lists, as extraction does", async () => {
+    allowDiagnostics("SN_NO_OWNER");
     const x = createUIValue(10);
     const angle = createUIValue(90);
     await mount(() => (
@@ -299,6 +303,7 @@ describe("UI values", () => {
   });
 
   it("keep a node's memos while their sources stay the same", async () => {
+    allowDiagnostics("SN_NO_OWNER");
     const color = createUIValue("red");
     const [width, setWidth] = createSignal(1);
     await mount(() => (

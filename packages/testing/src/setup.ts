@@ -1,10 +1,10 @@
 // The setup file @solid-native/testing/vitest adds: a fake gesture handler module (core's
 // ScrollView, Text and Pressable make gestures), and cleanup after each test.
-import { resetErrorHalt } from "solid-js";
-import { afterEach, vi } from "vitest";
+import { OBSERVE, resetErrorHalt, type DiagnosticCapture } from "solid-js";
+import { afterEach, beforeEach, vi } from "vitest";
 import { resetDevWarnings } from "@solid-native/renderer";
 import { FakeGestureHandler } from "@solid-native/gestures/testing";
-import { _setAnimated, cleanup } from "./index";
+import { _setAnimated, _unexpectedDiagnostics, cleanup } from "./index";
 
 new FakeGestureHandler().install();
 
@@ -18,11 +18,29 @@ try {
   _setAnimated(null);
 }
 
+// Dev warnings raised during each test (docs/diagnostics.md): with `diagnostics: "fail"`, one the
+// test didn't allow fails it.
+declare const __SOLID_NATIVE_DIAGNOSTICS__: "fail" | "off" | undefined;
+const failOnDiagnostics = typeof __SOLID_NATIVE_DIAGNOSTICS__ !== "undefined" && __SOLID_NATIVE_DIAGNOSTICS__ === "fail";
+let capture: DiagnosticCapture | undefined;
+beforeEach(() => {
+  capture = OBSERVE?.diagnostics.capture();
+});
+
 afterEach(() => {
+  const events = capture?.stop() ?? [];
+  capture = undefined;
   cleanup();
   // An error that escapes every boundary halts Solid's reactivity for good: a test expecting
   // `render` to throw would halt the tests after it.
   resetErrorHalt();
   // Each test sees the warnings it causes, even ones an earlier test caused.
   resetDevWarnings();
+  const unexpected = _unexpectedDiagnostics(events);
+  if (failOnDiagnostics && unexpected.length > 0) {
+    throw new Error(
+      `The test raised ${unexpected.length === 1 ? "a dev warning" : `${unexpected.length} dev warnings`} it didn't allow (allowDiagnostics(code) allows one):\n` +
+        unexpected.map((e) => `- ${e.message}${e.ownerPath ? `\n  in ${e.ownerPath.join(" › ")}` : ""}${e.loc ? `\n  at ${e.loc}` : ""}`).join("\n"),
+    );
+  }
 });

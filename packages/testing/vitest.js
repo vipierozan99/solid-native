@@ -145,8 +145,10 @@ function requireToImport({ types: t }) {
 
 /**
  * The Vitest plugin for testing Solid Native components.
- * @param {{ setup?: boolean }} [options] `setup: false` leaves out the setup file (the fake
- *   gesture module and cleanup after each test).
+ * @param {{ setup?: boolean, diagnostics?: "fail" | "off" }} [options] `setup: false` leaves out
+ *   the setup file (the fake gesture module and cleanup after each test). `diagnostics: "fail"`
+ *   fails a test that raised a dev warning (Solid's or Solid Native's, docs/diagnostics.md) it
+ *   didn't allow with `allowDiagnostics`.
  * @returns {import("vite").Plugin[]}
  */
 export function solidNative(options = {}) {
@@ -163,7 +165,7 @@ export function solidNative(options = {}) {
           ],
         },
         // RN's sources read it (dev-only checks); Metro defines it in the app.
-        define: { __DEV__: "true" },
+        define: { __DEV__: "true", __SOLID_NATIVE_DIAGNOSTICS__: JSON.stringify(options.diagnostics ?? "off") },
         ssr: { resolve: { conditions, externalConditions: conditions } },
         test: {
           setupFiles: options.setup === false ? [] : [path.join(here, "src/setup.ts")],

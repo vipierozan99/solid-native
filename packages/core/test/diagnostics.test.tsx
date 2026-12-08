@@ -1,12 +1,13 @@
 import { createSignal, flush, OBSERVE } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@solid-native/testing";
+import { allowDiagnostics, fireEvent, render, screen } from "@solid-native/testing";
 import { Image, Pressable, Text, View } from "../src/index";
 
 afterEach(() => vi.restoreAllMocks());
 
 describe("diagnostics", () => {
   it("names a native view's prop binding by what it writes", () => {
+    allowDiagnostics("REACTIVE_WRITE_IN_OWNED_SCOPE", "REACTIVITY_HALTED");
     vi.spyOn(console, "error").mockImplementation(() => {});
     const [, setCount] = createSignal(0);
     expect(() =>
@@ -22,6 +23,7 @@ describe("diagnostics", () => {
   });
 
   it("warns about a color native can't read, once per value, at the component", () => {
+    allowDiagnostics("SN_INVALID_COLOR");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const capture = OBSERVE!.diagnostics.capture();
     function Card() {
@@ -41,6 +43,7 @@ describe("diagnostics", () => {
   });
 
   it("warns about a handler that isn't a function, on a native view and on a Pressable", () => {
+    allowDiagnostics("SN_HANDLER_NOT_FUNCTION");
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const capture = OBSERVE!.diagnostics.capture();
     const save = async () => {};
@@ -65,6 +68,7 @@ describe("diagnostics", () => {
   });
 
   it("warns about a style key React Native doesn't know, with the one it likely meant", () => {
+    allowDiagnostics("SN_UNKNOWN_STYLE_KEY");
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const capture = OBSERVE!.diagnostics.capture();
     render(() => <View style={{ backgroundColour: "red", "margin-top": 4 } as never} />);
@@ -131,6 +135,7 @@ describe("diagnostics", () => {
   });
 
   it("warns about an Image from a URI laid out with no size", () => {
+    allowDiagnostics("SN_IMAGE_NO_SIZE");
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const capture = OBSERVE!.diagnostics.capture();
     function Avatar() {

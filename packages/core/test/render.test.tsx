@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { registerEventTypes, render, type HostNode, type NativeSyntheticEvent } from "@solid-native/renderer";
 import { FakeFabric, nextCommit, type FakeNode } from "@solid-native/renderer/testing";
 import { Text, View } from "@solid-native/core";
+import { allowDiagnostics } from "@solid-native/testing";
 
 const ROOT = 11;
 let fabric: FakeFabric;
@@ -105,6 +106,7 @@ describe("mounting", () => {
   });
 
   it("rejects raw text outside <Text>, like React Native", () => {
+    allowDiagnostics("REACTIVITY_HALTED");
     expect(() => render(() => <View>oops</View>, ROOT)).toThrow(/Text strings must be rendered within a <Text>/);
   });
 

@@ -5,6 +5,7 @@ import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
 import { View } from "@solid-native/core";
 import { createUIMemo, createUIValue, getBridge, setUIBridge, type UIBridge } from "../src/core";
 import { installTestUIThread, type TestUIThread } from "../src/testing";
+import { allowDiagnostics } from "@solid-native/testing";
 
 const ROOT = 17;
 let fabric: FakeFabric;
@@ -26,6 +27,7 @@ const timer = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("delivery to the UI thread", () => {
   it("doesn't loop on a view with a UI value mounted and removed in the same task", async () => {
+    allowDiagnostics("SN_NO_OWNER");
     const [shown, setShown] = createSignal(false);
     const x = createUIValue(1);
     dispose = render(() => <View><Show when={shown()}><View testID="flash" style={{ opacity: x }} /></Show></View>, ROOT);
@@ -44,6 +46,7 @@ describe("delivery to the UI thread", () => {
   });
 
   it("doesn't loop after a render that threw below a view with a UI value", async () => {
+    allowDiagnostics("REACTIVITY_HALTED", "SN_NO_OWNER");
     const x = createUIValue(1);
     const Throws = (): never => {
       throw new Error("boom");
@@ -53,6 +56,7 @@ describe("delivery to the UI thread", () => {
   });
 
   it("still binds a view that's committed later than the task that made it", async () => {
+    allowDiagnostics("SN_NO_OWNER");
     const [shown, setShown] = createSignal(false);
     const x = createUIValue(0.5);
     dispose = render(() => <View>{shown() ? <View testID="late" style={{ opacity: x }} /> : null}</View>, ROOT);

@@ -63,7 +63,10 @@ from `create-solid-native` have it set up, with one test (`test/App.test.tsx`) a
 import { defineConfig } from "vitest/config";
 import { solidNative } from "@solid-native/testing/vitest";
 
-export default defineConfig({ plugins: [solidNative()], test: { include: ["test/**/*.test.{ts,tsx}"] } });
+export default defineConfig({
+  plugins: [solidNative({ diagnostics: "fail" })],
+  test: { include: ["test/**/*.test.{ts,tsx}"] },
+});
 ```
 
 ```tsx
@@ -88,6 +91,11 @@ The plugin:
 - Loads `@solid-native/skia` without its native setup: a test installs its fake,
   `installFakeSkia()` from `@solid-native/skia/testing` (skia.md, "Testing").
 - Adds a setup file: a fake gesture handler module, and cleanup after each test.
+- With `diagnostics: "fail"`, fails a test that raises a dev diagnostic (diagnostics.md): a
+  Solid warning such as `STRICT_READ_UNTRACKED`, or one of Solid Native's `SN_` codes. Advisory
+  ones (`info`) don't count. A test that warns on purpose says so first:
+  `allowDiagnostics("SN_INVALID_COLOR")`, or `allowDiagnostics()` for any. The default, `"off"`,
+  only collects them. New apps and this repo use `"fail"`.
 
 The API, after React Native Testing Library:
 
@@ -103,6 +111,7 @@ The API, after React Native Testing Library:
 | `fireEvent(el, "focus", payload)` | Any native event, by name (`topFocus`). |
 | `waitFor(check, { timeout, interval })` | Retries until `check` stops throwing. With Vitest's fake timers on, it advances them instead of sleeping. |
 | `cleanup()` | Unmounts every render; the plugin's setup runs it after each test. |
+| `allowDiagnostics(...codes)` | With `diagnostics: "fail"`: this test may raise these codes (none given: any). |
 | `act(work)` | Runs `work` and commits: for changes made from the test itself (setting a signal). Events already do it. |
 | `getUIThread()` | Animated's test UI thread for the render: `frames()` runs animations, `applied` has what they set on each view. |
 

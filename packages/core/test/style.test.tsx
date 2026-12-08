@@ -3,6 +3,7 @@ import { createSignal } from "solid-js";
 import { render } from "@solid-native/renderer";
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
 import { PlatformColor, StyleSheet, View, type ViewStyle } from "@solid-native/core";
+import { allowDiagnostics } from "@solid-native/testing";
 
 const ROOT = 41;
 let fabric: FakeFabric;
@@ -64,6 +65,7 @@ describe("style values", () => {
   });
 
   it("warns once in dev about a function that isn't a UI value", async () => {
+    allowDiagnostics("SN_STYLE_FUNCTION");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const [opacity] = createSignal(0.5);
     await mount(() => <View testID="box" style={{ opacity: opacity as never }} />);

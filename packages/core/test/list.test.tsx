@@ -3,6 +3,7 @@ import { createSignal, OBSERVE, untrack } from "solid-js";
 import { render, resetDevWarnings } from "@solid-native/renderer";
 import { FakeFabric, nextCommit, type FakeNode } from "@solid-native/renderer/testing";
 import { List, SectionList, Text, View, type ListHandle, type ViewToken } from "@solid-native/core";
+import { allowDiagnostics } from "@solid-native/testing";
 
 const ROOT = 41;
 let fabric: FakeFabric;
@@ -468,6 +469,7 @@ describe("SectionList", () => {
 
 describe("List diagnostics", () => {
   it("warns when it's much bigger than the screen: it renders every row", async () => {
+    allowDiagnostics("SN_LIST_NOT_VIRTUALIZED");
     resetDevWarnings();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {

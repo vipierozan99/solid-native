@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
-import { Pressable, ScrollView, Text, TextInput, View } from "@solid-native/core";
+import { Button, Pressable, ScrollView, Switch, Text, TextInput, View } from "@solid-native/core";
 import { createUIValue, withTiming } from "@solid-native/animated";
 import { act, fireEvent, getUIThread, render, screen, waitFor } from "@solid-native/testing";
 
@@ -65,6 +65,93 @@ describe("render and queries", () => {
     render(() => <Text>probe</Text>);
     render(() => <Counter />);
     expect(screen.queryByText("probe")).toBeNull();
+  });
+});
+
+describe("role queries", () => {
+  it("find accessible views by role and name: the label, else the text inside", () => {
+    render(() => (
+      <View>
+        <Pressable role="button" onPress={() => {}}>
+          <Text>Save</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" aria-label="Close dialog" onPress={() => {}}>
+          <Text>×</Text>
+        </Pressable>
+        <Button title="Send" onPress={() => {}} />
+        <Text role="heading">Settings</Text>
+        <Text nativeID="mailLabel">Mail</Text>
+        <Switch aria-labelledby="mailLabel" value={false} />
+      </View>
+    ));
+    expect(screen.getByRole("button", { name: "Save" }).text).toBe("Save");
+    expect(screen.getByRole("button", { name: "Close dialog" }).text).toBe("×");
+    expect(screen.getByRole("button", { name: /send/i }).text).toBe("SEND");
+    expect(screen.getAllByRole("button")).toHaveLength(3);
+    expect(screen.getByRole("heading").text).toBe("Settings");
+    // A Switch is read without `accessible`; its name is the view it's labelled by.
+    expect(screen.getByRole("switch", { name: "Mail" }).type).toBe("AndroidSwitch");
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+    expect(() => screen.getByRole("button", { name: "Delete" })).toThrow(/No view found by role "button" named "Delete"/);
+    expect(() => screen.getByRole("button")).toThrow(/Found 3 views by role "button"/);
+  });
+
+  it("match the state: disabled, selected and busy are false when unset; checked and expanded only when set", () => {
+    render(() => (
+      <View>
+        <Pressable role="tab" aria-selected onPress={() => {}}>
+          <Text>One</Text>
+        </Pressable>
+        <Pressable role="tab" onPress={() => {}}>
+          <Text>Two</Text>
+        </Pressable>
+        <Pressable role="checkbox" aria-checked="mixed" disabled onPress={() => {}}>
+          <Text>All</Text>
+        </Pressable>
+        <View accessible role="slider" aria-valuenow={30} aria-valuemax={100} />
+      </View>
+    ));
+    expect(screen.getByRole("tab", { selected: true }).text).toBe("One");
+    expect(screen.getByRole("tab", { selected: false }).text).toBe("Two");
+    expect(screen.getByRole("checkbox", { checked: "mixed", disabled: true }).text).toBe("All");
+    expect(screen.queryByRole("checkbox", { checked: true })).toBeNull();
+    // Not checkable: an unset `checked` doesn't match `false`.
+    expect(screen.queryByRole("tab", { checked: false })).toBeNull();
+    expect(screen.getByRole("slider", { value: { now: 30 } }).props.accessibilityValue).toMatchObject({ now: 30, max: 100 });
+    expect(screen.queryByRole("slider", { value: { now: 31 } })).toBeNull();
+  });
+
+  it("leave out views a screen reader doesn't read: hidden ones, and views that aren't accessible", () => {
+    render(() => (
+      <View>
+        <View aria-hidden>
+          <Pressable role="button" onPress={() => {}}>
+            <Text>Behind the dialog</Text>
+          </Pressable>
+        </View>
+        <View role="button">
+          <Text>Not accessible</Text>
+        </View>
+        <Pressable role="button" style={{ display: "none" }} onPress={() => {}}>
+          <Text>Gone</Text>
+        </Pressable>
+      </View>
+    ));
+    expect(screen.queryAllByRole("button")).toEqual([]);
+    expect(screen.getAllByRole("button", { includeHiddenElements: true }).map((e) => e.text)).toEqual(["Behind the dialog", "Gone"]);
+  });
+
+  it("findByRole waits for one", async () => {
+    const [shown, setShown] = createSignal(false);
+    render(() => (
+      <Show when={shown()}>
+        <Pressable role="button" onPress={() => {}}>
+          <Text>Later</Text>
+        </Pressable>
+      </Show>
+    ));
+    setTimeout(() => act(() => setShown(true)), 20);
+    expect((await screen.findByRole("button", { name: "Later" })).text).toBe("Later");
   });
 });
 

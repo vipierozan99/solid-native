@@ -255,8 +255,88 @@ const byText = (text: TextMatch): Finder => (nodes) => {
   return found.filter((n) => !inside.has(n.tag));
 };
 
-function describeQuery(kind: string, match: TextMatch): string {
-  return `${kind} ${typeof match === "string" ? JSON.stringify(match) : String(match)}`;
+/** What `getByRole` and its kin match besides the role, as RN Testing Library's do. */
+export interface RoleOptions {
+  /** The accessible name: its label (`accessibilityLabel`, `aria-label`, `aria-labelledby`), else its text. */
+  name?: TextMatch;
+  /** `accessibilityState` (or `aria-*`): `disabled`, `selected` and `busy` are false when unset. */
+  disabled?: boolean;
+  selected?: boolean;
+  busy?: boolean;
+  /** Matches only a view that sets it: one that doesn't isn't checkable or expandable. */
+  checked?: boolean | "mixed";
+  expanded?: boolean;
+  /** `accessibilityValue` (or `aria-value*`): the keys given must match. */
+  value?: { min?: number; max?: number; now?: number; text?: TextMatch };
+  /** Also match views hidden from screen readers (`aria-hidden`, `display: "none"`). Default false. */
+  includeHiddenElements?: boolean;
+}
+
+/** Host views a screen reader reads without `accessible` (RN Testing Library's list). */
+const ACCESSIBLE_BY_DEFAULT = new Set(["RCTText", "AndroidTextInput", "AndroidSwitch", "Switch"]);
+
+function isAccessibilityElement(node: FakeNode): boolean {
+  if (node.props.accessible !== undefined) return node.props.accessible === true;
+  return ACCESSIBLE_BY_DEFAULT.has(node.viewName);
+}
+
+/** Hidden from screen readers: by itself or an ancestor (`aria-hidden`, `display: "none"`). */
+function isHidden(node: FakeNode): boolean {
+  for (let n: FakeNode | undefined = node; n; n = current().parentOf(n.tag)) {
+    const p = n.props;
+    if (p.display === "none" || p.importantForAccessibility === "no-hide-descendants" || p.accessibilityElementsHidden === true) return true;
+  }
+  return false;
+}
+
+/** The accessible name: the label, else the views it's labelled by, else its text. */
+function nameOf(node: FakeNode): string {
+  if (typeof node.props.accessibilityLabel === "string") return node.props.accessibilityLabel;
+  const by = node.props.accessibilityLabelledBy;
+  if (by != null) {
+    const ids = (Array.isArray(by) ? by : String(by).split(",")).map((id) => String(id).trim());
+    const labels = current().all().filter((n) => ids.includes(n.props.nativeID as string));
+    if (labels.length) return labels.map(textOf).join(" ");
+  }
+  return textOf(node);
+}
+
+function matchesState(node: FakeNode, options: RoleOptions): boolean {
+  const state = (node.props.accessibilityState ?? {}) as Record<string, unknown>;
+  for (const key of ["disabled", "selected", "busy"] as const) {
+    if (options[key] !== undefined && options[key] !== (state[key] ?? false)) return false;
+  }
+  for (const key of ["checked", "expanded"] as const) {
+    if (options[key] !== undefined && options[key] !== state[key]) return false;
+  }
+  if (options.value) {
+    const value = (node.props.accessibilityValue ?? {}) as Record<string, unknown>;
+    for (const [key, expected] of Object.entries(options.value)) {
+      if (expected === undefined) continue;
+      if (key === "text" ? !matches(value.text, expected as TextMatch) : value[key] !== expected) return false;
+    }
+  }
+  return true;
+}
+
+/** Accessibility elements with this role (`role`, else `accessibilityRole`), as RN Testing Library matches them. */
+const byRole = (role: TextMatch, options: RoleOptions = {}): Finder => (nodes) =>
+  nodes.filter(
+    (n) =>
+      matches(n.props.role ?? n.props.accessibilityRole, role) &&
+      isAccessibilityElement(n) &&
+      (options.includeHiddenElements || !isHidden(n)) &&
+      (options.name === undefined || matches(nameOf(n), options.name)) &&
+      matchesState(n, options),
+  );
+
+function describeQuery(kind: string, match: TextMatch, options?: RoleOptions): string {
+  const text = (m: TextMatch) => (typeof m === "string" ? JSON.stringify(m) : String(m));
+  let described = `${kind} ${text(match)}`;
+  if (options?.name !== undefined) described += ` named ${text(options.name)}`;
+  const { name: _name, includeHiddenElements: _hidden, ...state } = options ?? {};
+  if (Object.keys(state).length) described += ` with ${JSON.stringify(state)}`;
+  return described;
 }
 
 export interface Queries {
@@ -274,23 +354,33 @@ export interface Queries {
   queryByPlaceholderText(text: TextMatch): TestElement | null;
   getByLabelText(text: TextMatch): TestElement;
   queryByLabelText(text: TextMatch): TestElement | null;
+  /**
+   * By role (`role` or `accessibilityRole`), among the views a screen reader reads: `accessible`
+   * ones (a Pressable, a Button), texts, inputs and switches. `name` matches the label, else the
+   * text inside: `getByRole("button", { name: "Save" })`. Hidden ones are left out.
+   */
+  getByRole(role: TextMatch, options?: RoleOptions): TestElement;
+  getAllByRole(role: TextMatch, options?: RoleOptions): TestElement[];
+  queryByRole(role: TextMatch, options?: RoleOptions): TestElement | null;
+  queryAllByRole(role: TextMatch, options?: RoleOptions): TestElement[];
+  findByRole(role: TextMatch, options?: RoleOptions & WaitForOptions): Promise<TestElement>;
 }
 
 function bind(nodes: () => FakeNode[]): Queries {
   const all = (find: Finder) => find(nodes()).map((n) => new TestElement(n.tag));
-  const query = (kind: string, find: Finder, match: TextMatch) => {
+  const query = (kind: string, find: Finder, match: TextMatch, options?: RoleOptions) => {
     const found = all(find);
-    if (found.length > 1) throw new Error(`Found ${found.length} views by ${describeQuery(kind, match)}; use getAllBy… for several.`);
+    if (found.length > 1) throw new Error(`Found ${found.length} views by ${describeQuery(kind, match, options)}; use getAllBy… for several.`);
     return found[0] ?? null;
   };
-  const get = (kind: string, find: Finder, match: TextMatch) => {
-    const found = query(kind, find, match);
-    if (!found) throw new Error(`No view found by ${describeQuery(kind, match)}.\n\n${JSON.stringify(current().fabric.toJSON(ROOT), null, 2)}`);
+  const get = (kind: string, find: Finder, match: TextMatch, options?: RoleOptions) => {
+    const found = query(kind, find, match, options);
+    if (!found) throw new Error(`No view found by ${describeQuery(kind, match, options)}.\n\n${JSON.stringify(current().fabric.toJSON(ROOT), null, 2)}`);
     return found;
   };
-  const getAll = (kind: string, find: Finder, match: TextMatch) => {
+  const getAll = (kind: string, find: Finder, match: TextMatch, options?: RoleOptions) => {
     const found = all(find);
-    if (found.length === 0) throw new Error(`No view found by ${describeQuery(kind, match)}.`);
+    if (found.length === 0) throw new Error(`No view found by ${describeQuery(kind, match, options)}.`);
     return found;
   };
   return {
@@ -308,6 +398,11 @@ function bind(nodes: () => FakeNode[]): Queries {
     queryByPlaceholderText: (text) => query("placeholder", byPlaceholder(text), text),
     getByLabelText: (text) => get("label", byLabel(text), text),
     queryByLabelText: (text) => query("label", byLabel(text), text),
+    getByRole: (role, options) => get("role", byRole(role, options), role, options),
+    getAllByRole: (role, options) => getAll("role", byRole(role, options), role, options),
+    queryByRole: (role, options) => query("role", byRole(role, options), role, options),
+    queryAllByRole: (role, options) => all(byRole(role, options)),
+    findByRole: (role, { timeout, interval, ...options } = {}) => waitFor(() => get("role", byRole(role, options), role, options), { timeout, interval }),
   };
 }
 

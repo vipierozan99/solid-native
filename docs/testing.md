@@ -103,7 +103,8 @@ The API, after React Native Testing Library:
 | --- | --- |
 | `render(() => <App />, { layout? })` | Renders on a fresh fake Fabric and commits. Every view gets a layout (100 × 40 by default): a press checks the finger is inside the view. Returns the queries, `unmount`, `toJSON`, `debug`. |
 | `screen` | The queries, over the last render. |
-| `getBy…`, `getAllBy…`, `queryBy…`, `queryAllBy…`, `findBy…` | By `TestId`, `Text` (a text's whole content, nested texts included; a string or a RegExp), `PlaceholderText`, `LabelText` (`accessibilityLabel`). `getBy` throws on none or several; `queryBy` returns null; `findBy` waits. |
+| `getBy…`, `getAllBy…`, `queryBy…`, `queryAllBy…`, `findBy…` | By `TestId`, `Text` (a text's whole content, nested texts included; a string or a RegExp), `PlaceholderText`, `LabelText` (`accessibilityLabel`), `Role`. `getBy` throws on none or several; `queryBy` returns null; `findBy` waits. |
+| `getByRole(role, { name, disabled, selected, checked, busy, expanded, value })` | As RN Testing Library's: views a screen reader reads (`accessible` ones, texts, inputs, switches) with that `role` or `accessibilityRole`, not hidden (`aria-hidden`, `display: "none"`; `includeHiddenElements` for those). `name` is the label, the views in `aria-labelledby`, else the text inside: `getByRole("button", { name: "Save" })`. |
 | `TestElement` | What queries return: `type` (`RCTView`, `RCTText`, …), `props` (as native has them: style flattened in), `text`, `children`, `parent`, `mounted`. Read when asked, so an element stays current as the app updates. |
 | `fireEvent.press(el)` | A tap on the element or the pressable around it (a Text in a Pressable): through the gesture handler, as on device. `longPress(el, ms)` too. |
 | `fireEvent.changeText(el, text)`, `submitEditing(el)` | A TextInput's events. |

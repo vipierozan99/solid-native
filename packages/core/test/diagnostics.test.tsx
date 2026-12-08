@@ -1,4 +1,4 @@
-import { createSignal, OBSERVE } from "solid-js";
+import { createSignal, flush, OBSERVE } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@solid-native/testing";
 import { Pressable, Text, View } from "../src/index";
@@ -72,5 +72,35 @@ describe("diagnostics", () => {
       "[SN_UNKNOWN_STYLE_KEY] style.backgroundColour isn't a style React Native knows; it's dropped. Did you mean backgroundColor?",
       "[SN_UNKNOWN_STYLE_KEY] style.margin-top isn't a style React Native knows; it's dropped. Did you mean marginTop?",
     ]);
+  });
+
+  it("notes a style key changed from JS on each frame for a second (advisory)", () => {
+    vi.useFakeTimers();
+    try {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const [opacity, setOpacity] = createSignal(0);
+      const [width, setWidth] = createSignal(0);
+      render(() => <View style={{ opacity: opacity(), width: width() }} />);
+      const capture = OBSERVE!.diagnostics.capture();
+      for (let frame = 1; frame <= 59; frame++) {
+        vi.advanceTimersByTime(16);
+        setOpacity(frame / 100);
+        // Now and then: not every frame.
+        if (frame % 10 === 0) setWidth(frame);
+        flush();
+      }
+      expect(capture.events).toEqual([]);
+      vi.advanceTimersByTime(16);
+      setOpacity(1);
+      flush();
+      const events = capture.stop();
+      expect(events).toMatchObject([{ code: "SN_PROP_EVERY_FRAME", severity: "info" }]);
+      expect(events[0]!.message).toContain("style.opacity of a RCTView changed from JS on each of 60 frames in a row");
+      // Written in a flush, with no owner: it points at the view's component.
+      expect(events[0]!.ownerPath).toContain("<View>");
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

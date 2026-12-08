@@ -2,7 +2,8 @@ import { createRoot as createOwnerRoot, flush, getOwner, runWithOwner, type Owne
 import { getFabric, getSolidNative, type FabricUIManager, type MeasureCallback, type RawProps, type ShadowNode, type SolidNativeModule } from "./binding";
 import { flattenStyle, toNativeStyleValue, toNativeValue } from "./props";
 import { ariaState, isAriaProp, isAriaTarget, setAria, type AriaState } from "./aria";
-import { devWarn, isHandler } from "./diagnostics";
+import { devWarn, isHandler, setFallbackSubject } from "./diagnostics";
+import type { DiagnosticSubject } from "solid-js";
 import { checkStyleKey } from "./style-keys";
 
 declare const __DEV__: boolean | undefined;
@@ -417,7 +418,22 @@ export const hostOps = {
   },
 };
 
+/** Dev: a warning raised while a node's props are written points at the component that made it. */
+function withNodeSubject(node: HostNode, write: () => void): void {
+  const previous = setFallbackSubject(node.owner as DiagnosticSubject | null);
+  try {
+    write();
+  } finally {
+    setFallbackSubject(previous);
+  }
+}
+
 function setProperty(node: HostNode, name: string, value: unknown): void {
+  if (dev) withNodeSubject(node, () => setPropertyNow(node, name, value));
+  else setPropertyNow(node, name, value);
+}
+
+function setPropertyNow(node: HostNode, name: string, value: unknown): void {
   // __self/__source come from React's dev JSX transforms (e.g. @react-native/babel-preset); __self
   // is the global object, which native would try to convert until it runs out of memory.
   if (name === "children" || name === "ref" || name === "__self" || name === "__source") return;
@@ -681,6 +697,11 @@ function applyStyle(node: HostNode): void {
 }
 
 function setStyle(node: HostNode, next: Record<string, unknown>): void {
+  if (dev) withNodeSubject(node, () => setStyleNow(node, next));
+  else setStyleNow(node, next);
+}
+
+function setStyleNow(node: HostNode, next: Record<string, unknown>): void {
   let ui: Record<string, unknown> | undefined;
   for (const key in node.style) {
     if (key in next) continue;
@@ -706,12 +727,47 @@ function setStyle(node: HostNode, next: Record<string, unknown>): void {
       // (boxShadow, transform...), which the native-prop diff below would see as a change.
       if (value === node.style[key]) continue;
       if (typeof value === "function") warnStyleFunction(key);
+      if (dev && key in node.style) trackFrameChanges(node, key);
       updateNativeProp(node, key, toNativeStyleValue(key, value));
     }
   }
   node.style = next;
   if (ui) uiHandler?.update(node, ui);
   devtoolsHook?.propChanged(node);
+}
+
+/** Changes of a style key from JS, frame after frame, per node (dev). */
+const frameRuns = new WeakMap<HostNode, Map<string, { last: number; frames: number }>>();
+/** Frames in a row (about a second at 60 Hz) before a style key changed from JS on each is reported. */
+export const EVERY_FRAME_RUN = 60;
+/** Changes further apart than this are separate runs: not an animation. */
+const FRAME_GAP_MS = 50;
+/** Changes closer than this are in one frame. */
+const SAME_FRAME_MS = 4;
+
+/**
+ * Dev: a style key that changes from JS on each frame for a second is an animation driven by a
+ * signal. Each step goes through JS and a commit; on the UI thread it wouldn't wait on JS.
+ */
+function trackFrameChanges(node: HostNode, key: string): void {
+  const now = performance.now();
+  let runs = frameRuns.get(node);
+  if (!runs) frameRuns.set(node, (runs = new Map()));
+  const run = runs.get(key);
+  if (!run || now - run.last > FRAME_GAP_MS) {
+    runs.set(key, { last: now, frames: 1 });
+    return;
+  }
+  if (now - run.last < SAME_FRAME_MS) return;
+  run.last = now;
+  if (++run.frames !== EVERY_FRAME_RUN) return;
+  devWarn(
+    "SN_PROP_EVERY_FRAME",
+    `style.${key} of a ${node.viewName} changed from JS on each of ${EVERY_FRAME_RUN} frames in a row: an animation driven by a signal. ` +
+      "Each step waits on JS and a commit, and drops frames when JS is busy. A UI value runs it on the UI thread: " +
+      "createUIMemo, withTiming or withSpring from @solid-native/animated (docs/animated.md).",
+    { key: `${node.viewName}.${key}`, severity: "info" },
+  );
 }
 
 /** A function as a style value that isn't a UI value: a JS signal passed unread, most likely. */

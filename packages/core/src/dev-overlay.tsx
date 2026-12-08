@@ -39,7 +39,10 @@ export function DevOverlay() {
     }),
   );
   const shown = () => open() || entries().some((e) => e.kind !== "warning" && e.id > dismissedThrough());
-  const newWarnings = () => entries().filter((e) => e.kind === "warning" && e.id > dismissedThrough()).length;
+  const unseen = () => entries().filter((e) => e.kind === "warning" && e.id > dismissedThrough());
+  const newWarnings = () => unseen().length;
+  // Blue when they're all advisory.
+  const badgeColor = () => (unseen().every((e) => e.advisory) ? KIND_COLOR.advisory : KIND_COLOR.warning);
   const current = () => items()[Math.min(index(), items().length - 1)];
   const kind = () => (current()?.advisory ? "advisory" : (current()?.kind ?? "runtime"));
 
@@ -53,7 +56,7 @@ export function DevOverlay() {
             setIndex(errorCount());
             setOpen(true);
           }}
-          style={{ position: "absolute", left: 12, bottom: 48, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, backgroundColor: KIND_COLOR.warning }}
+          style={{ position: "absolute", left: 12, bottom: 48, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, backgroundColor: badgeColor() }}
         >
           <Text style={{ color: "white", fontSize: 13, fontWeight: "600" }}>{newWarnings() === 1 ? "1 warning" : `${newWarnings()} warnings`}</Text>
         </Pressable>

@@ -50,6 +50,15 @@ export function diagnosticUrl(code: SolidNativeCode): string {
 
 const dev = typeof __DEV__ !== "undefined" && __DEV__;
 const warned = new Set<string>();
+/** What a warning is about when there's no current owner: the node whose props are being written (host.ts). */
+let fallbackSubject: DiagnosticSubject | null = null;
+
+/** @internal The host, while it writes a node's props: their warnings point at the node's owner. Returns the previous one. */
+export function setFallbackSubject(subject: DiagnosticSubject | null): DiagnosticSubject | null {
+  const previous = fallbackSubject;
+  fallbackSubject = subject;
+  return previous;
+}
 const linked = new Set<string>();
 
 /**
@@ -65,7 +74,7 @@ export function devWarn(code: SolidNativeCode, message: string, options: DevWarn
   warned.add(once);
   const severity = options.severity ?? "warn";
   const event = { code: code as unknown as DiagnosticCode, kind: "render" as const, severity, message: `[${code}] ${message}`, data: options.data };
-  const subject = options.subject === undefined ? getOwner() : options.subject;
+  const subject = options.subject === undefined ? (getOwner() ?? fallbackSubject) : options.subject;
   // OBSERVE is there in every dev build; the fallback is the event as it would be, unlocated.
   const entry = OBSERVE ? OBSERVE.diagnostics.emit(event, subject) : { sequence: 0, ...event };
   if (severity !== "info") console.warn(consoleText(entry, code));

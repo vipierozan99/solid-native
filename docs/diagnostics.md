@@ -166,6 +166,15 @@ A style value is a function that isn't a UI value: most likely a signal passed w
 it, `opacity: opacity` for `opacity: opacity()`. Native gets nothing for it. A function is a
 style value only when it's a UI value from `@solid-native/animated`.
 
+### SN_PROP_EVERY_FRAME
+
+Advisory. A style key changed from JS on each frame for about a second (60 frames in a row): an
+animation driven by a signal, or a style that follows an `onScroll` in JS. Each step waits on
+JS and goes through a commit, so it drops frames whenever JS is busy. A UI value runs it on the
+UI thread instead: `createUIMemo`, `withTiming`, `withSpring`, or an `onScrollUI` worklet from
+`@solid-native/animated` (docs/animated.md). A JS animation can be what you want (it's simple,
+and short ones are fine), so this is a note, not a warning: it isn't printed to the console.
+
 ## Not checked
 
 **Props a native view doesn't have.** Fabric drops a prop no view reads, so a typo in one does

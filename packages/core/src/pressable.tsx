@@ -74,6 +74,7 @@ export function Pressable(props: PressableProps): JSX.Element {
     get simultaneousWith() { return props.simultaneousWith; },
     get requireToFail() { return props.requireToFail; },
     get block() { return props.block; },
+    checkTarget: true,
     onPressIn: (event) => {
       setPressed(true);
       props.onPressIn?.(event);

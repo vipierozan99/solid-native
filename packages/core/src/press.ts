@@ -1,9 +1,12 @@
-import { createContext, getOwner, onCleanup, useContext } from "solid-js";
+import { createContext, getOwner, OBSERVE, onCleanup, useContext, type Owner } from "solid-js";
 import { createTapGesture, GestureStateManager, type AnyGesture, type TapGesture } from "@solid-native/gestures";
-import { isHandler, type GestureResponderEvent, type HostNode } from "@solid-native/renderer";
+import { devWarn, isHandler, type GestureResponderEvent, type HostNode } from "@solid-native/renderer";
 import SoundManager from "react-native/Libraries/Components/Sound/SoundManager";
 import Platform from "react-native/Libraries/Utilities/Platform";
 import { KeyboardTapsContext } from "./keyboard-taps";
+
+declare const __DEV__: boolean | undefined;
+const dev = typeof __DEV__ !== "undefined" && __DEV__;
 
 export type Rect = { top?: number; left?: number; right?: number; bottom?: number };
 export type RectOrSize = Rect | number;
@@ -28,6 +31,8 @@ export interface PressConfig {
   onLongPress?: ((event: GestureResponderEvent) => unknown) | null;
   /** Measure the view for the press rect (default true). Text spans have no frame to measure. */
   measure?: boolean;
+  /** Dev: note a touch area under the platform's minimum, when measured (Pressable's). */
+  checkTarget?: boolean;
   simultaneousWith?: AnyGesture | readonly AnyGesture[];
   requireToFail?: AnyGesture | readonly AnyGesture[];
   block?: AnyGesture | readonly AnyGesture[];
@@ -171,7 +176,13 @@ export function createPress(node: () => HostNode | undefined, config: PressConfi
       longPressed = false;
       start = { x: e.absoluteX, y: e.absoluteY };
       size = undefined;
-      if (config.measure !== false) view?.measure((_x, _y, width, height) => width + height > 0 && (size = { width, height }));
+      if (config.measure !== false) {
+        view?.measure((_x, _y, width, height) => {
+          if (width + height <= 0) return;
+          size = { width, height };
+          if (dev && config.checkTarget) checkTarget(size, config, owner);
+        });
+      }
       const delayPressIn = Math.max(0, config.delayPressIn ?? 0);
       if (delayPressIn > 0) {
         timers.pressIn = setTimeout(() => {
@@ -253,6 +264,23 @@ export interface Press {
 
 /** The press around: a press that begins makes it yield. */
 export const PressScopeContext = createContext<PressScope | null>(null);
+
+/** The minimum touch target: Material's 48 dp, Apple's 44 pt. */
+const MIN_TARGET = Platform.OS === "ios" ? 44 : 48;
+
+/** Dev: a touch area (the view and its `hitSlop`) under the platform's minimum is hard to hit. Advisory. */
+function checkTarget(size: { width: number; height: number }, config: PressConfig, owner: Owner | null): void {
+  const slop = normalizeRect(config.hitSlop) ?? {};
+  const width = size.width + (slop.left ?? 0) + (slop.right ?? 0);
+  const height = size.height + (slop.top ?? 0) + (slop.bottom ?? 0);
+  if (width >= MIN_TARGET && height >= MIN_TARGET) return;
+  devWarn(
+    "SN_SMALL_TOUCH_TARGET",
+    `A Pressable's touch area is ${Math.round(width)}×${Math.round(height)} dp, under the ${MIN_TARGET} dp minimum ` +
+      `(${Platform.OS === "ios" ? "Apple's" : "Material's"} guideline): hard to hit. Add padding, a minimum size, or a hitSlop.`,
+    { severity: "info", subject: owner, key: owner ? (OBSERVE?.ownerPath(owner)?.join(" › ") ?? "") : "" },
+  );
+}
 
 /** Whether a touch at `touch` (in the view's coordinates) is within the press rect. */
 function withinPressRect(touch: { x: number; y: number }, size: { width: number; height: number } | undefined, config: PressConfig): boolean {

@@ -1,5 +1,6 @@
 import resolveAssetSource from "react-native/Libraries/Image/resolveAssetSource";
-import { createElement, registerViewProps, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
+import { getOwner, type Owner } from "solid-js";
+import { createElement, devWarn, registerViewProps, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
 import { forward } from "./forward";
 import { applyProps, type Style, type ViewProps } from "./index";
 import type { ImageStyle, StyleProp, TextStyle } from "./style";
@@ -50,6 +51,9 @@ registerViewProps("RCTImageView", { colors: ["tintColor", "overlayColor"] });
 
 const EMPTY: ImageURISource[] = [{ uri: "" }];
 
+declare const __DEV__: boolean | undefined;
+const dev = typeof __DEV__ !== "undefined" && __DEV__;
+
 /**
  * RN's `Image` (`RCTImageView`: Fresco on Android, RCTImageView on iOS). `source` takes what
  * RN's does: an asset from `require`, a `{ uri }` (with `headers`), or several sizes. A single
@@ -58,6 +62,8 @@ const EMPTY: ImageURISource[] = [{ uri: "" }];
  */
 export function Image(props: ImageProps): JSX.Element {
   const node = createElement("RCTImageView");
+  // Layout events have no owner: a warning about this image points here.
+  const owner = getOwner();
   const sources = (): ImageURISource[] => {
     if (props.src != null) return [{ uri: props.src }];
     const source = props.source;
@@ -95,6 +101,15 @@ export function Image(props: ImageProps): JSX.Element {
       get accessibilityLabel() {
         return props.accessibilityLabel ?? props.alt;
       },
+      // Dev: checks the laid-out size (see checkSize).
+      get onLayout() {
+        if (!dev) return props.onLayout;
+        const own = props.onLayout;
+        return (event: NativeSyntheticEvent) => {
+          checkSize(event, sources(), props.style, owner);
+          (own as ((event: NativeSyntheticEvent) => void) | undefined)?.(event);
+        };
+      },
       get shouldNotifyLoadEvents() {
         return !!(props.onLoadStart || props.onLoad || props.onLoadEnd || props.onError || props.onProgress);
       },
@@ -103,7 +118,25 @@ export function Image(props: ImageProps): JSX.Element {
   return node;
 }
 
-const OWN = new Set(["source", "src", "defaultSource", "style", "resizeMode", "tintColor", "alt", "children"]);
+const OWN = new Set(["source", "src", "defaultSource", "style", "resizeMode", "tintColor", "alt", "children", "onLayout"]);
+
+/**
+ * Dev: an image from a URI has no size of its own (RN doesn't size a view by a file it hasn't
+ * loaded): with no width and height it's laid out at 0, and never shows.
+ */
+function checkSize(event: NativeSyntheticEvent, sources: ImageURISource[], style: Style, owner: Owner | null): void {
+  const { width, height } = (event.nativeEvent as unknown as { layout: { width: number; height: number } }).layout;
+  if (width > 0 && height > 0) return;
+  const source = sources[0];
+  if (!source?.uri || source.width || source.height || styleValue(style, "display") === "none") return;
+  const uri = source.uri.length > 60 ? `${source.uri.slice(0, 57)}...` : source.uri;
+  devWarn(
+    "SN_IMAGE_NO_SIZE",
+    `An Image from "${uri}" is laid out at ${Math.round(width)}×${Math.round(height)}: it doesn't show. An image from a URI has no size of its own: ` +
+      "give it a width and a height (or a width and an aspectRatio) in its style, or in its source.",
+    { key: source.uri, subject: owner },
+  );
+}
 const BASE = { overflow: "hidden" } as const;
 
 /** A key from a style that may be an array of styles: the last one set wins. */

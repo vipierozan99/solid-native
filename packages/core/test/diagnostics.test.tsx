@@ -1,7 +1,7 @@
 import { createSignal, flush, OBSERVE } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@solid-native/testing";
-import { Pressable, Text, View } from "../src/index";
+import { Image, Pressable, Text, View } from "../src/index";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -102,5 +102,52 @@ describe("diagnostics", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("notes a Pressable whose touch area is under the minimum, hitSlop included (advisory)", () => {
+    const capture = OBSERVE!.diagnostics.capture();
+    function Toolbar() {
+      return (
+        <View>
+          <Pressable testID="small" onPress={() => {}}>
+            <Text>x</Text>
+          </Pressable>
+          <Pressable testID="slopped" hitSlop={10} onPress={() => {}}>
+            <Text>y</Text>
+          </Pressable>
+        </View>
+      );
+    }
+    render(() => <Toolbar />);
+    fireEvent.layout(screen.getByTestId("small"), { width: 30, height: 30 });
+    fireEvent.layout(screen.getByTestId("slopped"), { width: 30, height: 30 });
+    fireEvent.press(screen.getByTestId("small"));
+    fireEvent.press(screen.getByTestId("slopped"));
+    const events = capture.stop().filter((e) => String(e.code) === "SN_SMALL_TOUCH_TARGET");
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ severity: "info" });
+    expect(events[0]!.message).toContain("A Pressable's touch area is 30×30 dp, under the 48 dp minimum");
+    expect(events[0]!.ownerPath).toContain("<Toolbar>");
+  });
+
+  it("warns about an Image from a URI laid out with no size", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const capture = OBSERVE!.diagnostics.capture();
+    function Avatar() {
+      return (
+        <View>
+          <Image testID="bare" source={{ uri: "https://example.com/a.png" }} />
+          <Image testID="sized" source={{ uri: "https://example.com/b.png" }} style={{ width: 40, height: 40 }} />
+        </View>
+      );
+    }
+    render(() => <Avatar />);
+    fireEvent.layout(screen.getByTestId("bare"), { width: 0, height: 0 });
+    fireEvent.layout(screen.getByTestId("sized"), { width: 40, height: 40 });
+    const events = capture.stop().filter((e) => String(e.code) === "SN_IMAGE_NO_SIZE");
+    expect(events.map((e) => e.message)).toEqual([
+      `[SN_IMAGE_NO_SIZE] An Image from "https://example.com/a.png" is laid out at 0×0: it doesn't show. An image from a URI has no size of its own: give it a width and a height (or a width and an aspectRatio) in its style, or in its source.`,
+    ]);
+    expect(events[0]!.ownerPath).toContain("<Avatar>");
   });
 });

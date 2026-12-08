@@ -186,6 +186,21 @@ that scrolls the same way, or in a parent sized by its content. Give the list a 
 `footer`. A ScrollView inside another (nested scrolling) is fine: only a list needs a size of
 its own.
 
+### SN_IMAGE_NO_SIZE
+
+An `Image` from a URI was laid out with no width or no height, so it doesn't show. React Native
+doesn't size a view by a file it hasn't loaded: an image from a URI needs a width and a height
+(or a width and an `aspectRatio`) in its style, or `width` and `height` in its source. A
+bundled image (`require("./a.png")`) is sized by the file, and isn't reported. Dev listens to
+each Image's layout for this.
+
+### SN_SMALL_TOUCH_TARGET
+
+Advisory. A `Pressable`'s touch area, its size plus its `hitSlop`, is under the platform's
+minimum: 48 dp on Android (Material), 44 pt on iOS (Apple). It's hard to hit, and harder for
+people with motor impairments. Add padding, a `minWidth`/`minHeight`, or a `hitSlop`. Checked
+when it's pressed, from the size it measures then.
+
 ## Not checked
 
 **Props a native view doesn't have.** Fabric drops a prop no view reads, so a typo in one does

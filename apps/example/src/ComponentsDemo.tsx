@@ -66,6 +66,9 @@ export function ComponentsDemo() {
           >
             {(state) => <Text style={styles.buttonLabel}>{state.pressed ? "Pressed" : "Press or hold me"}</Text>}
           </Pressable>
+          <Pressable testID="pressDisabled" disabled onPress={() => log("disabled press")} style={{ paddingVertical: 12, paddingHorizontal: 20, borderRadius: 10, backgroundColor: "#a0aec0" }}>
+            <Text style={styles.buttonLabel}>Disabled</Text>
+          </Pressable>
         </Row>
         <Text testID="events" style={[styles.muted, { marginTop: 8 }]}>
           {events().length ? events().join(" ← ") : "No events yet"}

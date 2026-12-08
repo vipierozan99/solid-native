@@ -53,6 +53,15 @@ test("Image.getSize, prefetch and queryCache, on the image loader", async () => 
   expect(info.text).toMatch(/^32x32, prefetched true, cache (memory|disk|disk\/memory)$/);
 });
 
+test("a disabled Pressable is disabled to screen readers (its accessibility node)", async () => {
+  await app.open("components");
+  await app.adb.shell("uiautomator", "dump", "/sdcard/ui.xml");
+  const nodes = (await app.adb.shell("cat", "/sdcard/ui.xml")).split("><");
+  const enabled = (id: string) => nodes.find((n) => n.includes(`resource-id="${id}"`))?.match(/ enabled="(\w+)"/)?.[1];
+  expect(enabled("pressDisabled")).toBe("false");
+  expect(enabled("press")).toBe("true");
+});
+
 const state = async () => (await app.query("sheetState")).text;
 /** The sheet's top, in dp. */
 const sheetTop = async () => (await app.query("bs-sheet")).rect![1];

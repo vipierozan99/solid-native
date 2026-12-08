@@ -228,8 +228,38 @@ the path, so one URL can reach a screen several navigators deep:
   Home and the menu in turn; `solidexample://demo/stack/message/5` sent to the running app pushed
   message 5, and `…/demo/stack` then went back to the inbox. The e2e driver has `openURL` and
   `sendURL`.
-- Not there: building URLs from routes, state persistence, universal links' verification
+- Not there: building URLs from routes, universal links' verification
   (Android App Links' `autoVerify` and its hosted file are the app's to set up).
+
+## Saving the state
+
+`NavigationContainer`, around the app's root navigator, reports which screens are open as JSON,
+and restores them when it's given that JSON back, as React Navigation's container does with
+`initialState` and `onStateChange`:
+
+```tsx
+import { NavigationContainer, type NavigationState } from "@solid-native/navigation";
+
+const saved = await load(); // the app's storage: MMKV, a file, AsyncStorage
+<NavigationContainer initialState={saved} onStateChange={(state) => store(state)}>
+  <Tabs … />
+</NavigationContainer>
+```
+
+- The state is a tree: each navigator's routes (`name`, `params`), and the state of the navigator
+  inside a route's screen under it (`state`). A stack has all its routes; tabs and a drawer have
+  the selected one and those opened so far (a drawer with their params). One navigator per
+  screen is saved.
+- Each navigator restores its part if it fits its screens, and starts from `initial` if it
+  doesn't (a screen renamed or removed since it was saved). Restoring isn't a change:
+  `onStateChange` is called from the first change on.
+- Params are saved as they are: they have to survive JSON (no functions or class instances).
+- Deep links are the navigators' own (`linking`). An app opened by a link usually shouldn't
+  restore: check `Linking.getInitialURL()` first, as React Navigation's docs do.
+- Outside a container nothing is saved, and navigators work as before.
+- Checked on the emulator (`apps/example/e2e/tabs.e2e.ts`): the Tabs demo keeps its state in
+  memory, and its Remount makes the tabs again from it; message 1, pushed in the inbox tab before,
+  is there after, and Back pops it.
 
 ## iOS
 

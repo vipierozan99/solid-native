@@ -35,6 +35,7 @@ import {
   type Link,
   type LinkingConfig,
 } from "./linking";
+import { createSlot, restorable, routeState, StateSlotContext, useStateSlot, type NavigationState, type StateSlot } from "./state";
 
 /**
  * A drawer navigator, as React Navigation's: a panel that slides in from the side over (or
@@ -159,6 +160,8 @@ interface DrawerScreen {
   setOptions: (options: DrawerOptions) => void;
   link: Accessor<Link | null>;
   setLink: (link: Link | null) => void;
+  /** Where a navigator in its screen saves its state (state.tsx), and that state. */
+  child: { slot: StateSlot; state: Accessor<NavigationState | undefined> };
 }
 
 const SPRING: SpringConfig = {
@@ -183,13 +186,21 @@ export function Drawer<R extends DrawerRoutes>(
   if (!definitions[first])
     throw new Error(`<Drawer>: no screen named "${first}".`);
 
+  // A NavigationContainer's saved state, if it fits these screens: the selected one, and the
+  // opened ones' params and contents.
+  const slot = useStateSlot();
+  const restored = restorable(slot, "drawer", definitions);
+  const savedRoute = (name: string) => restored?.routes.find((r) => r.name === name);
+  const start = restored?.selected ?? first;
+
   const screens: DrawerScreen[] = names.map((name) => {
     const [own, setOwn] = createSignal<DrawerOptions>({}, { ownedWrite: true });
     const [link, setLink] = createSignal<Link | null>(null, {
       ownedWrite: true,
     });
+    const saved = savedRoute(name);
     const [params, setParams] = createSignal<unknown>(
-      definitions[name]!.initialParams,
+      saved && "params" in saved ? saved.params : definitions[name]!.initialParams,
       { ownedWrite: true },
     );
     return {
@@ -207,13 +218,22 @@ export function Drawer<R extends DrawerRoutes>(
       setOptions: (options) => setOwn((prev) => ({ ...prev, ...options })),
       link,
       setLink,
+      child: createSlot(saved?.state),
     };
   });
   const byName = new Map(screens.map((s) => [s.name, s]));
-  const [selected, setSelected] = createSignal(first, { ownedWrite: true });
-  const [visited, setVisited] = createSignal(new Set([first]), {
-    ownedWrite: true,
-  });
+  const [selected, setSelected] = createSignal(start, { ownedWrite: true });
+  const [visited, setVisited] = createSignal(
+    new Set([start, ...(restored?.routes.map((r) => r.name) ?? [])]),
+    { ownedWrite: true },
+  );
+  slot?.report(() => ({
+    type: "drawer",
+    selected: selected(),
+    routes: screens
+      .filter((s) => visited().has(s.name))
+      .map((s) => routeState(s.name, s.params(), s.child.state())),
+  }));
 
   // Fixed when it's made: read by the worklets.
   const right = untrack(() => props.drawerPosition === "right");
@@ -418,7 +438,9 @@ export function Drawer<R extends DrawerRoutes>(
                   value={{ nav: navFor(screen), screen: screen.name }}
                 >
                   <LinkContext value={screen.link}>
-                    <Component params={screen.params()} />
+                    <StateSlotContext value={screen.child.slot}>
+                      <Component params={screen.params()} />
+                    </StateSlotContext>
                   </LinkContext>
                 </DrawerContext>
               </Show>

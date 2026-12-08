@@ -88,3 +88,21 @@ test("a link sent while the app runs navigates there", async () => {
   expect(await app.queryAll("message-5")).toEqual([]);
   expect(await app.queryAll("inbox")).toHaveLength(1);
 });
+
+test("a NavigationContainer restores the tabs and the stack inside one (Home's Remount)", async () => {
+  await app.open("tabs");
+  await tapTab("inbox");
+  await app.tap("open-message-1");
+  expect(await onScreen("message-1")).toBe(true);
+  await tapTab("home");
+  // The tabs and everything in them are made again, from the state saved in memory.
+  await app.tap("remount");
+  expect(await onScreen("tab-home-content")).toBe(true);
+  expect((await app.query("home-count")).text).toBe("Taps: 0");
+  await tapTab("inbox");
+  expect(await onScreen("message-1")).toBe(true);
+  // The restored stack pops as one made by pushing.
+  await app.back();
+  expect(await app.queryAll("message-1")).toEqual([]);
+  expect(await onScreen("inbox")).toBe(true);
+});

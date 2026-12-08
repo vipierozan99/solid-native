@@ -6,6 +6,7 @@ import { nativeComponent, type Style } from "@solid-native/core";
 import { devWarn, addIdleCheck, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
 import { TabReselectContext } from "./contexts";
 import { LinkContext, matchPath, useLinks, type Link, type LinkingConfig } from "./linking";
+import { createSlot, restorable, routeState, StateSlotContext, useStateSlot, type NavigationState, type StateSlot } from "./state";
 
 /**
  * Native bottom tabs: react-native-screens' tabs host (`RNSTabsHostAndroid`, a Material
@@ -112,6 +113,8 @@ interface Tab {
   link: Accessor<Link | null>;
   setLink: (link: Link | null) => void;
   reselected: Set<() => void>;
+  /** Where a navigator in its content saves its state (state.tsx), and that state. */
+  child: { slot: StateSlot; state: Accessor<NavigationState | undefined> };
 }
 
 interface TabSelectedEvent {
@@ -130,6 +133,13 @@ export function Tabs<R extends TabRoutes>(props: TabsProps<R>): JSX.Element {
   const first = untrack(() => props.initial) ?? names[0]!;
   if (!definitions[first]) throw new Error(`<Tabs>: no tab named "${first}".`);
 
+  // A NavigationContainer's saved state, if it fits these tabs: the selected one, and the
+  // opened ones' contents.
+  const slot = useStateSlot();
+  const restored = restorable(slot, "tabs", definitions);
+  const savedRoute = (name: string) => restored?.routes.find((r) => r.name === name);
+  const start = restored?.selected ?? first;
+
   const tabs: Tab[] = names.map((name) => {
     const [own, setOwn] = createSignal<TabOptions>({}, { ownedWrite: true });
     const [link, setLink] = createSignal<Link | null>(null, { ownedWrite: true });
@@ -140,16 +150,22 @@ export function Tabs<R extends TabRoutes>(props: TabsProps<R>): JSX.Element {
       link,
       setLink,
       reselected: new Set(),
+      child: createSlot(savedRoute(name)?.state),
     };
   });
   const byName = new Map(tabs.map((t) => [t.name, t]));
 
   // What native last reported, and what JS last asked for (it sends the provenance it's based on).
   // Written by a link's effect too (deep links), hence ownedWrite.
-  const [selected, setSelected] = createSignal(first, { ownedWrite: true });
+  const [selected, setSelected] = createSignal(start, { ownedWrite: true });
   let provenance = 0;
-  const [request, setRequest] = createSignal({ selectedScreenKey: first, baseProvenance: provenance }, { ownedWrite: true });
-  const [visited, setVisited] = createSignal(new Set([first]), { ownedWrite: true });
+  const [request, setRequest] = createSignal({ selectedScreenKey: start, baseProvenance: provenance }, { ownedWrite: true });
+  const [visited, setVisited] = createSignal(new Set([start, ...(restored?.routes.map((r) => r.name) ?? [])]), { ownedWrite: true });
+  slot?.report(() => ({
+    type: "tabs",
+    selected: selected(),
+    routes: tabs.filter((t) => visited().has(t.name)).map((t) => routeState(t.name, undefined, t.child.state())),
+  }));
   // A JS selection native hasn't reported yet: the end-to-end tests' idle() waits for it.
   let pending: string | undefined;
   onCleanup(addIdleCheck("tab selection", () => pending !== undefined));
@@ -241,7 +257,9 @@ export function Tabs<R extends TabRoutes>(props: TabsProps<R>): JSX.Element {
                     }}
                   >
                     <LinkContext value={tab.link}>
-                      <Component />
+                      <StateSlotContext value={tab.child.slot}>
+                        <Component />
+                      </StateSlotContext>
                     </LinkContext>
                   </TabReselectContext>
                 </TabsContext>

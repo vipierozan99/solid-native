@@ -1,6 +1,6 @@
-import { createSignal } from "solid-js";
+import { createSignal, For } from "solid-js";
 import { safeAreaInsets, Text, View } from "@solid-native/core";
-import { Tabs, useTabs } from "@solid-native/navigation";
+import { NavigationContainer, Tabs, useTabs, type NavigationState } from "@solid-native/navigation";
 import { Button, Row, styles } from "./App";
 import { StackDemo } from "./StackDemo";
 
@@ -11,8 +11,26 @@ type TabNames = { home: undefined; inbox: undefined; settings: undefined };
  * home tab, the stack demo's inbox in a tab (Back pops it, then goes to Home; tapping Inbox
  * again pops it to the top), and a settings tab with a badge it sets. Deep links:
  * `solidexample://demo/tabs/inbox/message/3`. Launch with `--es screen tabs`.
+ *
+ * In a NavigationContainer that keeps its state in memory: Home's Remount makes the tabs again
+ * from it, as an app restores a saved state at launch (docs/navigation.md, "Saving the state").
  */
+let saved: NavigationState | undefined;
+const [generation, setGeneration] = createSignal(0);
+
 export function TabsDemo() {
+  return (
+    <For each={[generation()]}>
+      {() => (
+        <NavigationContainer initialState={saved} onStateChange={(state) => (saved = state)}>
+          <DemoTabs />
+        </NavigationContainer>
+      )}
+    </For>
+  );
+}
+
+function DemoTabs() {
   return (
     <Tabs<TabNames>
       testID="tabs"
@@ -42,6 +60,7 @@ function Home() {
       <Row>
         <Button testID="home-tap" label="Tap" onPress={() => setCount(count() + 1)} />
         <Button testID="go-settings" label="Settings (select)" onPress={() => tabs.select("settings")} />
+        <Button testID="remount" label="Remount (restore)" onPress={() => setGeneration((g) => g + 1)} />
       </Row>
     </View>
   );

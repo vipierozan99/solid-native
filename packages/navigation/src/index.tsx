@@ -21,3 +21,4 @@ export {
 } from "./stack";
 export { Tabs, useTabs, type TabDefinition, type TabIcon, type TabOptions, type TabRoutes, type TabsNavigation, type TabsProps } from "./tabs";
 export { matchPath, type LinkingConfig, type LinkMatch, type RoutePath } from "./linking";
+export { NavigationContainer, type NavigationContainerProps, type NavigationState, type RouteState } from "./state";

@@ -4,6 +4,7 @@ import { nativeComponent, SharedTransitionScopeContext, type SharedTransitionGro
 import { devWarn, addIdleCheck, type HostNode, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
 import { TabReselectContext } from "./contexts";
 import { LinkContext, matchPath, useLinks, type Link, type LinkingConfig } from "./linking";
+import { createSlot, restorable, routeState, StateSlotContext, useStateSlot, type NavigationState, type StateSlot } from "./state";
 
 /**
  * A native stack: each screen is a native screen in react-native-screens' stack (a fragment
@@ -170,6 +171,8 @@ interface Entry {
   /** Opened by the URL the app started with: shown without animating, until it has appeared. */
   instant: Accessor<boolean>;
   setInstant: (instant: boolean) => void;
+  /** Where a navigator in its screen saves its state (state.tsx), and that state. */
+  child: { slot: StateSlot; state: Accessor<NavigationState | undefined> };
 }
 
 const NavigationContext = createContext<{ nav: Navigation; entry?: Entry } | null>(null);
@@ -209,7 +212,7 @@ let nextKey = 0;
 export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
   // Read once, at creation: untracked, so reactive props (a spread's) don't warn about it.
   const screens = untrack(() => props.screens) as Record<string, ScreenDefinition<unknown>>;
-  const entry = (name: string, params: unknown): Entry => {
+  const entry = (name: string, params: unknown, saved?: NavigationState): Entry => {
     const definition = screens[name];
     if (!definition) throw new Error(`<Stack>: no screen named "${name}".`);
     const [own, setOwn] = createSignal<ScreenOptions>({}, { ownedWrite: true });
@@ -226,13 +229,19 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
       setLink,
       instant,
       setInstant,
+      child: createSlot(saved),
     };
   };
   const initialRoutes = untrack(() => props.initial);
   const initial = (Array.isArray(initialRoutes) ? initialRoutes : [initialRoutes]).map((r) => (typeof r === "string" ? { name: r, params: undefined } : r));
   if (initial.length === 0) throw new Error("<Stack>: `initial` needs a screen.");
+  // A NavigationContainer's saved state, if it fits these screens; else `initial`.
+  const slot = useStateSlot();
+  const restored = restorable(slot, "stack", screens);
+  const first = restored ? restored.routes.map((r) => entry(r.name, r.params, r.state)) : initial.map((r) => entry(r.name, r.params));
   // Written by a link's effect too (deep links), hence ownedWrite.
-  const [entries, setList] = createSignal<Entry[]>(initial.map((r) => entry(r.name, r.params)), { ownedWrite: true });
+  const [entries, setList] = createSignal<Entry[]>(first, { ownedWrite: true });
+  slot?.report(() => ({ type: "stack", routes: entries().map((e) => routeState(e.name, e.params, e.child.state())) }));
   // The latest push or pop, by screen key: a shared transition tag matches only in one screen or
   // between these two (SharedTransitionScopeContext), not in a screen further down.
   let transition: { from: string; to: string } | undefined;
@@ -349,7 +358,9 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
                   <LinkContext value={e.link}>
                     <TabReselectContext value={null}>
                       <SharedTransitionScopeContext value={{ group, key: e.key }}>
-                        <Component params={e.params} />
+                        <StateSlotContext value={e.child.slot}>
+                          <Component params={e.params} />
+                        </StateSlotContext>
                       </SharedTransitionScopeContext>
                     </TabReselectContext>
                   </LinkContext>

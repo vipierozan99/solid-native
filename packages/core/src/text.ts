@@ -1,5 +1,5 @@
 import { attachVirtualGesture } from "@solid-native/gestures";
-import { createComponent, createElement, type GestureResponderEvent, type JSX } from "@solid-native/renderer";
+import { devWarn, createComponent, createElement, type GestureResponderEvent, type JSX } from "@solid-native/renderer";
 import { forward } from "./forward";
 import { applyProps, type ViewProps } from "./index";
 import type { StyleProp, TextStyle } from "./style";
@@ -19,8 +19,6 @@ export interface TextProps extends ViewProps {
 
 const PRESS_KEYS = new Set(["onPress", "onLongPress", "onPressIn", "onPressOut", "disabled"]);
 
-declare const __DEV__: boolean | undefined;
-let warned = false;
 
 /**
  * Nested `<Text>` must be `RCTVirtualText` (a span inside the outer paragraph), like RN's
@@ -69,9 +67,8 @@ export function Text(props: TextProps): JSX.Element {
       },
     }) as ViewProps,
   );
-  if (!attachVirtualGesture(node.tag, press.gesture) && !warned && typeof __DEV__ !== "undefined" && __DEV__) {
-    warned = true;
-    console.warn("@solid-native/core: a <Text onPress> rendered outside a gesture root view (@solid-native/gestures): it won't press.");
+  if (!attachVirtualGesture(node.tag, press.gesture)) {
+    devWarn("SN_NO_GESTURE_ROOT", "A <Text onPress> rendered outside a gesture root view (@solid-native/gestures): it won't press.");
   }
   return node as unknown as JSX.Element;
 }

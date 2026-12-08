@@ -1,5 +1,5 @@
 import { createUIMemo } from "@solid-native/animated";
-import { isUIValue, type JSX } from "@solid-native/renderer";
+import { devWarn, isUIValue, type JSX } from "@solid-native/renderer";
 import { children as resolveChildren, getOwner, runWithOwner, type Owner } from "solid-js";
 
 /**
@@ -84,8 +84,8 @@ export class Scene {
     const out: SceneNode[] = [];
     for (const child of children) {
       if (isElement(child)) out.push(...child[ELEMENT](this));
-      else if (child != null && child !== false && child !== true && __DEV__) {
-        console.warn(`@solid-native/skia: only Skia elements go in a Canvas, got ${typeof child === "string" ? `"${child}"` : typeof child}.`);
+      else if (child != null && child !== false && child !== true) {
+        devWarn("SN_INVALID_CANVAS_CHILD", `Only Skia elements go in a Canvas, got ${typeof child === "string" ? `"${child}"` : typeof child}.`);
       }
     }
     return out;
@@ -142,4 +142,3 @@ function resolve(value: unknown): unknown {
   return value;
 }
 
-declare const __DEV__: boolean | undefined;

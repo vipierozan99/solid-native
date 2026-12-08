@@ -40,6 +40,91 @@ Status: in progress. Each item is committed on its own.
 11. **Tests**: `@solid-native/testing` collects diagnostics during a test; the repo's tests
     fail on unexpected ones.
 
+## Reading one
+
+```
+[SN_NO_SAFE_AREA_PROVIDER] Safe-area insets read outside a SafeAreaProvider: they're the window's at launch and won't update. Put a SafeAreaProvider at the root.
+  in <App> › <Header>
+[SN_NO_SAFE_AREA_PROVIDER] what it means and how to fix it: https://vipierozan99.github.io/solid-native/guide/diagnostics/#sn_no_safe_area_provider
+```
+
+The second line is the component path, outermost first. Each warning is printed once per code
+and value (one per bad color, not one per render). The link is printed the first time a code
+shows up.
+
+`devWarn(code, message, options)` (renderer) is how a package reports one. In a test,
+`OBSERVE.diagnostics.capture()` collects them:
+
+```ts
+import { OBSERVE } from "solid-js";
+const capture = OBSERVE!.diagnostics.capture();
+render(() => <Screen />);
+expect(capture.stop()).toEqual([]);
+```
+
+## Codes
+
+Solid's own codes are documented at
+[docs.solidjs.com](https://docs.solidjs.com/reference/solid-js/diagnostics/). These are Solid
+Native's.
+
+### SN_NO_OWNER
+
+Something that lives on the native side (a UI value, a gesture's handler) was made with no
+owner: after an `await`, in an event handler or a timer. Nothing disposes it, so it stays until
+the app exits. Make it while the component is created, or inside a root. At a module's top level
+it's fine, and not reported: it lives with the app.
+
+### SN_NO_GESTURE_ROOT
+
+A gesture, or a `<Text onPress>`, rendered with no gesture root view around it. On Android
+nothing recognizes without one. The renderer puts every surface in one when it can load
+`@solid-native/gestures`; a window of your own needs a `GestureHandlerRootView`.
+
+### SN_NO_SAFE_AREA_PROVIDER
+
+Safe-area insets were read with no `SafeAreaProvider` above: they're the window's insets at
+launch, and don't follow rotation or a resized window. Put a `SafeAreaProvider` at the root.
+
+### SN_NO_KEYBOARD_PROVIDER
+
+`keyboardHeight()` or `keyboardProgress()` was read with no `KeyboardProvider` mounted: they
+stay 0. Put one at the root.
+
+### SN_TEXT_INPUT_FORMAT_ON_JS
+
+A `TextInput` has a `format`, but `@solid-native/animated` isn't loaded, so it runs on JS: the
+raw text shows for a frame before the formatted one. Import `@solid-native/animated` in the
+app's entry.
+
+### SN_UNKNOWN_GESTURE_OPTION
+
+A gesture was given an option its kind doesn't have (a typo, or one from another kind). It's
+ignored.
+
+### SN_UNMATCHED_LINK
+
+A deep link reached a `<Stack>` or `<Tabs>` whose `linking.screens` has no path that matches it.
+
+### SN_INVALID_SVG_PROP
+
+An SVG prop that can't be read: a reference that isn't `url(#id)`, a length that isn't a number
+or percentage, a `<Use href>` that isn't `#id`, a gradient stop with a bad color or offset.
+
+### SN_INVALID_CANVAS_CHILD
+
+Something that isn't a Skia element (text, a view) was put in a `<Canvas>`. It's skipped.
+
+### SN_NO_NATIVE_VIEW
+
+`requireNativeView` (Expo) found no view by that name in the module: the module isn't linked,
+or the name is wrong.
+
+### SN_STYLE_PROCESSOR_REPLACED
+
+`setStyleProcessor` replaced another processor for the same style key. Two libraries set one,
+and the last wins.
+
 ## iOS
 
 Nothing here depends on Android. Item 7 needs the view's config on iOS too: RN reads it from

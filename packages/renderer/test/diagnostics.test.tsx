@@ -1,0 +1,49 @@
+import { OBSERVE } from "solid-js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { render } from "@solid-native/testing";
+import { devWarn } from "../src/diagnostics";
+
+afterEach(() => vi.restoreAllMocks());
+
+function Inner() {
+  devWarn("SN_INVALID_COLOR", "Not a color.", { key: "nope" });
+  return null;
+}
+
+function Outer() {
+  return <Inner />;
+}
+
+describe("devWarn", () => {
+  it("reports on OBSERVE.diagnostics and the console, with the component path and a docs link", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const capture = OBSERVE!.diagnostics.capture();
+    render(() => <Outer />);
+    const events = capture.stop();
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ code: "SN_INVALID_COLOR", severity: "warn", message: "[SN_INVALID_COLOR] Not a color." });
+    expect(events[0]!.ownerPath).toEqual(expect.arrayContaining(["<Outer>", "<Inner>"]));
+    expect(warn).toHaveBeenCalledTimes(1);
+    const text = String(warn.mock.calls[0]![0]);
+    expect(text).toMatch(/^\[SN_INVALID_COLOR\] Not a color\.\n {2}in .*<Outer> › <Inner>/);
+    expect(text).toContain("guide/diagnostics/#sn_invalid_color");
+  });
+
+  it("warns once per code and key; the docs link only the first time for a code", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    devWarn("SN_INVALID_COLOR", "a", { key: "a" });
+    devWarn("SN_INVALID_COLOR", "a", { key: "a" });
+    devWarn("SN_INVALID_COLOR", "b", { key: "b" });
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(String(warn.mock.calls[0]![0])).toContain("guide/diagnostics/");
+    expect(String(warn.mock.calls[1]![0])).not.toContain("guide/diagnostics/");
+  });
+
+  it("keeps advisory ones off the console", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const capture = OBSERVE!.diagnostics.capture();
+    devWarn("SN_SMALL_TOUCH_TARGET", "Small.", { severity: "info" });
+    expect(capture.stop()).toMatchObject([{ code: "SN_SMALL_TOUCH_TARGET", severity: "info" }]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+});

@@ -1,4 +1,5 @@
 import { getOwner, onCleanup, runWithOwner } from "solid-js";
+import { devWarn } from "./diagnostics";
 
 declare const __DEV__: boolean | undefined;
 
@@ -18,7 +19,6 @@ export function evaluatingModule(): boolean {
   return depth > 0;
 }
 
-const warned = new Set<string>();
 
 /**
  * Runs `cleanup` with the current owner: the one policy for what has no other way to stop (UI
@@ -31,9 +31,8 @@ export function cleanupWithOwner(cleanup: () => void, kind: string, warning: () 
     onCleanup(cleanup);
     return;
   }
-  if (warned.has(kind) || evaluatingModule() || typeof __DEV__ === "undefined" || !__DEV__) return;
-  warned.add(kind);
-  console.warn(`${warning()} At a module's top level it's fine: it lives with the app. (Warned once.)`);
+  if (evaluatingModule() || typeof __DEV__ === "undefined" || !__DEV__) return;
+  devWarn("SN_NO_OWNER", `${warning()} At a module's top level it's fine: it lives with the app.`, { key: kind, subject: null });
 }
 
 export function installModuleScope(): void {

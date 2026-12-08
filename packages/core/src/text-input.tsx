@@ -1,11 +1,10 @@
 import { onCleanup, untrack } from "solid-js";
 import Platform from "react-native/Libraries/Utilities/Platform";
-import { afterCommit, createElement, effect, type HostNode, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
+import { devWarn, afterCommit, createElement, effect, type HostNode, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
 import { applyProps, type Style, type ViewProps } from "./index";
 import { forward } from "./forward";
 import type { ImageStyle, StyleProp, TextStyle } from "./style";
 
-declare const __DEV__: boolean | undefined;
 
 /** What a `TextInput`'s `ref` receives: commands, since native owns the text. */
 export interface TextInputHandle {
@@ -209,10 +208,8 @@ export function TextInput(props: TextInputProps): JSX.Element {
       afterCommit(() => command(null, start, end));
     },
   );
-  if (format && !onUI(node) && typeof __DEV__ !== "undefined" && __DEV__) {
-    console.warn(
-      "TextInput: format runs on JS, after the raw text is drawn. Import @solid-native/animated in the app's entry to run it on the UI thread.",
-    );
+  if (format && !onUI(node)) {
+    devWarn("SN_TEXT_INPUT_FORMAT_ON_JS", "TextInput: format runs on JS, after the raw text is drawn. Import @solid-native/animated in the app's entry to run it on the UI thread.");
   }
   props.ref?.(handle);
   return node;

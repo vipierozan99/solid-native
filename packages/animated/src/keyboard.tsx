@@ -4,6 +4,7 @@
 import { createRoot, createSignal, omit, onCleanup, runWithOwner } from "solid-js";
 import Platform from "react-native/Libraries/Utilities/Platform";
 import type { HostNode, JSX } from "@solid-native/renderer";
+import { devWarn } from "@solid-native/renderer";
 import {
   KeyboardAvoidingContext,
   nativeComponent,
@@ -165,14 +166,11 @@ export function KeyboardProvider(props: KeyboardProviderProps): JSX.Element {
 
 const FILL = { flex: 1 } as const;
 
-declare const __DEV__: boolean | undefined;
-let warned = false;
 
 function current(): Keyboard {
   const keyboard = values();
-  if (providers === 0 && !warned && typeof __DEV__ !== "undefined" && __DEV__) {
-    warned = true;
-    console.warn("@solid-native/animated: keyboardHeight() and keyboardProgress() stay 0 until a KeyboardProvider is mounted. Put one at the root of the app.");
+  if (providers === 0) {
+    devWarn("SN_NO_KEYBOARD_PROVIDER", "keyboardHeight() and keyboardProgress() stay 0 until a KeyboardProvider is mounted. Put one at the root of the app.");
   }
   return keyboard;
 }

@@ -1,6 +1,6 @@
 import { children as resolveChildren, For, Show } from "solid-js";
 import resolveAssetSource from "react-native/Libraries/Image/resolveAssetSource";
-import { flattenStyle, processColor, type JSX } from "@solid-native/renderer";
+import { devWarn, flattenStyle, processColor, type JSX } from "@solid-native/renderer";
 import {
   extractCommon,
   extractFont,
@@ -194,7 +194,7 @@ export function Use(props: T.UseProps): JSX.Element {
   return svgNode("RNSVGUse", props, () => {
     const href = props.href ?? props.xlinkHref;
     const matched = href?.match(/#([^)]+)'?\)?$/);
-    if (!matched) console.warn(`Invalid \`href\` prop for \`Use\` element, expected a href like "#id", but got: "${href}"`);
+    if (!matched) devWarn("SN_INVALID_SVG_PROP", `Invalid \`href\` prop for \`Use\` element, expected a href like "#id", but got: "${href}"`, { key: `href=${href}` });
     return {
       ...common(props, true),
       href: matched?.[1],
@@ -230,7 +230,7 @@ function gradientStops(stops: unknown[]): number[] {
     const offset = offsetOf(stop.offset ?? 0);
     const color = processColor(stop.stopColor ?? "#000");
     if (typeof color !== "number" || isNaN(offset)) {
-      console.warn(`"${String(stop.stopColor)}" is not a valid color or "${String(stop.offset)}" is not a valid offset`);
+      devWarn("SN_INVALID_SVG_PROP", `"${String(stop.stopColor)}" is not a valid color or "${String(stop.offset)}" is not a valid offset`, { key: `stop=${String(stop.stopColor)},${String(stop.offset)}` });
       continue;
     }
     const alpha = Math.round(extractOpacity(stop.stopOpacity as number | undefined) * 255);

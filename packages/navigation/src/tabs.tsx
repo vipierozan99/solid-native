@@ -3,7 +3,7 @@ import BackHandler from "react-native/Libraries/Utilities/BackHandler";
 import resolveAssetSource from "react-native/Libraries/Image/resolveAssetSource";
 import processColor from "react-native/Libraries/StyleSheet/processColor";
 import { nativeComponent, type Style } from "@solid-native/core";
-import { addIdleCheck, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
+import { devWarn, addIdleCheck, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
 import { TabReselectContext } from "./contexts";
 import { LinkContext, matchPath, useLinks, type Link, type LinkingConfig } from "./linking";
 
@@ -189,7 +189,7 @@ export function Tabs<R extends TabRoutes>(props: TabsProps<R>): JSX.Element {
     if (!link || !props.linking) return;
     const match = matchPath(link.path, props.linking.screens as Record<string, never>);
     if (!match) {
-      if (typeof __DEV__ !== "undefined" && __DEV__) console.warn(`<Tabs>: no tab's path matches the link "${link.path}".`);
+      devWarn("SN_UNMATCHED_LINK", `<Tabs>: no tab's path matches the link "${link.path}".`, { key: link.path });
       return;
     }
     byName.get(match.name)!.setLink({ path: match.rest, seq: link.seq, initial: link.initial });
@@ -253,7 +253,6 @@ export function Tabs<R extends TabRoutes>(props: TabsProps<R>): JSX.Element {
   );
 }
 
-declare const __DEV__: boolean | undefined;
 
 function iconProps(icon: TabIcon | undefined, selectedIcon: TabIcon | undefined): Record<string, unknown> {
   const one = (i: TabIcon | undefined) => {

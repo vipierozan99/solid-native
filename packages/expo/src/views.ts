@@ -1,5 +1,6 @@
 import { nativeComponent, type ViewProps } from "@solid-native/core";
 import type { HostNode, JSX } from "@solid-native/renderer";
+import { devWarn } from "@solid-native/renderer";
 
 declare const require: (id: string) => any;
 
@@ -45,7 +46,7 @@ export function requireNativeView<P extends object = {}, Functions extends objec
   const app = expo.__expo_app_identifier__;
   const name = `ViewManagerAdapter_${moduleName}${viewName ? `_${viewName}` : ""}${app ? `_${app}` : ""}`;
   const config = expo.getViewConfig(moduleName, viewName);
-  if (!config) console.warn(`requireNativeView: no view ${viewName ?? "(default)"} in module ${moduleName}.`);
+  if (!config) devWarn("SN_NO_NATIVE_VIEW", `requireNativeView: no view ${viewName ?? "(default)"} in module ${moduleName}.`, { key: name, subject: null });
   const directEvents: Record<string, string> = {};
   for (const [type, { registrationName }] of Object.entries(config?.directEventTypes ?? {})) directEvents[type] = registrationName;
   const SharedObject = expo.SharedObject;

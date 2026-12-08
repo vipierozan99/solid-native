@@ -1,9 +1,8 @@
 import { createRenderEffect, untrack } from "solid-js";
-import { cleanupWithOwner } from "@solid-native/renderer";
+import { devWarn, cleanupWithOwner } from "@solid-native/renderer";
 import { CALLBACKS, Change, type GestureCallbacks, type Route } from "./events";
 import { nextHandlerTag, schedule } from "./native";
 
-declare const __DEV__: boolean | undefined;
 
 export type HitSlop =
   | number
@@ -185,7 +184,7 @@ export function nativeConfig(kind: Kind, config: object, ui: boolean): Record<st
   kind.transform?.(copy);
   for (const [key, value] of Object.entries(copy)) {
     if (COMMON_KEYS.has(key) || kind.keys.has(key)) out[key] = key === "hitSlop" ? normalizeHitSlop(value as HitSlop) : value;
-    else if (typeof __DEV__ !== "undefined" && __DEV__) console.warn(`@solid-native/gestures: ${key} isn't a ${kind.name} option; ignored.`);
+    else devWarn("SN_UNKNOWN_GESTURE_OPTION", `${key} isn't a ${kind.name} option; ignored.`, { key: `${kind.name}.${key}` });
   }
   return out;
 }

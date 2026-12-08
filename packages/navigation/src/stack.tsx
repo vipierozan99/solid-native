@@ -1,7 +1,7 @@
 import { createContext, createMemo, createRenderEffect, createSignal, For, onCleanup, Show, untrack, useContext, type Accessor } from "solid-js";
 import BackHandler from "react-native/Libraries/Utilities/BackHandler";
 import { nativeComponent, SharedTransitionScopeContext, type SharedTransitionGroup, type Style } from "@solid-native/core";
-import { addIdleCheck, type HostNode, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
+import { devWarn, addIdleCheck, type HostNode, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
 import { TabReselectContext } from "./contexts";
 import { LinkContext, matchPath, useLinks, type Link, type LinkingConfig } from "./linking";
 
@@ -285,7 +285,7 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
     if (!link || !props.linking) return;
     const match = matchPath(link.path, props.linking.screens as Record<string, never>);
     if (!match) {
-      if (typeof __DEV__ !== "undefined" && __DEV__) console.warn(`<Stack>: no screen's path matches the link "${link.path}".`);
+      devWarn("SN_UNMATCHED_LINK", `<Stack>: no screen's path matches the link "${link.path}".`, { key: link.path });
       return;
     }
     const list = untrack(entries);
@@ -470,7 +470,6 @@ function headerConfig(o: ScreenOptions): Record<string, unknown> {
   };
 }
 
-declare const __DEV__: boolean | undefined;
 
 /** Params equal enough for a link to mean the same screen: same keys, values equal as strings. */
 export function sameParams(a: unknown, b: unknown): boolean {

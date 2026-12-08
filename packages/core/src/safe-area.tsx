@@ -2,7 +2,7 @@
 // its provider view, which reports the insets of the area it covers, and its SafeAreaView, which
 // pads by them natively. The JS is ours: signals instead of React contexts and state.
 import { createContext, createSignal, getOwner, onCleanup, useContext, type Accessor } from "solid-js";
-import { createElement, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
+import { devWarn, createElement, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
 import { forward } from "./forward";
 import { applyProps, type Style, type ViewProps } from "./index";
 
@@ -119,19 +119,16 @@ export function SafeAreaProvider(props: SafeAreaProviderProps): JSX.Element {
 
 const PROVIDER_OWN = new Set(["initialMetrics", "style", "children"]);
 
-let warned = false;
 
 function nearest(): SafeArea | null {
   // No owner, no context to look up (Solid throws): the root provider's, if one is mounted.
   const area = getOwner() ? useContext(SafeAreaContext) : rootArea;
-  if (!area && !warned && typeof __DEV__ !== "undefined" && __DEV__) {
-    warned = true;
-    console.warn("@solid-native/core: safe-area insets read outside a SafeAreaProvider; they're the window's at launch and won't update. Put a SafeAreaProvider at the root.");
+  if (!area) {
+    devWarn("SN_NO_SAFE_AREA_PROVIDER", "Safe-area insets read outside a SafeAreaProvider: they're the window's at launch and won't update. Put a SafeAreaProvider at the root.");
   }
   return area;
 }
 
-declare const __DEV__: boolean | undefined;
 
 /**
  * The nearest `SafeAreaProvider`'s insets, as a signal: `paddingTop: safeAreaInsets().top` in a

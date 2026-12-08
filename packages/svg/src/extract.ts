@@ -1,4 +1,4 @@
-import { isUIValue } from "@solid-native/renderer";
+import { devWarn, isUIValue } from "@solid-native/renderer";
 import { holdsUI, TRANSFORM_KEYS, uiBrush, uiMatrix } from "./ui";
 // react-native-svg's own prop extraction (no React), as its package ships it compiled
 // (lib/module). Typed by ./react-native-svg.d.ts.
@@ -21,7 +21,7 @@ export function idOf(prop: string, value: unknown): string | undefined {
   if (!value) return undefined;
   const matched = String(value).match(idPattern);
   if (!matched) {
-    console.warn(`Invalid \`${prop}\` prop, expected a reference like "url(#id)", but got: "${String(value)}"`);
+    devWarn("SN_INVALID_SVG_PROP", `Invalid \`${prop}\` prop, expected a reference like "url(#id)", but got: "${String(value)}"`, { key: `${prop}=${String(value)}` });
     return undefined;
   }
   return matched[1];
@@ -168,7 +168,7 @@ export function offsetOf(value: unknown): number {
   if (typeof value === "number") return value;
   const matched = typeof value === "string" && value.match(percent);
   if (!matched) {
-    console.warn(`"${String(value)}" is not a valid number or percentage string.`);
+    devWarn("SN_INVALID_SVG_PROP", `"${String(value)}" is not a valid number or percentage string.`, { key: `length=${String(value)}` });
     return 0;
   }
   return matched[2] ? +matched[1]! / 100 : +matched[1]!;

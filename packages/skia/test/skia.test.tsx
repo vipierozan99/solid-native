@@ -106,7 +106,7 @@ describe("Canvas", () => {
   it("warns about children that aren't Skia elements", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     await mount(() => <Canvas>{"text"}</Canvas>);
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/only Skia elements go in a Canvas, got "text"/));
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/Only Skia elements go in a Canvas, got "text"/));
     warn.mockRestore();
   });
 

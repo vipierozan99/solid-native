@@ -13,6 +13,7 @@ import processFontVariant from "react-native/Libraries/StyleSheet/processFontVar
 import processFontVariationSettings from "react-native/Libraries/StyleSheet/processFontVariationSettings";
 import processTransform from "react-native/Libraries/StyleSheet/processTransform";
 import processTransformOrigin from "react-native/Libraries/StyleSheet/processTransformOrigin";
+import { devWarn } from "./diagnostics";
 
 export const STYLE_PROCESSORS: Record<string, (value: never) => unknown> = {
   aspectRatio: processAspectRatio,
@@ -28,7 +29,6 @@ export const STYLE_PROCESSORS: Record<string, (value: never) => unknown> = {
   transformOrigin: processTransformOrigin,
 };
 
-declare const __DEV__: boolean | undefined;
 
 /**
  * Converts style key `key` with `process` from now on, in place of RN's converter or the color
@@ -37,6 +37,6 @@ declare const __DEV__: boolean | undefined;
  */
 export function setStyleProcessor(key: string, process: (value: never) => unknown): void {
   const previous = STYLE_PROCESSORS[key];
-  if (typeof __DEV__ !== "undefined" && __DEV__ && previous && previous !== process) console.warn(`Overwriting ${key} style attribute preprocessor`);
+  if (previous && previous !== process) devWarn("SN_STYLE_PROCESSOR_REPLACED", `Overwriting ${key} style attribute preprocessor.`, { key, subject: null });
   STYLE_PROCESSORS[key] = process;
 }

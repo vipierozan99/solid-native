@@ -2,6 +2,7 @@
 // ScrollView, Text and Pressable make gestures), and cleanup after each test.
 import { resetErrorHalt } from "solid-js";
 import { afterEach, vi } from "vitest";
+import { resetDevWarnings } from "@solid-native/renderer";
 import { FakeGestureHandler } from "@solid-native/gestures/testing";
 import { _setAnimated, cleanup } from "./index";
 
@@ -22,4 +23,6 @@ afterEach(() => {
   // An error that escapes every boundary halts Solid's reactivity for good: a test expecting
   // `render` to throw would halt the tests after it.
   resetErrorHalt();
+  // Each test sees the warnings it causes, even ones an earlier test caused.
+  resetDevWarnings();
 });

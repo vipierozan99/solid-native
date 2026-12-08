@@ -339,7 +339,7 @@ describe("gestures", () => {
       createTapGesture();
       createTapGesture();
       // Solid warns about the config effect too; ours says what leaks.
-      const ours = warn.mock.calls.filter((call) => String(call[0]).startsWith("@solid-native/gestures"));
+      const ours = warn.mock.calls.filter((call) => String(call[0]).startsWith("[SN_NO_OWNER]"));
       expect(ours).toHaveLength(1);
       expect(String(ours[0]![0])).toContain("no owner");
     } finally {

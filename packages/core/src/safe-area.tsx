@@ -1,7 +1,7 @@
 // Safe areas, from react-native-safe-area-context's native side (docs/styling.md, "Safe areas"):
 // its provider view, which reports the insets of the area it covers, and its SafeAreaView, which
 // pads by them natively. The JS is ours: signals instead of React contexts and state.
-import { createContext, createSignal, getOwner, onCleanup, useContext, type Accessor } from "solid-js";
+import { createContext, createSignal, getOwner, onCleanup, untrack, useContext, type Accessor } from "solid-js";
 import { devWarn, createElement, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
 import { forward } from "./forward";
 import { applyProps, type Style, type ViewProps } from "./index";
@@ -86,7 +86,8 @@ export interface SafeAreaProviderProps extends ViewProps {
  */
 export function SafeAreaProvider(props: SafeAreaProviderProps): JSX.Element {
   const parent = useContext(SafeAreaContext);
-  const start = props.initialMetrics ?? (parent ? { insets: parent.insets(), frame: parent.frame() } : initialWindowMetrics());
+  // Where it starts, read once: native reports its own metrics after.
+  const start = untrack(() => props.initialMetrics ?? (parent ? { insets: parent.insets(), frame: parent.frame() } : initialWindowMetrics()));
   const [insets, setInsets] = createSignal<EdgeInsets>(start?.insets ?? ZERO, { equals: sameInsets });
   const [frame, setFrame] = createSignal<Rect>(start?.frame ?? { x: 0, y: 0, width: 0, height: 0 }, { equals: sameRect });
   const area: SafeArea = { insets, frame };

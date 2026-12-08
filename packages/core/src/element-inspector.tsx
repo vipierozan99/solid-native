@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup, Show } from "solid-js";
+import { createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import type { HostNode, NativeSyntheticEvent } from "@solid-native/renderer";
 import type { DevtoolsApi } from "@solid-native/renderer/devtools";
 import RCTDeviceEventEmitter from "react-native/Libraries/EventEmitter/RCTDeviceEventEmitter";
@@ -37,8 +37,8 @@ export function ElementInspector() {
 }
 
 function Inspector(props: { api: DevtoolsApi; close: () => void }) {
-  // Kept: `Show`'s accessor is stale by the time the cleanup below runs.
-  const api = props.api;
+  // Kept, read once: `Show`'s accessor is stale by the time the cleanup below runs.
+  const api = untrack(() => props.api);
   const [info, setInfo] = createSignal<Info | null>(null);
   const [height, setHeight] = createSignal(0);
   let current: HostNode | null = null;

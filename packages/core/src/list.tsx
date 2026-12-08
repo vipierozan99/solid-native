@@ -342,7 +342,7 @@ export function List<T>(props: ListProps<T>): JSX.Element {
     const y = pos - untrack(base);
     const minUnit = Math.floor((m.minIndexForVisible ?? 0) / cols);
     const u = Math.min(n - 1, Math.max(untrack(() => rowAt(Math.max(0, y))), minUnit));
-    anchor = { key: keyOf(u), delta: untrack(offsets)[u]! - y };
+    anchor = { key: untrack(() => keyOf(u)), delta: untrack(offsets)[u]! - y };
   };
   createEffect(
     () => offsets(),
@@ -351,13 +351,11 @@ export function List<T>(props: ListProps<T>): JSX.Element {
       if (!m || !anchor) return setAnchor();
       const { key, delta } = anchor;
       const n = o.length - 1;
-      let u = -1;
-      for (let i = 0; i < n; i++) {
-        if (keyOf(i) === key) {
-          u = i;
-          break;
-        }
-      }
+      // The items as they are now (`offsets` is what this runs for).
+      const u = untrack(() => {
+        for (let i = 0; i < n; i++) if (keyOf(i) === key) return i;
+        return -1;
+      });
       if (u < 0) return setAnchor();
       const now = untrack(scrollPos);
       const threshold = m.autoscrollToTopThreshold;

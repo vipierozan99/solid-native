@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createSignal } from "solid-js";
+import { createSignal, untrack } from "solid-js";
 import { render } from "@solid-native/renderer";
 import { DeviceEventEmitter, FakeFabric, nextCommit, statusBarCalls } from "@solid-native/renderer/testing";
 import {
@@ -214,7 +214,7 @@ describe("SafeAreaProvider", () => {
   it("starts a nested provider from its parent's insets", async () => {
     let top = -1;
     function Read() {
-      top = safeAreaInsets()().top;
+      top = untrack(() => safeAreaInsets()().top);
       return <View />;
     }
     await mount(() => (

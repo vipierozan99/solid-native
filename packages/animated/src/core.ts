@@ -1,5 +1,5 @@
 import { afterCommit, cleanupWithOwner as ownerCleanup, setUIPropsHandler, uiEventType, type HostNode } from "@solid-native/renderer";
-import { createRenderEffect, createSignal, getOwner, onCleanup, runWithOwner, untrack, type Accessor } from "solid-js";
+import { createRenderEffect, createSignal, getOwner, isDisposed, onCleanup, runWithOwner, untrack, type Accessor } from "solid-js";
 import type { UIAnimation } from "./animations";
 import type { UIGraph, UIOp, UIRefData } from "./graph";
 
@@ -460,6 +460,8 @@ export function createScrollOffset(ref: UIRef, options?: { horizontal?: boolean 
 function unbindWithOwner(node: HostNode, deferred = false): void {
   if (deferred) return afterCommit(() => unbindWithOwner(node), false);
   if (boundNodes.has(node)) return;
+  // Removed in the batch that bound it: its owner is gone, and with it the cleanup below.
+  if (node.owner && isDisposed(node.owner)) return unbind(node);
   boundNodes.add(node);
   if (node.owner) runWithOwner(node.owner, () => onCleanup(() => unbind(node)));
 }

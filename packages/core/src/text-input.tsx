@@ -3,6 +3,7 @@ import Platform from "react-native/Libraries/Utilities/Platform";
 import { devWarn, afterCommit, createElement, effect, type HostNode, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
 import { applyProps, type Style, type ViewProps } from "./index";
 import { forward } from "./forward";
+import { Keyboard } from "./keyboard";
 import type { ImageStyle, StyleProp, TextStyle } from "./style";
 
 
@@ -93,6 +94,15 @@ const OWN = new Set(["children", "ref", "defaultValue", "format", "onChangeText"
 // The focused input, for `Keyboard.dismiss` (RN's TextInputState).
 let focused: HostNode | null = null;
 
+/**
+ * When a focus asked for the keyboard and it didn't come up, asks again: ms after the request.
+ * Android's focus shows the keyboard only once the input's window has focus, and a Modal's
+ * dialog gets it a moment after the input is attached (or after `onShow`): the first try finds
+ * no focused window and the keyboard stays down (`mInputShown=false`), though the input has the
+ * cursor. Each retry stops once the keyboard is up or the input lost focus.
+ */
+const FOCUS_RETRIES = [50, 150, 300, 500, 800];
+
 /** The focused text input's node, or null. */
 export function focusedInput(): HostNode | null {
   return focused;
@@ -145,9 +155,33 @@ export function TextInput(props: TextInputProps): JSX.Element {
     },
     setSelection: (start, end = start) => command(null, start, end),
     clear: () => handle.setText(""),
-    focus: () => node.dispatchCommand("focus", []),
+    focus: () => {
+      node.dispatchCommand("focus", []);
+      retryKeyboard();
+    },
     blur: () => node.dispatchCommand("blur", []),
   };
+
+  // Retries a focus until the keyboard is up (FOCUS_RETRIES), while this input keeps focus.
+  let blurs = 0;
+  let retries: ReturnType<typeof setTimeout>[] = [];
+  const stopRetries = () => {
+    for (const timer of retries) clearTimeout(timer);
+    retries = [];
+  };
+  const retryKeyboard = () => {
+    stopRetries();
+    const since = blurs;
+    retries = FOCUS_RETRIES.map((ms) =>
+      setTimeout(() => {
+        if (Keyboard.isVisible() || blurs !== since || (focused !== null && focused !== node)) return stopRetries();
+        node.dispatchCommand("focus", []);
+      }, ms),
+    );
+  };
+  onCleanup(stopRetries);
+  // Native focuses an autoFocus input when it's attached; the keyboard may need the retries.
+  if (untrack(() => props.autoFocus)) afterCommit(retryKeyboard);
 
   const host = forward(props, OWN);
   host.text = text;
@@ -157,6 +191,7 @@ export function TextInput(props: TextInputProps): JSX.Element {
     props.onFocus?.(event);
   };
   host.onBlur = (event: NativeSyntheticEvent) => {
+    blurs++;
     if (focused === node) focused = null;
     props.onBlur?.(event);
   };

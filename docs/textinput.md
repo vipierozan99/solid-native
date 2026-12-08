@@ -39,6 +39,13 @@ input.setText("ABC"); // cursor at the end; setText(text, { start, end? }) place
   `keyboardType`, `returnKeyType`, `onFocus`, `onBlur`, `onSubmitEditing`, `onEndEditing`,
   `onSelectionChange`, `style`. A JS write (`setText`) doesn't call `onChangeText`, as in RN.
 - `format` is read once, when the input is created.
+- **`autoFocus` and `focus()` bring the keyboard up, in a Modal too.** Android shows the
+  keyboard for a focused input only once its window has focus, and a Modal's dialog gets it a
+  moment after the input is attached (and after `onShow`): the input got the cursor, but the
+  keyboard stayed down. RN has the same gap. Here a focus that asked for the keyboard asks again
+  over the next 800 ms (`FOCUS_RETRIES` in `text-input.tsx`), until the keyboard is up or the
+  input loses focus. The `focus` screen of the example and `e2e/focus.e2e.ts` check the three
+  cases: autoFocus on a screen, autoFocus in a Modal, `focus()` in a Modal's `onShow`.
 - **`selection={{ start, end? }}`** sets the selection when its value changes (and once the
   input exists, if given at creation), through the same command as `setSelection`. It isn't
   held: the user moves the cursor freely afterwards, and the prop only acts again when it

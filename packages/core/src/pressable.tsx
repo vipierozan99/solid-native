@@ -103,6 +103,8 @@ export function Pressable(props: PressableProps): JSX.Element {
       // touches without Android's click handling.
       focusable={props.focusable !== false}
       accessible={props.accessible !== false}
+      // Screen readers announce it disabled, as RN's does: `disabled` wins over aria-disabled.
+      aria-disabled={props.disabled ?? props["aria-disabled"]}
       hitSlop={props.hitSlop}
       onClick={(event: NativeSyntheticEvent) => onAccessibilityClick(event, props)}
       style={typeof props.style === "function" ? props.style(state) : props.style}

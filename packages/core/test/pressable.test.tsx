@@ -74,6 +74,19 @@ describe("Pressable", () => {
     expect(SoundManager.touchSounds).toBe(1);
   });
 
+  it("tells screen readers it's disabled, as RN's does, keeping its own accessibilityState", async () => {
+    const [disabled, setDisabled] = createSignal<boolean | undefined>(true);
+    await mount(() => (
+      <Pressable testID="p" disabled={disabled()} accessibilityState={{ selected: true }} onPress={() => {}}>
+        <Text>Save</Text>
+      </Pressable>
+    ));
+    expect(fabric.findByTestID(ROOT, "p").props.accessibilityState).toEqual({ selected: true, disabled: true });
+    setDisabled(undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fabric.findByTestID(ROOT, "p").props.accessibilityState).toEqual({ selected: true });
+  });
+
   it("renders the pressed state through style and function children", async () => {
     await mount(() => (
       <Pressable testID="btn" style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>

@@ -45,10 +45,13 @@ Status: in progress. Each item is committed on its own.
 ```
 [SN_NO_SAFE_AREA_PROVIDER] Safe-area insets read outside a SafeAreaProvider: they're the window's at launch and won't update. Put a SafeAreaProvider at the root.
   in <App> › <Header>
+  at src/Header.tsx:12:5
 [SN_NO_SAFE_AREA_PROVIDER] what it means and how to fix it: https://vipierozan99.github.io/solid-native/guide/diagnostics/#sn_no_safe_area_provider
 ```
 
-The second line is the component path, outermost first. Each warning is printed once per code
+The second line is the component path, outermost first; the third, where the innermost
+component is written (dev builds compile each component call with its tag and location:
+`@solid-native/babel-preset`'s `source-names.cjs`). Solid's own warnings get both too. Each warning is printed once per code
 and value (one per bad color, not one per render). The link is printed the first time a code
 shows up.
 

@@ -11,6 +11,8 @@
  *   converting them.
  * - `static-styles.cjs`: `style={styles.box}` with `styles` from `StyleSheet.create` is marked
  *   static, so Solid's compiler doesn't make an effect for it (docs/styling.md).
+ * - In dev, `source-names.cjs`: component calls get their tag and source location, for Solid's
+ *   diagnostics (docs/diagnostics.md).
  * - Solid's JSX compiler, universal mode, targeting @solid-native/renderer, for the app's own
  *   .jsx/.tsx files and @solid-native's, which ship as source (not other node_modules: RN's
  *   sources hold React JSX, never bundled).
@@ -19,13 +21,15 @@
  * - With @solid-native/animated installed: its plugin (createUIMemo's functions become
  *   worklets; JS signals read inside worklets are rejected), then react-native-worklets'.
  *
- * @param {{ caller<T>(fn: (caller: unknown) => T): T }} api
+ * @param {{ caller<T>(fn: (caller: unknown) => T): T, env(name: string): boolean }} api
  * @param {{ worklets?: boolean }} [options] `worklets: false` leaves out the worklet plugins.
  */
 module.exports = function solidNativePreset(api, options = {}) {
   const worklets = options.worklets ?? canResolve('@solid-native/animated/babel');
   // The platform Metro is bundling for (and a cache key for this config).
   const platform = api.caller((caller) => /** @type {{ platform?: string } | undefined} */ (caller)?.platform);
+  // Metro's babel transformer sets the env from the bundle's `dev`.
+  const dev = api.env('development');
   return {
     presets: [[require.resolve('@react-native/babel-preset'), { useTransformReactJSXExperimental: true }]],
     plugins: [
@@ -35,7 +39,11 @@ module.exports = function solidNativePreset(api, options = {}) {
     overrides: [
       {
         test: (/** @type {string | undefined} */ file) => !!file && /\.[jt]sx$/.test(file) && (!/[\\/]node_modules[\\/]/.test(file) || /[\\/]node_modules[\\/]@solid-native[\\/]/.test(file)),
-        plugins: [require.resolve('./static-styles.cjs'), [require.resolve('@solidjs/babel-plugin'), { moduleName: '@solid-native/renderer', generate: 'universal' }]],
+        plugins: [
+          require.resolve('./static-styles.cjs'),
+          ...(dev ? [require.resolve('./source-names.cjs')] : []),
+          [require.resolve('@solidjs/babel-plugin'), { moduleName: '@solid-native/renderer', generate: 'universal' }],
+        ],
       },
     ],
   };

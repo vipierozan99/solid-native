@@ -4,7 +4,7 @@
   "private": true,
   "description": "Babel preset for Solid Native apps: RN's preset without its React JSX, Solid's JSX for the app's own code, worklets.",
   "main": "index.cjs",
-  "files": ["index.cjs", "static-styles.cjs"],
+  "files": ["index.cjs", "static-styles.cjs", "source-names.cjs"],
   "peerDependencies": {
     "@react-native/babel-preset": "0.88.1",
     "@solid-native/animated": "workspace:*",

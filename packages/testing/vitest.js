@@ -7,7 +7,7 @@
 //
 // What it sets up:
 // - JSX compiled as Metro compiles it: Solid's universal transform onto @solid-native/renderer,
-//   with the babel preset's static styles.
+//   with the babel preset's static styles and component names and locations.
 // - The @solid-native packages compiled from their sources, wherever they're installed.
 // - React Native's style converters run as they are (Flow stripped); the RN modules that can't
 //   load in Node resolve to the renderer's stubs (@solid-native/renderer/testing).
@@ -23,6 +23,7 @@ import { transformAsync } from "@babel/core";
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const staticStyles = require("@solid-native/babel-preset/static-styles.cjs");
+const sourceNames = require("@solid-native/babel-preset/source-names.cjs");
 const stubsDir = path.join(path.dirname(require.resolve("@solid-native/renderer/testing")), "react-native");
 
 /** The renderer's stand-in for an RN module that can't load in Node. */
@@ -63,7 +64,7 @@ function solidUniversal() {
         configFile: false,
         sourceMaps: true,
         presets: [[require.resolve("@babel/preset-typescript"), { isTSX: true, allExtensions: true }]],
-        plugins: [staticStyles, [require.resolve("@solidjs/babel-plugin"), { moduleName: "@solid-native/renderer", generate: "universal" }]],
+        plugins: [staticStyles, sourceNames, [require.resolve("@solidjs/babel-plugin"), { moduleName: "@solid-native/renderer", generate: "universal" }]],
       });
       return result?.code ? { code: result.code, map: result.map } : null;
     },

@@ -33,14 +33,21 @@ export const ref = renderer.ref;
 /** @internal */
 export const renderInto = renderer.render;
 
+// Solid's, which `renderer.createComponent` is: in dev it takes the tag and the source location
+// too, and names the component's owner with them.
+const solidCreateComponent = renderer.createComponent as <T>(Comp: (props: T) => HostNode, props: T, name?: string, loc?: string) => HostNode;
+
 /**
- * @internal Solid's `createComponent`; with fast refresh on (./refresh.ts), a component Metro registered renders hot. */
-export const createComponent: typeof renderer.createComponent = (Comp, props) => {
+ * @internal Solid's `createComponent`; with fast refresh on (./refresh.ts), a component Metro
+ * registered renders hot. In dev, compiled JSX passes the tag as written and its location
+ * (`@solid-native/babel-preset`'s source-names.cjs), which diagnostics print (docs/diagnostics.md).
+ */
+export const createComponent = <T>(Comp: (props: T) => HostNode, props: T, name?: string, loc?: string): HostNode => {
   if (hot.enabled) {
     const family = refreshFamily(Comp);
-    if (family) return renderHot(family, props as object, renderer.createComponent as never) as never;
+    if (family) return renderHot(family, props as object, (C, p) => solidCreateComponent(C as never, p, name, loc)) as never;
   }
-  return renderer.createComponent(Comp, props);
+  return solidCreateComponent(Comp, props, name, loc);
 };
 
 /** Renders `app` into the Fabric surface `rootTag`; returns a disposer that clears the surface. */

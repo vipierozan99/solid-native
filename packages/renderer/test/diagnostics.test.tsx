@@ -26,6 +26,9 @@ describe("devWarn", () => {
     expect(warn).toHaveBeenCalledTimes(1);
     const text = String(warn.mock.calls[0]![0]);
     expect(text).toMatch(/^\[SN_INVALID_COLOR\] Not a color\.\n {2}in .*<Outer> › <Inner>/);
+    // The JSX of <Inner />, from the babel preset's source names.
+    expect(events[0]!.loc).toBe("packages/renderer/test/diagnostics.test.tsx:14:10");
+    expect(text).toContain("\n  at packages/renderer/test/diagnostics.test.tsx:14:10");
     expect(text).toContain("guide/diagnostics/#sn_invalid_color");
   });
 

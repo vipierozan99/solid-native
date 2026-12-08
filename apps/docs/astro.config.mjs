@@ -81,7 +81,7 @@ export default defineConfig({
             page('skia'),
           ],
         },
-        { label: 'Tooling', items: [page('dx'), page('devtools'), page('testing')] },
+        { label: 'Tooling', items: [page('dx'), page('diagnostics'), page('devtools'), page('testing')] },
         {
           label: 'Project',
           items: [page('parity'), page('architecture'), page('benchmark')],

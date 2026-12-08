@@ -166,6 +166,27 @@ animated's `core.ts`). A JS-side `FinalizationRegistry` could dispose a value wh
 collected, but the UI side would need reference counts first: a UI memo keeps its sources alive
 there after JS drops their handles. Not done.
 
+## Coming from React or Solid 1
+
+What trips people up first (Solid 2's own docs have the rest):
+
+- **Components run once.** There's no re-render: state is signals (`createSignal`,
+  `createMemo`, `createStore`), read where it's used, in JSX or in a memo. React's hooks and
+  React libraries' components don't exist here.
+- **Writes are batched until the next flush.** `setCount(2); count()` still gives the old value
+  in the same handler; the new one shows after the flush (`flush()` forces it). A handler that
+  reads what it just wrote should compute from the updater instead:
+  `setTodos((prev) => [...prev, todo])`, and check conditions inside it. The dogfooding todo
+  app hit this as a real bug: two quick entries both passed an "is it done?" check made before
+  the write.
+- **No writes in an owned scope.** Writing a signal in a component's body or a memo is an
+  error (`REACTIVE_WRITE_IN_OWNED_SCOPE`): write from event handlers, effects' callbacks, or
+  outside a root.
+- **`<For>` and `List` take rows differently.** `For` gives the item as a value; `List` as an
+  accessor, `item()`, because its slots are recycled (docs/list.md).
+- **TextInput has no `value`.** Native owns the text: read it from `onChangeText`, write it with
+  the handle's `setText` or `clear` (docs/textinput.md).
+
 ## New app
 
 `templates/app` is a starter app: a counter and a box sprung on the UI thread, with an Android

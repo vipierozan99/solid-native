@@ -116,6 +116,22 @@ The API, after React Native Testing Library:
 | `act(work)` | Runs `work` and commits: for changes made from the test itself (setting a signal). Events already do it. |
 | `getUIThread()` | Animated's test UI thread for the render: `frames()` runs animations, `applied` has what they set on each view. |
 
+**State without a screen.** Logic made of signals (a store with `add`, `toggle`) can be tested
+without `render`. Create it in a root and write to it from outside the root: Solid 2 doesn't
+allow writes inside an owned scope (a component's or a root's body), and says so with
+`REACTIVE_WRITE_IN_OWNED_SCOPE`. Writes are batched: read the result after `flush()`.
+
+```ts
+import { createRoot, flush } from "solid-js";
+
+it("toggles a todo", () => {
+  const todos = createRoot(() => createTodos(memoryStorage)); // created in the root
+  todos.add("Milk"); // written outside it
+  flush();
+  expect(todos.activeCount()).toBe(1);
+});
+```
+
 What it doesn't do: layout (views don't size themselves; give sizes with `fireEvent.layout`),
 native views' own behavior (a ScrollView doesn't scroll by itself), and pixels. Those need the
 emulator (L3).

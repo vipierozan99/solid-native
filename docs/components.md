@@ -53,8 +53,12 @@ Touch is different throughout: `Pressable`, `ScrollView`, `Switch`, `<Text onPre
   `dismissKeyboard` and `TextInputState`). `dismiss` blurs the focused `TextInput`.
 - **`Modal` unmounts its content while hidden**, as RN's does on Android. `transparent` gives
   the content no background; `backdropColor` sets one.
-- **`Image` has no static methods** (`getSize`, `prefetch`, `queryCache`) and no
-  `ImageBackground` yet.
+- **A form in a `Modal`: put a `KeyboardAvoidingView` around it.** On Android the keyboard
+  covers a Modal's content, inputs included: the dialog's window doesn't resize for it, as with
+  RN (and with `statusBarTranslucent`, it can't). `<KeyboardAvoidingView behavior="padding">` as
+  the Modal's root moves a bottom sheet above the keyboard; `keyboardHeight()` from
+  @vipierozan99/solid-native-animated does it on the UI thread for a custom layout. `autoFocus`
+  and `focus()` in `onShow` bring the keyboard up there (docs/textinput.md).
 - **`RefreshControl` on Android wraps the scroll view**, as RN's does: layout styles (margin,
   flex, size, position) go on the refresh layout, the rest on the scroll view.
 

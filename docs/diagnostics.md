@@ -66,6 +66,14 @@ render(() => <Screen />);
 expect(capture.stop()).toEqual([]);
 ```
 
+## In the dev overlay
+
+Warnings don't cover the app as errors do. A badge at the bottom left counts the new ones;
+tapping it opens them in the overlay, after any errors, with the code, the component path, where
+it's written and the docs link. Dismiss hides the badge until the next warning. Advisory ones
+(`info`) are there too, marked "Advisory". Applying an edit clears them, and lets the code that
+warned warn again.
+
 ## Codes
 
 Solid's own codes are documented at

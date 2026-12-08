@@ -1,4 +1,5 @@
-import { getOwner, OBSERVE, type DiagnosticCode, type DiagnosticEvent, type DiagnosticSubject } from "solid-js";
+import { DEV, getOwner, OBSERVE, type DiagnosticCode, type DiagnosticEvent, type DiagnosticSubject } from "solid-js";
+import { onDevErrorsCleared, reportDevWarning } from "./dev-errors";
 
 declare const __DEV__: boolean | undefined;
 
@@ -85,4 +86,30 @@ function consoleText(entry: DiagnosticEvent, code: SolidNativeCode): string {
 export function resetDevWarnings(): void {
   warned.clear();
   linked.clear();
+}
+
+/**
+ * @internal The renderer's dev setup calls it. Dev: Solid's diagnostics and ours go to the dev overlay as warnings. Errors don't: Solid
+ * throws them, and they reach the overlay as errors. An applied edit clears the warnings and
+ * lets ours warn again, as the code that warned runs again.
+ */
+export function installDiagnosticsOverlay(): () => void {
+  if (!OBSERVE) return () => {};
+  const stopClear = onDevErrorsCleared(resetDevWarnings);
+  const stop = OBSERVE.diagnostics.subscribe((event) => {
+    if (event.severity === "error") return;
+    const code = String(event.code);
+    reportDevWarning({
+      code,
+      message: event.message.replace(`[${code}] `, ""),
+      ownerPath: event.ownerPath,
+      loc: event.loc,
+      url: code.startsWith("SN_") ? diagnosticUrl(code as SolidNativeCode) : DEV?.guideUrl(event.code),
+      advisory: event.severity === "info",
+    });
+  });
+  return () => {
+    stop();
+    stopClear();
+  };
 }

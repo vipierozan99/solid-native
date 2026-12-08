@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMemo, createSignal, Errored, Loading } from "solid-js";
-import { clearDevErrors, registerApp, setDevOverlay } from "@solid-native/renderer";
+import { clearDevErrors, devWarn, installDiagnosticsOverlay, registerApp, setDevOverlay } from "@solid-native/renderer";
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
 import { FakeGestureHandler } from "@solid-native/gestures/testing";
 import { DevOverlay, RefreshControl, ScrollView, Text, View } from "@solid-native/core";
@@ -209,5 +209,39 @@ describe("dev overlay", () => {
     await nextCommit();
     expect(text()).toContain("createComponent (node_modules/@solid-native/renderer/src/renderer.ts:40:3)");
     expect(text()).toContain("Hide framework frames");
+  });
+
+  it("counts warnings in a badge, without covering the app, and opens them from it", async () => {
+    const stop = installDiagnosticsOverlay();
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      function Card() {
+        devWarn("SN_INVALID_COLOR", "\"blu\" isn't a color.", { key: "blu" });
+        return <View testID="screen" />;
+      }
+      registerApp("Overlay", () => <Card />);
+      native.RN$AppRegistry.runApplication("Overlay", { rootTag: ROOT });
+      await nextCommit();
+      await nextCommit();
+      expect(has("devOverlay")).toBe(false);
+      expect(text()).toContain("1 warning");
+
+      gh.press(fabric.findByTestID(ROOT, "devOverlayWarnings"));
+      await nextCommit();
+      expect(has("devOverlay")).toBe(true);
+      expect(text()).toContain("SN_INVALID_COLOR");
+      expect(text()).toContain("isn't a color.");
+      expect(text()).toContain("<Card>");
+      expect(text()).toContain("guide/diagnostics/#sn_invalid_color");
+
+      gh.press(fabric.findByTestID(ROOT, "devOverlayDismiss"));
+      await nextCommit();
+      expect(has("devOverlay")).toBe(false);
+      expect(has("devOverlayWarnings")).toBe(false);
+    } finally {
+      console.warn = warn;
+      stop();
+    }
   });
 });

@@ -40,6 +40,8 @@ if (__DEV__) {
   require("./devtools").installDevtools();
   // End-to-end tests' agent: queries and idle() for the driver (docs/testing.md).
   require("./test-agent").installTestAgent();
+  // Solid's warnings and ours, in the dev overlay (docs/diagnostics.md).
+  require("./diagnostics").installDiagnosticsOverlay();
   // The dev overlay's stacks, mapped to source by Metro. React-free.
   require("./dev-errors").setSymbolicator({
     parse: (stack: string) => require("react-native/Libraries/Core/Devtools/parseErrorStack").default(stack),

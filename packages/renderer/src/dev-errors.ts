@@ -6,6 +6,7 @@ import type { JSX } from "./jsx-runtime";
  *   compile errors from Metro, which the HMR client throws.
  * - The error boundaries the renderer puts around the root and each hot component in dev
  *   (./surface.ts, ./refresh.ts): render errors, which would otherwise halt Solid.
+ * - `OBSERVE.diagnostics` (./diagnostics.ts): Solid's warnings and Solid Native's, as `warning`s.
  *
  * Cleared when Metro applies the next edit (the HMR client calls `LogBox.clearAllLogs`); the
  * boundaries then try again, so saving a fix brings the app back.
@@ -14,8 +15,19 @@ import type { JSX } from "./jsx-runtime";
  */
 export interface DevError {
   id: number;
-  kind: "compile" | "runtime" | "render";
+  /** `warning`: a diagnostic, Solid's or Solid Native's (docs/diagnostics.md). It doesn't open the overlay. */
+  kind: "compile" | "runtime" | "render" | "warning";
   message: string;
+  /** A warning's diagnostic code (`STRICT_READ_UNTRACKED`, `SN_INVALID_COLOR`). */
+  code?: string;
+  /** A warning's component path, outermost first. */
+  ownerPath?: readonly string[];
+  /** Where a warning's component is written, `file:line:col`. */
+  loc?: string;
+  /** A warning's docs. */
+  url?: string;
+  /** An advisory warning (`info`): worth knowing, not presumed a mistake. */
+  advisory?: boolean;
   /** The raw stack, shortened: shown until `frames` arrive, or if they don't. */
   stack?: string;
   /** The stack mapped to source by Metro, paths relative to the project. */
@@ -107,6 +119,18 @@ export function reportDevError(error: { kind: DevError["kind"]; message: string;
   void symbolicateError(id, error.frames, error.stack);
 }
 
+/** Warnings kept, newest: a loop that warns on every run mustn't grow the list for ever. */
+const MAX_WARNINGS = 50;
+
+/** Reports a diagnostic to the overlay, as a warning (./diagnostics.ts subscribes it to Solid's). */
+export function reportDevWarning(warning: { code: string; message: string; ownerPath?: readonly string[]; loc?: string; url?: string; advisory?: boolean }): void {
+  const entry: DevError = { id: nextId++, kind: "warning", ...warning };
+  const kept = errors.filter((e) => e.kind === "warning");
+  const drop = kept.length >= MAX_WARNINGS ? kept[0] : undefined;
+  errors = [...(drop ? errors.filter((e) => e !== drop) : errors), entry];
+  notify();
+}
+
 let probeFrame: StackFrame | undefined;
 
 async function symbolicateError(id: number, frames: readonly StackFrame[] | undefined, stack: string | undefined): Promise<void> {
@@ -160,7 +184,16 @@ export function reportRenderError(error: unknown, retry: () => void): void {
  */
 export const RETRY_DELAY = 50;
 
+const clearListeners = new Set<() => void>();
+
+/** Runs `listener` when the errors are cleared (an edit was applied). */
+export function onDevErrorsCleared(listener: () => void): () => void {
+  clearListeners.add(listener);
+  return () => clearListeners.delete(listener);
+}
+
 export function clearDevErrors(): void {
+  for (const listener of clearListeners) listener();
   const pending = [...retries];
   retries.clear();
   if (errors.length > 0) {

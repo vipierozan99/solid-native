@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup, Show } from "solid-js";
+import { createSignal, getOwner, onCleanup, OBSERVE, Show } from "solid-js";
 import { devErrors, subscribeDevErrors, type DevError, type StackFrame } from "@solid-native/renderer";
 import { ElementInspector } from "./element-inspector";
 import { Pressable } from "./pressable";
@@ -8,34 +8,63 @@ import { ScrollView, Text, View } from "./index";
  * The dev error overlay (docs/dx.md), drawn over the app in debug builds: compile errors from
  * Metro, uncaught errors, and render errors the renderer's dev boundaries caught. It clears
  * itself when the next edit is applied; Dismiss hides it until the next error, Reload reloads
- * the bundle. Registered by `@solid-native/core` with `setDevOverlay`; never in release.
+ * the bundle. Warnings (Solid's diagnostics and Solid Native's, docs/diagnostics.md) don't open
+ * it: a badge counts them, and opens them. Registered by `@solid-native/core` with
+ * `setDevOverlay`; never in release.
  */
 export function DevOverlay() {
-  const [errors, setErrors] = createSignal<readonly DevError[]>(devErrors());
-  // The newest error's id when Dismiss was pressed: one reported after it (ids only grow) shows
-  // the overlay again, even if older ones were cleared meanwhile.
+  // The overlay is app code too: what it does isn't reported to itself.
+  const owner = getOwner();
+  if (owner) OBSERVE?.exclude(owner);
+  const [entries, setEntries] = createSignal<readonly DevError[]>(devErrors());
+  // The newest entry's id when Dismiss was pressed: an error reported after it (ids only grow)
+  // shows the overlay again, and a warning the badge, even if older ones were cleared meanwhile.
   const [dismissedThrough, setDismissedThrough] = createSignal(-1);
+  // Opened from the warnings badge.
+  const [open, setOpen] = createSignal(false);
   const [index, setIndex] = createSignal(0);
   // Framework frames (Solid, the renderer, node_modules) shown too.
   const [allFrames, setAllFrames] = createSignal(false);
+  // Errors first, then warnings, each oldest first.
+  const items = () => [...entries().filter((e) => e.kind !== "warning"), ...entries().filter((e) => e.kind === "warning")];
+  const errorCount = () => entries().filter((e) => e.kind !== "warning").length;
   onCleanup(
     subscribeDevErrors((next) => {
-      setErrors(next);
-      setIndex(Math.max(0, next.length - 1));
+      const before = errorCount();
+      setEntries(next);
+      // A new error is the one to see; a new warning doesn't move what's shown.
+      const after = next.filter((e) => e.kind !== "warning").length;
+      if (after > before) setIndex(after - 1);
+      if (next.length === 0) setOpen(false);
     }),
   );
-  const shown = () => errors().some((e) => e.id > dismissedThrough());
-  const current = () => errors()[Math.min(index(), errors().length - 1)];
+  const shown = () => open() || entries().some((e) => e.kind !== "warning" && e.id > dismissedThrough());
+  const newWarnings = () => entries().filter((e) => e.kind === "warning" && e.id > dismissedThrough()).length;
+  const current = () => items()[Math.min(index(), items().length - 1)];
+  const kind = () => (current()?.advisory ? "advisory" : (current()?.kind ?? "runtime"));
 
   return (
     <>
       <ElementInspector />
+      <Show when={!shown() && newWarnings() > 0}>
+        <Pressable
+          testID="devOverlayWarnings"
+          onPress={() => {
+            setIndex(errorCount());
+            setOpen(true);
+          }}
+          style={{ position: "absolute", left: 12, bottom: 48, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, backgroundColor: KIND_COLOR.warning }}
+        >
+          <Text style={{ color: "white", fontSize: 13, fontWeight: "600" }}>{newWarnings() === 1 ? "1 warning" : `${newWarnings()} warnings`}</Text>
+        </Pressable>
+      </Show>
       <Show when={shown()}>
         <View testID="devOverlay" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#1a202c", paddingTop: 48 }}>
-          <View style={{ paddingHorizontal: 16, paddingBottom: 12, backgroundColor: KIND_COLOR[current()?.kind ?? "runtime"] }}>
+          <View style={{ paddingHorizontal: 16, paddingBottom: 12, backgroundColor: KIND_COLOR[kind()] }}>
             <Text style={{ color: "white", fontSize: 13, fontWeight: "700", marginTop: 12 }}>
-              {KIND_TITLE[current()?.kind ?? "runtime"]}
-              {errors().length > 1 ? `  (${index() + 1} of ${errors().length})` : ""}
+              {KIND_TITLE[kind()]}
+              {current()?.code ? `  ${current()!.code}` : ""}
+              {items().length > 1 ? `  (${index() + 1} of ${items().length})` : ""}
             </Text>
             <Text testID="devOverlayMessage" style={{ color: "white", fontSize: 16, fontWeight: "600", marginTop: 6 }}>
               {firstLine(current()?.message ?? "")}
@@ -43,6 +72,11 @@ export function DevOverlay() {
           </View>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }}>
             <Text style={{ color: "#e2e8f0", fontSize: 12, fontFamily: "monospace" }}>{rest(current()?.message ?? "")}</Text>
+            <Show when={current()?.kind === "warning"}>
+              <Text testID="devOverlayWhere" style={{ color: "#a0aec0", fontSize: 12, fontFamily: "monospace", marginTop: 12 }}>
+                {whereText(current())}
+              </Text>
+            </Show>
             <Show when={current()?.codeFrame}>
               <Text style={{ color: "#a0aec0", fontSize: 12, fontWeight: "700", marginTop: 16, marginBottom: 4 }}>{current()?.codeFrame?.fileName}</Text>
               {/* Sideways, unwrapped: a code frame's columns line up with its caret. */}
@@ -70,12 +104,19 @@ export function DevOverlay() {
             </Text>
           </ScrollView>
           <View style={{ flexDirection: "row", padding: 12, paddingBottom: 32, backgroundColor: "#2d3748" }}>
-            <Show when={errors().length > 1}>
-              <OverlayButton label="‹" onPress={() => setIndex((i) => (i + errors().length - 1) % errors().length)} />
-              <OverlayButton label="›" onPress={() => setIndex((i) => (i + 1) % errors().length)} />
+            <Show when={items().length > 1}>
+              <OverlayButton label="‹" onPress={() => setIndex((i) => (i + items().length - 1) % items().length)} />
+              <OverlayButton label="›" onPress={() => setIndex((i) => (i + 1) % items().length)} />
             </Show>
             <View style={{ flex: 1 }} />
-            <OverlayButton testID="devOverlayDismiss" label="Dismiss" onPress={() => setDismissedThrough(Math.max(-1, ...errors().map((e) => e.id)))} />
+            <OverlayButton
+              testID="devOverlayDismiss"
+              label="Dismiss"
+              onPress={() => {
+                setDismissedThrough(Math.max(-1, ...entries().map((e) => e.id)));
+                setOpen(false);
+              }}
+            />
             <OverlayButton testID="devOverlayReload" label="Reload" onPress={reload} />
           </View>
         </View>
@@ -96,16 +137,30 @@ function OverlayButton(props: { label: string; testID?: string; onPress: () => v
   );
 }
 
-const KIND_TITLE: Record<DevError["kind"], string> = {
+type Kind = DevError["kind"] | "advisory";
+const KIND_TITLE: Record<Kind, string> = {
   compile: "Compile error",
   runtime: "Uncaught error",
   render: "Render error",
+  warning: "Warning",
+  advisory: "Advisory",
 };
-const KIND_COLOR: Record<DevError["kind"], string> = {
+const KIND_COLOR: Record<Kind, string> = {
   compile: "#9b2c2c",
   runtime: "#c53030",
   render: "#c05621",
+  warning: "#b7791f",
+  advisory: "#2b6cb0",
 };
+
+/** A warning's component path, where it's written, and its docs. */
+function whereText(warning: DevError | undefined): string {
+  const lines: string[] = [];
+  if (warning?.ownerPath?.length) lines.push(`in ${warning.ownerPath.join(" › ")}`);
+  if (warning?.loc) lines.push(`at ${warning.loc}`);
+  if (warning?.url) lines.push(warning.url);
+  return lines.join("\n");
+}
 
 /**
  * The stack: symbolicated frames once Metro has mapped them (the app's own, or every frame), else

@@ -43,4 +43,4 @@ export { addIdleCheck, addTestProbe, type TestDiagnostic, type TestNode } from "
 export { registerApp } from "./surface";
 export { setSurfaceWrapper } from "./wrapper";
 export { devErrors, subscribeDevErrors, clearDevErrors, setDevOverlay, setSymbolicator, type DevError, type StackFrame, type CodeFrame, type Symbolicator } from "./dev-errors";
-export { devWarn, diagnosticUrl, installDiagnostics, isHandler, resetDevWarnings, type DevWarnOptions, type SolidNativeCode } from "./diagnostics";
+export { devWarn, diagnosticUrl, installDiagnostics, isHandler, muteDevWarnings, resetDevWarnings, type DevWarnOptions, type SolidNativeCode } from "./diagnostics";

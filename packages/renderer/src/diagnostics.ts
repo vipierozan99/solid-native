@@ -68,7 +68,7 @@ const linked = new Set<string>();
  * a code, a link to its docs.
  */
 export function devWarn(code: SolidNativeCode, message: string, options: DevWarnOptions = {}): DiagnosticEvent | undefined {
-  if (!dev) return undefined;
+  if (!dev || muted.has(code)) return undefined;
   const once = options.key === undefined ? code : `${code}\0${options.key}`;
   if (warned.has(once)) return undefined;
   warned.add(once);
@@ -119,6 +119,18 @@ function describe(value: unknown): string {
 }
 
 /** @internal Tests: warn again for what was warned. */
+/** Codes `devWarn` drops, for checks whose input the environment makes up. */
+const muted = new Set<SolidNativeCode>();
+
+/**
+ * @internal Mutes these codes, and unmutes the rest. @vipierozan99/solid-native-testing mutes
+ * `SN_SMALL_TOUCH_TARGET` when the fake native side reports made-up sizes.
+ */
+export function muteDevWarnings(codes: readonly SolidNativeCode[]): void {
+  muted.clear();
+  for (const code of codes) muted.add(code);
+}
+
 export function resetDevWarnings(): void {
   warned.clear();
   linked.clear();

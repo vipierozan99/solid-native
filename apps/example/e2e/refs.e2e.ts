@@ -2,7 +2,8 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { App } from "./driver/app";
 
 // Refs on the UI thread (RefsDemo.tsx, docs/animated.md "Refs"): scrollTo and measure from a tap
-// gesture's worklet, and a list's offset as a UI value (createScrollOffset), mirrored to a text.
+// gesture's worklet, and a list's offset as a UI value (createScrollOffset), mirrored to a text
+// and read synchronously from a Pressable's onPress (readOnUI).
 
 let app: App;
 
@@ -40,4 +41,25 @@ test("a worklet measures a view with measure", async () => {
   const [x, y] = box.rect!;
   const measured = await app.waitFor("refs-measured", (n) => n.text !== "not measured");
   expect(measured.text).toBe(`80x40 at ${Math.round(x)},${Math.round(y)}`);
+});
+
+test("JS reads the offset synchronously with readOnUI", async () => {
+  await app.open("refs");
+  await app.tap("refs-read");
+  expect((await app.waitFor("refs-read-value", (n) => n.text !== "not read")).text).toBe("read 0");
+  const list = await app.query("refs-list");
+  const [x, y, w, h] = list.rect!;
+  await app.swipe(x + w / 2, y + h * 0.8, 0, -200, 600);
+  const shown = await app.waitFor("refs-offset", (n) => n.text !== "offset 0");
+  // Settled: the mirrored offset stops changing.
+  let last = shown.text;
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 300));
+    const now = (await app.query("refs-offset")).text;
+    if (now === last) break;
+    last = now;
+  }
+  await app.tap("refs-read");
+  const read = await app.waitFor("refs-read-value", (n) => n.text !== "read 0");
+  expect(read.text).toBe(`read ${last.split(" ")[1]}`);
 });

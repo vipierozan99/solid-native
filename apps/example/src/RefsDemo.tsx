@@ -1,5 +1,5 @@
-import { For } from "solid-js";
-import { ScrollView, Text, View } from "@solid-native/core";
+import { createSignal, For } from "solid-js";
+import { Pressable, ScrollView, Text, View } from "@solid-native/core";
 import {
   createScrollOffset,
   createUIMemo,
@@ -7,6 +7,7 @@ import {
   createUIValue,
   interpolate,
   measure,
+  readOnUI,
   scrollTo,
   toJS,
 } from "@solid-native/animated";
@@ -18,7 +19,8 @@ const ROW = 60;
 /**
  * Refs on the UI thread (docs/animated.md, "Refs"): a list's offset as a UI value
  * (`createScrollOffset`) fades the bar above it; a tap gesture's worklet scrolls the list
- * (`scrollTo`) and measures a box (`measure`), with no JS between the tap and the result.
+ * (`scrollTo`) and measures a box (`measure`), with no JS between the tap and the result. A
+ * Pressable's `onPress`, on JS, reads the offset synchronously (`readOnUI`).
  * Launch with `--es screen refs`.
  */
 export function RefsDemo() {
@@ -28,6 +30,7 @@ export function RefsDemo() {
   const shownOffset = toJS(createUIMemo(() => Math.round(offset())), 0);
   const measured = createUIValue("not measured");
   const measuredText = toJS(measured, "not measured");
+  const [read, setRead] = createSignal("not read");
 
   const jump = createTapGesture({
     onActivate: () => {
@@ -66,6 +69,16 @@ export function RefsDemo() {
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 8 }}>
         <View testID="refs-box" ref={box} style={{ width: 80, height: 40, backgroundColor: "#e07a5f", borderRadius: 6 }} />
         <Text testID="refs-measured">{measuredText()}</Text>
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 8 }}>
+        <Pressable
+          testID="refs-read"
+          onPress={() => setRead(`read ${Math.round(readOnUI(offset))}`)}
+          style={[styles.button, { minHeight: 48, justifyContent: "center" }]}
+        >
+          <Text style={styles.buttonLabel}>Read offset</Text>
+        </Pressable>
+        <Text testID="refs-read-value">{read()}</Text>
       </View>
       <ScrollView testID="refs-list" ref={list} style={{ flex: 1 }}>
         <For each={Array.from({ length: 40 }, (_, i) => i)}>

@@ -3,8 +3,8 @@
 A native layer for Solid 2.0 on React Native's bridgeless architecture (Fabric, JSI), RN 0.88.1.
 Solid renders through Fabric with no React in the app.
 
-**Status:** Android only, checked on the emulator. iOS has never been built. Version 0.0.1 of
-the packages is ready for npm under `@vipierozan99/solid-native-*`, with
+**Status:** Android only, checked on the emulator. iOS has never been built. Version 0.0.1 is
+on npm as `@vipierozan99/solid-native-*`, with
 `pnpm create @vipierozan99/solid-native <dir>` for a new app (docs/dx.md, "New app"). docs/parity.md has where each feature stands against React Native + Expo, and what to do
 next.
 

@@ -35,7 +35,7 @@ debug and release). **iOS has never been built.** Read every "Same" below as "Sa
 | Native modules and Expo | Expo's tooling and imperative modules work. Native views go through `nativeComponent` and `requireNativeView`. React wrappers can't be used; SVG has a Solid one. |
 | Dev tools | Fast refresh, error overlay, DevTools' JS tabs and an Elements tab. No Solid component tree. |
 | Testing | Apps get unit tests (`@vipierozan99/solid-native-testing`: a Vitest plugin and a Testing Library API). The repo also runs emulator scenario tests. |
-| Shipping | 0.0.1 packed for npm, not yet published. Store builds, OTA updates, EAS, dev client and a physical device are untried. |
+| Shipping | 0.0.1 on npm. Store builds, OTA updates, EAS, dev client and a physical device are untried. |
 
 ## Platform and runtime
 
@@ -222,7 +222,7 @@ docs/dx.md and docs/devtools.md have the details.
 | DevTools: Elements tab, element inspector | Ahead | A live native view tree with editable styles. RN has none. | |
 | Component tree and props (React DevTools) | Missing | A Solid tree with signals is planned (devtools.md, "Plan"). | L |
 | Performance and Memory tabs | Unchecked | | S |
-| New app (`create-expo-app`) | Partial | `pnpm create @vipierozan99/solid-native` copies a template whose packages come from npm (from a checkout, packed into `vendor/`); `--expo` makes it on Expo's tooling, with prebuild in place of `android/` (dx.md, "New app", "Expo"). Checked from a packed CLI: install, tests, bundle and a Gradle build. | M |
+| New app (`create-expo-app`) | Partial | `pnpm create @vipierozan99/solid-native` copies a template whose packages come from npm (from a checkout, packed into `vendor/`); `--expo` makes it on Expo's tooling, with prebuild in place of `android/` (dx.md, "New app", "Expo"). A todo app was made with it from npm and run on the emulator; what it hit is in TODO.md. | S |
 | TypeScript | Same | | |
 
 ## Testing
@@ -237,7 +237,7 @@ docs/dx.md and docs/devtools.md have the details.
 
 | Feature | Status | Effort |
 |---|---|---|
-| Packages on npm | Partial: 0.0.1 packed and checked, not yet published | S |
+| Packages on npm (0.0.1, `@vipierozan99/solid-native-*`) | Same | |
 | Release builds (Gradle, R8, Hermes bytecode) | Same | |
 | Play Store and App Store builds, EAS Build | Unchecked | M |
 | OTA updates (EAS Update, CodePush successors) | Unchecked | M |
@@ -248,8 +248,9 @@ In priority order.
 
 1. **iOS** (L). Half the users, and Expo's DX assumes it. It is the main risk: the binding, the
    scheduler, the UI graph and the transitions were made on Android only.
-2. **npm packages** (S). 0.0.1 is ready under `@vipierozan99/solid-native-*` and
-   `@vipierozan99/create-solid-native`; publishing it is left.
+2. **Dogfooding fixes** (S to M). 0.0.1 is on npm; TODO.md lists what a todo app built on it
+   hit: the test harness (presses that unmount, hidden List rows in queries), `autoFocus`,
+   a dropped tap after List re-binds rows, and the release steps.
 3. **Navigation breadth**. Header views and the drawer are done; a file-based layer (L) is left.
    Shared transitions across screens are done (docs/transitions.md, decisions 28 to 31);
    Android predictive back can't scrub them until react-native-screens supports it.

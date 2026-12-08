@@ -1,8 +1,12 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack, type Accessor } from "solid-js";
-import { afterCommit, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
+import { createEffect, createMemo, createSignal, For, getOwner, onCleanup, Show, untrack, type Accessor } from "solid-js";
+import { afterCommit, devWarn, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
+import Dimensions from "react-native/Libraries/Utilities/Dimensions";
 import type { NativeGesture } from "@solid-native/gestures";
 import { ScrollView, View, type Style } from "./index";
 import type { KeyboardShouldPersistTaps } from "./keyboard-taps";
+
+declare const __DEV__: boolean | undefined;
+const dev = typeof __DEV__ !== "undefined" && __DEV__;
 
 /** An item in `onViewableItemsChanged`, as FlatList's. */
 export interface ViewToken<T> {
@@ -137,6 +141,24 @@ export function List<T>(props: ListProps<T>): JSX.Element {
   const flip = inverted ? { transform: [horizontal ? { scaleX: -1 } : { scaleY: -1 }] } : null;
 
   const [viewport, setViewport] = createSignal(0);
+  // Layout events have no owner: the warning below points here.
+  const owner = getOwner();
+  /**
+   * Dev: a list much bigger than the screen isn't limited in size (it grew to its rows, inside a
+   * ScrollView that scrolls the same way, or a parent sized by its content), so every row is in
+   * its "visible part": it renders them all and recycles none.
+   */
+  const checkVirtualized = (length: number) => {
+    const window = Dimensions.get("window");
+    const screen = horizontal ? window.width : window.height;
+    if (length <= screen * 1.5) return;
+    devWarn(
+      "SN_LIST_NOT_VIRTUALIZED",
+      `A list is ${Math.round(length)} dp ${horizontal ? "wide" : "tall"}, more than the screen (${Math.round(screen)}): its size isn't limited, so it renders every row and recycles none. ` +
+        `It's usually inside a ScrollView that scrolls the same way, or in a parent sized by its content. Give it a size (flex: 1 in a parent that has one), and put what scrolled with it in its header and footer.`,
+      { subject: owner },
+    );
+  };
   const [scrollPos, setScrollPos] = createSignal(0);
   /** The header's size: where the rows start in the content. */
   const [base, setBase] = createSignal(0);
@@ -438,7 +460,10 @@ export function List<T>(props: ListProps<T>): JSX.Element {
       style={sticky ? { flex: 1 } : flip ? [props.style, flip] : props.style}
       contentContainerStyle={props.contentContainerStyle}
       ref={(node: { dispatchCommand(name: string, args: unknown[]): void }) => (scroller = node)}
-      onLayout={(event: NativeSyntheticEvent) => setViewport(size(event))}
+      onLayout={(event: NativeSyntheticEvent) => {
+        setViewport(size(event));
+        if (dev) checkVirtualized(size(event));
+      }}
       onScroll={onScroll}
     >
       <Show when={props.header}>

@@ -175,6 +175,17 @@ UI thread instead: `createUIMemo`, `withTiming`, `withSpring`, or an `onScrollUI
 `@solid-native/animated` (docs/animated.md). A JS animation can be what you want (it's simple,
 and short ones are fine), so this is a note, not a warning: it isn't printed to the console.
 
+### SN_LIST_NOT_VIRTUALIZED
+
+A `List` (or `SectionList`) laid out at more than one and a half screens along its scroll axis.
+A list renders the rows in and near its visible part; a list that big wasn't given a size, so
+it grew to hold its rows, and every row is in its "visible part": all are rendered, none
+recycled. It looks right, and gets slow as the list grows. It's usually inside a `ScrollView`
+that scrolls the same way, or in a parent sized by its content. Give the list a size
+(`flex: 1` in a parent that has one), and move what scrolled around it into its `header` and
+`footer`. A ScrollView inside another (nested scrolling) is fine: only a list needs a size of
+its own.
+
 ## Not checked
 
 **Props a native view doesn't have.** Fabric drops a prop no view reads, so a typo in one does

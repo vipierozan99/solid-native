@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSignal, untrack } from "solid-js";
-import { render } from "@solid-native/renderer";
+import { createSignal, OBSERVE, untrack } from "solid-js";
+import { render, resetDevWarnings } from "@solid-native/renderer";
 import { FakeFabric, nextCommit, type FakeNode } from "@solid-native/renderer/testing";
 import { List, SectionList, Text, View, type ListHandle, type ViewToken } from "@solid-native/core";
 
@@ -463,6 +463,34 @@ describe("SectionList", () => {
     const overlay = fabric.findAll(ROOT, (n) => n.props.position === "absolute")[0]!;
     expect(JSON.stringify(fabric.toJSON(ROOT))).toContain("sticky:B");
     expect(overlay.props.display).toBe("flex");
+  });
+});
+
+describe("List diagnostics", () => {
+  it("warns when it's much bigger than the screen: it renders every row", async () => {
+    resetDevWarnings();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      function Feed() {
+        return (
+          <List testID="list" each={items(100)} estimatedItemHeight={40}>
+            {(item) => <Row item={item} />}
+          </List>
+        );
+      }
+      await mount(() => <Feed />);
+      const capture = OBSERVE!.diagnostics.capture();
+      // The test window is 800 tall: a 700 list is limited, a 4000 one grew to its rows.
+      await layout(700);
+      expect(capture.events).toEqual([]);
+      await layout(4000);
+      const events = capture.stop();
+      expect(events).toMatchObject([{ code: "SN_LIST_NOT_VIRTUALIZED" }]);
+      expect(events[0]!.message).toContain("A list is 4000 dp tall, more than the screen (800)");
+      expect(events[0]!.ownerPath).toContain("<Feed>");
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 

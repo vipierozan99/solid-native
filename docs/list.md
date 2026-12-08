@@ -82,6 +82,14 @@ With `itemType`, a row is only recycled into rows of its own kind, and sizes are
 kind. `children` is then called once per row with an item of that kind: it can read the kind
 once, untracked (`untrack(item)`), and build that kind's views. That's what SectionList does.
 
+## Give it a size
+
+The list renders the rows within its own size, so it needs one: `flex: 1` in a parent that has
+a size, or a fixed height. Inside a `ScrollView` that scrolls the same way it has none: it grows
+to hold every row, and renders them all. Put what should scroll with the list in its `header`
+and `footer` instead. Dev warns when a list is laid out at more than one and a half screens
+(`SN_LIST_NOT_VIRTUALIZED`, docs/diagnostics.md).
+
 ## How it works
 
 The list is a `ScrollView` whose content is a top spacer, the rendered rows, and a bottom

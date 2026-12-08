@@ -171,14 +171,15 @@ const SPRING: SpringConfig = {
 export function Drawer<R extends DrawerRoutes>(
   props: DrawerProps<R>,
 ): JSX.Element {
-  const definitions = props.screens as Record<
+  // Read once, at creation: untracked, so reactive props (a spread's) don't warn about it.
+  const definitions = untrack(() => props.screens) as Record<
     string,
     DrawerScreenDefinition<any>
   >;
   const names = Object.keys(definitions);
   if (names.length === 0)
     throw new Error("<Drawer>: `screens` needs a screen.");
-  const first = props.initial ?? names[0]!;
+  const first = untrack(() => props.initial) ?? names[0]!;
   if (!definitions[first])
     throw new Error(`<Drawer>: no screen named "${first}".`);
 

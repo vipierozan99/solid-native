@@ -207,7 +207,8 @@ export type InitialRoute<R extends Routes> = (keyof R & string) | { name: keyof 
 let nextKey = 0;
 
 export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
-  const screens = props.screens as Record<string, ScreenDefinition<unknown>>;
+  // Read once, at creation: untracked, so reactive props (a spread's) don't warn about it.
+  const screens = untrack(() => props.screens) as Record<string, ScreenDefinition<unknown>>;
   const entry = (name: string, params: unknown): Entry => {
     const definition = screens[name];
     if (!definition) throw new Error(`<Stack>: no screen named "${name}".`);
@@ -227,7 +228,8 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
       setInstant,
     };
   };
-  const initial = (Array.isArray(props.initial) ? props.initial : [props.initial]).map((r) => (typeof r === "string" ? { name: r, params: undefined } : r));
+  const initialRoutes = untrack(() => props.initial);
+  const initial = (Array.isArray(initialRoutes) ? initialRoutes : [initialRoutes]).map((r) => (typeof r === "string" ? { name: r, params: undefined } : r));
   if (initial.length === 0) throw new Error("<Stack>: `initial` needs a screen.");
   // Written by a link's effect too (deep links), hence ownedWrite.
   const [entries, setList] = createSignal<Entry[]>(initial.map((r) => entry(r.name, r.params)), { ownedWrite: true });

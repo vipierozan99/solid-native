@@ -1,4 +1,4 @@
-import { useContext } from "solid-js";
+import { createSignal, OBSERVE, useContext } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "@solid-native/renderer";
 import { BackHandler, FakeFabric, type FakeNode } from "@solid-native/renderer/testing";
@@ -279,5 +279,19 @@ describe("nativeComponent", () => {
     expect(node.props).toMatchObject({ blurAmount: 3, overlayColor: 0xff0000ff | 0, flex: 1, onBlurEnd: true });
     fabric.dispatchEvent(node, "topBlurEnd");
     expect(onBlurEnd).toHaveBeenCalledOnce();
+  });
+
+  it("reads its screens and initial route once, without warning when they're reactive props", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const [first] = createSignal<"home" | "detail">("home");
+    const capture = OBSERVE!.diagnostics.capture();
+    await mount(() => (
+      <Stack<AppRoutes>
+        initial={first() === "home" ? "home" : ["home", { name: "detail", params: { id: 1 } }]}
+        screens={{ home: { component: Home }, detail: { component: Detail } }}
+      />
+    ));
+    expect(capture.stop().filter((e) => e.code === "STRICT_READ_UNTRACKED")).toEqual([]);
+    expect(fabric.findByTestID(ROOT, "home")).toBeDefined();
   });
 });

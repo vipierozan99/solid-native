@@ -123,10 +123,11 @@ interface TabSelectedEvent {
 }
 
 export function Tabs<R extends TabRoutes>(props: TabsProps<R>): JSX.Element {
-  const definitions = props.screens as Record<string, TabDefinition>;
+  // Read once, at creation: untracked, so reactive props (a spread's) don't warn about it.
+  const definitions = untrack(() => props.screens) as Record<string, TabDefinition>;
   const names = Object.keys(definitions);
   if (names.length === 0) throw new Error("<Tabs>: `screens` needs a tab.");
-  const first = props.initial ?? names[0]!;
+  const first = untrack(() => props.initial) ?? names[0]!;
   if (!definitions[first]) throw new Error(`<Tabs>: no tab named "${first}".`);
 
   const tabs: Tab[] = names.map((name) => {

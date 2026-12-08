@@ -1,4 +1,4 @@
-import { createSignal, flush } from "solid-js";
+import { createSignal, flush, OBSERVE } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "@solid-native/renderer";
 import { FakeFabric, nextCommit, type FakeNode } from "@solid-native/renderer/testing";
@@ -513,5 +513,16 @@ describe("markup", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("reads a shape's ref once, without warning when its props are a spread", async () => {
+    const [color] = createSignal("red");
+    const capture = OBSERVE!.diagnostics.capture();
+    await mount(() => (
+      <Svg width={10} height={10} fill={color()}>
+        <Circle cx={5} cy={5} r={4} />
+      </Svg>
+    ));
+    expect(capture.stop().filter((e) => e.code === "STRICT_READ_UNTRACKED")).toEqual([]);
   });
 });

@@ -5,7 +5,7 @@ import type { Skia as SkiaApiType, SkImage, SkRect } from "@shopify/react-native
 import { createUIEffect, createUIValue, runOnUISync, type UIValue } from "@solid-native/animated";
 import type { ViewProps } from "@solid-native/core";
 import { createElement, effect, setProp, type HostNode, type JSX } from "@solid-native/renderer";
-import { children as resolveChildren } from "solid-js";
+import { children as resolveChildren, untrack } from "solid-js";
 import { Scene, type SceneNode } from "./scene";
 
 /** Skia's JSI view registry (react-native-skia's `ISkiaViewApi`), as this package uses it. */
@@ -92,13 +92,15 @@ export function Canvas(props: CanvasProps): JSX.Element {
     ({ scene, nodes }: { scene: Scene; nodes: SceneNode[] }) => record(nativeId, scene, nodes, live),
   );
 
-  if (props.ref) {
+  // Read once, as a ref is: untracked, or a spread's props (a merge) warn about the read.
+  const setRef = untrack(() => props.ref);
+  if (setRef) {
     const canvas: CanvasRef = {
       makeImageSnapshot: (rect) => views().makeImageSnapshot(nativeId, rect),
       redraw: () => views().requestRedraw(nativeId),
       node: node as HostNode,
     };
-    props.ref(canvas);
+    setRef(canvas);
   }
   return node as unknown as JSX.Element;
 }

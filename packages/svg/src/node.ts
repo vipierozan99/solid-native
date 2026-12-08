@@ -1,3 +1,4 @@
+import { untrack } from "solid-js";
 import { createElement, effect, insert, ref, registerViewProps, setProp, type HostNode, type JSX } from "@solid-native/renderer";
 import type { Props } from "./extract";
 import { createPress, type PressProps } from "./press";
@@ -52,6 +53,8 @@ export function svgNode(
     if (prev) for (const key in prev) if (!(key in next) && prev[key] !== undefined) setProp(node, key, undefined, prev[key]);
   });
   if (children) insert(node, children);
-  if (props.ref) ref(() => props.ref!, node);
+  // Read once, as a ref is: untracked, or a spread's props (a merge) warn about the read.
+  const setRef = untrack(() => props.ref);
+  if (setRef) ref(() => setRef, node);
   return node as unknown as JSX.Element;
 }

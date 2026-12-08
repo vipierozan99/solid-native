@@ -24,7 +24,7 @@ debug and release). **iOS has never been built.** Read every "Same" below as "Sa
 |---|---|
 | Platform | Android only. iOS is the biggest gap and the riskiest one. |
 | Rendering | Fabric, through our own renderer. Even with React or faster (benchmark.md). |
-| Core components | The common ones exist. The long tail is missing: ImageBackground. |
+| Core components | The common ones exist, ImageBackground included. |
 | Imperative APIs | RN's own (`Alert`, `Linking`, `Share`, `AppState`, …) from core, checked on device. The environment (`windowDimensions()`, `colorScheme()`, `fontScale()`) is signals. |
 | Styling | RN's keys, types and CSS-like strings (shadows, filters, gradients), `StyleSheet`, `PlatformColor`. |
 | Touch and gestures | One gesture system (RNGH) for everything, by design. Pressable has focus but no ripple or hover. |
@@ -65,8 +65,8 @@ docs/components.md has the details.
 |---|---|---|---|
 | `View`, `Text`, nested text | Same | Nested `<Text>` becomes a virtual span, as in RN. | |
 | `ScrollView` | Same | With `keyboardShouldPersistTaps` and `keyboardDismissMode` (gestures.md). `scrollTo` via `ref`. | |
-| `Image` | Partial | Sources, resize modes, events. No `getSize`, `prefetch`, or `queryCache`. | S |
-| `ImageBackground` | Missing | A `View` plus an absolute `Image` covers it. | S |
+| `Image` | Same | Sources, resize modes, events. RN's statics on `Image`: `getSize`, `getSizeWithHeaders`, `prefetch`, `abortPrefetch`, `queryCache`, `resolveAssetSource` (Android's image loader; iOS has its own module, `NativeImageLoaderIOS`, whose `getSize` resolves to `[width, height]`: not built). | |
+| `ImageBackground` | Same | RN's: `style` on the view, the rest on the image, `imageStyle`, `imageRef`. | |
 | `TextInput` | Different | See "Text input" below. | |
 | `Pressable` | Partial | Press, long press, in and out, `hitSlop`, focus, blur, keyboard press. No `android_ripple`, no hover (`onHoverIn`/`Out`). | M |
 | `TouchableOpacity`, `TouchableHighlight`, `TouchableWithoutFeedback`, `TouchableNativeFeedback` | Not planned | RN's docs point new code to `Pressable`, which covers them with a style function. |

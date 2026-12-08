@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { App } from "./driver/app";
 import { hex } from "./driver/image";
 
-// RN's Button in core (ComponentsDemo.tsx), and @solid-native/bottom-sheet
+// RN's Button, ImageBackground and Image's statics in core (ComponentsDemo.tsx), and @solid-native/bottom-sheet
 // (SheetDemo.tsx, docs/bottom-sheet.md).
 
 let app: App;
@@ -24,6 +24,33 @@ test("Button presses", async () => {
     await app.tap(id);
     expect((await app.query("events")).text.startsWith(event)).toBe(true);
   }
+});
+
+test("ImageBackground: the image fills the view, under its children", async () => {
+  await app.open("components");
+  await app.reveal("imageInfo");
+  const image = await app.query("imageBackground");
+  const text = await app.query("overImage");
+  expect(image.name).toBe("RCTImageView");
+  const [x, y, w, h] = image.rect!;
+  expect(w).toBeGreaterThan(200);
+  expect(h).toBeCloseTo(80, 0);
+  // The text is centered in it, and drawn over it: the image's orange (the asset, repeated)
+  // beside the text, white in the text.
+  const [tx, ty, tw, th] = text.rect!;
+  expect(tx + tw / 2).toBeCloseTo(x + w / 2, 0);
+  expect(ty + th / 2).toBeCloseTo(y + h / 2, 0);
+  const shot = await app.snapshot("imageBackground");
+  expect(shot.count(hex("#dd6b20"), 6) / (shot.width * shot.height)).toBeGreaterThan(0.6);
+  expect(shot.count(hex("#ffffff"), 40)).toBeGreaterThan(50);
+});
+
+test("Image.getSize, prefetch and queryCache, on the image loader", async () => {
+  await app.open("components");
+  await app.reveal("measureImage");
+  await app.tap("measureImage");
+  const info = await app.waitFor("imageInfo", (n) => n.text !== "Not measured");
+  expect(info.text).toMatch(/^32x32, prefetched true, cache (memory|disk|disk\/memory)$/);
 });
 
 const state = async () => (await app.query("sheetState")).text;

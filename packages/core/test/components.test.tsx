@@ -5,6 +5,7 @@ import { DeviceEventEmitter, FakeFabric, nextCommit, statusBarCalls } from "@sol
 import {
   ActivityIndicator,
   Image,
+  ImageBackground,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
@@ -19,6 +20,7 @@ import {
   TextInput,
   View,
 } from "@solid-native/core";
+import { setImageLoader } from "../src/image";
 
 const ROOT = 41;
 let fabric: FakeFabric;
@@ -113,6 +115,86 @@ describe("Image", () => {
     await mount(() => <Image testID="img" src="https://x/b.png" onLoad={(event) => loaded.push(event.nativeEvent.source)} />);
     fabric.dispatchEvent(fabric.findByTestID(ROOT, "img"), "topLoad", { source: { uri: "https://x/b.png", width: 1, height: 2 } });
     expect(loaded).toEqual([{ uri: "https://x/b.png", width: 1, height: 2 }]);
+  });
+});
+
+describe("ImageBackground", () => {
+  it("puts the image behind the children, filling the view, with the view's size and imageStyle", async () => {
+    const [width, setWidth] = createSignal(200);
+    let image: unknown;
+    let view: unknown;
+    await mount(() => (
+      <ImageBackground
+        testID="bg"
+        ref={(node: unknown) => (view = node)}
+        imageRef={(node) => (image = node)}
+        source={{ uri: "https://x/bg.png" }}
+        resizeMode="contain"
+        style={{ width: width(), height: 100, padding: 8 }}
+        imageStyle={{ borderRadius: 4 }}
+      >
+        <Text testID="over">Over</Text>
+      </ImageBackground>
+    ));
+    const img = fabric.findByTestID(ROOT, "bg");
+    expect(img.viewName).toBe("RCTImageView");
+    expect(img.props).toMatchObject({ source: [{ uri: "https://x/bg.png" }], resizeMode: "contain", position: "absolute", left: 0, top: 0, right: 0, bottom: 0, width: 200, height: 100, borderRadius: 4 });
+    expect(img.props.padding).toBeUndefined();
+    const outer = byView("RCTView").find((v) => v.children.some((c) => c.tag === img.tag))!;
+    expect(outer.viewName).toBe("RCTView");
+    expect(outer.props).toMatchObject({ width: 200, height: 100, padding: 8 });
+    // The image first, so the children draw over it.
+    expect(outer.children.map((c) => c.viewName)).toEqual(["RCTImageView", "RCTText"]);
+    expect(image).toBeDefined();
+    expect(view).toBeDefined();
+    expect(image).not.toBe(view);
+    setWidth(300);
+    await nextCommit();
+    expect(fabric.findByTestID(ROOT, "bg").props.width).toBe(300);
+  });
+});
+
+describe("ImageBackground without refs", () => {
+  it("renders", async () => {
+    await mount(() => <ImageBackground testID="plain" source={7} style={{ height: 40 }} />);
+    expect(fabric.findByTestID(ROOT, "plain").props).toMatchObject({ height: 40, position: "absolute" });
+  });
+});
+
+describe("Image statics", () => {
+  afterEach(() => setImageLoader(undefined));
+
+  it("getSize, prefetch, abortPrefetch and queryCache go to RN's image loader, as RN's do", async () => {
+    const calls: unknown[][] = [];
+    setImageLoader({
+      getSize: async (uri) => (calls.push(["getSize", uri]), { width: 640, height: 480 }),
+      getSizeWithHeaders: async (uri, headers) => (calls.push(["getSizeWithHeaders", uri, headers]), { width: 1, height: 2 }),
+      prefetchImage: async (uri, id) => (calls.push(["prefetchImage", uri, id]), true),
+      abortRequest: (id) => void calls.push(["abortRequest", id]),
+      queryCache: async (uris) => (calls.push(["queryCache", uris]), { [uris[0]!]: "disk" as const }),
+    });
+    expect(await Image.getSize("https://x/a.png")).toEqual({ width: 640, height: 480 });
+    const sized = await new Promise((resolve) => Image.getSize("https://x/a.png", (w, h) => resolve([w, h])));
+    expect(sized).toEqual([640, 480]);
+    expect(await Image.getSizeWithHeaders("https://x/b.png", { A: "1" })).toEqual({ width: 1, height: 2 });
+    let id = 0;
+    expect(await Image.prefetch("https://x/c.png", (requestId) => (id = requestId))).toBe(true);
+    Image.abortPrefetch(id);
+    expect(await Image.queryCache(["https://x/c.png"])).toEqual({ "https://x/c.png": "disk" });
+    expect(calls).toEqual([
+      ["getSize", "https://x/a.png"],
+      ["getSize", "https://x/a.png"],
+      ["getSizeWithHeaders", "https://x/b.png", { A: "1" }],
+      ["prefetchImage", "https://x/c.png", id],
+      ["abortRequest", id],
+      ["queryCache", ["https://x/c.png"]],
+    ]);
+  });
+
+  it("getSize's callback form calls failure when it fails", async () => {
+    setImageLoader({ getSize: () => Promise.reject(new Error("404")) } as never);
+    const error = await new Promise((resolve) => Image.getSize("https://x/missing.png", () => {}, resolve));
+    expect(String(error)).toContain("404");
   });
 });
 

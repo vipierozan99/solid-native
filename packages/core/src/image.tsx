@@ -58,9 +58,12 @@ const dev = typeof __DEV__ !== "undefined" && __DEV__;
  * RN's `Image` (`RCTImageView`: Fresco on Android, RCTImageView on iOS). `source` takes what
  * RN's does: an asset from `require`, a `{ uri }` (with `headers`), or several sizes. A single
  * source's `width` and `height` size the view unless `style` does. Load events fire only when
- * a handler is set, as in RN. No children: put content over it with absolute positioning.
+ * a handler is set, as in RN. No children: `ImageBackground` puts content over an image. RN's
+ * statics are on it: `Image.getSize`, `prefetch`, `queryCache`, … (Android).
  */
-export function Image(props: ImageProps): JSX.Element {
+export const Image = ImageComponent as typeof ImageComponent & ImageStatics;
+
+function ImageComponent(props: ImageProps): JSX.Element {
   const node = createElement("RCTImageView");
   // Layout events have no owner: a warning about this image points here.
   const owner = getOwner();
@@ -150,4 +153,90 @@ function styleValue(style: Style, key: string): unknown {
     return undefined;
   }
   return (style as Record<string, unknown>)[key];
+}
+
+/** RN's image loader module on Android (`ImageLoader`), as `Image`'s functions use it. */
+interface ImageLoader {
+  getSize(uri: string): Promise<{ width: number; height: number }>;
+  getSizeWithHeaders(uri: string, headers: Record<string, string>): Promise<{ width: number; height: number }>;
+  prefetchImage(uri: string, requestId: number): Promise<boolean>;
+  abortRequest(requestId: number): void;
+  queryCache(uris: string[]): Promise<Record<string, "memory" | "disk" | "disk/memory">>;
+}
+
+declare const require: (id: string) => { default: unknown };
+let imageLoader: ImageLoader | undefined;
+
+// Loaded on first use, as RN's modules are (apis.ts). iOS has a different module
+// (NativeImageLoaderIOS, `getSize` resolving to [width, height]): not built (docs/parity.md, `Image`).
+function loader(): ImageLoader {
+  return (imageLoader ??= require("react-native/Libraries/Image/NativeImageLoaderAndroid").default as ImageLoader);
+}
+
+/** @internal Tests: a fake image loader module. */
+export function setImageLoader(next: ImageLoader | undefined): void {
+  imageLoader = next;
+}
+
+type SizeCallback = (width: number, height: number) => void;
+
+function sized(uri: string, promise: Promise<{ width: number; height: number }>, success?: SizeCallback, failure?: (error: unknown) => void): Promise<{ width: number; height: number }> | void {
+  if (typeof success !== "function") return promise;
+  promise.then(({ width, height }) => success(width, height)).catch(failure ?? (() => console.warn(`Failed to get size for image: ${uri}`)));
+}
+
+let nextRequestId = 1;
+
+/**
+ * An image's size in pixels before showing it: a promise, or RN's older callback form. Fetches
+ * the image (into the cache) if it isn't cached.
+ */
+function getSize(uri: string): Promise<{ width: number; height: number }>;
+function getSize(uri: string, success: SizeCallback, failure?: (error: unknown) => void): void;
+function getSize(uri: string, success?: SizeCallback, failure?: (error: unknown) => void) {
+  return sized(uri, loader().getSize(uri), success, failure);
+}
+
+/** `getSize`, with headers for the request. */
+function getSizeWithHeaders(uri: string, headers: Record<string, string>): Promise<{ width: number; height: number }>;
+function getSizeWithHeaders(uri: string, headers: Record<string, string>, success: SizeCallback, failure?: (error: unknown) => void): void;
+function getSizeWithHeaders(uri: string, headers: Record<string, string>, success?: SizeCallback, failure?: (error: unknown) => void) {
+  return sized(uri, loader().getSizeWithHeaders(uri, headers), success, failure);
+}
+
+/**
+ * Downloads an image into the cache, so an `Image` with it shows at once. `callback` gets the
+ * request's id at once, for `abortPrefetch`. Resolves to whether it was fetched.
+ */
+function prefetch(uri: string, callback?: (requestId: number) => void): Promise<boolean> {
+  const requestId = nextRequestId++;
+  callback?.(requestId);
+  return loader().prefetchImage(uri, requestId);
+}
+
+/** Cancels a `prefetch` by the id its callback got. */
+function abortPrefetch(requestId: number): void {
+  loader().abortRequest(requestId);
+}
+
+/** Which of `uris` are cached, and where: `memory`, `disk` or `disk/memory`. Uncached ones are left out. */
+function queryCache(uris: string[]): Promise<Record<string, "memory" | "disk" | "disk/memory">> {
+  return loader().queryCache(uris);
+}
+
+/** `resolveAssetSource`: an asset id from `require("./a.png")` as a `{ uri, width, height, scale }`. */
+function resolve(source: number | ImageURISource): ImageURISource | null {
+  return resolveAssetSource(source) ?? null;
+}
+
+Object.assign(ImageComponent, { getSize, getSizeWithHeaders, prefetch, abortPrefetch, queryCache, resolveAssetSource: resolve });
+
+/** RN's `Image` statics, on `Image`. */
+export interface ImageStatics {
+  getSize: typeof getSize;
+  getSizeWithHeaders: typeof getSizeWithHeaders;
+  prefetch: typeof prefetch;
+  abortPrefetch: typeof abortPrefetch;
+  queryCache: typeof queryCache;
+  resolveAssetSource: typeof resolve;
 }

@@ -1,7 +1,7 @@
 import { createSignal, onCleanup } from "solid-js";
 import { scheduleOnUI } from "react-native-worklets";
-import { Text, View } from "@solid-native/core";
-import type { HostNode } from "@solid-native/renderer";
+import { Text, View } from "@vipierozan99/solid-native-core";
+import type { HostNode } from "@vipierozan99/solid-native-renderer";
 
 /**
  * M3 spike (docs/animated.md, "How it works" and "Same frame"): a box whose translateX or width is driven from the UI

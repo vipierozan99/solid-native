@@ -29,7 +29,7 @@ require("react-native/Libraries/Core/setUpSegmentFetcher");
 // the activity when no handler takes it. Without it, Back is swallowed. React-free.
 require("react-native/Libraries/Utilities/BackHandler");
 // Modules' top-level code runs outside any owner (./module-scope.ts), with
-// @solid-native/metro-config's module-owner.js.
+// @vipierozan99/solid-native-metro-config's module-owner.js.
 require("./module-scope").installModuleScope();
 if (__DEV__) {
   require("react-native/Libraries/Core/checkNativeVersion");
@@ -37,7 +37,7 @@ if (__DEV__) {
   require("react-native/Libraries/Core/setUpDeveloperTools");
   // Fast refresh: Metro's HMR swaps edited components in place (./refresh.ts).
   require("./refresh").installRefresh();
-  // The Elements tab in RN DevTools: the host tree, for @solid-native/metro-config's inspector handler.
+  // The Elements tab in RN DevTools: the host tree, for @vipierozan99/solid-native-metro-config's inspector handler.
   require("./devtools").installDevtools();
   // End-to-end tests' agent: queries and idle() for the driver (docs/testing.md).
   require("./test-agent").installTestAgent();

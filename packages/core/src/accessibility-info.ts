@@ -1,4 +1,4 @@
-import type { HostNode } from "@solid-native/renderer";
+import type { HostNode } from "@vipierozan99/solid-native-renderer";
 import { createSignal, onCleanup, getOwner, type Accessor } from "solid-js";
 import NativeAccessibilityInfo from "react-native/Libraries/Components/AccessibilityInfo/NativeAccessibilityInfo";
 import RCTDeviceEventEmitter from "react-native/Libraries/EventEmitter/RCTDeviceEventEmitter";

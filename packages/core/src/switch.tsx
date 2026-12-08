@@ -1,7 +1,7 @@
 import { flush, useContext } from "solid-js";
 import Platform from "react-native/Libraries/Utilities/Platform";
-import { createElement, registerViewProps, type HostNode, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
-import { createNativeGesture, GestureDetector, GestureStateManager } from "@solid-native/gestures";
+import { createElement, registerViewProps, type HostNode, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
+import { createNativeGesture, GestureDetector, GestureStateManager } from "@vipierozan99/solid-native-gestures";
 import { forward } from "./forward";
 import { applyProps, type Style, type ViewProps } from "./index";
 import { KeyboardTapsContext } from "./keyboard-taps";

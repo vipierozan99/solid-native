@@ -1,7 +1,7 @@
 import { createContext, createMemo, createRenderEffect, createSignal, For, onCleanup, Show, untrack, useContext, type Accessor } from "solid-js";
 import BackHandler from "react-native/Libraries/Utilities/BackHandler";
-import { nativeComponent, SharedTransitionScopeContext, type SharedTransitionGroup, type Style } from "@solid-native/core";
-import { devWarn, addIdleCheck, type HostNode, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
+import { nativeComponent, SharedTransitionScopeContext, type SharedTransitionGroup, type Style } from "@vipierozan99/solid-native-core";
+import { devWarn, addIdleCheck, type HostNode, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
 import { TabReselectContext } from "./contexts";
 import { LinkContext, matchPath, useLinks, type Link, type LinkingConfig } from "./linking";
 import { Freeze } from "./freeze";

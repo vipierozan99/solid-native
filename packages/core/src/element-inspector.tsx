@@ -1,6 +1,6 @@
 import { createSignal, For, onCleanup, Show, untrack } from "solid-js";
-import type { HostNode, NativeSyntheticEvent } from "@solid-native/renderer";
-import type { DevtoolsApi } from "@solid-native/renderer/devtools";
+import type { HostNode, NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
+import type { DevtoolsApi } from "@vipierozan99/solid-native-renderer/devtools";
 import RCTDeviceEventEmitter from "react-native/Libraries/EventEmitter/RCTDeviceEventEmitter";
 import { Text, View } from "./index";
 import { Pressable } from "./pressable";

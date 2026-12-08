@@ -1,4 +1,4 @@
-# @solid-native/animated's C++ module, SolidUI, for Android. Added to the app's native build by
+# @vipierozan99/solid-native-animated's C++ module, SolidUI, for Android. Added to the app's native build by
 # React Native's autolinking (react-native.config.js), after the codegen library for specs/.
 cmake_minimum_required(VERSION 3.13)
 set(CMAKE_VERBOSE_MAKEFILE on)

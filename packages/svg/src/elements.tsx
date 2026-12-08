@@ -1,6 +1,6 @@
 import { children as resolveChildren, For, Show } from "solid-js";
 import resolveAssetSource from "react-native/Libraries/Image/resolveAssetSource";
-import { devWarn, flattenStyle, processColor, type JSX } from "@solid-native/renderer";
+import { devWarn, flattenStyle, processColor, type JSX } from "@vipierozan99/solid-native-renderer";
 import {
   extractCommon,
   extractFont,

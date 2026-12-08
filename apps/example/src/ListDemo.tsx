@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import { List, Text, View, type ListHandle } from "@solid-native/core";
+import { List, Text, View, type ListHandle } from "@vipierozan99/solid-native-core";
 import { Button, Row, styles, useScreenTop } from "./App";
 
 interface Item {

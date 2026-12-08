@@ -1,5 +1,5 @@
 import { defineConfig } from "vitest/config";
-import { solidNative } from "@solid-native/testing/vitest";
+import { solidNative } from "@vipierozan99/solid-native-testing/vitest";
 
 // Unit tests: `pnpm test`. The plugin compiles JSX as Metro does and fakes the native side.
 // `diagnostics: "fail"`: a test that raises a dev warning fails (`allowDiagnostics` allows one).

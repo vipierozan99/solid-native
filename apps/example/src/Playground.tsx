@@ -1,11 +1,11 @@
 import { createSignal, For, Show } from "solid-js";
-import { Pressable, ScrollView, Text, View } from "@solid-native/core";
-import type { JSX } from "@solid-native/renderer";
+import { Pressable, ScrollView, Text, View } from "@vipierozan99/solid-native-core";
+import type { JSX } from "@vipierozan99/solid-native-renderer";
 import {
   Stack,
   useNavigation,
   type ScreenOptions,
-} from "@solid-native/navigation";
+} from "@vipierozan99/solid-native-navigation";
 import { App, Button, Row, ScreenTop, styles, useScreenTop } from "./App";
 import { ComponentsDemo } from "./ComponentsDemo";
 import { KitDemo } from "./KitDemo";
@@ -52,7 +52,7 @@ export interface Demo {
 /** Every feature's demo, grouped. Each screen can also be launched alone with `--es screen <id>`. */
 export const DEMOS: { group: string; demos: Demo[] }[] = [
   {
-    group: "Core (@solid-native/core)",
+    group: "Core (@vipierozan99/solid-native-core)",
     demos: [
       {
         id: "basics",
@@ -127,7 +127,7 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
     ],
   },
   {
-    group: "Navigation (@solid-native/navigation)",
+    group: "Navigation (@vipierozan99/solid-native-navigation)",
     demos: [
       {
         id: "stack",
@@ -169,7 +169,7 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
     ],
   },
   {
-    group: "UI thread (@solid-native/animated)",
+    group: "UI thread (@vipierozan99/solid-native-animated)",
     demos: [
       {
         id: "animated",
@@ -309,7 +309,7 @@ export function findDemo(id: string | undefined): Demo | undefined {
 type PlaygroundRoutes = { menu: undefined; demo: { id: string } };
 
 /**
- * The example app's home: a native stack (@solid-native/navigation) with the menu of every demo
+ * The example app's home: a native stack (@vipierozan99/solid-native-navigation) with the menu of every demo
  * at the bottom. Each demo is a screen above it, with a native header whose back arrow, like
  * Android's Back, leads to the menu. `initial` (a demo launched with `--es screen <id>`) opens
  * that demo with the menu under it.

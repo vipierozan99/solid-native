@@ -18,16 +18,16 @@ import {
   Text,
   View,
   type Style,
-} from "@solid-native/core";
+} from "@vipierozan99/solid-native-core";
 import {
   createUIMemo,
   createUIValue,
   toJS,
   withSpring,
   type SpringConfig,
-} from "@solid-native/animated";
-import { createPanGesture, GestureDetector } from "@solid-native/gestures";
-import type { JSX, NativeSyntheticEvent } from "@solid-native/renderer";
+} from "@vipierozan99/solid-native-animated";
+import { createPanGesture, GestureDetector } from "@vipierozan99/solid-native-gestures";
+import type { JSX, NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
 import {
   LinkContext,
   matchPath,
@@ -41,7 +41,7 @@ import { createSlot, restorable, routeState, StateSlotContext, useStateSlot, typ
 /**
  * A drawer navigator, as React Navigation's: a panel that slides in from the side over (or
  * pushing) the screens, opened by a swipe from the edge or `useDrawer().open()`. In JS on
- * @solid-native/gestures and @solid-native/animated: the panel follows the finger and springs
+ * @vipierozan99/solid-native-gestures and @vipierozan99/solid-native-animated: the panel follows the finger and springs
  * on the UI thread. Android has a native drawer (`DrawerLayoutAndroid`), iOS doesn't; this one
  * works the same on both (docs/navigation.md, "Drawer").
  */

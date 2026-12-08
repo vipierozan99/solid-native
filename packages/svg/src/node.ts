@@ -1,5 +1,5 @@
 import { untrack } from "solid-js";
-import { createElement, effect, insert, ref, registerViewProps, setProp, type HostNode, type JSX } from "@solid-native/renderer";
+import { createElement, effect, insert, ref, registerViewProps, setProp, type HostNode, type JSX } from "@vipierozan99/solid-native-renderer";
 import type { Props } from "./extract";
 import { createPress, type PressProps } from "./press";
 import { UIMemos, withUIMemos } from "./ui";

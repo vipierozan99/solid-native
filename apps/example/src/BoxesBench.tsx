@@ -1,6 +1,6 @@
 import { For } from "solid-js";
-import { View } from "@solid-native/core";
-import { createUIMemo, createUIValue, Easing, withRepeat, withTiming } from "@solid-native/animated";
+import { View } from "@vipierozan99/solid-native-core";
+import { createUIMemo, createUIValue, Easing, withRepeat, withTiming } from "@vipierozan99/solid-native-animated";
 
 /**
  * The animation benchmark (docs/benchmark.md, "Animations against Reanimated"): `n` boxes, each

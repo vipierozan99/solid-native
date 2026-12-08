@@ -20,7 +20,7 @@ import {
   Vibration,
   View,
   windowDimensions,
-} from "@solid-native/core";
+} from "@vipierozan99/solid-native-core";
 import { Button, styles } from "./App";
 
 /** RN's imperative APIs from core, and the environment as signals (docs/styling.md). */

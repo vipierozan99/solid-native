@@ -14,7 +14,7 @@ function compile(source: string): string {
     babelrc: false,
     configFile: false,
     presets: [[require.resolve("@babel/preset-typescript"), { isTSX: true, allExtensions: true }]],
-    plugins: [sourceNames, [require.resolve("@solidjs/babel-plugin"), { moduleName: "@solid-native/renderer", generate: "universal" }]],
+    plugins: [sourceNames, [require.resolve("@solidjs/babel-plugin"), { moduleName: "@vipierozan99/solid-native-renderer", generate: "universal" }]],
   });
   return result!.code!;
 }

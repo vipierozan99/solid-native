@@ -1,9 +1,9 @@
 import { createSignal, For, Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { render } from "@solid-native/renderer";
-import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
-import { SharedTransitionBoundary, SharedTransitionScopeContext, Text, View } from "@solid-native/core";
-import type { JSX } from "@solid-native/renderer";
+import { render } from "@vipierozan99/solid-native-renderer";
+import { FakeFabric, nextCommit } from "@vipierozan99/solid-native-renderer/testing";
+import { SharedTransitionBoundary, SharedTransitionScopeContext, Text, View } from "@vipierozan99/solid-native-core";
+import type { JSX } from "@vipierozan99/solid-native-renderer";
 import { Easing } from "../src/animations";
 import { createUIValue } from "../src/core";
 import { installTestUIThread, type TestUIThread } from "../src/testing";

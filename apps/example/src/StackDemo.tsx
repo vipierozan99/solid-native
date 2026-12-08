@@ -1,8 +1,8 @@
 import { createSignal, For, onCleanup } from "solid-js";
 // The animated package handles `sharedTransitionTag`: loaded for its prop handlers.
-import "@solid-native/animated";
-import { Pressable, ScrollView, Text, TextInput, View } from "@solid-native/core";
-import { Stack, useNavigation } from "@solid-native/navigation";
+import "@vipierozan99/solid-native-animated";
+import { Pressable, ScrollView, Text, TextInput, View } from "@vipierozan99/solid-native-core";
+import { Stack, useNavigation } from "@vipierozan99/solid-native-navigation";
 import { Button, Row, styles } from "./App";
 
 type Routes = {
@@ -17,7 +17,7 @@ const screen = { ...styles.screen, paddingTop: 16 };
 const MESSAGES = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, from: ["Ada", "Grace", "Linus", "Barbara"][i % 4]!, subject: `Message ${i + 1}` }));
 
 /**
- * A native stack (@solid-native/navigation on react-native-screens): native header, transitions
+ * A native stack (@vipierozan99/solid-native-navigation on react-native-screens): native header, transitions
  * and Back. Each message's avatar has a `sharedTransitionTag`, so it flies between the inbox and
  * the message screen, and to the compose modal (its recipient). `scenario="shared"`
  * (`--es screen stack --es scenario shared`) pushes and pops message 1 from a timer and logs the

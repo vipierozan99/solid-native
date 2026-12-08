@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { App } from "./driver/app";
 import { hex, type Image } from "./driver/image";
 
-// Skia (SkiaDemo.tsx, docs/skia.md): @solid-native/skia draws on react-native-skia's native view,
+// Skia (SkiaDemo.tsx, docs/skia.md): @vipierozan99/solid-native-skia draws on react-native-skia's native view,
 // recorded with its recorder; UI values in props animate the drawing from the UI thread. Checked
 // by the colors drawn.
 

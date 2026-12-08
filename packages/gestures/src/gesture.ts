@@ -1,5 +1,5 @@
 import { createRenderEffect, untrack } from "solid-js";
-import { devWarn, cleanupWithOwner } from "@solid-native/renderer";
+import { devWarn, cleanupWithOwner } from "@vipierozan99/solid-native-renderer";
 import { CALLBACKS, Change, type GestureCallbacks, type Route } from "./events";
 import { nextHandlerTag, schedule } from "./native";
 
@@ -143,7 +143,7 @@ export function createGesture<Begin, Active>(
   });
   if (worklets > 0 && functions > 0) {
     throw new Error(
-      `@solid-native/gestures: a ${kind.name}'s callbacks must all be worklets (UI thread) or all plain functions (JS). Mark every callback "worklet", or none, and call JS from a worklet with scheduleOnRN.`,
+      `@vipierozan99/solid-native-gestures: a ${kind.name}'s callbacks must all be worklets (UI thread) or all plain functions (JS). Mark every callback "worklet", or none, and call JS from a worklet with scheduleOnRN.`,
     );
   }
   const ui = worklets > 0;
@@ -155,9 +155,9 @@ export function createGesture<Begin, Active>(
   );
   cleanupWithOwner(
     () => schedule((module) => module.dropGestureHandler(handlerTag)),
-    "@solid-native/gestures",
+    "@vipierozan99/solid-native-gestures",
     () =>
-      `@solid-native/gestures: a ${kind.name} gesture was made with no owner (after an await, or in an event handler or timer), ` +
+      `@vipierozan99/solid-native-gestures: a ${kind.name} gesture was made with no owner (after an await, or in an event handler or timer), ` +
       `so its native handler is never dropped. Make it while the component is created, or inside a root.`,
   );
 

@@ -1,6 +1,6 @@
 import { For } from "solid-js";
-import { Text, View } from "@solid-native/core";
-import { createPanGesture, GestureDetector } from "@solid-native/gestures";
+import { Text, View } from "@vipierozan99/solid-native-core";
+import { createPanGesture, GestureDetector } from "@vipierozan99/solid-native-gestures";
 import {
   createUIMemo,
   createUIValue,
@@ -12,7 +12,7 @@ import {
   withSequence,
   withSpring,
   withTiming,
-} from "@solid-native/animated";
+} from "@vipierozan99/solid-native-animated";
 import { Button, Row, Section, styles, useScreenTop } from "./App";
 
 const linear = Easing.linear;

@@ -1,7 +1,7 @@
-import type { JSX } from "@solid-native/renderer";
-import { Pressable, ScrollView, Text, View } from "@solid-native/core";
-import { Stack } from "@solid-native/navigation";
-import { Drawer, useDrawer } from "@solid-native/navigation/drawer";
+import type { JSX } from "@vipierozan99/solid-native-renderer";
+import { Pressable, ScrollView, Text, View } from "@vipierozan99/solid-native-core";
+import { Stack } from "@vipierozan99/solid-native-navigation";
+import { Drawer, useDrawer } from "@vipierozan99/solid-native-navigation/drawer";
 import { Button, Row, styles } from "./App";
 
 type Routes = {
@@ -103,7 +103,7 @@ function Page(props: { id: string; text: string }) {
 }
 
 /**
- * A drawer (@solid-native/navigation/drawer) with a native stack in each screen: the stack's
+ * A drawer (@vipierozan99/solid-native-navigation/drawer) with a native stack in each screen: the stack's
  * header has a menu button (`headerLeft`) that opens it. Launch with `--es screen drawer`.
  */
 export function DrawerDemo() {

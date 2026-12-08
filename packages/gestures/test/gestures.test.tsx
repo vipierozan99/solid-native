@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSignal, For } from "solid-js";
-import { createElement, render, spread, type JSX } from "@solid-native/renderer";
-import { FakeFabric } from "@solid-native/renderer/testing";
+import { createElement, render, spread, type JSX } from "@vipierozan99/solid-native-renderer";
+import { FakeFabric } from "@vipierozan99/solid-native-renderer/testing";
 import {
   createLongPressGesture,
   createNativeGesture,
@@ -17,9 +17,9 @@ import {
   TouchEventType,
   VirtualGestureDetector,
   type PanGesture,
-} from "@solid-native/gestures";
-import { FakeGestureHandler } from "@solid-native/gestures/testing";
-import { allowDiagnostics } from "@solid-native/testing";
+} from "@vipierozan99/solid-native-gestures";
+import { FakeGestureHandler } from "@vipierozan99/solid-native-gestures/testing";
+import { allowDiagnostics } from "@vipierozan99/solid-native-testing";
 
 const ROOT = 31;
 let fabric: FakeFabric;
@@ -279,7 +279,7 @@ describe("gestures", () => {
       );
     });
     expect(gh.handler(pan).config.dispatchesReanimatedEvents).toBe(true);
-    // No @solid-native/animated in this test: the UI event props go to the node as they are.
+    // No @vipierozan99/solid-native-animated in this test: the UI event props go to the node as they are.
     const props = gh.detectorOf(pan.handlerTag).props;
     expect(typeof props.onGestureHandlerReanimatedEventUI).not.toBe("undefined");
   });

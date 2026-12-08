@@ -1,9 +1,9 @@
 {
-  "name": "@solid-native/navigation",
+  "name": "@vipierozan99/solid-native-navigation",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "A native stack, native bottom tabs and a drawer for Solid Native, on react-native-screens' native views, with deep links. Needs react-native-screens 4.31 in the app; the drawer (@solid-native/navigation/drawer) needs @solid-native/animated and @solid-native/gestures.",
+  "description": "A native stack, native bottom tabs and a drawer for Solid Native, on react-native-screens' native views, with deep links. Needs react-native-screens 4.31 in the app; the drawer (@vipierozan99/solid-native-navigation/drawer) needs @vipierozan99/solid-native-animated and @vipierozan99/solid-native-gestures.",
   "exports": {
     ".": "./src/index.tsx",
     "./drawer": "./src/drawer.tsx"
@@ -12,24 +12,24 @@
     "src"
   ],
   "peerDependencies": {
-    "@solid-native/animated": "workspace:*",
-    "@solid-native/core": "workspace:*",
-    "@solid-native/gestures": "workspace:*",
-    "@solid-native/renderer": "workspace:*",
+    "@vipierozan99/solid-native-animated": "workspace:*",
+    "@vipierozan99/solid-native-core": "workspace:*",
+    "@vipierozan99/solid-native-gestures": "workspace:*",
+    "@vipierozan99/solid-native-renderer": "workspace:*",
     "solid-js": "^2.0.4"
   },
   "devDependencies": {
-    "@solid-native/animated": "workspace:*",
-    "@solid-native/core": "workspace:*",
-    "@solid-native/gestures": "workspace:*",
-    "@solid-native/renderer": "workspace:*",
+    "@vipierozan99/solid-native-animated": "workspace:*",
+    "@vipierozan99/solid-native-core": "workspace:*",
+    "@vipierozan99/solid-native-gestures": "workspace:*",
+    "@vipierozan99/solid-native-renderer": "workspace:*",
     "solid-js": "2.0.4"
   },
   "peerDependenciesMeta": {
-    "@solid-native/animated": {
+    "@vipierozan99/solid-native-animated": {
       "optional": true
     },
-    "@solid-native/gestures": {
+    "@vipierozan99/solid-native-gestures": {
       "optional": true
     }
   }

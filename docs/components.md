@@ -1,6 +1,6 @@
 # The component kit
 
-What `@solid-native/core` has beyond `View`, `Text`, `Pressable`, `ScrollView`, `TextInput`,
+What `@vipierozan99/solid-native-core` has beyond `View`, `Text`, `Pressable`, `ScrollView`, `TextInput`,
 `List` and `SectionList` (docs/list.md): RN's everyday components, over the native views RN already ships, so they need no
 native code of their own. Each takes RN's props and behaves as RN's does, with the differences
 below. The playground's "Component kit" screen (`--es screen kit`) shows all of them.
@@ -14,7 +14,7 @@ below. The playground's "Component kit" screen (`--es screen kit`) shows all of 
 | `Modal` | `RCTModalHostView` | Content in a window of its own, with its own gesture root; Back calls `onRequestClose`. |
 | `SafeAreaView` | `RNCSafeAreaView` (react-native-safe-area-context) | Pads (or with `mode="margin"`, margins) by the system bars and cutouts it overlaps, natively; `edges` picks which. Needs no provider. |
 | `SafeAreaProvider` | `RNCSafeAreaProvider` (react-native-safe-area-context) | Reports its insets: `safeAreaInsets()` and `safeAreaFrame()` read the nearest one as signals (docs/styling.md, "Safe areas"). |
-| `KeyboardAvoidingView` | `RCTView` | `padding`, `height` or `position` by what the keyboard covers. Below @solid-native/animated's `KeyboardProvider`, it moves with the keyboard frame by frame (docs/animated.md, "Keyboard"). |
+| `KeyboardAvoidingView` | `RCTView` | `padding`, `height` or `position` by what the keyboard covers. Below @vipierozan99/solid-native-animated's `KeyboardProvider`, it moves with the keyboard frame by frame (docs/animated.md, "Keyboard"). |
 | `RefreshControl` | `AndroidSwipeRefreshLayout` / `PullToRefreshView` | For `ScrollView`'s `refreshControl`. |
 | `Button` | `Pressable` over `RCTView` and `Text` | Android's look: an uppercase title on `color`, gray when `disabled`. Dims while pressed where RN's ripples. |
 | `Keyboard` | keyboard events | `addListener`, `dismiss`, `isVisible`, `metrics`. A `ScrollView`'s `keyboardShouldPersistTaps` decides what a tap does while it's up (docs/gestures.md, "Keyboard taps"). |

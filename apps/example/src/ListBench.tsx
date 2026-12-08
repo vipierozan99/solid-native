@@ -1,5 +1,5 @@
 import { createSignal, Show } from "solid-js";
-import { List, Text, View } from "@solid-native/core";
+import { List, Text, View } from "@vipierozan99/solid-native-core";
 
 /**
  * The list benchmark (docs/benchmark.md, "Lists against FlatList"): `n` rows of different

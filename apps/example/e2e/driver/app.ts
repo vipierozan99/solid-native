@@ -1,4 +1,4 @@
-import type { TestDiagnostic, TestNode } from "@solid-native/renderer";
+import type { TestDiagnostic, TestNode } from "@vipierozan99/solid-native-renderer";
 import { Adb } from "./adb";
 import { Cdp, targets } from "./cdp";
 import { decodePng, type Image } from "./image";

@@ -1,4 +1,4 @@
-import type { JSX } from "@solid-native/renderer";
+import type { JSX } from "@vipierozan99/solid-native-renderer";
 import { forward } from "./forward";
 import { Image, type ImageProps } from "./image";
 import { View, type Style } from "./index";

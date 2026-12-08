@@ -40,7 +40,7 @@ const solidCreateComponent = renderer.createComponent as <T>(Comp: (props: T) =>
 /**
  * @internal Solid's `createComponent`; with fast refresh on (./refresh.ts), a component Metro
  * registered renders hot. In dev, compiled JSX passes the tag as written and its location
- * (`@solid-native/babel-preset`'s source-names.cjs), which diagnostics print (docs/diagnostics.md).
+ * (`@vipierozan99/solid-native-babel-preset`'s source-names.cjs), which diagnostics print (docs/diagnostics.md).
  */
 export const createComponent = <T>(Comp: (props: T) => HostNode, props: T, name?: string, loc?: string): HostNode => {
   if (hot.enabled) {

@@ -1,5 +1,5 @@
 import { createContext, createMemo, createSignal, For, isPending, Loading, Show, useContext } from "solid-js";
-import { Pressable, StyleSheet, Text, View, type ViewProps } from "@solid-native/core";
+import { Pressable, StyleSheet, Text, View, type ViewProps } from "@vipierozan99/solid-native-core";
 
 /**
  * Where a screen's content starts: below the status bar when launched bare (`--es screen …` for a

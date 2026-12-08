@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
-import { ScrollView, Text } from "@solid-native/core";
-import { createUIMemo, createUIValue, Easing, interpolateColor, withRepeat, withTiming } from "@solid-native/animated";
+import { ScrollView, Text } from "@vipierozan99/solid-native-core";
+import { createUIMemo, createUIValue, Easing, interpolateColor, withRepeat, withTiming } from "@vipierozan99/solid-native-animated";
 import {
   Blur,
   Canvas,
@@ -16,7 +16,7 @@ import {
   interpolatePaths,
   matchFont,
   vec,
-} from "@solid-native/skia";
+} from "@vipierozan99/solid-native-skia";
 import { Button, Row, styles } from "./App";
 
 // Two paths with the same verbs, for the morph: a square and a diamond.
@@ -24,7 +24,7 @@ const SQUARE = Skia.Path.MakeFromSVGString("M20 20 L80 20 L80 80 L20 80 Z")!;
 const DIAMOND = Skia.Path.MakeFromSVGString("M50 5 L95 50 L50 95 L5 50 Z")!;
 
 /**
- * Skia (@solid-native/skia, docs/skia.md): shapes, a gradient, a blur and a shadow, text, a
+ * Skia (@vipierozan99/solid-native-skia, docs/skia.md): shapes, a gradient, a blur and a shadow, text, a
  * color that JS changes (a new recording), and a dot orbiting and a shape morphing on the UI
  * thread from one UI value, which keep moving while JS is blocked.
  *

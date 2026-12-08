@@ -1,11 +1,11 @@
 import { createRoot, createSignal, flush, Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@solid-native/renderer";
-import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
-import { View } from "@solid-native/core";
+import { render } from "@vipierozan99/solid-native-renderer";
+import { FakeFabric, nextCommit } from "@vipierozan99/solid-native-renderer/testing";
+import { View } from "@vipierozan99/solid-native-core";
 import { createUIMemo, createUIValue, getBridge, setUIBridge, type UIBridge } from "../src/core";
 import { installTestUIThread, type TestUIThread } from "../src/testing";
-import { allowDiagnostics } from "@solid-native/testing";
+import { allowDiagnostics } from "@vipierozan99/solid-native-testing";
 
 const ROOT = 17;
 let fabric: FakeFabric;

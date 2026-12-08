@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
-import { ScrollView, Text, View } from "@solid-native/core";
-import { createUIMemo, createUIValue, interpolateColor, withTiming } from "@solid-native/animated";
+import { ScrollView, Text, View } from "@vipierozan99/solid-native-core";
+import { createUIMemo, createUIValue, interpolateColor, withTiming } from "@vipierozan99/solid-native-animated";
 import {
   Circle,
   Defs,
@@ -24,7 +24,7 @@ import {
   TextPath,
   TSpan,
   Use,
-} from "@solid-native/svg";
+} from "@vipierozan99/solid-native-svg";
 import { Button, Row, styles } from "./App";
 
 const RING = 2 * Math.PI * 40;
@@ -35,7 +35,7 @@ const STAR = `<svg viewBox="0 0 24 24"><path fill="#805ad5" d="M12 2l3 7h7l-5.5 
 const SQUARE = `data:image/svg+xml;utf8,${encodeURIComponent('<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="#38a169"/></svg>')}`;
 
 /**
- * SVG (docs/svg.md): shapes, a gradient and text from @solid-native/svg on react-native-svg's
+ * SVG (docs/svg.md): shapes, a gradient and text from @vipierozan99/solid-native-svg on react-native-svg's
  * native views, and a ring whose stroke offset is a UI value, so it fills on the UI thread.
  * Launch with `--es screen svg`.
  */

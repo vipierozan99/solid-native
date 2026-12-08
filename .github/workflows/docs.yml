@@ -31,7 +31,7 @@ jobs:
           node-version: 22 # Astro 7.4 needs >= 22.23.4
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @solid-native/docs build
+      - run: pnpm --filter @vipierozan99/solid-native-docs build
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/docs/dist

@@ -1,10 +1,10 @@
 // @ts-check
 // Expo config plugin for Solid Native (docs/dx.md, "Expo"). app.json:
 //
-//   { "expo": { "plugins": ["@solid-native/expo"] } }
+//   { "expo": { "plugins": ["@vipierozan99/solid-native-expo"] } }
 //
 // `expo prebuild` then generates an android/ that runs Solid Native: it adds the feature flags
-// @solid-native/animated needs to MainApplication. The native modules themselves need nothing
+// @vipierozan99/solid-native-animated needs to MainApplication. The native modules themselves need nothing
 // here: Expo's autolinking finds them (react-native.config.js in each package).
 const { withMainApplication } = require('expo/config-plugins');
 
@@ -13,12 +13,12 @@ const IMPORTS = [
   'com.facebook.react.internal.featureflags.ReactNativeFeatureFlagsOverrides_RNOSS_Stable_Android',
   'com.facebook.react.internal.featureflags.ReactNativeFeatureFlagsProvider',
 ];
-const MARKER = '// @solid-native/expo:';
-// As templates/app's MainApplication: @solid-native/animated applies UI-thread values through
+const MARKER = '// @vipierozan99/solid-native-expo:';
+// As templates/app's MainApplication: @vipierozan99/solid-native-animated applies UI-thread values through
 // RN's C++ AnimationBackend, which the stable release leaves off. After loadReactNative (which
 // sets the release's flags), before the React host starts.
 const OVERRIDES = `
-    ${MARKER} @solid-native/animated applies UI-thread values through RN's C++
+    ${MARKER} @vipierozan99/solid-native-animated applies UI-thread values through RN's C++
     // AnimationBackend, which the stable release leaves off.
     ReactNativeFeatureFlags.dangerouslyForceOverride(
       object : ReactNativeFeatureFlagsProvider by ReactNativeFeatureFlagsOverrides_RNOSS_Stable_Android() {
@@ -34,8 +34,8 @@ function withSolidNativeExpo(config) {
     const { language } = config.modResults;
     let src = config.modResults.contents;
     if (src.includes(MARKER)) return config;
-    if (language !== 'kt') throw new Error(`@solid-native/expo: MainApplication must be Kotlin, not ${language}`);
-    if (!LOAD.test(src)) throw new Error('@solid-native/expo: no loadReactNative(this) in MainApplication.kt');
+    if (language !== 'kt') throw new Error(`@vipierozan99/solid-native-expo: MainApplication must be Kotlin, not ${language}`);
+    if (!LOAD.test(src)) throw new Error('@vipierozan99/solid-native-expo: no loadReactNative(this) in MainApplication.kt');
     for (const name of IMPORTS) {
       if (!src.includes(`import ${name}\n`)) src = src.replace(/^(package [^\n]+\n)/, `$1\nimport ${name}`);
     }

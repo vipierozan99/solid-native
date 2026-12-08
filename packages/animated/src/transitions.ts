@@ -9,9 +9,9 @@ import {
   type ExitContext,
   whenCreated,
   type HostNode,
-} from "@solid-native/renderer";
+} from "@vipierozan99/solid-native-renderer";
 import { onCleanup, runWithOwner, useContext } from "solid-js";
-import { SharedTransitionScopeContext, type SharedTransitionScope } from "@solid-native/core";
+import { SharedTransitionScopeContext, type SharedTransitionScope } from "@vipierozan99/solid-native-core";
 import Dimensions from "react-native/Libraries/Utilities/Dimensions";
 import {
   Easing,

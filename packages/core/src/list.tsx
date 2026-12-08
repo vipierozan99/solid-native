@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, For, getOwner, onCleanup, Show, untrack, type Accessor } from "solid-js";
-import { afterCommit, devWarn, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
+import { afterCommit, devWarn, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
 import Dimensions from "react-native/Libraries/Utilities/Dimensions";
-import type { NativeGesture } from "@solid-native/gestures";
+import type { NativeGesture } from "@vipierozan99/solid-native-gestures";
 import { ScrollView, View, type Style } from "./index";
 import type { KeyboardShouldPersistTaps } from "./keyboard-taps";
 

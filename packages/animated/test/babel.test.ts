@@ -69,7 +69,7 @@ describe("babel plugin", () => {
 
   it("makes createUIMemo's function a worklet", () => {
     const out = compile(`
-      import { createUIMemo } from "@solid-native/animated";
+      import { createUIMemo } from "@vipierozan99/solid-native-animated";
       const a = createUIMemo(() => x() * 2);
       const b = createUIMemo(function () { return 1; });
     `);
@@ -79,7 +79,7 @@ describe("babel plugin", () => {
 
   it("makes createUIEffect's function a worklet", () => {
     const out = compile(`
-      import { createUIEffect } from "@solid-native/animated";
+      import { createUIEffect } from "@vipierozan99/solid-native-animated";
       createUIEffect(() => { draw(x()); });
     `);
     expect(out).toContain('createUIEffect(() => {\n  "worklet";\n\n  draw(x());\n})');
@@ -89,7 +89,7 @@ describe("babel plugin", () => {
     expect(() =>
       compile(`
         import { createSignal } from "solid-js";
-        import { createUIMemo } from "@solid-native/animated";
+        import { createUIMemo } from "@vipierozan99/solid-native-animated";
         const [count] = createSignal(0);
         const a = createUIMemo(() => count() * 2);
       `),
@@ -104,7 +104,7 @@ describe("babel plugin", () => {
 
   it("makes core TextInput's format a worklet, and no other format prop", () => {
     const out = compile(`
-      import { TextInput } from "@solid-native/core";
+      import { TextInput } from "@vipierozan99/solid-native-core";
       const a = <TextInput format={(text) => text.toUpperCase()} />;
       const b = <Other format={(text) => text.trim()} />;
     `);
@@ -114,7 +114,7 @@ describe("babel plugin", () => {
 
   it("makes a function this file names there a worklet, also through a ternary or &&", () => {
     const out = compile(`
-      import { createUIMemo } from "@solid-native/animated";
+      import { createUIMemo } from "@vipierozan99/solid-native-animated";
       const double = () => x() * 2;
       function frame(e) { y.set(e.height); }
       const settle = (e) => y.set(0);
@@ -128,7 +128,7 @@ describe("babel plugin", () => {
 
   it("leaves a name it can't see the function of: reassigned, or from elsewhere", () => {
     const out = compile(`
-      import { createUIMemo } from "@solid-native/animated";
+      import { createUIMemo } from "@vipierozan99/solid-native-animated";
       import { shared } from "./shared";
       let later = () => 1;
       later = () => 2;

@@ -33,9 +33,9 @@ own state.
 
 ## What exists
 
-- **L1, `pnpm test`.** Vitest, with `@solid-native/testing`'s plugin (the one apps use, "Testing
+- **L1, `pnpm test`.** Vitest, with `@vipierozan99/solid-native-testing`'s plugin (the one apps use, "Testing
   an app"), compiles JSX as Metro does (Solid's universal transform onto
-  `@solid-native/renderer`) and runs RN's real style converters. Native is
+  `@vipierozan99/solid-native-renderer`) and runs RN's real style converters. Native is
   `packages/renderer/src/testing/fake-fabric.ts`: an in-memory `nativeFabricUIManager` that
   enforces Fabric's rules (committed nodes are sealed, clones merge props, `completeRoot`
   replaces the tree) and counts calls. RN modules that can't load in Node are stubs in
@@ -55,13 +55,13 @@ own state.
 
 ## Testing an app
 
-`@solid-native/testing` packages L1 for apps: a Vitest plugin and a Testing Library API. New apps
+`@vipierozan99/solid-native-testing` packages L1 for apps: a Vitest plugin and a Testing Library API. New apps
 from `create-solid-native` have it set up, with one test (`test/App.test.tsx`) and `pnpm test`.
 
 ```ts
 // vitest.config.mts
 import { defineConfig } from "vitest/config";
-import { solidNative } from "@solid-native/testing/vitest";
+import { solidNative } from "@vipierozan99/solid-native-testing/vitest";
 
 export default defineConfig({
   plugins: [solidNative({ diagnostics: "fail" })],
@@ -71,7 +71,7 @@ export default defineConfig({
 
 ```tsx
 import { expect, it } from "vitest";
-import { fireEvent, render, screen } from "@solid-native/testing";
+import { fireEvent, render, screen } from "@vipierozan99/solid-native-testing";
 
 it("counts taps", () => {
   render(() => <App />);
@@ -82,14 +82,14 @@ it("counts taps", () => {
 
 The plugin:
 
-- Compiles JSX as Metro does, for the app's files and the `@solid-native` packages wherever
+- Compiles JSX as Metro does, for the app's files and the Solid Native packages wherever
   they're installed (the packages ship TypeScript sources).
 - Stubs React Native's modules that can't load in Node (the renderer's
   `src/testing/react-native/`), and strips Flow from the RN style converters that run as they are.
-- Loads `@solid-native/animated` without its native bridge: react-native-worklets can't load in
+- Loads `@vipierozan99/solid-native-animated` without its native bridge: react-native-worklets can't load in
   Node, so `render` runs the UI graph in the test (`installTestUIThread`).
-- Loads `@solid-native/skia` without its native setup: a test installs its fake,
-  `installFakeSkia()` from `@solid-native/skia/testing` (skia.md, "Testing").
+- Loads `@vipierozan99/solid-native-skia` without its native setup: a test installs its fake,
+  `installFakeSkia()` from `@vipierozan99/solid-native-skia/testing` (skia.md, "Testing").
 - Adds a setup file: a fake gesture handler module, and cleanup after each test.
 - With `diagnostics: "fail"`, fails a test that raises a dev diagnostic (diagnostics.md): a
   Solid warning such as `STRICT_READ_UNTRACKED`, or one of Solid Native's `SN_` codes. Advisory
@@ -228,7 +228,7 @@ for two frames in a row:
 - the renderer has no commit scheduled (one commit per task, docs/architecture.md §9.2),
 - `layoutTransitionStats()`'s `animating` and `reflowing` are 0 (no flight, frame animation or
   reflow running) and no shared flight waits for its screen,
-- no animated value is running (`@solid-native/animated`),
+- no animated value is running (`@vipierozan99/solid-native-animated`),
 - no react-native-screens transition is in progress: the stack marks the screen a push or pop
   brought to the top until its `onAppear`, which react-native-screens sends when the fragment's
   transition ends (both for push and for the screen a pop uncovers),

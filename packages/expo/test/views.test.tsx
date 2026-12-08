@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSignal } from "solid-js";
-import { render } from "@solid-native/renderer";
-import { FakeFabric } from "@solid-native/renderer/testing";
-import { requireNativeView, type ExpoViewHandle } from "@solid-native/expo/views";
-import { allowDiagnostics } from "@solid-native/testing";
+import { render } from "@vipierozan99/solid-native-renderer";
+import { FakeFabric } from "@vipierozan99/solid-native-renderer/testing";
+import { requireNativeView, type ExpoViewHandle } from "@vipierozan99/solid-native-expo/views";
+import { allowDiagnostics } from "@vipierozan99/solid-native-testing";
 
 const ROOT = 41;
 let fabric: FakeFabric;

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createSignal, flush } from "solid-js";
-import { render, type HostNode } from "@solid-native/renderer";
-import { accessibilityAnnouncements, accessibilityState, DeviceEventEmitter, FakeFabric, nextCommit } from "@solid-native/renderer/testing";
-import { AccessibilityInfo, Clipboard, screenReaderEnabled, Text, View } from "@solid-native/core";
+import { render, type HostNode } from "@vipierozan99/solid-native-renderer";
+import { accessibilityAnnouncements, accessibilityState, DeviceEventEmitter, FakeFabric, nextCommit } from "@vipierozan99/solid-native-renderer/testing";
+import { AccessibilityInfo, Clipboard, screenReaderEnabled, Text, View } from "@vipierozan99/solid-native-core";
 
 const ROOT = 41;
 let fabric: FakeFabric;

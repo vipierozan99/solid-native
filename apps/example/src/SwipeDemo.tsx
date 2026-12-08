@@ -1,8 +1,8 @@
 import { createSignal, For } from "solid-js";
 import { scheduleOnRN } from "react-native-worklets";
-import { Pressable, ScrollView, Text, View } from "@solid-native/core";
-import { createUIValue, withSpring, withTiming } from "@solid-native/animated";
-import { createPanGesture, GestureDetector } from "@solid-native/gestures";
+import { Pressable, ScrollView, Text, View } from "@vipierozan99/solid-native-core";
+import { createUIValue, withSpring, withTiming } from "@vipierozan99/solid-native-animated";
+import { createPanGesture, GestureDetector } from "@vipierozan99/solid-native-gestures";
 
 /** How far an open row slides, showing its Delete button; dp. */
 const OPEN = -96;

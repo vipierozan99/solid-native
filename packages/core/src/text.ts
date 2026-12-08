@@ -1,5 +1,5 @@
-import { attachVirtualGesture } from "@solid-native/gestures";
-import { devWarn, createComponent, createElement, type GestureResponderEvent, type JSX } from "@solid-native/renderer";
+import { attachVirtualGesture } from "@vipierozan99/solid-native-gestures";
+import { devWarn, createComponent, createElement, type GestureResponderEvent, type JSX } from "@vipierozan99/solid-native-renderer";
 import { forward } from "./forward";
 import { applyProps, type ViewProps } from "./index";
 import type { StyleProp, TextStyle } from "./style";
@@ -23,7 +23,7 @@ const PRESS_KEYS = new Set(["onPress", "onLongPress", "onPressIn", "onPressOut",
 /**
  * Nested `<Text>` must be `RCTVirtualText` (a span inside the outer paragraph), like RN's
  * `TextAncestorContext`. The host tree decides that when the node is inserted under a text
- * container (`insertNode` in @solid-native/renderer). Raw strings are only legal under either.
+ * container (`insertNode` in @vipierozan99/solid-native-renderer). Raw strings are only legal under either.
  *
  * Presses are gestures (docs/gestures.md): a pressable text's tap, outer text or span, attaches
  * to its node as a virtual child of the window's gesture host (`attachVirtualGesture`). RNGH
@@ -68,7 +68,7 @@ export function Text(props: TextProps): JSX.Element {
     }) as ViewProps,
   );
   if (!attachVirtualGesture(node.tag, press.gesture)) {
-    devWarn("SN_NO_GESTURE_ROOT", "A <Text onPress> rendered outside a gesture root view (@solid-native/gestures): it won't press.");
+    devWarn("SN_NO_GESTURE_ROOT", "A <Text onPress> rendered outside a gesture root view (@vipierozan99/solid-native-gestures): it won't press.");
   }
   return node as unknown as JSX.Element;
 }

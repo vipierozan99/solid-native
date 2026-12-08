@@ -4,4 +4,4 @@ const reactBench = process.env.SOLID_NATIVE_REACT_BENCH === '1';
 
 module.exports = reactBench
   ? { presets: ['module:@react-native/babel-preset'], plugins: ['react-native-worklets/plugin'] }
-  : { presets: ['@solid-native/babel-preset'] };
+  : { presets: ['@vipierozan99/solid-native-babel-preset'] };

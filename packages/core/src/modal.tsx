@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
-import { createElement, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
-import { GestureHandlerRootView } from "@solid-native/gestures";
+import { createElement, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
+import { GestureHandlerRootView } from "@vipierozan99/solid-native-gestures";
 import { forward } from "./forward";
 import { applyProps, View, type Style, type ViewProps } from "./index";
 

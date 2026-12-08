@@ -3,8 +3,8 @@
 // view is used; its JS (React and Reanimated) isn't.
 import { createRoot, createSignal, omit, onCleanup, runWithOwner } from "solid-js";
 import Platform from "react-native/Libraries/Utilities/Platform";
-import type { HostNode, JSX } from "@solid-native/renderer";
-import { devWarn } from "@solid-native/renderer";
+import type { HostNode, JSX } from "@vipierozan99/solid-native-renderer";
+import { devWarn } from "@vipierozan99/solid-native-renderer";
 import {
   KeyboardAvoidingContext,
   nativeComponent,
@@ -13,7 +13,7 @@ import {
   type KeyboardAvoidingViewProps,
   type NativeSyntheticEvent,
   type Style,
-} from "@solid-native/core";
+} from "@vipierozan99/solid-native-core";
 import { createUIMemo, createUIValue, toJS, toUI, type UIMemo } from "./core";
 
 /** A keyboard frame, as native sends it. */

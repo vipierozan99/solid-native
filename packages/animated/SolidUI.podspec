@@ -1,4 +1,4 @@
-# @solid-native/animated's C++ module, SolidUI, for iOS: cpp/ (shared with Android) and the
+# @vipierozan99/solid-native-animated's C++ module, SolidUI, for iOS: cpp/ (shared with Android) and the
 # Objective-C++ provider codegen's modulesProvider points at (package.json codegenConfig).
 # Autolinked: `pod install` finds this podspec at the package root.
 require "json"

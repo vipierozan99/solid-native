@@ -12,7 +12,7 @@ import {
   Text,
   TextInput,
   View,
-} from "@solid-native/core";
+} from "@vipierozan99/solid-native-core";
 import { Button, Row, Section, styles, useScreenTop } from "./App";
 
 /**

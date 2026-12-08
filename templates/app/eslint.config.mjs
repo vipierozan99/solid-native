@@ -17,7 +17,7 @@ export default [
       solid: {
         ...solid.settings?.solid,
         // Solid's control flow (`For`, `Show`, `Errored`) is also re-exported from here.
-        moduleSources: ["@solid-native/renderer"],
+        moduleSources: ["@vipierozan99/solid-native-renderer"],
       },
     },
     rules: {

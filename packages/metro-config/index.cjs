@@ -5,10 +5,10 @@ const path = require('path');
  * Metro config for a Solid Native app (docs/dx.md):
  *
  *   const { getDefaultConfig } = require('@react-native/metro-config');
- *   const { withSolidNative } = require('@solid-native/metro-config');
+ *   const { withSolidNative } = require('@vipierozan99/solid-native-metro-config');
  *   module.exports = withSolidNative(getDefaultConfig(__dirname));
  *
- * - Runs `@solid-native/renderer/setup` before the app's entry, instead of RN's InitializeCore,
+ * - Runs `@vipierozan99/solid-native-renderer/setup` before the app's entry, instead of RN's InitializeCore,
  *   which loads React.
  * - Resolves RN's LogBox to the renderer's stub: LogBox imports React, and RN requires it in
  *   dev. The stub feeds the dev error overlay.
@@ -19,7 +19,7 @@ const path = require('path');
  * - Runs each module's top-level code outside any Solid owner (module-owner.js): with inline
  *   requires, it would run under the owner of the component that first used the module.
  * - Resolves Solid to its development build in dev bundles.
- * - Collapses framework frames (node_modules, the @solid-native packages) in the stacks Metro
+ * - Collapses framework frames (node_modules, the Solid Native packages) in the stacks Metro
  *   symbolicates for the dev overlay, so it shows the app's own code first.
  *
  * Works on Expo's Metro config too (`expo/metro-config`'s getDefaultConfig in place of RN's),
@@ -29,7 +29,7 @@ const path = require('path');
  * node_modules.
  *
  * - Resolves from the app's node_modules too, from anywhere: the renderer optionally requires
- *   @solid-native/gestures (RNGH's root view around every surface) and @solid-native/core (the
+ *   @vipierozan99/solid-native-gestures (RNGH's root view around every surface) and @vipierozan99/solid-native-core (the
  *   dev overlay), which it doesn't depend on. Where the renderer's real path isn't under the app
  *   (a workspace link, pnpm's store), they'd be missing without it.
  *
@@ -39,9 +39,9 @@ const path = require('path');
 function withSolidNative(config, options = {}) {
   const logBox = path.join('react-native', 'Libraries', 'LogBox', 'LogBox.js');
   const reactNative = `${path.sep}node_modules${path.sep}react-native${path.sep}`;
-  const logBoxStub = require.resolve('@solid-native/renderer/logbox-stub');
+  const logBoxStub = require.resolve('@vipierozan99/solid-native-renderer/logbox-stub');
   const withoutReact = path.join(__dirname, 'react-native-without-react.js');
-  const setup = require.resolve('@solid-native/renderer/setup');
+  const setup = require.resolve('@vipierozan99/solid-native-renderer/setup');
   const resolver = config.resolver ?? {};
   const previousResolve = resolver.resolveRequest;
   const serializer = config.serializer ?? {};
@@ -111,7 +111,7 @@ const solidNativeDirs = new Map();
 
 /**
  * Framework code, collapsed in the dev overlay's stacks: anything under node_modules, and any
- * `@solid-native/*` package wherever it lives (packages/* in this repo's workspace): the nearest
+ * `@vipierozan99/solid-native-*` package wherever it lives (packages/* in this repo's workspace): the nearest
  * package.json above the file that has a name names the package.
  */
 function isFramework(/** @type {string} */ file) {
@@ -133,7 +133,7 @@ function inSolidNativePackage(/** @type {string} */ dir) {
   }
   // A package.json without a name (`{ "type": "module" }` in a subfolder) isn't a package's root.
   const result =
-    typeof name === 'string' ? name.startsWith('@solid-native/') : path.dirname(dir) !== dir && inSolidNativePackage(path.dirname(dir));
+    typeof name === 'string' ? name.startsWith('@vipierozan99/solid-native-') : path.dirname(dir) !== dir && inSolidNativePackage(path.dirname(dir));
   solidNativeDirs.set(dir, result);
   return result;
 }

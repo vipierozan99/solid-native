@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSignal, OBSERVE, untrack } from "solid-js";
-import { render, resetDevWarnings } from "@solid-native/renderer";
-import { FakeFabric, nextCommit, type FakeNode } from "@solid-native/renderer/testing";
-import { List, SectionList, Text, View, type ListHandle, type ViewToken } from "@solid-native/core";
-import { allowDiagnostics } from "@solid-native/testing";
+import { render, resetDevWarnings } from "@vipierozan99/solid-native-renderer";
+import { FakeFabric, nextCommit, type FakeNode } from "@vipierozan99/solid-native-renderer/testing";
+import { List, SectionList, Text, View, type ListHandle, type ViewToken } from "@vipierozan99/solid-native-core";
+import { allowDiagnostics } from "@vipierozan99/solid-native-testing";
 
 const ROOT = 41;
 let fabric: FakeFabric;
@@ -443,7 +443,7 @@ describe("SectionList", () => {
   });
 
   it("scrolls to a location, and sticks headers when asked", async () => {
-    let handle!: import("@solid-native/core").SectionListHandle;
+    let handle!: import("@vipierozan99/solid-native-core").SectionListHandle;
     await mount(() => (
       <SectionList
         testID="list"

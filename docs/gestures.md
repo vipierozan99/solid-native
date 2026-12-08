@@ -1,7 +1,7 @@
 # Gestures
 
 Solid Native has one gesture system: [react-native-gesture-handler] (RNGH) 3.5, driven from
-Solid through `@solid-native/gestures`. Every built-in interactive component (`Pressable`,
+Solid through `@vipierozan99/solid-native-gestures`. Every built-in interactive component (`Pressable`,
 `ScrollView`, `<Text onPress>`, `Switch`) is a gesture in that system, so they all arbitrate
 with each other, and with your gestures, in one place: natively.
 
@@ -36,7 +36,7 @@ responder. Everything else is undefined, which is where the familiar bugs come f
 In React Native these are hard to avoid because third-party JS components bring their own
 responder code. Solid Native has no such components: React components can't run under Solid,
 and every responder user in this repo was ours (`Pressable` through `Pressability`, `Switch`,
-`Modal`, and `@solid-native/animated`'s `pan`). So the conflict was designed out instead of
+`Modal`, and `@vipierozan99/solid-native-animated`'s `pan`). So the conflict was designed out instead of
 managed: all of them moved onto RNGH, and the responder was removed.
 
 ## Design rules
@@ -57,7 +57,7 @@ managed: all of them moved onto RNGH, and the responder was removed.
    touch outside RNGH's arbitration. Raw `onTouchStart/Move/End` stay: they observe and can't
    claim a touch, so they can't conflict (the element inspector and `keyboardShouldPersistTaps`
    use them).
-6. **Our API, RNGH's engine.** Apps import `@solid-native/gestures`, never RNGH's JS. If RNGH's
+6. **Our API, RNGH's engine.** Apps import `@vipierozan99/solid-native-gestures`, never RNGH's JS. If RNGH's
    protocol changes, or something better comes along, only the package's internals change.
 
 What design can't remove: third-party native views with their own touch handling (maps,
@@ -78,19 +78,19 @@ animated styles) are compared in docs/animated.md, "Compared with Reanimated".
 | `<GestureHandlerRootView>` at the app root, and again inside each `Modal` (Android) | Nothing: every surface and every `Modal` has one |
 | RNGH 3 hooks (`usePanGesture({...})`) or RNGH 2's builder (`Gesture.Pan().onUpdate(...)`) | `createPanGesture({...})`, RNGH 3's config names and callbacks (`onBegin`, `onActivate`, `onUpdate`, `onDeactivate`, `onFinalize`); no builder |
 | `Gesture.Simultaneous`, `Gesture.Exclusive`, `Gesture.Race` / RNGH 3's composition hooks | `simultaneous(...)`, `exclusive(...)`, `competing(...)` |
-| `GestureDetector` from RNGH | `GestureDetector` from `@solid-native/gestures` (one gesture, one native child) |
+| `GestureDetector` from RNGH | `GestureDetector` from `@vipierozan99/solid-native-gestures` (one gesture, one native child) |
 | Callbacks become worklets when Reanimated is installed | A callback runs on the UI thread only if it's marked `"worklet"`; all of a gesture's callbacks are worklets, or none (mixing throws) |
 | `runOnJS(fn)(...)` / `scheduleOnRN` | `scheduleOnRN(fn, ...)` from `react-native-worklets` |
 | Shared values in gesture config | Plain values or getters; a getter that changes sends the new config |
 | RN `Pressable`, `Touchable*`, RNGH's `Pressable`, `RectButton`, `BorderlessButton` | `Pressable` (core), which is already a gesture. No `Touchable*`, no RNGH buttons |
 | RNGH's `ScrollView` / `FlatList` (to relate a gesture to scrolling) | Core's `ScrollView` and `List`: already gestures. Pass `gesture={createScrollGesture()}` to name it in a relation |
 | `simultaneousHandlers={ref}` / `waitFor={ref}` on RNGH components | `simultaneousWith`, `requireToFail`, `block` on gestures and on `Pressable`, taking gestures |
-| RNGH's `Swipeable`, `DrawerLayout` | `Swipeable`: build it from `createPanGesture` (the swipe-row demo). A drawer: `@solid-native/navigation/drawer`; a sheet: `@solid-native/bottom-sheet` (docs/bottom-sheet.md), both on `createPanGesture` |
+| RNGH's `Swipeable`, `DrawerLayout` | `Swipeable`: build it from `createPanGesture` (the swipe-row demo). A drawer: `@vipierozan99/solid-native-navigation/drawer`; a sheet: `@vipierozan99/solid-native-bottom-sheet` (docs/bottom-sheet.md), both on `createPanGesture` |
 | `PanResponder`, `onStartShouldSetResponder` and the other `onResponder*` props | Not supported: there's no responder. The props do nothing. Use a gesture |
 | `onTouchStart` / `Move` / `End` / `Cancel` | The same, observe-only. They can't claim a touch; a gesture activating cancels them |
 | `Pressable`'s `focusable`, `onFocus`, `onBlur` | The same: focusable by default, Enter or the D-pad presses the focused one |
 | `keyboardShouldPersistTaps`, `keyboardDismissMode` | The same props and modes |
-| RNGH's jest utilities (`fireGestureHandler`) | `fireEvent.press(el)` from `@solid-native/testing` (docs/testing.md); below that, `render()`'s `gestures`, the `FakeGestureHandler` from `@solid-native/gestures/testing` |
+| RNGH's jest utilities (`fireGestureHandler`) | `fireEvent.press(el)` from `@vipierozan99/solid-native-testing` (docs/testing.md); below that, `render()`'s `gestures`, the `FakeGestureHandler` from `@vipierozan99/solid-native-gestures/testing` |
 
 ### How it behaves differently
 
@@ -108,7 +108,7 @@ animated styles) are compared in docs/animated.md, "Compared with Reanimated".
   rather than a responder.
 - **`keyboardShouldPersistTaps="never"`** blocks presses and `Switch` toggles inside, as RN does,
   but not a third-party native control that has no gesture of ours (see "Keyboard taps").
-- **No Reanimated.** Worklet callbacks run on the UI thread through `@solid-native/animated`'s
+- **No Reanimated.** Worklet callbacks run on the UI thread through `@vipierozan99/solid-native-animated`'s
   event listener, not Reanimated's event handlers. Reanimated isn't installed, and its hooks
   don't exist here.
 - **Focus is RN's.** A `Pressable` is `focusable` by default, and `onFocus` / `onBlur` report
@@ -179,7 +179,7 @@ the wrapper out.
 ### UI-thread callbacks without Reanimated
 
 RNGH runs worklet callbacks on the UI thread through Reanimated's event handlers. We don't use
-Reanimated, but we don't need it: `@solid-native/animated` already listens to any Fabric event
+Reanimated, but we don't need it: `@vipierozan99/solid-native-animated` already listens to any Fabric event
 on the UI runtime (`on<Event>UI` props, `SolidUIModule`'s `EventListener`), synchronously, on
 the thread that dispatches it. A gesture whose callbacks are worklets sets
 `dispatchesReanimatedEvents: true`, and its detector gets `onGestureHandlerReanimatedEventUI`
@@ -194,7 +194,7 @@ them throws, as RNGH's `runOnJS` is all-or-nothing too. From a worklet callback,
 ### The API
 
 ```tsx
-import { createPanGesture, createTapGesture, exclusive, GestureDetector } from "@solid-native/gestures";
+import { createPanGesture, createTapGesture, exclusive, GestureDetector } from "@vipierozan99/solid-native-gestures";
 
 const x = createUIValue(0);
 const pan = createPanGesture({
@@ -293,13 +293,13 @@ a context:
 
 ### Packaging and tests
 
-- `@solid-native/core` depends on `@solid-native/gestures` as a peer (like the renderer), and
+- `@vipierozan99/solid-native-core` depends on `@vipierozan99/solid-native-gestures` as a peer (like the renderer), and
   that peers on `react-native-gesture-handler` `~3.5.1`: apps (and the template) list both, and
   autolinking builds RNGH's native side. Expo Go isn't supported (docs/dx.md, "Expo"); a
   development build includes RNGH like any native dependency.
-- The test harness has a fake RNGH module (`@solid-native/gestures/testing`,
+- The test harness has a fake RNGH module (`@vipierozan99/solid-native-gestures/testing`,
   `FakeGestureHandler`), installed for every test file; apps get it through
-  `@solid-native/testing` (docs/testing.md), whose `render()` returns it as `gestures`. It records handlers, configs and
+  `@vipierozan99/solid-native-testing` (docs/testing.md), whose `render()` returns it as `gestures`. It records handlers, configs and
   relations, and emits state changes and touches through the detectors, as native would:
   `gh.press(node)`, `gh.pressIn(node)` / `gh.release(node)`, `gh.setState(tag, state, data)`,
   `gh.update`, `gh.touches`. A protocol test pins the hashes of the RNGH files this package
@@ -373,7 +373,7 @@ Found on the way, invisible to unit tests, which load the TypeScript as it is:
   closes over, so a worklet using one declared after it gets `undefined`. The event router
   used two helpers declared below it. `test/worklets.test.ts` compiles the package's worklet
   modules with the plugin and runs them.
-- The renderer requires `@solid-native/gestures` optionally, and from `packages/renderer` the
+- The renderer requires `@vipierozan99/solid-native-gestures` optionally, and from `packages/renderer` the
   app's packages didn't resolve (workspace links; pnpm's store would be the same).
   `withSolidNative` adds the app's node_modules to Metro's lookup paths.
 
@@ -407,14 +407,14 @@ Found on the way, invisible to unit tests, which load the TypeScript as it is:
 
 - **Chosen:** `dispatchesReanimatedEvents: true` plus `on<Event>UI` props on the detector.
 - **Alternative: add Reanimated** for its event handler registry. Rejected: a second animation
-  runtime next to `@solid-native/animated` for one feature we already have.
+  runtime next to `@vipierozan99/solid-native-animated` for one feature we already have.
 - **Alternative: always dispatch to JS** and forward to the UI runtime. Rejected: a gesture
   would wait for the JS thread, which is what UI-thread callbacks exist to avoid.
 
 ### 4. The root view inserted by the renderer, not by apps
 
 - **Chosen:** the renderer wraps each surface's app in the root view that
-  `@solid-native/gestures` registers (loaded the same way as the dev overlay: an optional
+  `@vipierozan99/solid-native-gestures` registers (loaded the same way as the dev overlay: an optional
   require when the surface starts), and `Modal` wraps its content.
 - **Alternative: document `GestureHandlerRootView`.** Rejected: forgetting it (or forgetting it
   in a modal) silently breaks every gesture, which is RNGH's most common support issue.

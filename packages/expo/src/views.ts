@@ -1,6 +1,6 @@
-import { nativeComponent, type ViewProps } from "@solid-native/core";
-import type { HostNode, JSX } from "@solid-native/renderer";
-import { devWarn } from "@solid-native/renderer";
+import { nativeComponent, type ViewProps } from "@vipierozan99/solid-native-core";
+import type { HostNode, JSX } from "@vipierozan99/solid-native-renderer";
+import { devWarn } from "@vipierozan99/solid-native-renderer";
 
 declare const require: (id: string) => any;
 

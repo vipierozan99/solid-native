@@ -1,5 +1,5 @@
 import { omit } from "solid-js";
-import type { GestureResponderEvent, JSX } from "@solid-native/renderer";
+import type { GestureResponderEvent, JSX } from "@vipierozan99/solid-native-renderer";
 import type { AccessibilityProps } from "./accessibility-props";
 import { Pressable } from "./pressable";
 import { Text } from "./text";

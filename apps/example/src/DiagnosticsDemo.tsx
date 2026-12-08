@@ -1,6 +1,6 @@
 import { createSignal, onCleanup, onSettled } from "solid-js";
-import type { JSX } from "@solid-native/renderer";
-import { Image, List, Pressable, ScrollView, Text, View } from "@solid-native/core";
+import type { JSX } from "@vipierozan99/solid-native-renderer";
+import { Image, List, Pressable, ScrollView, Text, View } from "@vipierozan99/solid-native-core";
 
 /**
  * The dev diagnostics' mistakes, one per scenario, for the device checks (apps/example/e2e/

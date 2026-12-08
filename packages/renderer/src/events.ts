@@ -35,7 +35,7 @@ export interface TouchPoint {
 
 /**
  * RN's press event type, kept for `onPress` and friends (built from gesture data in core's
- * press.ts). There's no responder system: gestures are @solid-native/gestures (docs/gestures.md).
+ * press.ts). There's no responder system: gestures are @vipierozan99/solid-native-gestures (docs/gestures.md).
  */
 export type GestureResponderEvent = NativeSyntheticEvent<TouchEventPayload>;
 

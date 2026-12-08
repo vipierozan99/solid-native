@@ -1,13 +1,13 @@
 import { createSignal, For } from "solid-js";
-import { safeAreaInsets, Text, View } from "@solid-native/core";
-import { NavigationContainer, Tabs, useTabs, type NavigationState } from "@solid-native/navigation";
+import { safeAreaInsets, Text, View } from "@vipierozan99/solid-native-core";
+import { NavigationContainer, Tabs, useTabs, type NavigationState } from "@vipierozan99/solid-native-navigation";
 import { Button, Row, styles } from "./App";
 import { StackDemo } from "./StackDemo";
 
 type TabNames = { home: undefined; inbox: undefined; settings: undefined };
 
 /**
- * Native bottom tabs (@solid-native/navigation on react-native-screens' Material tab bar): a
+ * Native bottom tabs (@vipierozan99/solid-native-navigation on react-native-screens' Material tab bar): a
  * home tab, the stack demo's inbox in a tab (Back pops it, then goes to Home; tapping Inbox
  * again pops it to the top), and a settings tab with a badge it sets. Deep links:
  * `solidexample://demo/tabs/inbox/message/3`. Launch with `--es screen tabs`.

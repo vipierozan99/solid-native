@@ -1,8 +1,8 @@
 import { createSignal, flush, For, Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { render } from "@solid-native/renderer";
-import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
-import { View } from "@solid-native/core";
+import { render } from "@vipierozan99/solid-native-renderer";
+import { FakeFabric, nextCommit } from "@vipierozan99/solid-native-renderer/testing";
+import { View } from "@vipierozan99/solid-native-core";
 import { createUIMemo, createUIValue, toUI, type UIValue } from "../src/core";
 import { installTestUIThread, type TestUIThread } from "../src/testing";
 

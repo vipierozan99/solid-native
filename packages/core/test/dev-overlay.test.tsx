@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMemo, createSignal, Errored, Loading } from "solid-js";
-import { clearDevErrors, registerApp, setDevOverlay } from "@solid-native/renderer";
-import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
-import { FakeGestureHandler } from "@solid-native/gestures/testing";
-import { DevOverlay, RefreshControl, ScrollView, Text, View } from "@solid-native/core";
+import { clearDevErrors, registerApp, setDevOverlay } from "@vipierozan99/solid-native-renderer";
+import { FakeFabric, nextCommit } from "@vipierozan99/solid-native-renderer/testing";
+import { FakeGestureHandler } from "@vipierozan99/solid-native-gestures/testing";
+import { DevOverlay, RefreshControl, ScrollView, Text, View } from "@vipierozan99/solid-native-core";
 import { hot, refreshRuntime } from "../../renderer/src/refresh";
 import { RETRY_DELAY, setSymbolicator } from "../../renderer/src/dev-errors";
 import LogBox from "../../renderer/src/logbox-stub";
@@ -174,13 +174,13 @@ describe("dev overlay", () => {
         // node_modules.
         const source = [
           { methodName: "App", file: "/home/me/app/src/App.tsx", lineNumber: 13, column: 19 },
-          { methodName: "createComponent", file: "/home/me/app/node_modules/@solid-native/renderer/src/renderer.ts", lineNumber: 40, column: 2, collapse: true },
+          { methodName: "createComponent", file: "/home/me/app/node_modules/@vipierozan99/solid-native-renderer/src/renderer.ts", lineNumber: 40, column: 2, collapse: true },
           { methodName: "runWithOwner", file: "/home/me/app/node_modules/@solidjs/signals/dist/dev.js", lineNumber: 7, column: 1, collapse: true },
         ];
         return {
           stack: frames.map((_, i) =>
             i === frames.length - 1
-              ? { methodName: "symbolicateError", file: "/home/me/app/node_modules/@solid-native/renderer/src/dev-errors.ts", lineNumber: 1, column: 0, collapse: true }
+              ? { methodName: "symbolicateError", file: "/home/me/app/node_modules/@vipierozan99/solid-native-renderer/src/dev-errors.ts", lineNumber: 1, column: 0, collapse: true }
               : source[i]!,
           ),
           codeFrame: { fileName: "/home/me/app/src/App.tsx", content: "\u001b[31m> 13 |   throw new Error(\"boom\");\u001b[39m" },
@@ -207,7 +207,7 @@ describe("dev overlay", () => {
 
     gh.press(fabric.findByTestID(ROOT, "devOverlayFrames"));
     await nextCommit();
-    expect(text()).toContain("createComponent (node_modules/@solid-native/renderer/src/renderer.ts:40:3)");
+    expect(text()).toContain("createComponent (node_modules/@vipierozan99/solid-native-renderer/src/renderer.ts:40:3)");
     expect(text()).toContain("Hide framework frames");
   });
 });

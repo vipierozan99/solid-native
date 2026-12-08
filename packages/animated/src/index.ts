@@ -1,5 +1,5 @@
 /**
- * @solid-native/animated: values on the UI thread (architecture §6). See core.ts for the API
+ * @vipierozan99/solid-native-animated: values on the UI thread (architecture §6). See core.ts for the API
  * and docs/animated.md for how it works.
  */
 import "./native";
@@ -81,4 +81,4 @@ export {
   type TransitionValues,
 } from "./transitions";
 // Shared transition tags match within one (the navigation stack makes one per screen).
-export { SharedTransitionBoundary } from "@solid-native/core";
+export { SharedTransitionBoundary } from "@vipierozan99/solid-native-core";

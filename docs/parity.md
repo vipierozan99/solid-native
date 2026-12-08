@@ -34,7 +34,7 @@ debug and release). **iOS has never been built.** Read every "Same" below as "Sa
 | Navigation | A native stack (with header views and a search bar), native bottom tabs and a drawer, with deep links. No file-based routing. |
 | Native modules and Expo | Expo's tooling and imperative modules work. Native views go through `nativeComponent` and `requireNativeView`. React wrappers can't be used; SVG has a Solid one. |
 | Dev tools | Fast refresh, error overlay, DevTools' JS tabs and an Elements tab. No Solid component tree. |
-| Testing | Apps get unit tests (`@solid-native/testing`: a Vitest plugin and a Testing Library API). The repo also runs emulator scenario tests. |
+| Testing | Apps get unit tests (`@vipierozan99/solid-native-testing`: a Vitest plugin and a Testing Library API). The repo also runs emulator scenario tests. |
 | Shipping | Nothing published to npm. Store builds, OTA updates, EAS, dev client and a physical device are untried. |
 
 ## Platform and runtime
@@ -76,7 +76,7 @@ docs/components.md has the details.
 | `Modal` | Same | | |
 | `SafeAreaView` | Same | react-native-safe-area-context's, with `edges` and `mode` (RN deprecated its own). `SafeAreaProvider`, and the insets and frame as signals (`safeAreaInsets()`, `useSafeAreaInsets` for ports). No `SafeAreaListener`, `withSafeAreaInsets`. | |
 | `StatusBar` | Same | | |
-| `KeyboardAvoidingView` | Same | Below `KeyboardProvider` (@solid-native/animated, on react-native-keyboard-controller), it follows the keyboard frame by frame, which RN's doesn't on Android (checked on the emulator). `keyboardHeight()` and `keyboardProgress()` as UI values. No interactive dismiss on Android yet. | |
+| `KeyboardAvoidingView` | Same | Below `KeyboardProvider` (@vipierozan99/solid-native-animated, on react-native-keyboard-controller), it follows the keyboard frame by frame, which RN's doesn't on Android (checked on the emulator). `keyboardHeight()` and `keyboardProgress()` as UI values. No interactive dismiss on Android yet. | |
 | `RefreshControl` | Same | Android checked. iOS half written, not run. | |
 | `FlatList`, `VirtualizedList` | Different | `List` (see "Lists"). | |
 | `SectionList` | Same | On `List`, with row types (list.md). | |
@@ -100,7 +100,7 @@ serves `import { Alert } from "react-native"`, in the app's code as in libraries
 | `Alert`, `Linking`, `Share`, `Vibration`, `ToastAndroid`, `PermissionsAndroid`, `AppState`, `I18nManager` | Same | Checked on device, debug and release. `Vibration` and `Linking.canOpenURL` need the manifest entries any RN app needs. | |
 | `AccessibilityInfo`, `Clipboard` | Same | In core (styling.md, "Imperative APIs"); `AccessibilityInfo` Android only for now, plus `screenReaderEnabled()`/`reduceMotionEnabled()` signals. | — |
 | `Settings`, `ActionSheetIOS`, `LayoutAnimation`, `UIManager`, `findNodeHandle` | Missing | Not in the shim. `LayoutAnimation` is covered by `layout` transitions. `findNodeHandle` is a `ref` to a host node. | S each |
-| `Animated`, `PanResponder`, `Easing` (RN's) | Different | `@solid-native/animated` and `@solid-native/gestures` replace them. | |
+| `Animated`, `PanResponder`, `Easing` (RN's) | Different | `@vipierozan99/solid-native-animated` and `@vipierozan99/solid-native-gestures` replace them. | |
 
 ## Styling and layout
 
@@ -199,10 +199,10 @@ docs/dx.md, "Libraries" and "Expo", has the details.
 |---|---|---|---|
 | TurboModules and autolinking | Same | | |
 | Libraries that import `react-native` for imperative APIs | Same | Through the shim. React APIs read as `undefined`. | |
-| Bottom sheet | Partial | `@solid-native/bottom-sheet` (bottom-sheet.md): snap points, fling, backdrop, on the UI thread. No scrollable contents handing off the drag, dynamic sizing or modal sheets. | M |
+| Bottom sheet | Partial | `@vipierozan99/solid-native-bottom-sheet` (bottom-sheet.md): snap points, fling, backdrop, on the UI thread. No scrollable contents handing off the drag, dynamic sizing or modal sheets. | M |
 | Libraries whose API is React components or hooks | Missing | For example `react-native-mmkv`'s hooks (its imperative API works). Each needs a Solid wrapper. | per library |
-| `react-native-svg` | Same | `@solid-native/svg` (svg.md): every element and filter react-native-svg draws, touch on shapes, `SvgXml` and `SvgUri`, UI values in number props, `fill`, `stroke` and transforms. No `SvgCss` (`<style>` and classes), `LocalSvg`, or the elements' ref methods (`getBBox`, `toDataURL`). | |
-| `@shopify/react-native-skia` | Same | `@solid-native/skia` (skia.md): every element, its recorder and native view, UI values in any prop animating on the UI thread, loaders as accessors. No `onSize`, offscreen element helpers, or web. | |
+| `react-native-svg` | Same | `@vipierozan99/solid-native-svg` (svg.md): every element and filter react-native-svg draws, touch on shapes, `SvgXml` and `SvgUri`, UI values in number props, `fill`, `stroke` and transforms. No `SvgCss` (`<style>` and classes), `LocalSvg`, or the elements' ref methods (`getBBox`, `toDataURL`). | |
+| `@shopify/react-native-skia` | Same | `@vipierozan99/solid-native-skia` (skia.md): every element, its recorder and native view, UI values in any prop animating on the UI thread, loaders as accessors. No `onSize`, offscreen element helpers, or web. | |
 | Expo CLI: `expo start`, `prebuild`, config plugins, `export:embed` | Same | | |
 | Expo modules with an imperative API | Same | `expo-constants`, `expo-file-system` and `expo-keep-awake` were checked. | |
 | Expo modules' native views | Different | `requireNativeView`. `expo-image` and `expo-linear-gradient` were checked. | |
@@ -229,7 +229,7 @@ docs/dx.md and docs/devtools.md have the details.
 
 | Feature | Status | Notes | Effort |
 |---|---|---|---|
-| Unit tests with a fake native side (Jest + RN's preset) | Different | Vitest, not Jest: `@solid-native/testing/vitest` sets it up (testing.md, "Testing an app"). New apps have it, with a test. | |
+| Unit tests with a fake native side (Jest + RN's preset) | Different | Vitest, not Jest: `@vipierozan99/solid-native-testing/vitest` sets it up (testing.md, "Testing an app"). New apps have it, with a test. | |
 | Testing Library (`render`, `screen`, `fireEvent`) | Partial | `render`, `screen`, the `getBy`/`queryBy`/`findBy` queries by testID, text, placeholder and label, `fireEvent` (press, long press, text, scroll, layout, any event), `waitFor`, `act`, role queries (`getByRole` with name and state, as RN Testing Library's). No jest-native matchers. | S |
 | E2E (Maestro, Detox) | Partial | The repo's emulator scenario tests (testing.md, L3) aren't packaged for apps. `testID` reaches the accessibility tree, so Maestro should work unchanged; not set up. | S |
 

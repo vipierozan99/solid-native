@@ -1,10 +1,10 @@
 import { createSignal, OBSERVE, useContext } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@solid-native/renderer";
-import { BackHandler, FakeFabric, type FakeNode } from "@solid-native/renderer/testing";
-import { FakeGestureHandler } from "@solid-native/gestures/testing";
-import { nativeComponent, Pressable, SharedTransitionScopeContext, Text, View, type SharedTransitionScope } from "@solid-native/core";
-import { Stack, useNavigation, type Navigation } from "@solid-native/navigation";
+import { render } from "@vipierozan99/solid-native-renderer";
+import { BackHandler, FakeFabric, type FakeNode } from "@vipierozan99/solid-native-renderer/testing";
+import { FakeGestureHandler } from "@vipierozan99/solid-native-gestures/testing";
+import { nativeComponent, Pressable, SharedTransitionScopeContext, Text, View, type SharedTransitionScope } from "@vipierozan99/solid-native-core";
+import { Stack, useNavigation, type Navigation } from "@vipierozan99/solid-native-navigation";
 
 const ROOT = 31;
 let fabric: FakeFabric;
@@ -212,7 +212,7 @@ describe("Stack header views", () => {
 
   it("has a search bar, with its events and commands", async () => {
     const typed: string[] = [];
-    let search!: import("@solid-native/navigation").SearchBarHandle;
+    let search!: import("@vipierozan99/solid-native-navigation").SearchBarHandle;
     await mount(() => (
       <Stack<{ home: undefined }>
         initial="home"

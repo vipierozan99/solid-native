@@ -1,5 +1,5 @@
 /**
- * Codegen spec for @solid-native/animated's C++ module, SolidUI (cpp/SolidUIModule.h). Read
+ * Codegen spec for @vipierozan99/solid-native-animated's C++ module, SolidUI (cpp/SolidUIModule.h). Read
  * only by React Native's codegen; src/native.ts reaches the module through
  * `nativeModuleProxy`, so the bundle stays free of React Native's JS.
  */

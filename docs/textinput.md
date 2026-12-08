@@ -1,13 +1,13 @@
 # TextInput: native-owned text, formatted on the UI thread
 
-M4 (architecture §7). `TextInput` is in `@solid-native/core` (`src/text-input.tsx`); `format`
-runs on the UI thread that `@solid-native/animated` provides. Built and checked on Android;
+M4 (architecture §7). `TextInput` is in `@vipierozan99/solid-native-core` (`src/text-input.tsx`); `format`
+runs on the UI thread that `@vipierozan99/solid-native-animated` provides. Built and checked on Android;
 iOS isn't built.
 
 ## API
 
 ```tsx
-import { TextInput, type TextInputHandle } from "@solid-native/core";
+import { TextInput, type TextInputHandle } from "@vipierozan99/solid-native-core";
 
 let input!: TextInputHandle;
 <TextInput
@@ -26,7 +26,7 @@ input.setText("ABC"); // cursor at the end; setText(text, { start, end? }) place
   handle. RN's controlled input instead re-sends `value` after every keystroke and has native
   check it against an event counter. Here a write is a command that carries the last event
   count JS has seen, and native drops it if the user typed since, the same rule RN uses.
-- **`format(text)`** is a worklet (the Babel plugin, `@solid-native/animated/babel`, adds the
+- **`format(text)`** is a worklet (the Babel plugin, `@vipierozan99/solid-native-animated/babel`, adds the
   directive to a function written inline as `format` on core's `TextInput`). It gets the whole
   text after each change and returns the text to show. It must be pure and give the same
   result when run on its own output. It runs on the UI thread, in the change event's dispatch,
@@ -60,12 +60,12 @@ input.setText("ABC"); // cursor at the end; setText(text, { start, end? }) place
   (`relayout`): an empty layout update returned from the backend's next frame callback, which
   commits before that frame is drawn. Cloning a measured node dirties its measurement, so the
   input measures its text again. It can't be done in the change event itself: the cached
-  spannable is updated after the change listeners run. Needs `@solid-native/animated`, like
+  spannable is updated after the change listeners run. Needs `@vipierozan99/solid-native-animated`, like
   `format`; without it, the growth is RN's.
 - **The raw text is never drawn.** Typing `a-b-c1x2y3z` (adb's key events, several per frame)
   drew `A`, `ABC1X`, `ABC1X2Y3Z`; in release, `x-y-z9-q.w` then `e-r-t` drew `X`, `XY`,
   `XYZ`, `XYZ9`, `XYZ9Q`, `XYZ9QW`, `XYZ9QWERT`. Before the entry imported
-  `@solid-native/animated`, the screen had no UI thread, and the same check drew `a` and
+  `@vipierozan99/solid-native-animated`, the screen had no UI thread, and the same check drew `a` and
   `a-b-c` before `ABC1`: the JS fallback, a frame late.
 - **With JS blocked for 3 s**, typing `q-w` drew `…Q`, `…QW` at once, while the JS label
   still showed the text from before the block; it caught up after.

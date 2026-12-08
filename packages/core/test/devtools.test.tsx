@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createSignal, For, Show } from "solid-js";
-import { render } from "@solid-native/renderer";
-import { DeviceEventEmitter, FakeFabric, nextCommit, type FakeNode } from "@solid-native/renderer/testing";
-import { BINDING, installDevtools, type DevtoolsApi } from "@solid-native/renderer/devtools";
-import { Pressable, Text, View } from "@solid-native/core";
+import { render } from "@vipierozan99/solid-native-renderer";
+import { DeviceEventEmitter, FakeFabric, nextCommit, type FakeNode } from "@vipierozan99/solid-native-renderer/testing";
+import { BINDING, installDevtools, type DevtoolsApi } from "@vipierozan99/solid-native-renderer/devtools";
+import { Pressable, Text, View } from "@vipierozan99/solid-native-core";
 import { ElementInspector } from "../src/element-inspector";
 
 const ROOT = 51;

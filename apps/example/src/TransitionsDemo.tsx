@@ -1,7 +1,7 @@
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import { scheduleOnRN } from "react-native-worklets";
-import { Pressable, Text, View } from "@solid-native/core";
-import { createPanGesture, GestureDetector } from "@solid-native/gestures";
+import { Pressable, Text, View } from "@vipierozan99/solid-native-core";
+import { createPanGesture, GestureDetector } from "@vipierozan99/solid-native-gestures";
 import {
   createUIValue,
   withRepeat,
@@ -16,7 +16,7 @@ import {
   ZoomIn,
   type LayoutTransition,
   type TransitionBuilder,
-} from "@solid-native/animated";
+} from "@vipierozan99/solid-native-animated";
 import { useScreenTop } from "./App";
 
 /**

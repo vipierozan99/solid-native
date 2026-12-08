@@ -1,5 +1,5 @@
 {
-  "name": "@solid-native/animated",
+  "name": "@vipierozan99/solid-native-animated",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -19,8 +19,8 @@
     "babel.cjs"
   ],
   "peerDependencies": {
-    "@solid-native/core": "workspace:*",
-    "@solid-native/renderer": "workspace:*",
+    "@vipierozan99/solid-native-core": "workspace:*",
+    "@vipierozan99/solid-native-renderer": "workspace:*",
     "react-native-keyboard-controller": "^1.25.0",
     "solid-js": "^2.0.4"
   },
@@ -30,8 +30,8 @@
     }
   },
   "devDependencies": {
-    "@solid-native/core": "workspace:*",
-    "@solid-native/renderer": "workspace:*",
+    "@vipierozan99/solid-native-core": "workspace:*",
+    "@vipierozan99/solid-native-renderer": "workspace:*",
     "react-native-keyboard-controller": "1.25.0",
     "solid-js": "2.0.4"
   },

@@ -92,7 +92,7 @@ module.exports = {
   },
   /** The renderer's stub, which feeds the dev overlay. */
   get LogBox() {
-    return require('@solid-native/renderer/logbox-stub').default;
+    return require('@vipierozan99/solid-native-renderer/logbox-stub').default;
   },
 
   // react-native/unstable-internals-do-not-use, for Expo's HMR client and dev runtime.
@@ -104,7 +104,7 @@ module.exports = {
     const view = require('react-native/Libraries/Utilities/DevLoadingView').default;
     return {
       showMessage(message, type, options) {
-        if (type === 'refresh') require('@solid-native/renderer/logbox-stub').default.clearCompileErrors();
+        if (type === 'refresh') require('@vipierozan99/solid-native-renderer/logbox-stub').default.clearCompileErrors();
         view.showMessage(message, type, options);
       },
       hide: () => view.hide(),

@@ -1,5 +1,5 @@
 {
-  "name": "@solid-native/core",
+  "name": "@vipierozan99/solid-native-core",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -11,15 +11,15 @@
     "src"
   ],
   "peerDependencies": {
-    "@solid-native/gestures": "workspace:*",
-    "@solid-native/renderer": "workspace:*",
+    "@vipierozan99/solid-native-gestures": "workspace:*",
+    "@vipierozan99/solid-native-renderer": "workspace:*",
     "react-native-gesture-handler": "~3.5.1",
     "react-native-safe-area-context": "^5.11.1",
     "solid-js": "^2.0.4"
   },
   "devDependencies": {
-    "@solid-native/gestures": "workspace:*",
-    "@solid-native/renderer": "workspace:*",
+    "@vipierozan99/solid-native-gestures": "workspace:*",
+    "@vipierozan99/solid-native-renderer": "workspace:*",
     "react-native-gesture-handler": "3.5.1",
     "react-native-safe-area-context": "5.11.1",
     "solid-js": "2.0.4"

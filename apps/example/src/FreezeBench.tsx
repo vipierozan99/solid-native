@@ -1,7 +1,7 @@
 import { createSignal, For, onCleanup, onSettled } from "solid-js";
-import { observeCommits } from "@solid-native/renderer";
-import { Text, View } from "@solid-native/core";
-import { Stack } from "@solid-native/navigation";
+import { observeCommits } from "@vipierozan99/solid-native-renderer";
+import { Text, View } from "@vipierozan99/solid-native-core";
+import { Stack } from "@vipierozan99/solid-native-navigation";
 
 /**
  * What hidden screens cost (docs/navigation.md, "Hidden screens"): a stack with `hidden` screens

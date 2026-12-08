@@ -31,7 +31,7 @@ test API, with Solid 2's async: search as you type with `isPending` and `latest`
 when the server fails). Both are under "Data and debugging" in its menu, or open one directly:
 `adb shell am start -n com.solidexample/.MainActivity --es screen fetch`.
 
-After changing `metro.config.js` or updating `@solid-native/metro-config`, restart the dev
+After changing `metro.config.js` or updating `@vipierozan99/solid-native-metro-config`, restart the dev
 server: it loads the DevTools changes when it starts.
 
 ## The tabs
@@ -70,7 +70,7 @@ and a Solid app has none. See [the plan](#plan) for a Solid one.
     (`transform: [{"rotate": "10deg"}]`, `shadow-offset: {"width": 0, "height": 2}`).
   - Any RN style key works, in CSS spelling: `padding-horizontal`, `elevation`,
     `text-align-vertical`.
-  - `(UI value)`: an animated value that lives on the UI thread (`@solid-native/animated`). It
+  - `(UI value)`: an animated value that lives on the UI thread (`@vipierozan99/solid-native-animated`). It
     stays as it is.
   - Shorthands are listed first, so the pane strikes out what RN overrides: in RN
     `border-bottom-width` beats `border-width` wherever each is.
@@ -155,7 +155,7 @@ and RN's native side the Network domain. For the rest:
 - **The page.** RN's frontend has the Elements panel's code but doesn't register it, and it
   registers React DevTools' tabs. The dev server serves RN's page with the Elements panel added
   (`panels/elements/elements-meta.js`), and a script, `devtools-page.js` in
-  `@solid-native/metro-config`, that takes React DevTools' tabs out once the window is up.
+  `@vipierozan99/solid-native-metro-config`, that takes React DevTools' tabs out once the window is up.
 - **The DOM.** Hermes has no DOM and rejects DOM, CSS and Overlay requests. A custom message
   handler on the proxy (`devtools.cjs`) answers them: it calls the renderer's
   `__SOLID_NATIVE_DEVTOOLS__` (`packages/renderer/src/devtools.ts`, installed in dev builds)

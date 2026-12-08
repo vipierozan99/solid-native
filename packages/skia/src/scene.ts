@@ -1,5 +1,5 @@
-import { createUIMemo } from "@solid-native/animated";
-import { devWarn, isUIValue, type JSX } from "@solid-native/renderer";
+import { createUIMemo } from "@vipierozan99/solid-native-animated";
+import { devWarn, isUIValue, type JSX } from "@vipierozan99/solid-native-renderer";
 import { children as resolveChildren, getOwner, runWithOwner, type Owner } from "solid-js";
 
 /**

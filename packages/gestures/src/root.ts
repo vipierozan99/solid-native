@@ -1,4 +1,4 @@
-import { createElement, insert, setProp, setSurfaceWrapper, type JSX } from "@solid-native/renderer";
+import { createElement, insert, setProp, setSurfaceWrapper, type JSX } from "@vipierozan99/solid-native-renderer";
 import Platform from "react-native/Libraries/Utilities/Platform";
 import { InterceptingGestureDetector } from "./detector";
 import { getModuleId } from "./native";

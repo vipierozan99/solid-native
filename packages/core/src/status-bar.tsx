@@ -3,7 +3,7 @@ import Platform from "react-native/Libraries/Utilities/Platform";
 import StatusBarManagerAndroid from "react-native/Libraries/Components/StatusBar/NativeStatusBarManagerAndroid";
 import StatusBarManagerIOS from "react-native/Libraries/Components/StatusBar/NativeStatusBarManagerIOS";
 import NativeAppearance from "react-native/Libraries/Utilities/NativeAppearance";
-import { effect, type JSX } from "@solid-native/renderer";
+import { effect, type JSX } from "@vipierozan99/solid-native-renderer";
 
 /**
  * `light-content`: white text and icons, for a dark background; `dark-content` the reverse.

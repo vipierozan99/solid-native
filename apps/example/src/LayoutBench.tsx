@@ -1,7 +1,7 @@
 import { createSignal, For, onCleanup, Show } from "solid-js";
-import { ScrollView, Text, View } from "@solid-native/core";
-import { LinearTransition } from "@solid-native/animated";
-import type { HostNode } from "@solid-native/renderer";
+import { ScrollView, Text, View } from "@vipierozan99/solid-native-core";
+import { LinearTransition } from "@vipierozan99/solid-native-animated";
+import type { HostNode } from "@vipierozan99/solid-native-renderer";
 
 /**
  * On-device checks for layout transitions (docs/transitions.md). Launch with

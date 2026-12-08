@@ -8,7 +8,7 @@ import {
   KeyboardProvider,
   toJS,
   toUI,
-} from "@solid-native/animated";
+} from "@vipierozan99/solid-native-animated";
 import {
   KeyboardAvoidingView,
   Pressable,
@@ -19,7 +19,7 @@ import {
   TextInput,
   View,
   windowDimensions,
-} from "@solid-native/core";
+} from "@vipierozan99/solid-native-core";
 import { Button, Row, styles, useScreenTop } from "./App";
 
 type Behavior = "padding" | "height" | "position";

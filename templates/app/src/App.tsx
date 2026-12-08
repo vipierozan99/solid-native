@@ -1,7 +1,7 @@
 import { createSignal, Errored } from "solid-js";
-import type { JSX } from "@solid-native/renderer";
-import { Pressable, SafeAreaProvider, safeAreaInsets, Text, View } from "@solid-native/core";
-import { createUIValue, withSpring } from "@solid-native/animated";
+import type { JSX } from "@vipierozan99/solid-native-renderer";
+import { Pressable, SafeAreaProvider, safeAreaInsets, Text, View } from "@vipierozan99/solid-native-core";
+import { createUIValue, withSpring } from "@vipierozan99/solid-native-animated";
 
 declare const __DEV__: boolean;
 

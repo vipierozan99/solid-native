@@ -1,5 +1,5 @@
 import { createContext } from "solid-js";
-import type { JSX } from "@solid-native/renderer";
+import type { JSX } from "@vipierozan99/solid-native-renderer";
 
 /**
  * Where a view with a `sharedTransitionTag` may find its counterpart (docs/transitions.md). Two
@@ -18,7 +18,7 @@ export interface SharedTransitionScope {
 }
 
 /**
- * The scope of the views below. `@solid-native/navigation`'s stack gives each screen one, so a
+ * The scope of the views below. `@vipierozan99/solid-native-navigation`'s stack gives each screen one, so a
  * view matches only in its own screen and the other screen of the latest push or pop.
  */
 export const SharedTransitionScopeContext = createContext<SharedTransitionScope | null>(null);

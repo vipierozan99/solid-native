@@ -1,4 +1,4 @@
-# @solid-native/animated: values on the UI thread
+# @vipierozan99/solid-native-animated: values on the UI thread
 
 UI values live on the UI thread, update every frame without JS, and drive view props. JS hands
 values over with `toUI`; they reach the screen in the same frame as the JS changes made alongside
@@ -8,7 +8,7 @@ Layout, entering/exiting and shared transitions (`layout`, `entering`, `exiting`
 `sharedTransitionTag`) are built on this package: docs/transitions.md.
 
 ```tsx
-import { createUIMemo, createUIValue, toUI } from "@solid-native/animated";
+import { createUIMemo, createUIValue, toUI } from "@vipierozan99/solid-native-animated";
 
 const scroll = createUIValue(0); // set from the UI thread, e.g. a scroll or gesture worklet
 const compact = toUI(() => query().length > 0); // a JS value, delivered with its commit
@@ -29,10 +29,10 @@ const height = createUIMemo(() => {
   it depends on what it read last time. Read-only.
 - `createUIEffect(worklet)`: runs on the UI thread now and whenever the UI values it read
   change, in the same frame as the animation step or event that changed them. For side effects
-  that aren't props: @solid-native/skia hands its canvases' animated values to native with it.
+  that aren't props: @vipierozan99/solid-native-skia hands its canvases' animated values to native with it.
   Stops with its owner, or when the function it returns is called.
 - `runOnUISync(worklet, ...args)`: runs a worklet on the UI thread now and returns its result,
-  with UI values at their current values; JS waits. For occasional work (@solid-native/skia
+  with UI values at their current values; JS waits. For occasional work (@vipierozan99/solid-native-skia
   reads a canvas's animated values with it when it records the drawing), never per frame.
 - `readOnUI(source)`: a UI value's or memo's current value, read from JS (Reanimated's
   `sv.value` on the JS thread). It's `runOnUISync` with a worklet that reads `source`, so JS
@@ -73,7 +73,7 @@ const height = createUIMemo(() => {
 - **Lifetimes.** Values, memos, `toJS` watchers and a node's bindings are disposed with the
   reactive owner that created them; disposing a value stops its animation.
 
-- **Babel plugin** (`@solid-native/animated/babel`, before `react-native-worklets/plugin`).
+- **Babel plugin** (`@vipierozan99/solid-native-animated/babel`, before `react-native-worklets/plugin`).
   It makes functions passed to `createUIMemo`, `createUIEffect` or `runOnUISync`, given to
   `on<Event>UI` props, or to core `TextInput`'s `format`, worklets:
   literals, functions the same file declares and names there (not reassigned), and either
@@ -91,7 +91,7 @@ const height = createUIMemo(() => {
   (`topScroll`, ...) with no JS handler of the same name on the node stops there: JS doesn't
   wake for it. With one (`onScroll` next to `onScrollUI`), it goes on to JS too; adding or
   removing the JS handler later switches this. Touches always go on to JS.
-- **Gestures** are `@solid-native/gestures` (docs/gestures.md): a gesture whose callbacks are
+- **Gestures** are `@vipierozan99/solid-native-gestures` (docs/gestures.md): a gesture whose callbacks are
   worklets runs them on the UI thread, through the same event listener. This package's own
   `pan` was removed for it: one gesture system, in which scroll views and presses take part.
   `pan({ axis: "x", onStart, onEnd })` is now `createPanGesture({ activeOffsetX: [-10, 10],
@@ -109,7 +109,7 @@ A view, for worklets: Reanimated's `useAnimatedRef`, `measure`, `scrollTo`, `dis
 and `useScrollViewOffset`. Demo: the example's "Refs on the UI thread" (`--es screen refs`).
 
 ```tsx
-import { createScrollOffset, createUIRef, measure, scrollTo } from "@solid-native/animated";
+import { createScrollOffset, createUIRef, measure, scrollTo } from "@vipierozan99/solid-native-animated";
 
 const list = createUIRef();
 const offset = createScrollOffset(list);          // a UI value: the list's scroll offset (y)
@@ -149,7 +149,7 @@ const jump = createTapGesture({
 The soft keyboard as UI values, frame by frame (`src/keyboard.tsx`):
 
 ```tsx
-import { KeyboardProvider, keyboardHeight, keyboardProgress, createUIMemo } from "@solid-native/animated";
+import { KeyboardProvider, keyboardHeight, keyboardProgress, createUIMemo } from "@vipierozan99/solid-native-animated";
 
 <KeyboardProvider>                                   {/* once, at the root */}
   <App />
@@ -251,8 +251,8 @@ keeps Reanimated's names where it can.
 | `withTiming`, `withSpring`, `withDecay`, `withDelay`, `withSequence`, `withRepeat`, `Easing`, `interpolate`, `interpolateColor` | The same names, with their main options (API above); `interpolate` takes `"clamp"` or nothing, not Reanimated's per-side extrapolation. Springs and decay are solved in closed form |
 | `cancelAnimation(sv)` | Any `set` cancels the running animation (its callback gets `false`) |
 | `entering`, `exiting`, `layout`, `sharedTransitionTag`, `FadeIn`..., `Keyframe` | The same props and builders (docs/transitions.md), on a different mechanism |
-| Gesture callbacks as worklets (RNGH with Reanimated) | `@solid-native/gestures`: callbacks marked `"worklet"` run on the UI thread through this package's event listener (docs/gestures.md) |
-| Reanimated's Babel plugin makes hook callbacks worklets | `@solid-native/animated/babel` makes functions given to `createUIMemo`, `createUIEffect`, `runOnUISync`, `on<Event>UI` and `TextInput`'s `format` worklets (literals, or named functions declared in the same file); elsewhere (gesture callbacks) write `"worklet"` |
+| Gesture callbacks as worklets (RNGH with Reanimated) | `@vipierozan99/solid-native-gestures`: callbacks marked `"worklet"` run on the UI thread through this package's event listener (docs/gestures.md) |
+| Reanimated's Babel plugin makes hook callbacks worklets | `@vipierozan99/solid-native-animated/babel` makes functions given to `createUIMemo`, `createUIEffect`, `runOnUISync`, `on<Event>UI` and `TextInput`'s `format` worklets (literals, or named functions declared in the same file); elsewhere (gesture callbacks) write `"worklet"` |
 | `useAnimatedKeyboard` | `keyboardHeight()`, `keyboardProgress()` below a `KeyboardProvider` ("Keyboard") |
 | `useAnimatedRef`, `measure`, `scrollTo`, `dispatchCommand` | `createUIRef`, `measure`, `scrollTo`, `dispatchCommand` ("Refs") |
 | `useScrollViewOffset` | `createScrollOffset(ref)` ("Refs") |
@@ -269,7 +269,7 @@ Under the hood it differs in two ways that show:
 
 The app needs `react-native-worklets` 0.14 (its Babel plugin, after this package's) and two
 React Native feature flags, set before React Native starts (`MainApplication.kt`; Expo apps get
-them from `@solid-native/expo`'s config plugin):
+them from `@vipierozan99/solid-native-expo`'s config plugin):
 - `useSharedAnimatedBackend` creates RN's C++ `AnimationBackend` (`Scheduler.cpp`). Without the
   backend, the first UI value throws.
 - `cxxNativeAnimatedEnabled` (Android): without it, Android's binding drops the backend's
@@ -281,12 +281,12 @@ delegates to the stable defaults. RN names both "unstable"/"experimental": pin t
 The package's C++ module, SolidUI, is autolinked like the renderer's.
 
 Worklets has no React imports, but imports `TurboModuleRegistry` from `react-native`'s index,
-which can load all of RN, React included. `@solid-native/metro-config` resolves that import to
+which can load all of RN, React included. `@vipierozan99/solid-native-metro-config` resolves that import to
 its React-free `react-native` (docs/dx.md, "Libraries"). Worklets adds about 400 KB to the
 release bundle.
 
 Import the package once in the app's entry, after the renderer's setup (`import
-'@solid-native/animated'`, as `apps/example/index.js` does). Importing it installs the UI
+'@vipierozan99/solid-native-animated'`, as `apps/example/index.js` does). Importing it installs the UI
 thread, and Metro's inline requires load a module only when one of its exports is first
 used: a screen whose only UI-thread code is an `on<Event>UI` prop or a `TextInput` `format`
 would otherwise render with no UI thread, and its handlers would be plain props.
@@ -479,7 +479,7 @@ The demos below were first recorded with animated's own `pan`, since removed; th
   stopped at both clamp bounds. With JS blocked, the spinner kept turning (112°, 171°, −125°,
   −65° in successive screenshots) and a fling went to the corner.
 - **Bottom sheet** (`--es screen sheet`, `src/SheetDemo.tsx`; recorded on the demo's earlier
-  hand-built version, now `@solid-native/bottom-sheet`: docs/bottom-sheet.md): a `pan({ axis: "y" })` drags it
+  hand-built version, now `@vipierozan99/solid-native-bottom-sheet`: docs/bottom-sheet.md): a `pan({ axis: "y" })` drags it
   (a third of the finger's travel past the top); on release it springs, with the release
   velocity, to the snap point nearest 150 ms ahead. The backdrop's opacity is a UI memo of its
   position; JS gets only the snap index (`toJS`), which switches the backdrop's
@@ -509,7 +509,7 @@ The demos below were first recorded with animated's own `pan`, since removed; th
     (memos, gesture or scroll handlers);
   - a commit or mount the applier makes on the main thread, inside the lock, that emits a
     synchronous event: a `VirtualView` changing mode. There's no virtual view component in
-    `@solid-native/core`.
+    `@vipierozan99/solid-native-core`.
   Lock order is otherwise consistent: UI runtime lock, then RN's (registry, shadow tree,
   backend), on both threads. RN never takes the UI runtime's lock.
 - **The backend's registry never forgets a node** on its own: unbinding nulls the props, but

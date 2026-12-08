@@ -1,5 +1,5 @@
 import { createSignal, For, getOwner, onCleanup, OBSERVE, Show } from "solid-js";
-import { devErrors, subscribeDevErrors, type DevError, type StackFrame } from "@solid-native/renderer";
+import { devErrors, subscribeDevErrors, type DevError, type StackFrame } from "@vipierozan99/solid-native-renderer";
 import { ElementInspector } from "./element-inspector";
 import { Pressable } from "./pressable";
 import { ScrollView, Text, View } from "./index";
@@ -8,7 +8,7 @@ import { ScrollView, Text, View } from "./index";
  * The dev error overlay (docs/dx.md), drawn over the app in debug builds: compile errors from
  * Metro, uncaught errors, and render errors the renderer's dev boundaries caught. It clears
  * itself when the next edit is applied; Dismiss hides it until the next error, Reload reloads
- * the bundle. Registered by `@solid-native/core` with `setDevOverlay`; never in release.
+ * the bundle. Registered by `@vipierozan99/solid-native-core` with `setDevOverlay`; never in release.
  */
 export function DevOverlay() {
   // The overlay is app code too: what it does isn't reported to itself (docs/diagnostics.md).

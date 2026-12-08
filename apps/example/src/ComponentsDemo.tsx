@@ -7,13 +7,13 @@ import {
   ScrollView,
   Text,
   View,
-} from "@solid-native/core";
+} from "@vipierozan99/solid-native-core";
 import { Row, Section, styles, useScreenTop } from "./App";
 
 const SWATCHES = ["#e53e3e", "#dd6b20", "#d69e2e", "#38a169", "#319795", "#3182ce", "#5a67d8", "#805ad5", "#d53f8c"];
 
 /**
- * `@solid-native/core`'s components beyond the basics: nested text (spans become
+ * `@vipierozan99/solid-native-core`'s components beyond the basics: nested text (spans become
  * `RCTVirtualText`), Pressable's pressed state and events (Tab focuses it, Enter presses it), and
  * a horizontal ScrollView in the page's vertical one (padded so the page scrolls: a vertical drag on the swatches scrolls it),
  * and an ImageBackground with `Image`'s statics (getSize, prefetch, queryCache) on its file.

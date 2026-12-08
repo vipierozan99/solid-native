@@ -7,7 +7,7 @@ import {
   scheduleOnRN,
   setSerializableMapping,
 } from "react-native-worklets";
-import { addIdleCheck, addTestProbe, type HostNode } from "@solid-native/renderer";
+import { addIdleCheck, addTestProbe, type HostNode } from "@vipierozan99/solid-native-renderer";
 import { receiveFromUI, setUIBridge, type UIBridge } from "./core";
 import { installUIGraph, type UIApplier, type UIOp, type UIRefData } from "./graph";
 // Registers the `layout`, `entering`, `exiting` and `sharedTransitionTag` prop handlers when the
@@ -52,7 +52,7 @@ function setUp(): void {
   if (ready) return;
   const proxy = (globalThis as { nativeModuleProxy?: Record<string, unknown> }).nativeModuleProxy;
   const module = proxy?.SolidUI as SolidUIModule | undefined;
-  if (!module) throw new Error("@solid-native/animated: the SolidUI native module isn't linked.");
+  if (!module) throw new Error("@vipierozan99/solid-native-animated: the SolidUI native module isn't linked.");
   // What native runs on the UI runtime when events arrive. Serialized, it's bound to no runtime:
   // native can hold it across reloads.
   const dispatcher = createSerializable(() => {

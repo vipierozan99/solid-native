@@ -1,5 +1,5 @@
 import { createContext } from "solid-js";
-import type { HostNode, NativeSyntheticEvent, TouchEventPayload } from "@solid-native/renderer";
+import type { HostNode, NativeSyntheticEvent, TouchEventPayload } from "@vipierozan99/solid-native-renderer";
 import { Keyboard } from "./keyboard";
 import { focusedInput, isTextInput } from "./text-input";
 

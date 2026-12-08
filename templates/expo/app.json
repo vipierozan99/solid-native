@@ -4,6 +4,6 @@
     "slug": "hello-solid",
     "version": "0.0.1",
     "android": { "package": "com.hellosolid" },
-    "plugins": ["@solid-native/expo"]
+    "plugins": ["@vipierozan99/solid-native-expo"]
   }
 }

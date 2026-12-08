@@ -12,13 +12,13 @@
     "bench": "node apps/example/scripts/bench.mjs",
     "bench:boxes": "node apps/example/scripts/boxes.mjs",
     "bench:list": "node apps/example/scripts/list.mjs",
-    "docs:dev": "pnpm --filter @solid-native/docs dev",
-    "docs:build": "pnpm --filter @solid-native/docs build"
+    "docs:dev": "pnpm --filter @vipierozan99/solid-native-docs dev",
+    "docs:build": "pnpm --filter @vipierozan99/solid-native-docs build"
   },
   "devDependencies": {
     "@babel/core": "^7.29.0",
     "@babel/preset-typescript": "^7.29.0",
-    "@solid-native/testing": "workspace:*",
+    "@vipierozan99/solid-native-testing": "workspace:*",
     "@solidjs/babel-plugin": "2.0.3",
     "@types/babel__core": "^7.20.5",
     "@types/node": "^26.6.0",

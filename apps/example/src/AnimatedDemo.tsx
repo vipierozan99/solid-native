@@ -1,6 +1,6 @@
 import { createSignal, onCleanup, Show } from "solid-js";
 import { scheduleOnUI } from "react-native-worklets";
-import { Text, View } from "@solid-native/core";
+import { Text, View } from "@vipierozan99/solid-native-core";
 import {
   createUIMemo,
   createUIValue,
@@ -10,7 +10,7 @@ import {
   toUI,
   withSpring,
   withTiming,
-} from "@solid-native/animated";
+} from "@vipierozan99/solid-native-animated";
 import { Button, Row } from "./App";
 
 declare function requestAnimationFrame(callback: (timestamp: number) => void): number;

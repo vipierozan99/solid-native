@@ -39,7 +39,7 @@ Status: done. Each item was committed on its own.
    row because it isn't height-limited, typically inside a ScrollView that scrolls the same way.
 10. **Layout checks**: a pressable smaller than the platform's minimum touch target
     (`SN_SMALL_TOUCH_TARGET`, advisory), an `Image` from a URI with no size (`SN_IMAGE_NO_SIZE`).
-11. **Tests**: `@solid-native/testing` collects diagnostics during a test; the repo's tests
+11. **Tests**: `@vipierozan99/solid-native-testing` collects diagnostics during a test; the repo's tests
     fail on unexpected ones.
 
 ## Reading one
@@ -53,7 +53,7 @@ Status: done. Each item was committed on its own.
 
 The second line is the component path, outermost first; the third, where the innermost
 component is written (dev builds compile each component call with its tag and location:
-`@solid-native/babel-preset`'s `source-names.cjs`). Solid's own warnings get both too. A warning raised while a native prop is written ends its
+`@vipierozan99/solid-native-babel-preset`'s `source-names.cjs`). Solid's own warnings get both too. A warning raised while a native prop is written ends its
 path with the view and the prop: `in <Card> › <View> › RCTView.style`. Each warning is printed once per code
 and value (one per bad color, not one per render). The link is printed the first time a code
 shows up.
@@ -68,7 +68,7 @@ render(() => <Screen />);
 expect(capture.stop()).toEqual([]);
 ```
 
-`@solid-native/testing`'s Vitest plugin does this for every test with
+`@vipierozan99/solid-native-testing`'s Vitest plugin does this for every test with
 `solidNative({ diagnostics: "fail" })`: a test that raises a warning it didn't allow with
 `allowDiagnostics(code)` fails (testing.md). This repo's tests and new apps run that way.
 
@@ -101,7 +101,7 @@ it's fine, and not reported: it lives with the app.
 
 A gesture, or a `<Text onPress>`, rendered with no gesture root view around it. On Android
 nothing recognizes without one. The renderer puts every surface in one when it can load
-`@solid-native/gestures`; a window of your own needs a `GestureHandlerRootView`.
+`@vipierozan99/solid-native-gestures`; a window of your own needs a `GestureHandlerRootView`.
 
 ### SN_NO_SAFE_AREA_PROVIDER
 
@@ -115,8 +115,8 @@ stay 0. Put one at the root.
 
 ### SN_TEXT_INPUT_FORMAT_ON_JS
 
-A `TextInput` has a `format`, but `@solid-native/animated` isn't loaded, so it runs on JS: the
-raw text shows for a frame before the formatted one. Import `@solid-native/animated` in the
+A `TextInput` has a `format`, but `@vipierozan99/solid-native-animated` isn't loaded, so it runs on JS: the
+raw text shows for a frame before the formatted one. Import `@vipierozan99/solid-native-animated` in the
 app's entry.
 
 ### SN_UNKNOWN_GESTURE_OPTION
@@ -173,7 +173,7 @@ suggests the key it most likely meant. The list is RN's `ReactNativeStyleAttribu
 
 A style value is a function that isn't a UI value: most likely a signal passed without reading
 it, `opacity: opacity` for `opacity: opacity()`. Native gets nothing for it. A function is a
-style value only when it's a UI value from `@solid-native/animated`.
+style value only when it's a UI value from `@vipierozan99/solid-native-animated`.
 
 ### SN_PROP_EVERY_FRAME
 
@@ -181,7 +181,7 @@ Advisory. A style key changed from JS on each frame for about a second (60 frame
 animation driven by a signal, or a style that follows an `onScroll` in JS. Each step waits on
 JS and goes through a commit, so it drops frames whenever JS is busy. A UI value runs it on the
 UI thread instead: `createUIMemo`, `withTiming`, `withSpring`, or an `onScrollUI` worklet from
-`@solid-native/animated` (docs/animated.md). A JS animation can be what you want (it's simple,
+`@vipierozan99/solid-native-animated` (docs/animated.md). A JS animation can be what you want (it's simple,
 and short ones are fine), so this is a note, not a warning: it isn't printed to the console.
 
 ### SN_LIST_NOT_VIRTUALIZED

@@ -1,11 +1,11 @@
 # Bottom sheet
 
-`@solid-native/bottom-sheet` is a bottom sheet on `@solid-native/gestures` and
-`@solid-native/animated`. Its props follow @gorhom/bottom-sheet's main ones. The demo is the example's "Bottom
+`@vipierozan99/solid-native-bottom-sheet` is a bottom sheet on `@vipierozan99/solid-native-gestures` and
+`@vipierozan99/solid-native-animated`. Its props follow @gorhom/bottom-sheet's main ones. The demo is the example's "Bottom
 sheet" screen (`--es screen sheet`).
 
 ```tsx
-import { BottomSheet, type BottomSheetHandle } from "@solid-native/bottom-sheet";
+import { BottomSheet, type BottomSheetHandle } from "@vipierozan99/solid-native-bottom-sheet";
 
 let sheet!: BottomSheetHandle;
 <View style={{ flex: 1 }}>

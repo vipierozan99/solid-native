@@ -81,7 +81,7 @@ const PAN: Kind = {
       delete config[key];
       if (typeof value === "number") config[`${key}${value < 0 ? "Start" : "End"}`] = value;
       else {
-        if (value[0] > 0 || value[1] < 0) throw new Error(`@solid-native/gestures: ${key} is [negative, positive]`);
+        if (value[0] > 0 || value[1] < 0) throw new Error(`@vipierozan99/solid-native-gestures: ${key} is [negative, positive]`);
         config[`${key}Start`] = value[0];
         config[`${key}End`] = value[1];
       }

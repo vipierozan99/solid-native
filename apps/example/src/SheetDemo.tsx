@@ -1,12 +1,12 @@
 import { createSignal, For } from "solid-js";
-import { Text, View } from "@solid-native/core";
-import { BottomSheet, type BottomSheetHandle } from "@solid-native/bottom-sheet";
+import { Text, View } from "@vipierozan99/solid-native-core";
+import { BottomSheet, type BottomSheetHandle } from "@vipierozan99/solid-native-bottom-sheet";
 import { Button, Row, styles, useScreenTop } from "./App";
 
 const NAMES: Record<number, string> = { [-1]: "closed", 0: "peek", 1: "half", 2: "open" };
 
 /**
- * @solid-native/bottom-sheet (docs/bottom-sheet.md): snap points, drag and fling, a backdrop
+ * @vipierozan99/solid-native-bottom-sheet (docs/bottom-sheet.md): snap points, drag and fling, a backdrop
  * that dims as it opens and closes it when tapped, all on the UI thread. JS hears only the
  * snap point it settles on (`onChange`). Drags and springs don't wait for JS: try it with
  * "Block JS 3 s". Launch with `--es screen sheet`.

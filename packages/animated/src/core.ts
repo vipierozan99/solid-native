@@ -1,4 +1,4 @@
-import { afterCommit, cleanupWithOwner as ownerCleanup, setUIPropsHandler, uiEventType, type HostNode } from "@solid-native/renderer";
+import { afterCommit, cleanupWithOwner as ownerCleanup, setUIPropsHandler, uiEventType, type HostNode } from "@vipierozan99/solid-native-renderer";
 import { createRenderEffect, createSignal, getOwner, isDisposed, onCleanup, runWithOwner, untrack, type Accessor } from "solid-js";
 import type { UIAnimation } from "./animations";
 import type { UIGraph, UIOp, UIRefData } from "./graph";
@@ -84,9 +84,9 @@ export interface UIBridge {
 export function assertWorklet(fn: unknown, where: string): void {
   if (!bridge?.isWorklet || bridge.isWorklet(fn)) return;
   throw new Error(
-    `@solid-native/animated: ${where} takes a worklet. Make "worklet" the function's first statement, or pass it where ` +
-      `the Babel plugin (@solid-native/animated/babel) sees it: straight to createUIMemo or an on<Event>UI prop, as a ` +
-      `literal or the name of a function declared in the same file, with createUIMemo imported from "@solid-native/animated".`,
+    `@vipierozan99/solid-native-animated: ${where} takes a worklet. Make "worklet" the function's first statement, or pass it where ` +
+      `the Babel plugin (@vipierozan99/solid-native-animated/babel) sees it: straight to createUIMemo or an on<Event>UI prop, as a ` +
+      `literal or the name of a function declared in the same file, with createUIMemo imported from "@vipierozan99/solid-native-animated".`,
   );
 }
 
@@ -168,7 +168,7 @@ export function driveNative(source: UIMemo<number>): { id: number; stop(): void 
 /**
  * Runs `fn`, a worklet, on the UI thread now and whenever the UI values it read change: in the
  * same frame as the animation step or event that changed them, before anything is drawn. For
- * side effects that aren't props (handing values to a native drawing, as @solid-native/skia
+ * side effects that aren't props (handing values to a native drawing, as @vipierozan99/solid-native-skia
  * does). Tracked dynamically, as a memo. Stops with the current owner, or when the returned
  * function is called.
  */
@@ -260,14 +260,14 @@ function disposeWithOwner(data: UIRefData, what: string): void {
  * lives on the UI thread and has no other way to stop goes with its owner.
  */
 function cleanupWithOwner(cleanup: () => void, what: string): void {
-  ownerCleanup(cleanup, "@solid-native/animated", () =>
-    `@solid-native/animated: ${what} was called with no owner (after an await, or in an event handler or timer), so ` +
+  ownerCleanup(cleanup, "@vipierozan99/solid-native-animated", () =>
+    `@vipierozan99/solid-native-animated: ${what} was called with no owner (after an await, or in an event handler or timer), so ` +
     `what it made is never disposed and stays on the UI thread. Call it while the component is created, or inside a root.`,
   );
 }
 
 export function getBridge(): UIBridge {
-  if (!bridge) throw new Error("@solid-native/animated: no UI bridge (import the package's entry point).");
+  if (!bridge) throw new Error("@vipierozan99/solid-native-animated: no UI bridge (import the package's entry point).");
   return bridge;
 }
 
@@ -444,7 +444,7 @@ function refsOn(node: HostNode): Set<UIRef> {
  */
 export function addRefListener(ref: UIRef, name: string, handler: unknown): void {
   const state = refStates.get(ref);
-  if (!state) throw new Error("@solid-native/animated: expected a ref made by createUIRef.");
+  if (!state) throw new Error("@vipierozan99/solid-native-animated: expected a ref made by createUIRef.");
   assertWorklet(handler, name);
   const key = `${name}#${++nextId}`;
   state.listeners.set(key, { name, handler });

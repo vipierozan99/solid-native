@@ -33,9 +33,9 @@ locally). The same pages, in the repo:
 | [textinput.md](docs/textinput.md) | Native-owned text, `format` on the UI thread |
 | [list.md](docs/list.md) | The recycling `List` and `SectionList` |
 | [navigation.md](docs/navigation.md) | Native stack, bottom tabs, drawer, deep links |
-| [bottom-sheet.md](docs/bottom-sheet.md) | `@solid-native/bottom-sheet` on gestures and UI values |
-| [svg.md](docs/svg.md) | `@solid-native/svg` over react-native-svg |
-| [skia.md](docs/skia.md) | `@solid-native/skia` over react-native-skia |
+| [bottom-sheet.md](docs/bottom-sheet.md) | `@vipierozan99/solid-native-bottom-sheet` on gestures and UI values |
+| [svg.md](docs/svg.md) | `@vipierozan99/solid-native-svg` over react-native-svg |
+| [skia.md](docs/skia.md) | `@vipierozan99/solid-native-skia` over react-native-skia |
 | [dx.md](docs/dx.md) | Fast refresh, error overlay, owners, new apps, libraries, Expo |
 | [devtools.md](docs/devtools.md) | Debugging with RN DevTools |
 | [testing.md](docs/testing.md) | Unit tests for apps, the repo's test layers, emulator tests |
@@ -45,21 +45,21 @@ locally). The same pages, in the repo:
 
 | Package | What it is |
 |---|---|
-| `packages/renderer` (`@solid-native/renderer`) | Solid universal renderer over `nativeFabricUIManager`: JS host-node mirror, one commit per task, event routing, surface start/stop, JSX types, the C++ `SolidNative` module (commit scheduling, mount pipeline). `./testing` exports `FakeFabric`. |
-| `packages/core` (`@solid-native/core`) | `View`, `Text` (nested text becomes `RCTVirtualText`), `Pressable`, `ScrollView`, `TextInput`, `List`, `SectionList`, `Button`, and the component kit: `Image`, `Switch`, `ActivityIndicator`, `Modal`, `SafeAreaView`, `SafeAreaProvider`, `KeyboardAvoidingView`, `StatusBar`, `RefreshControl`, `Keyboard` ([docs/components.md](docs/components.md)); `StyleSheet`, `PlatformColor`, RN's style types, the environment as signals, and RN's imperative APIs, `AccessibilityInfo` and `Clipboard` among them ([docs/styling.md](docs/styling.md)). |
-| `packages/animated` (`@solid-native/animated`) | UI-thread values: `createUIValue`, `createUIMemo`, `toUI`, `toJS`, UI values in style props, `withTiming`/`withSpring`/`withDecay`/`withDelay`/`withSequence`/`withRepeat`, `on<Event>UI` handlers, the keyboard as UI values, and transitions. Graph on the worklets UI runtime, C++ module over RN's AnimationBackend. `./babel` rejects JS signals in worklets; `./testing` runs the graph in Node. |
-| `packages/gestures` (`@solid-native/gestures`) | Gestures on react-native-gesture-handler 3.5's native recognizers: `create<Kind>Gesture`, relations, composition, `GestureDetector`, a root view and gesture host around every surface. Core's `Pressable`, `ScrollView`, `<Text onPress>` and `Switch` are gestures in it. `./testing` exports `FakeGestureHandler`. |
-| `packages/navigation` (`@solid-native/navigation`) | A native stack and native bottom tabs on react-native-screens, a drawer (`./drawer`) on gestures, deep links. |
-| `packages/bottom-sheet` (`@solid-native/bottom-sheet`) | A bottom sheet on gestures and UI values ([docs/bottom-sheet.md](docs/bottom-sheet.md)). |
-| `packages/svg`, `packages/skia` (`@solid-native/svg`, `@solid-native/skia`) | Solid components over react-native-svg's and react-native-skia's native views. |
-| `packages/testing` (`@solid-native/testing`) | Unit tests for apps: a Vitest plugin (`./vitest`) and a Testing Library API ([docs/testing.md](docs/testing.md)). |
-| `packages/expo` (`@solid-native/expo`) | Expo's runtime without React, a config plugin for `expo prebuild`, and Expo modules' views as Solid components. |
+| `packages/renderer` (`@vipierozan99/solid-native-renderer`) | Solid universal renderer over `nativeFabricUIManager`: JS host-node mirror, one commit per task, event routing, surface start/stop, JSX types, the C++ `SolidNative` module (commit scheduling, mount pipeline). `./testing` exports `FakeFabric`. |
+| `packages/core` (`@vipierozan99/solid-native-core`) | `View`, `Text` (nested text becomes `RCTVirtualText`), `Pressable`, `ScrollView`, `TextInput`, `List`, `SectionList`, `Button`, and the component kit: `Image`, `Switch`, `ActivityIndicator`, `Modal`, `SafeAreaView`, `SafeAreaProvider`, `KeyboardAvoidingView`, `StatusBar`, `RefreshControl`, `Keyboard` ([docs/components.md](docs/components.md)); `StyleSheet`, `PlatformColor`, RN's style types, the environment as signals, and RN's imperative APIs, `AccessibilityInfo` and `Clipboard` among them ([docs/styling.md](docs/styling.md)). |
+| `packages/animated` (`@vipierozan99/solid-native-animated`) | UI-thread values: `createUIValue`, `createUIMemo`, `toUI`, `toJS`, UI values in style props, `withTiming`/`withSpring`/`withDecay`/`withDelay`/`withSequence`/`withRepeat`, `on<Event>UI` handlers, the keyboard as UI values, and transitions. Graph on the worklets UI runtime, C++ module over RN's AnimationBackend. `./babel` rejects JS signals in worklets; `./testing` runs the graph in Node. |
+| `packages/gestures` (`@vipierozan99/solid-native-gestures`) | Gestures on react-native-gesture-handler 3.5's native recognizers: `create<Kind>Gesture`, relations, composition, `GestureDetector`, a root view and gesture host around every surface. Core's `Pressable`, `ScrollView`, `<Text onPress>` and `Switch` are gestures in it. `./testing` exports `FakeGestureHandler`. |
+| `packages/navigation` (`@vipierozan99/solid-native-navigation`) | A native stack and native bottom tabs on react-native-screens, a drawer (`./drawer`) on gestures, deep links. |
+| `packages/bottom-sheet` (`@vipierozan99/solid-native-bottom-sheet`) | A bottom sheet on gestures and UI values ([docs/bottom-sheet.md](docs/bottom-sheet.md)). |
+| `packages/svg`, `packages/skia` (`@vipierozan99/solid-native-svg`, `@vipierozan99/solid-native-skia`) | Solid components over react-native-svg's and react-native-skia's native views. |
+| `packages/testing` (`@vipierozan99/solid-native-testing`) | Unit tests for apps: a Vitest plugin (`./vitest`) and a Testing Library API ([docs/testing.md](docs/testing.md)). |
+| `packages/expo` (`@vipierozan99/solid-native-expo`) | Expo's runtime without React, a config plugin for `expo prebuild`, and Expo modules' views as Solid components. |
 | `packages/metro-config`, `packages/babel-preset`, `packages/create-solid-native` | `withSolidNative(config)` for Metro, the Babel preset (Solid's JSX, worklets, static styles), and the app template's generator. |
 | `templates/app` | The starter app `create-solid-native` copies. |
 | `apps/example` | Bare RN 0.88.1 app on a React-free startup. Opens on a playground menu with a demo of each feature and the device checks and benchmarks. `--es screen <id>` opens a screen directly. |
 
 JSX is compiled by `@solidjs/babel-plugin` with `generate: "universal"` and
-`moduleName: "@solid-native/renderer"`, in Metro (`@solid-native/babel-preset`) and in the tests
+`moduleName: "@vipierozan99/solid-native-renderer"`, in Metro (`@vipierozan99/solid-native-babel-preset`) and in the tests
 (`vitest.config.ts`).
 
 ## Commands

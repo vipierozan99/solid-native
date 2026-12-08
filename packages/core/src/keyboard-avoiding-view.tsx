@@ -1,6 +1,6 @@
 import { createContext, createSignal, onCleanup, useContext } from "solid-js";
 import Platform from "react-native/Libraries/Utilities/Platform";
-import { createElement, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
+import { createElement, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
 import { forward } from "./forward";
 import { Keyboard } from "./keyboard";
 import { applyProps, View, type Style, type ViewProps } from "./index";
@@ -22,14 +22,14 @@ export interface KeyboardAvoidingViewProps extends ViewProps {
 
 /**
  * An implementation that follows the keyboard frame by frame, provided by
- * @solid-native/animated's `KeyboardProvider`. Core can't make UI values itself: animated owns
+ * @vipierozan99/solid-native-animated's `KeyboardProvider`. Core can't make UI values itself: animated owns
  * the UI thread.
  */
 export const KeyboardAvoidingContext = createContext<((props: KeyboardAvoidingViewProps) => JSX.Element) | null>(null);
 
 /**
  * RN's `KeyboardAvoidingView`: when the soft keyboard covers part of it, it pads, shrinks or
- * moves by that much. Below @solid-native/animated's `KeyboardProvider`, it moves with the
+ * moves by that much. Below @vipierozan99/solid-native-animated's `KeyboardProvider`, it moves with the
  * keyboard on every frame of its animation; otherwise it jumps once the keyboard has moved. It measures itself in the window, so it works wherever it is, not only
  * at the top of the screen (RN compares its parent-relative position to the keyboard's).
  */

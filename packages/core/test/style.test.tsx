@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSignal } from "solid-js";
-import { render } from "@solid-native/renderer";
-import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
-import { PlatformColor, StyleSheet, View, type ViewStyle } from "@solid-native/core";
-import { allowDiagnostics } from "@solid-native/testing";
+import { render } from "@vipierozan99/solid-native-renderer";
+import { FakeFabric, nextCommit } from "@vipierozan99/solid-native-renderer/testing";
+import { PlatformColor, StyleSheet, View, type ViewStyle } from "@vipierozan99/solid-native-core";
+import { allowDiagnostics } from "@vipierozan99/solid-native-testing";
 
 const ROOT = 41;
 let fabric: FakeFabric;

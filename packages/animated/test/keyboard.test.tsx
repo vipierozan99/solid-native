@@ -1,8 +1,8 @@
 import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { render } from "@solid-native/renderer";
-import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
-import { KeyboardAvoidingView, Text, View } from "@solid-native/core";
+import { render } from "@vipierozan99/solid-native-renderer";
+import { FakeFabric, nextCommit } from "@vipierozan99/solid-native-renderer/testing";
+import { KeyboardAvoidingView, Text, View } from "@vipierozan99/solid-native-core";
 import { createUIMemo } from "../src/core";
 import { keyboardHeight, keyboardProgress, KeyboardProvider } from "../src/keyboard";
 import { installTestUIThread, type TestUIThread } from "../src/testing";

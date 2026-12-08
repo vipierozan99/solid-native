@@ -2,8 +2,8 @@ import { createContext, createRenderEffect, createSignal, For, onCleanup, Show, 
 import BackHandler from "react-native/Libraries/Utilities/BackHandler";
 import resolveAssetSource from "react-native/Libraries/Image/resolveAssetSource";
 import processColor from "react-native/Libraries/StyleSheet/processColor";
-import { nativeComponent, type Style } from "@solid-native/core";
-import { devWarn, addIdleCheck, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
+import { nativeComponent, type Style } from "@vipierozan99/solid-native-core";
+import { devWarn, addIdleCheck, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
 import { TabReselectContext } from "./contexts";
 import { LinkContext, matchPath, useLinks, type Link, type LinkingConfig } from "./linking";
 import { Freeze } from "./freeze";

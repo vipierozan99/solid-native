@@ -1,6 +1,6 @@
 # Transitions
 
-Four props animate the structure of the UI. They come from `@solid-native/animated`:
+Four props animate the structure of the UI. They come from `@vipierozan99/solid-native-animated`:
 - `layout` animates a view's frame changes.
 - `entering` animates a view in when Solid inserts it.
 - `exiting` animates a view out when Solid removes it.
@@ -12,7 +12,7 @@ be picked later. "Background" at the end has how other frameworks do this, the s
 the approach, and a review of what's fragile. Built and checked on Android; iOS isn't built.
 
 ```tsx
-import { FadeInLeft, FadeOutRight, LinearTransition } from "@solid-native/animated";
+import { FadeInLeft, FadeOutRight, LinearTransition } from "@vipierozan99/solid-native-animated";
 
 <For each={items()}>
   {(item) => (
@@ -187,7 +187,7 @@ the flight's rect (its content scales, as on the web). The view fades in over it
 which stays as it is until the last fifth of the flight, as Material's container transform
 fades in.
 
-In a navigation stack (`@solid-native/navigation`):
+In a navigation stack (`@vipierozan99/solid-native-navigation`):
 - A tag matches only within one screen, and between the two screens of the latest push or pop.
   Pushing a third screen flies from the second, not the first.
 - A flight between two screens follows the screen's transition (its progress, not the style's
@@ -209,7 +209,7 @@ any worklet easing.
 - **The mount pipeline**: `packages/renderer/cpp/MountPipeline.h`, the renderer's only
   `MountingOverrideDelegate`. Per transaction, in a fixed order:
   1. moves across parents keep their native views (`keepMovedViews`, `MountRewrites.h`);
-  2. each stage runs: the animator (`LayoutAnimator`, from `@solid-native/animated`);
+  2. each stage runs: the animator (`LayoutAnimator`, from `@vipierozan99/solid-native-animated`);
   3. views fly in, and land from, the surface's overlay (`OverlayLifts`, `MountRewrites.h`).
 
   The rewrites are templates over a small traits type, with no React Native types, tested
@@ -389,7 +389,7 @@ Each entry gives what was chosen, why, and the alternative.
     - `completeRoot` (the surface's top level) can't do this, so top-level reorders of identical
       views are still affected.
 17. **Prop handlers registered late take over existing values.** Metro's inline requires load
-    `@solid-native/animated`'s transitions module at its first use, which can come after views
+    `@vipierozan99/solid-native-animated`'s transitions module at its first use, which can come after views
     that set `sharedTransitionTag` were made. `registerPropHandler` walks the trees and moves
     such props from native to the handler.
     - The module loads with the package, from `native.ts` (`import "./transitions"`). Without
@@ -456,7 +456,7 @@ Each entry gives what was chosen, why, and the alternative.
 25. **Superseded by decision 26.** A View with a transition prop was a SolidView, a codegen'd
     View with typed transition props. It fixed the re-insert, but a node's component type is
     fixed when it's made, so Views configured later, and Text or Image, still needed raw props.
-    It also made `@solid-native/animated` an Android library, and iOS would have needed a
+    It also made `@vipierozan99/solid-native-animated` an Android library, and iOS would have needed a
     component view.
 26. **Transition config is a native table keyed by the node's ShadowNodeFamily**
     (`LayoutAnimator::setTransition`, `setSharedStart`), written by synchronous calls from JS.

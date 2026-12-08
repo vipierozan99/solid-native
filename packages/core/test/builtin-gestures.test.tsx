@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSignal } from "solid-js";
-import { render } from "@solid-native/renderer";
-import { DeviceEventEmitter, FakeFabric, type FakeNode } from "@solid-native/renderer/testing";
-import { createScrollGesture, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, View, type KeyboardShouldPersistTaps } from "@solid-native/core";
-import { createPanGesture, GestureDetector } from "@solid-native/gestures";
-import { FakeGestureHandler, State } from "@solid-native/gestures/testing";
+import { render } from "@vipierozan99/solid-native-renderer";
+import { DeviceEventEmitter, FakeFabric, type FakeNode } from "@vipierozan99/solid-native-renderer/testing";
+import { createScrollGesture, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, View, type KeyboardShouldPersistTaps } from "@vipierozan99/solid-native-core";
+import { createPanGesture, GestureDetector } from "@vipierozan99/solid-native-gestures";
+import { FakeGestureHandler, State } from "@vipierozan99/solid-native-gestures/testing";
 
 // The built-ins are gestures (docs/gestures.md): each one's handler, as RNGH's own components
 // configure theirs, and how they arbitrate.

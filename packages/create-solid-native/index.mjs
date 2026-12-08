@@ -4,7 +4,7 @@
 //   node packages/create-solid-native/index.mjs <dir> [--name MyApp] [--package com.example.myapp] [--expo]
 //
 // --expo: on Expo's tooling (templates/expo over templates/app; docs/dx.md, "Expo"): no
-//   android/ (`expo prebuild` makes it), Expo's Metro config and CLI, @solid-native/expo's
+//   android/ (`expo prebuild` makes it), Expo's Metro config and CLI, @vipierozan99/solid-native-expo's
 //   config plugin. Outside this repo only: Expo would be installed into the workspace.
 //
 // --name: the app's name (app.json, the registered component, the Android project). Default:
@@ -12,7 +12,7 @@
 // --package: the Android application id and Kotlin package. Default: com.<name, lowercase>.
 //
 // Inside this repo's pnpm workspace (apps/<dir>), the app uses the workspace packages, as the
-// example does: run `pnpm install` at the root. Anywhere else, the @solid-native packages aren't
+// example does: run `pnpm install` at the root. Anywhere else, the Solid Native packages aren't
 // published yet, so they're packed from this checkout into the app's vendor/ and installed from
 // there (`file:` tarballs: Metro doesn't follow `link:`s out of the app, and they'd bring this
 // repo's solid-js too). The app gets its own node_modules: run `pnpm install` in it. The
@@ -96,7 +96,7 @@ console.log(
 
 /**
  * The Expo variant's package.json and .gitignore: Expo's CLI in place of RN's, and
- * @solid-native/expo (packed into vendor/ with the rest). android/ and ios/ are prebuild's.
+ * @vipierozan99/solid-native-expo (packed into vendor/ with the rest). android/ and ios/ are prebuild's.
  */
 function toExpo() {
   const file = join(target, "package.json");
@@ -108,7 +108,7 @@ function toExpo() {
     android: "EXPO_NO_TYPESCRIPT_SETUP=1 expo run:android",
     prebuild: "expo prebuild -p android",
   };
-  json.dependencies = { ...json.dependencies, expo: EXPO_VERSION, "@solid-native/expo": "workspace:*" };
+  json.dependencies = { ...json.dependencies, expo: EXPO_VERSION, "@vipierozan99/solid-native-expo": "workspace:*" };
   for (const dep of ["@react-native-community/cli", "@react-native-community/cli-platform-android"]) delete json.devDependencies[dep];
   writeFileSync(file, JSON.stringify(json, null, 2) + "\n");
   const ignore = join(target, ".gitignore");
@@ -132,7 +132,7 @@ function outsideRepo(file, text) {
   }
   if (rel === "package.json") {
     // Unpublished: the tarballs packVendored writes.
-    return text.replace(/"@solid-native\/([a-z-]+)": "workspace:\*"/g, (_, dir) => `"@solid-native/${dir}": "file:./vendor/${tarball(dir)}"`);
+    return text.replace(/"@vipierozan99\/solid-native-([a-z-]+)": "workspace:\*"/g, (_, dir) => `"@vipierozan99/solid-native-${dir}": "file:./vendor/${tarball(dir)}"`);
   }
   return text;
 }
@@ -143,7 +143,7 @@ function tarball(dir) {
   return `${name.replace("@", "").replace("/", "-")}-${version}.tgz`;
 }
 
-/** Packs the @solid-native packages the app depends on into its vendor/. */
+/** Packs the Solid Native packages the app depends on into its vendor/. */
 function packVendored() {
   const deps = JSON.parse(readFileSync(join(target, "package.json"), "utf8"));
   const vendor = join(target, "vendor");

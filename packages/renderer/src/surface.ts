@@ -46,7 +46,7 @@ function root(App: (props: object) => JSX.Element, props: object): JSX.Element {
   const app = () => createComponent(App as never, props) as JSX.Element;
   if (!hot.enabled) return app();
   const guarded = devBoundary(app);
-  // Read after the app has rendered: Metro's inline requires load @solid-native/core, which
+  // Read after the app has rendered: Metro's inline requires load @vipierozan99/solid-native-core, which
   // registers the overlay, only when the app first uses it. An app that throws before using it
   // (on its first line, say) never loads it: load it here.
   const Overlay = devOverlay() ?? loadOverlay();
@@ -59,7 +59,7 @@ declare const require: ((id: string) => unknown) | undefined;
 function loadOverlay(): (() => JSX.Element) | undefined {
   try {
     // Metro's allowOptionalDependencies (on in RN's config): a require in a try may be missing.
-    if (typeof require === "function") require("@solid-native/core");
+    if (typeof require === "function") require("@vipierozan99/solid-native-core");
   } catch (error) {
     if (!missing(error)) throw error;
   }

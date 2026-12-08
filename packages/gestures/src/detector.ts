@@ -1,5 +1,5 @@
 import { createContext, createSignal, onCleanup, untrack, useContext, type Accessor } from "solid-js";
-import { createComponent, createElement, effect, insert, setProp, type HostNode, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
+import { createComponent, createElement, effect, insert, setProp, type HostNode, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
 import { relationsOf } from "./compose";
 import { routeGestureEvent, type Route } from "./events";
 import { flatten, internals, routeOf, type AnyGesture } from "./gesture";
@@ -91,9 +91,9 @@ export function attachVirtualGesture(viewTag: number, gesture: AnyGesture): bool
  */
 export function VirtualGestureDetector(props: { gesture: AnyGesture; children: JSX.Element }): JSX.Element {
   const context = useContext(InterceptingContext);
-  if (!context) throw new Error("@solid-native/gestures: a VirtualGestureDetector must be inside an InterceptingGestureDetector.");
+  if (!context) throw new Error("@vipierozan99/solid-native-gestures: a VirtualGestureDetector must be inside an InterceptingGestureDetector.");
   const child = untrack(() => resolveHost(props.children));
-  if (!child) throw new Error("@solid-native/gestures: a VirtualGestureDetector's child must be one native component (a <Text>).");
+  if (!child) throw new Error("@vipierozan99/solid-native-gestures: a VirtualGestureDetector's child must be one native component (a <Text>).");
   let current: VirtualChild | undefined;
   effect(
     () => props.gesture,
@@ -124,7 +124,7 @@ function detectorNode(): HostNode {
 
 /** JS: RNGH dispatches these when the handler's `dispatchesReanimatedEvents` is false. */
 const JS_EVENTS = ["onGestureHandlerEvent", "onGestureHandlerStateChange", "onGestureHandlerTouchEvent"] as const;
-/** UI runtime: when it's true. `@solid-native/animated` listens to them there (`on<Event>UI`). */
+/** UI runtime: when it's true. `@vipierozan99/solid-native-animated` listens to them there (`on<Event>UI`). */
 const UI_EVENTS = ["onGestureHandlerReanimatedEventUI", "onGestureHandlerReanimatedStateChangeUI", "onGestureHandlerReanimatedTouchEventUI"] as const;
 
 /** Keeps the detector's handler tags, virtual children, event props and relations up to date. */

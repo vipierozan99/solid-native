@@ -2,7 +2,7 @@
 // its provider view, which reports the insets of the area it covers, and its SafeAreaView, which
 // pads by them natively. The JS is ours: signals instead of React contexts and state.
 import { createContext, createSignal, getOwner, onCleanup, untrack, useContext, type Accessor } from "solid-js";
-import { devWarn, createElement, type JSX, type NativeSyntheticEvent } from "@solid-native/renderer";
+import { devWarn, createElement, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
 import { forward } from "./forward";
 import { applyProps, type Style, type ViewProps } from "./index";
 

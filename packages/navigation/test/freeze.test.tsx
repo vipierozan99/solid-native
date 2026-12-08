@@ -1,10 +1,10 @@
 import { createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@solid-native/renderer";
-import { FakeFabric, type FakeNode } from "@solid-native/renderer/testing";
-import { FakeGestureHandler } from "@solid-native/gestures/testing";
-import { Text } from "@solid-native/core";
-import { Stack, Tabs, useNavigation, useTabs, type Navigation, type TabsNavigation } from "@solid-native/navigation";
+import { render } from "@vipierozan99/solid-native-renderer";
+import { FakeFabric, type FakeNode } from "@vipierozan99/solid-native-renderer/testing";
+import { FakeGestureHandler } from "@vipierozan99/solid-native-gestures/testing";
+import { Text } from "@vipierozan99/solid-native-core";
+import { Stack, Tabs, useNavigation, useTabs, type Navigation, type TabsNavigation } from "@vipierozan99/solid-native-navigation";
 
 const ROOT = 61;
 let fabric: FakeFabric;

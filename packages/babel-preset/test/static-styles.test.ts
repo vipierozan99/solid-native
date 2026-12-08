@@ -9,12 +9,12 @@ function compile(source: string): string {
     babelrc: false,
     configFile: false,
     presets: [["@babel/preset-typescript", { isTSX: true, allExtensions: true }]],
-    plugins: [staticStyles, ["@solidjs/babel-plugin", { moduleName: "@solid-native/renderer", generate: "universal" }]],
+    plugins: [staticStyles, ["@solidjs/babel-plugin", { moduleName: "@vipierozan99/solid-native-renderer", generate: "universal" }]],
   });
   return result!.code!;
 }
 
-const header = `import { StyleSheet, View } from "@solid-native/core";\nconst styles = StyleSheet.create({ a: { padding: 1 }, b: { margin: 1 } });\n`;
+const header = `import { StyleSheet, View } from "@vipierozan99/solid-native-core";\nconst styles = StyleSheet.create({ a: { padding: 1 }, b: { margin: 1 } });\n`;
 
 describe("static-styles", () => {
   it("passes a sheet's styles as values: no getter, so no effect", () => {
@@ -70,8 +70,8 @@ describe("static-styles", () => {
     }
   });
 
-  it("only trusts StyleSheet from @solid-native/core", () => {
-    const code = compile(`import { StyleSheet } from "./mine";\nimport { View } from "@solid-native/core";\nconst styles = StyleSheet.create({ a: {} });\nexport const A = () => <View style={styles.a} />;`);
+  it("only trusts StyleSheet from @vipierozan99/solid-native-core", () => {
+    const code = compile(`import { StyleSheet } from "./mine";\nimport { View } from "@vipierozan99/solid-native-core";\nconst styles = StyleSheet.create({ a: {} });\nexport const A = () => <View style={styles.a} />;`);
     expect(code).toContain("get style");
   });
 });

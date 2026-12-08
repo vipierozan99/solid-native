@@ -1,6 +1,6 @@
-import { createContext, onCleanup, useContext } from "solid-js";
+import { createContext, getOwner, onCleanup, useContext } from "solid-js";
 import { createTapGesture, GestureStateManager, type AnyGesture, type TapGesture } from "@solid-native/gestures";
-import type { GestureResponderEvent, HostNode } from "@solid-native/renderer";
+import { isHandler, type GestureResponderEvent, type HostNode } from "@solid-native/renderer";
 import SoundManager from "react-native/Libraries/Components/Sound/SoundManager";
 import Platform from "react-native/Libraries/Utilities/Platform";
 import { KeyboardTapsContext } from "./keyboard-taps";
@@ -70,6 +70,12 @@ export function createPress(node: () => HostNode | undefined, config: PressConfi
   let start: { x: number; y: number } | undefined;
   let activatedAt = 0;
   let last: GestureResponderEvent | undefined;
+  // Handlers are called from events, which have no owner: a warning about one points here.
+  const owner = getOwner();
+  const handler = (name: "onPress" | "onPressIn" | "onPressOut" | "onLongPress") => {
+    const value: unknown = config[name];
+    return isHandler(name, value, owner) ? (value as (event: GestureResponderEvent) => unknown) : undefined;
+  };
   /** Press in after `delayPressIn`, long press, and a press out held for `minPressDuration`. */
   const timers: { pressIn?: Timeout; longPress?: Timeout; pressOut?: Timeout } = {};
   const clear = (timer: keyof typeof timers) => {
@@ -90,12 +96,12 @@ export function createPress(node: () => HostNode | undefined, config: PressConfi
     if (active || disposed) return;
     active = true;
     activatedAt = Date.now();
-    config.onPressIn?.(event);
+    handler("onPressIn")?.(event);
   };
   const deactivate = (event: GestureResponderEvent) => {
     if (!active) return;
     active = false;
-    const onPressOut = config.onPressOut;
+    const onPressOut = handler("onPressOut");
     if (!onPressOut) return;
     const minimum = Math.max(0, config.minPressDuration ?? DEFAULT_MIN_PRESS_DURATION);
     const wait = Math.max(minimum - (Date.now() - activatedAt), Math.max(0, config.delayPressOut ?? 0));
@@ -174,14 +180,14 @@ export function createPress(node: () => HostNode | undefined, config: PressConfi
         }, delayPressIn);
       }
       else activate(event);
-      if (config.onLongPress) {
+      if (handler("onLongPress")) {
         const delay = Math.max(10, config.delayLongPress ?? DEFAULT_LONG_PRESS_DELAY - delayPressIn);
         timers.longPress = setTimeout(() => {
           timers.longPress = undefined;
           if (phase !== "pressing" || !inside || disposed) return;
           activate(last ?? event);
           longPressed = true;
-          config.onLongPress?.(last ?? event);
+          handler("onLongPress")?.(last ?? event);
         }, delay + delayPressIn);
       }
     },
@@ -212,9 +218,10 @@ export function createPress(node: () => HostNode | undefined, config: PressConfi
       // Released before the press in delay: show the press anyway.
       activate(event);
       const canceledByLongPress = longPressed && config.onLongPress != null;
-      if (!canceledByLongPress && config.onPress && !disposed) {
+      const onPress = handler("onPress");
+      if (!canceledByLongPress && onPress && !disposed) {
         if (Platform.OS === "android" && config.android_disableSound !== true) SoundManager.playTouchSound();
-        config.onPress(event);
+        onPress(event);
       }
       end(event);
     },

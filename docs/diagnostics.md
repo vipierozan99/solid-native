@@ -144,6 +144,14 @@ doesn't take, a `PlatformColor` that doesn't exist. Native gets nothing for it, 
 unset. RN's own color names and formats are those of `@react-native/normalize-colors`: names,
 `#rgb[a]`, `#rrggbb[aa]`, `rgb[a]()`, `hsl[a]()`, `hwb()`, and integers.
 
+### SN_HANDLER_NOT_FUNCTION
+
+An event prop (`onPress`, `onLayout`, `onChangeText`) got something other than a function:
+usually what calling the function returns, `onPress={save()}`, which runs `save` while
+rendering and passes its result (a Promise, `undefined`). Nothing is called on the event. Pass
+the function: `onPress={save}`, or `onPress={() => save(id)}`. `null`, `undefined` and `false`
+mean "no handler" and aren't reported. A Pressable reports it when pressed, at the component.
+
 ## iOS
 
 Nothing here depends on Android. Item 7 needs the view's config on iOS too: RN reads it from

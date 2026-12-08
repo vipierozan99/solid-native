@@ -82,6 +82,31 @@ function consoleText(entry: DiagnosticEvent, code: SolidNativeCode): string {
   return text;
 }
 
+/**
+ * Whether `value` is a handler to call. Dev warns about one that holds something else (null,
+ * `undefined` and `false` mean "no handler"): `onPress={save()}` passes what `save` returns.
+ * `subject` locates the warning when it's called from an event, which has no owner.
+ */
+export function isHandler(name: string, value: unknown, subject?: DiagnosticSubject | null): value is (...args: never[]) => unknown {
+  if (typeof value === "function") return true;
+  if (dev && value != null && value !== false) {
+    devWarn(
+      "SN_HANDLER_NOT_FUNCTION",
+      `${name} got ${describe(value)}, not a function, so nothing is called. Pass the function (${name}={save}), not what calling it returns (${name}={save()}).`,
+      { key: `${name}:${typeof value}`, subject },
+    );
+  }
+  return false;
+}
+
+function describe(value: unknown): string {
+  if (typeof value === "string") return `"${value}"`;
+  if (value instanceof Promise) return "a Promise";
+  if (Array.isArray(value)) return "an array";
+  if (typeof value === "object") return "an object";
+  return String(value);
+}
+
 /** @internal Tests: warn again for what was warned. */
 export function resetDevWarnings(): void {
   warned.clear();

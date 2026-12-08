@@ -2,6 +2,7 @@ import { createRoot as createOwnerRoot, flush, getOwner, runWithOwner, type Owne
 import { getFabric, getSolidNative, type FabricUIManager, type MeasureCallback, type RawProps, type ShadowNode, type SolidNativeModule } from "./binding";
 import { flattenStyle, toNativeStyleValue, toNativeValue } from "./props";
 import { ariaState, isAriaProp, isAriaTarget, setAria, type AriaState } from "./aria";
+import { isHandler } from "./diagnostics";
 
 /**
  * Strategy A (docs/architecture.md §4): a mutable JS mirror of the host tree. Solid's
@@ -451,12 +452,18 @@ function setNativeProperty(node: HostNode, name: string, value: unknown): void {
   // style key (Reanimated's `useAnimatedProps`). Later values of it go there too.
   if (uiHandler !== null && (node.uiKeys?.has(name) || uiHandler.isUIValue(value))) return setUIProp(node, name, value);
   if (typeof value === "function") node.handlers[name] = value as EventHandler;
-  else delete node.handlers[name];
+  else {
+    delete node.handlers[name];
+    // An event prop (`onLayout`, not `onTintColor`) given something to call that isn't.
+    if (value != null && HANDLER_PROP.test(name)) isHandler(name, value);
+  }
   // A JS handler for an event a UI handler also takes: the UI side decides whether JS sees it.
   if (node.uiEvents?.has(`${name}UI`)) uiHandler?.jsHandlerChanged?.(node, `${name}UI`);
   updateNativeProp(node, name, toNativeValue(name, value, node.viewName));
   devtoolsHook?.propChanged(node);
 }
+
+const HANDLER_PROP = /^on[A-Z](?!.*Color$)/;
 
 function setUIProp(node: HostNode, name: string, value: unknown): void {
   const isUI = uiHandler!.isUIValue(value);

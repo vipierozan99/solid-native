@@ -1,7 +1,7 @@
 import { createSignal, OBSERVE } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render } from "@solid-native/testing";
-import { Text, View } from "../src/index";
+import { fireEvent, render, screen } from "@solid-native/testing";
+import { Pressable, Text, View } from "../src/index";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -38,5 +38,29 @@ describe("diagnostics", () => {
     expect(events[0]!.message).toBe(`[SN_INVALID_COLOR] backgroundColor: "blu" isn't a color; it's dropped, as if unset.`);
     expect(events[0]!.ownerPath).toContain("<Card>");
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("warns about a handler that isn't a function, on a native view and on a Pressable", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const capture = OBSERVE!.diagnostics.capture();
+    const save = async () => {};
+    function Card() {
+      return (
+        <View onLayout={"later" as never}>
+          <Pressable testID="save" onPress={save() as never}>
+            <Text>Save</Text>
+          </Pressable>
+        </View>
+      );
+    }
+    render(() => <Card />);
+    // Pressed: the Promise isn't called (it threw "not a function" before).
+    expect(() => fireEvent.press(screen.getByTestId("save"))).not.toThrow();
+    const events = capture.stop().filter((e) => String(e.code) === "SN_HANDLER_NOT_FUNCTION");
+    expect(events.map((e) => e.message)).toEqual([
+      `[SN_HANDLER_NOT_FUNCTION] onLayout got "later", not a function, so nothing is called. Pass the function (onLayout={save}), not what calling it returns (onLayout={save()}).`,
+      `[SN_HANDLER_NOT_FUNCTION] onPress got a Promise, not a function, so nothing is called. Pass the function (onPress={save}), not what calling it returns (onPress={save()}).`,
+    ]);
+    expect(events[1]!.ownerPath).toContain("<Card>");
   });
 });

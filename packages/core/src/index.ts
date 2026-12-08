@@ -306,7 +306,7 @@ export { Text, type TextProps } from "./text";
 export { TextInput, type TextInputChangeEvent, type TextInputHandle, type TextInputProps, type Selection as TextInputSelection } from "./text-input";
 export { createPress, PressScopeContext, type Press, type PressConfig, type PressScope, type Rect, type RectOrSize } from "./press";
 export { ActivityIndicator, type ActivityIndicatorProps } from "./activity-indicator";
-export { Image, type ImageProps, type ImageSource, type ImageStatics, type ImageURISource, type ResizeMode } from "./image";
+export { Image, type ImageProps, type ImageSource, type ImageStatics, type ImageURISource, type ResizeMode, type SizeCallback } from "./image";
 export { ImageBackground, type ImageBackgroundProps } from "./image-background";
 export { Keyboard, type KeyboardEvent, type KeyboardEventName, type KeyboardMetrics } from "./keyboard";
 export type { KeyboardShouldPersistTaps } from "./keyboard-taps";

@@ -178,7 +178,8 @@ export function setImageLoader(next: ImageLoader | undefined): void {
   imageLoader = next;
 }
 
-type SizeCallback = (width: number, height: number) => void;
+/** What `Image.getSize` calls with the image's size, in pixels. */
+export type SizeCallback = (width: number, height: number) => void;
 
 function sized(uri: string, promise: Promise<{ width: number; height: number }>, success?: SizeCallback, failure?: (error: unknown) => void): Promise<{ width: number; height: number }> | void {
   if (typeof success !== "function") return promise;

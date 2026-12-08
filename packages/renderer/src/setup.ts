@@ -14,7 +14,8 @@
 declare const __DEV__: boolean;
 
 require("react-native/Libraries/Core/setUpGlobals");
-require("react-native/src/private/setup/setUpPerformance").default();
+// The exported alias of src/private/setup/setUpPerformance: it runs it on import.
+require("react-native/Libraries/Core/setUpPerformance");
 require("react-native/Libraries/Core/polyfillPromise");
 require("react-native/Libraries/Core/setUpTimers");
 require("react-native/Libraries/Core/setUpErrorHandling");

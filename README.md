@@ -79,12 +79,18 @@ pnpm docs:dev      # the docs site on localhost (Astro needs Node >= 22.23.4)
 
 Every package in `packages/` is published, all at one version: an app made by
 `@vipierozan99/create-solid-native` depends on the packages of the CLI's own version. To release,
-set the same `version` in each `packages/*/package.json`, then, logged in to npm:
+set the same `version` in each `packages/*/package.json`, commit, then, logged in to npm:
 
 ```bash
-pnpm -r publish --dry-run   # lists what would go out
-pnpm -r publish             # workspace:* becomes the exact version; apps/ and templates/ are private
+pnpm release --dry-run   # what would go out, in order
+pnpm release             # publishes, checks, and tags v<version> (scripts/release.mjs)
 ```
+
+It publishes the libraries in dependency order and the scaffolder last, so `pnpm create` can't
+find a scaffolder whose packages aren't out yet. Then it waits until every tarball downloads
+(the registry's metadata is ahead of its CDN), makes an app from npm and runs its install, test
+and `tsc`, and tags the commit. `pnpm release --check <version>` runs those checks alone.
+Nothing is pushed: push the tag yourself.
 
 ## Running the example app
 

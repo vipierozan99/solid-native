@@ -13,7 +13,8 @@
     "bench:boxes": "node apps/example/scripts/boxes.mjs",
     "bench:list": "node apps/example/scripts/list.mjs",
     "docs:dev": "pnpm --filter @vipierozan99/solid-native-docs dev",
-    "docs:build": "pnpm --filter @vipierozan99/solid-native-docs build"
+    "docs:build": "pnpm --filter @vipierozan99/solid-native-docs build",
+    "release": "node scripts/release.mjs"
   },
   "devDependencies": {
     "@babel/core": "^7.29.0",

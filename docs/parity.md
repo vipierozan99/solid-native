@@ -217,7 +217,7 @@ docs/dx.md and docs/devtools.md have the details.
 | Feature | Status | Notes | Effort |
 |---|---|---|---|
 | Metro, HMR, fast refresh | Same | Keeps state above the edited component. | |
-| Error overlay (LogBox) | Partial | Shows compile and uncaught errors, and Solid's and Solid Native's diagnostics as warnings (a badge). `console.warn` goes only to the Console. | S |
+| Error overlay (LogBox) | Partial | Shows compile and uncaught errors. Warnings, Solid's and Solid Native's diagnostics included, go only to the Console (by design: docs/diagnostics.md). | S |
 | DevTools: Console, Sources, Network | Same | | |
 | DevTools: Elements tab, element inspector | Ahead | A live native view tree with editable styles. RN has none. | |
 | Component tree and props (React DevTools) | Missing | A Solid tree with signals is planned (devtools.md, "Plan"). | L |

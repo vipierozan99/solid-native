@@ -95,8 +95,6 @@ export class App {
           if (await cdp.evaluate<boolean>(`typeof ${AGENT} === "object"`)) {
             await cdp.addBinding(BINDING, (payload) => this.received(payload));
             this.cdp = cdp;
-            // The warnings badge would sit over the app and take taps (app.diagnostics() has them).
-            await this.call("setWarningBadge", false);
             await this.idle({ timeout: Math.max(1000, deadline - Date.now()), ignore });
             return;
           }
@@ -172,11 +170,6 @@ export class App {
   /** Calls a probe (`addTestProbe` in the app), e.g. `layoutTransitions` for the animator's counters. */
   probe<T = Record<string, number>>(name: string, ...args: unknown[]): Promise<T> {
     return this.call("probe", name, ...args);
-  }
-
-  /** Shows the dev overlay's warnings badge, which `open` hides (it sits over the app and takes taps). */
-  showWarningBadge(): Promise<void> {
-    return this.call("setWarningBadge", true);
   }
 
   /**

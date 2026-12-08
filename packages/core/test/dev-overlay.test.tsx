@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMemo, createSignal, Errored, Loading } from "solid-js";
-import { clearDevErrors, devWarn, installDiagnosticsOverlay, registerApp, setDevOverlay, setDevWarningBadge } from "@solid-native/renderer";
+import { clearDevErrors, registerApp, setDevOverlay } from "@solid-native/renderer";
 import { FakeFabric, nextCommit } from "@solid-native/renderer/testing";
 import { FakeGestureHandler } from "@solid-native/gestures/testing";
 import { DevOverlay, RefreshControl, ScrollView, Text, View } from "@solid-native/core";
 import { hot, refreshRuntime } from "../../renderer/src/refresh";
 import { RETRY_DELAY, setSymbolicator } from "../../renderer/src/dev-errors";
 import LogBox from "../../renderer/src/logbox-stub";
-import { allowDiagnostics } from "@solid-native/testing";
 
 const ROOT = 61;
 const native = globalThis as unknown as {
@@ -210,65 +209,5 @@ describe("dev overlay", () => {
     await nextCommit();
     expect(text()).toContain("createComponent (node_modules/@solid-native/renderer/src/renderer.ts:40:3)");
     expect(text()).toContain("Hide framework frames");
-  });
-
-  it("counts warnings in a badge, without covering the app, and opens them from it", async () => {
-    allowDiagnostics("SN_INVALID_COLOR");
-    const stop = installDiagnosticsOverlay();
-    const warn = console.warn;
-    console.warn = () => {};
-    try {
-      function Card() {
-        devWarn("SN_INVALID_COLOR", "\"blu\" isn't a color.", { key: "blu" });
-        return <View testID="screen" />;
-      }
-      registerApp("Overlay", () => <Card />);
-      native.RN$AppRegistry.runApplication("Overlay", { rootTag: ROOT });
-      await nextCommit();
-      await nextCommit();
-      expect(has("devOverlay")).toBe(false);
-      expect(text()).toContain("1 warning");
-
-      gh.press(fabric.findByTestID(ROOT, "devOverlayWarnings"));
-      await nextCommit();
-      expect(has("devOverlay")).toBe(true);
-      expect(text()).toContain("SN_INVALID_COLOR");
-      expect(text()).toContain("isn't a color.");
-      expect(text()).toContain("<Card>");
-      expect(text()).toContain("guide/diagnostics/#sn_invalid_color");
-
-      gh.press(fabric.findByTestID(ROOT, "devOverlayDismiss"));
-      await nextCommit();
-      expect(has("devOverlay")).toBe(false);
-      expect(has("devOverlayWarnings")).toBe(false);
-    } finally {
-      console.warn = warn;
-      stop();
-    }
-  });
-  it("hides the badge when told to (e2e runs), and shows it again", async () => {
-    allowDiagnostics("SN_INVALID_COLOR");
-    const stop = installDiagnosticsOverlay();
-    const warn = console.warn;
-    console.warn = () => {};
-    setDevWarningBadge(false);
-    try {
-      registerApp("Overlay", () => {
-        devWarn("SN_INVALID_COLOR", "Not a color.", { key: "x" });
-        return <View testID="screen" />;
-      });
-      native.RN$AppRegistry.runApplication("Overlay", { rootTag: ROOT });
-      await nextCommit();
-      await nextCommit();
-      expect(has("devOverlayWarnings")).toBe(false);
-      setDevWarningBadge(true);
-      await nextCommit();
-      await nextCommit();
-      expect(has("devOverlayWarnings")).toBe(true);
-    } finally {
-      setDevWarningBadge(true);
-      console.warn = warn;
-      stop();
-    }
   });
 });

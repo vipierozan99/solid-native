@@ -1,5 +1,5 @@
-import { DEV, getOwner, OBSERVE, type DiagnosticCode, type DiagnosticEvent, type DiagnosticSubject } from "solid-js";
-import { onDevErrorsCleared, reportDevWarning } from "./dev-errors";
+import { getOwner, OBSERVE, type DiagnosticCode, type DiagnosticEvent, type DiagnosticSubject } from "solid-js";
+import { onDevErrorsCleared } from "./dev-errors";
 
 declare const __DEV__: boolean | undefined;
 
@@ -34,7 +34,7 @@ export interface DevWarnOptions {
    * code.
    */
   key?: string;
-  /** `info` is advisory: on `OBSERVE.diagnostics` and in the overlay, not on the console. Default `warn`. */
+  /** `info` is advisory: printed with `console.info`, not `console.warn`. Default `warn`. */
   severity?: "info" | "warn";
   /** What the warning is about, for its component path and location. Default: the current owner. */
   subject?: DiagnosticSubject | null;
@@ -63,9 +63,9 @@ const linked = new Set<string>();
 
 /**
  * Dev only: reports a mistake as a diagnostic, beside Solid's own (docs/diagnostics.md). It goes
- * on `OBSERVE.diagnostics` (the dev overlay, tests, tools) and, unless advisory, to the console
- * as Solid prints its own: the message, the component path, the source location, and, the first
- * time for a code, a link to its docs.
+ * on `OBSERVE.diagnostics` (tests, tools) and to the console as Solid prints its own (`console.info`
+ * when advisory): the message, the component path, the source location, and, the first time for
+ * a code, a link to its docs.
  */
 export function devWarn(code: SolidNativeCode, message: string, options: DevWarnOptions = {}): DiagnosticEvent | undefined {
   if (!dev) return undefined;
@@ -77,7 +77,8 @@ export function devWarn(code: SolidNativeCode, message: string, options: DevWarn
   const subject = options.subject === undefined ? (getOwner() ?? fallbackSubject) : options.subject;
   // OBSERVE is there in every dev build; the fallback is the event as it would be, unlocated.
   const entry = OBSERVE ? OBSERVE.diagnostics.emit(event, subject) : { sequence: 0, ...event };
-  if (severity !== "info") console.warn(consoleText(entry, code));
+  if (severity === "info") console.info(consoleText(entry, code));
+  else console.warn(consoleText(entry, code));
   return entry;
 }
 
@@ -124,27 +125,9 @@ export function resetDevWarnings(): void {
 }
 
 /**
- * @internal The renderer's dev setup calls it. Dev: Solid's diagnostics and ours go to the dev overlay as warnings. Errors don't: Solid
- * throws them, and they reach the overlay as errors. An applied edit clears the warnings and
- * lets ours warn again, as the code that warned runs again.
+ * @internal The renderer's dev setup calls it. An applied edit lets our warnings warn again, as
+ * the code that warned runs again.
  */
-export function installDiagnosticsOverlay(): () => void {
-  if (!OBSERVE) return () => {};
-  const stopClear = onDevErrorsCleared(resetDevWarnings);
-  const stop = OBSERVE.diagnostics.subscribe((event) => {
-    if (event.severity === "error") return;
-    const code = String(event.code);
-    reportDevWarning({
-      code,
-      message: event.message.replace(`[${code}] `, ""),
-      ownerPath: event.ownerPath,
-      loc: event.loc,
-      url: code.startsWith("SN_") ? diagnosticUrl(code as SolidNativeCode) : DEV?.guideUrl(event.code),
-      advisory: event.severity === "info",
-    });
-  });
-  return () => {
-    stop();
-    stopClear();
-  };
+export function installDiagnostics(): () => void {
+  return onDevErrorsCleared(resetDevWarnings);
 }

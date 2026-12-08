@@ -6,7 +6,6 @@ import type { JSX } from "./jsx-runtime";
  *   compile errors from Metro, which the HMR client throws.
  * - The error boundaries the renderer puts around the root and each hot component in dev
  *   (./surface.ts, ./refresh.ts): render errors, which would otherwise halt Solid.
- * - `OBSERVE.diagnostics` (./diagnostics.ts): Solid's warnings and Solid Native's, as `warning`s.
  *
  * Cleared when Metro applies the next edit (the HMR client calls `LogBox.clearAllLogs`); the
  * boundaries then try again, so saving a fix brings the app back.
@@ -15,19 +14,8 @@ import type { JSX } from "./jsx-runtime";
  */
 export interface DevError {
   id: number;
-  /** `warning`: a diagnostic, Solid's or Solid Native's (docs/diagnostics.md). It doesn't open the overlay. */
-  kind: "compile" | "runtime" | "render" | "warning";
+  kind: "compile" | "runtime" | "render";
   message: string;
-  /** A warning's diagnostic code (`STRICT_READ_UNTRACKED`, `SN_INVALID_COLOR`). */
-  code?: string;
-  /** A warning's component path, outermost first. */
-  ownerPath?: readonly string[];
-  /** Where a warning's component is written, `file:line:col`. */
-  loc?: string;
-  /** A warning's docs. */
-  url?: string;
-  /** An advisory warning (`info`): worth knowing, not presumed a mistake. */
-  advisory?: boolean;
   /** The raw stack, shortened: shown until `frames` arrive, or if they don't. */
   stack?: string;
   /** The stack mapped to source by Metro, paths relative to the project. */
@@ -84,23 +72,6 @@ function notify(): void {
   });
 }
 
-let warningBadge = true;
-
-/** Whether the dev overlay shows its badge for new warnings (docs/diagnostics.md). */
-export function devWarningBadge(): boolean {
-  return warningBadge;
-}
-
-/**
- * Shows or hides the dev overlay's warnings badge. The e2e driver hides it, as Detox hides
- * LogBox: the badge sits over the app (a bottom tab bar) and would take a test's taps. Warnings
- * are still collected, and reach `OBSERVE.diagnostics` and the console.
- */
-export function setDevWarningBadge(shown: boolean): void {
-  warningBadge = shown;
-  notify();
-}
-
 export function devErrors(): readonly DevError[] {
   return errors;
 }
@@ -134,21 +105,6 @@ export function reportDevError(error: { kind: DevError["kind"]; message: string;
   errors = [...errors, { id, kind: error.kind, message: error.message.replace(ANSI, ""), stack: shortStack(error.stack) }];
   notify();
   void symbolicateError(id, error.frames, error.stack);
-}
-
-/** Warnings kept, newest: a loop that warns on every run mustn't grow the list for ever. */
-const MAX_WARNINGS = 50;
-
-/** Reports a diagnostic to the overlay, as a warning (./diagnostics.ts subscribes it to Solid's). */
-export function reportDevWarning(warning: { code: string; message: string; ownerPath?: readonly string[]; loc?: string; url?: string; advisory?: boolean }): void {
-  const kept = errors.filter((e) => e.kind === "warning");
-  // Solid warns each time the code runs: the same warning from the same place is one entry.
-  const same = (e: DevError) => e.code === warning.code && e.message === warning.message && e.loc === warning.loc && e.ownerPath?.join() === warning.ownerPath?.join();
-  if (kept.some(same)) return;
-  const entry: DevError = { id: nextId++, kind: "warning", ...warning };
-  const drop = kept.length >= MAX_WARNINGS ? kept[0] : undefined;
-  errors = [...(drop ? errors.filter((e) => e !== drop) : errors), entry];
-  notify();
 }
 
 let probeFrame: StackFrame | undefined;

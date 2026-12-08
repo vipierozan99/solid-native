@@ -172,8 +172,8 @@ and RN's native side the Network domain. For the rest:
 
 - **`solid-devtools`** (the browser extension and `@solid-devtools/*`): Solid 1.9 only, and built
   for the DOM.
-- **Console logs on the device**: `console.warn`/`console.error` show in the Console and logcat
-  only. Solid's diagnostics and Solid Native's also show in the dev overlay (docs/diagnostics.md).
+- **Warnings on the device**: `console.warn`/`console.error`, and Solid's and Solid Native's
+  diagnostics, show in the Console and logcat only, by design (docs/diagnostics.md).
 - **The box diagram**: `auto` margins count as 0, and layout is taken as left-to-right.
 - **The Perf Monitor's JS FPS**: as in React apps on the new architecture, it shows the UI
   thread only. RN's newer Perf Monitor (`perfMonitorV2Enabled`, off by default) records traces
@@ -225,7 +225,6 @@ signals it reads:
    and the native commit, with costs, from the attribution engine's interaction records. React's
    Profiler times renders; this explains cause and effect.
 4. **Solid's warnings in the tree**: the node a warning concerns, marked in the Elements tab.
-   (On the device, done: the dev overlay counts them, docs/diagnostics.md.)
 5. **Signals kept across an edit.** Fast refresh already swaps a component in place and keeps
    its parent's state. Owner names are stable, so an edited component's signals could keep their
    values too, where React Refresh keeps state only when the hooks match.

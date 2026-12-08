@@ -74,25 +74,24 @@ test("done right, nothing is raised: a sized list, a sized image, 48 dp targets,
   expect(await app.diagnostics()).toEqual([]);
 });
 
-test("a warning prints to the console with its place and docs link, and shows the overlay's badge", async () => {
+test("a warning prints to the console with its place and docs link, and an advisory one at info level; the overlay stays shut", async () => {
   await app.adb.adb("logcat", "-c");
   await app.open("diagnostics", "color");
   await diagnosticsUntil("SN_INVALID_COLOR");
-  const log = await app.adb.adb("logcat", "-d", "-s", "ReactNativeJS:W");
-  expect(log).toContain("[SN_INVALID_COLOR]");
-  expect(log).toContain(`at ${locOf(`<View testID="target" style={{ width: 80, height: 80, backgroundColor: "blu"`)}`);
-  expect(log).toContain("guide/diagnostics/#sn_invalid_color");
-
-  expect(await app.queryAll("devOverlayWarnings")).toEqual([]);
-  await app.showWarningBadge();
-  const badge = await app.waitFor("devOverlayWarnings");
-  expect(badge.text).toBe("1 warning");
-  await app.tap("devOverlayWarnings");
-  expect((await app.query("devOverlayMessage")).text).toContain('"blu"');
-  expect((await app.query("devOverlayWhere")).text).toContain("src/DiagnosticsDemo.tsx");
-  await app.tap("devOverlayDismiss");
+  const warnings = await app.adb.adb("logcat", "-d", "-s", "ReactNativeJS:W");
+  expect(warnings).toContain("[SN_INVALID_COLOR]");
+  expect(warnings).toContain(`at ${locOf(`<View testID="target" style={{ width: 80, height: 80, backgroundColor: "blu"`)}`);
+  expect(warnings).toContain("guide/diagnostics/#sn_invalid_color");
+  // Warnings are for the console and devtools: nothing is drawn over the app.
   expect(await app.queryAll("devOverlay")).toEqual([]);
-  expect(await app.queryAll("devOverlayWarnings")).toEqual([]);
+
+  await app.adb.adb("logcat", "-c");
+  await app.open("diagnostics", "touch-target");
+  await app.tap("target");
+  await diagnosticsUntil("SN_SMALL_TOUCH_TARGET");
+  const all = await app.adb.adb("logcat", "-d", "-s", "ReactNativeJS:I");
+  expect(all).toMatch(/ I ReactNativeJS: \[SN_SMALL_TOUCH_TARGET\]/);
+  expect(await app.adb.adb("logcat", "-d", "-s", "ReactNativeJS:W")).not.toContain("SN_SMALL_TOUCH_TARGET");
 });
 
 /** Every playground demo's id, as navigation.e2e.ts reads them. */

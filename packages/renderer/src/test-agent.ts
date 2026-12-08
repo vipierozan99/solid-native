@@ -1,7 +1,6 @@
 import { OBSERVE } from "solid-js";
 import RCTDeviceEventEmitter from "react-native/Libraries/EventEmitter/RCTDeviceEventEmitter";
 import { getFabric } from "./binding";
-import { setDevWarningBadge } from "./dev-errors";
 import { commitPending, liveRoots, RAW_TEXT, type HostNode } from "./host";
 
 /**
@@ -173,10 +172,6 @@ const api = {
       nextFrame(tick);
     };
     nextFrame(tick);
-  },
-  /** Shows or hides the dev overlay's warnings badge (the driver hides it: it would take taps). */
-  setWarningBadge(shown: boolean): void {
-    setDevWarningBadge(shown);
   },
   /** Calls a probe (`addTestProbe`); throws if none has that name. */
   probe(name: string, ...args: unknown[]): unknown {

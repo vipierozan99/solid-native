@@ -113,8 +113,9 @@ the screen frozen as it was.
 errors, and Dismiss.
 
 **Not done.**
-- `console.warn` and `console.error` aren't collected (`addLog` and `addConsoleLog` do nothing).
-  Solid's diagnostics and Solid Native's are: a badge counts them (docs/diagnostics.md).
+- Console errors and warnings aren't collected (`addLog` and `addConsoleLog` do nothing), nor are
+  Solid's and Solid Native's diagnostics: warnings are read in the Console and RN DevTools, not
+  over the app (docs/diagnostics.md, "Where they show").
 - Release builds have no overlay. The renderer adds no boundaries there; the template's
   `CrashScreen` catches render errors (see "New app"). Uncaught errors (event handlers, timers,
   promises) go to RN's native handler, which closes the app, as in any React Native app.

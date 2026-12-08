@@ -157,10 +157,8 @@ What's built:
   (`navigation`), lists, keyboard, refs, the kit, SVG, Skia and Transitions demos. `diagnostics.e2e.ts`
   checks the dev diagnostics (docs/diagnostics.md) with real layout and frames: each mistake in
   `DiagnosticsDemo.tsx` (`--es screen diagnostics --es scenario <name>`) raises its code at its
-  JSX's line, the same things done right raise none, a warning reaches logcat and the overlay's
-  badge, and no playground demo warns when opened. `open` hides the overlay's warnings badge: it
-  sits over the app and took the tabs test's tap on the first tab (`app.showWarningBadge()` shows
-  it). The first,
+  JSX's line, the same things done right raise none, a warning reaches logcat (an advisory one at
+  info level) and nothing is drawn over the app, and no playground demo warns when opened. The first,
   `stack.e2e.ts`, is the stack demo's push and pop of message 1: the
   crossfade's order (the counterpart stays opaque until the last fifth), the z-order in the
   overlay (the counterpart, or the popped screen's copy, under the arriving view), every prop a

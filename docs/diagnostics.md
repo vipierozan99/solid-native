@@ -3,9 +3,9 @@
 In dev builds, Solid 2 reports common reactivity mistakes as diagnostics: a code
 (`STRICT_READ_UNTRACKED`), a message, the component path, and a link to its docs. Solid Native
 adds its own, for mistakes that only show up on the native side: a color native can't read, a
-list that doesn't virtualize. Both go to the same places: the Console (Metro's terminal, logcat,
-RN DevTools) and the dev overlay. They also go to `OBSERVE.diagnostics` (from `solid-js`), which
-tests and tools can read.
+list that doesn't virtualize. Both go to the same place, the Console (logcat, RN DevTools), and
+to `OBSERVE.diagnostics` (from `solid-js`), which tests and tools can read. Nothing is drawn on
+the device: the dev overlay is for errors.
 
 Release builds have none of this: Solid's production build reports nothing, and the renderer's
 checks are behind `__DEV__`.
@@ -24,9 +24,10 @@ Status: done. Each item was committed on its own.
    them on. Warnings then end with `at src/App.tsx:18:3`.
 3. **Named prop bindings.** The effect that writes a native view's props is named by what it
    writes (`RCTView.style, onPress`), so a warning raised inside it says which prop.
-4. **Warnings in the dev overlay.** The overlay subscribes to `OBSERVE.diagnostics`. Warnings
-   don't take over the screen as errors do: a small badge shows how many there are, and tapping
-   it opens them in the overlay.
+4. **~~Warnings in the dev overlay~~** (dropped). A badge on the device counted them and opened
+   them in the overlay. Dropped: the Console and RN DevTools are where warnings are read, and
+   a badge drawn over the app takes its taps (it sat on a bottom tab bar's first tab, and broke
+   the tabs e2e test). See "Where they show".
 5. **Invalid colors** (`SN_INVALID_COLOR`): a color string native can't read becomes nothing.
 6. **Event handlers that aren't functions** (`SN_HANDLER_NOT_FUNCTION`): `onPress={save()}`.
 7. **Style keys React Native doesn't know** (`SN_UNKNOWN_STYLE_KEY`): Fabric drops them, so a
@@ -75,17 +76,13 @@ On a device, `apps/example/e2e/diagnostics.e2e.ts` (testing.md, L3) checks the o
 real layout and frames: each code from a scenario in `DiagnosticsDemo.tsx`, located at its JSX;
 the same views done right raise nothing; and the playground's demos raise no warning.
 
-## In the dev overlay
+## Where they show
 
-Warnings don't cover the app as errors do. A badge at the bottom left counts the new ones;
-tapping it opens them in the overlay, after any errors, with the code, the component path, where
-it's written and the docs link. Dismiss hides the badge until the next warning. Advisory ones
-(`info`) are there too, marked "Advisory". Applying an edit clears them, and lets the code that
-warned warn again.
-
-The e2e driver hides the badge (`setDevWarningBadge(false)`), as Detox hides LogBox: it sits over
-the app, and a bottom tab bar's first tab is under it. Tests read the warnings with
-`app.diagnostics()` instead.
+In the Console only: logcat (`adb logcat -s ReactNativeJS`) and RN DevTools' Console. Since RN
+0.77 the console isn't forwarded to Metro's terminal. Warnings print with `console.warn`;
+advisory ones (`info`) with `console.info`, so a Console filtered to warnings hides them. The dev
+overlay doesn't show them: it's for errors, which stop the app, and anything drawn over the app
+would cover it and take its taps. Applying an edit lets the code that warned warn again.
 
 ## Codes
 

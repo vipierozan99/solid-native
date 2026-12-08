@@ -44,23 +44,13 @@ describe("devWarn", () => {
     expect(String(warn.mock.calls[1]![0])).not.toContain("guide/diagnostics/");
   });
 
-  it("keeps advisory ones off the console", () => {
+  it("prints advisory ones with console.info", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
     const capture = OBSERVE!.diagnostics.capture();
     devWarn("SN_SMALL_TOUCH_TARGET", "Small.", { severity: "info" });
     expect(capture.stop()).toMatchObject([{ code: "SN_SMALL_TOUCH_TARGET", severity: "info" }]);
     expect(warn).not.toHaveBeenCalled();
-  });
-});
-
-describe("dev overlay warnings", () => {
-  it("keep one entry for the same warning from the same place", async () => {
-    const { clearDevErrors, devErrors, reportDevWarning } = await import("../src/dev-errors");
-    const warning = { code: "STRICT_READ_UNTRACKED", message: "read", ownerPath: ["<App>"], loc: "src/App.tsx:1:1" };
-    reportDevWarning(warning);
-    reportDevWarning({ ...warning });
-    reportDevWarning({ ...warning, loc: "src/App.tsx:2:1" });
-    expect(devErrors().filter((e) => e.kind === "warning")).toHaveLength(2);
-    clearDevErrors();
+    expect(String(info.mock.calls[0]![0])).toMatch(/^\[SN_SMALL_TOUCH_TARGET\] Small\./);
   });
 });

@@ -169,27 +169,34 @@ there after JS drops their handles. Not done.
 ## New app
 
 `templates/app` is a starter app: a counter and a box sprung on the UI thread, with an Android
-project (no iOS yet). `create-solid-native` copies it:
+project (no iOS yet). `@vipierozan99/create-solid-native` copies it:
 
 ```sh
-node packages/create-solid-native/index.mjs ~/code/my-app --name MyApp --package com.example.myapp
+pnpm create @vipierozan99/solid-native ~/code/my-app --name MyApp --package com.example.myapp
 cd ~/code/my-app && pnpm install && pnpm start   # and, in another terminal: pnpm android
 ```
+
+From a checkout of this repo, `node packages/create-solid-native/index.mjs` takes the same
+arguments.
 
 `--name` defaults to the folder's name in PascalCase, `--package` to `com.<name>`. It renames
 the app, its Android application id and its Kotlin package.
 
-**Where the app goes.**
-- **In this repo** (`apps/<dir>`): the app uses the workspace packages, like the example. Run
-  `pnpm install` at the root.
-- **Anywhere else:** the Solid Native packages aren't published, so the CLI packs them from
-  the checkout into the app's `vendor/` and depends on the tarballs (`file:./vendor/…tgz`).
+**Where the packages come from.**
+- **From npm** (the CLI installed by `pnpm create`): the app depends on the packages of the
+  CLI's own version (`0.0.1`), all published together. Its prepack copies `templates/` into it.
+- **From a checkout, in this repo** (`apps/<dir>`): the app uses the workspace packages, like
+  the example. Run `pnpm install` at the root.
+- **From a checkout, anywhere else:** the CLI packs the packages from the checkout into the
+  app's `vendor/` and depends on the tarballs (`file:./vendor/…tgz`), so the app runs the
+  checkout's code, published or not (the Expo CI job builds one this way).
   `link:`s don't work: Metro doesn't follow them out of the app, and they bring the repo's
   solid-js as a second copy. The app gets its own node_modules in pnpm's hoisted layout, which
   the Gradle paths assume (`nodeLinker: hoisted` in `pnpm-workspace.yaml` for pnpm 11,
-  `node-linker=hoisted` in `.npmrc` for older ones). To take newer packages, run the CLI again
-  in a scratch folder, copy its `vendor/`, and reinstall without the lockfile: pnpm keeps a
-  `file:` tarball it has seen under the same version.
+  `node-linker=hoisted` in `.npmrc` for older ones), whichever way it got its packages. To take
+  a checkout's newer packages, run the CLI again in a scratch folder, copy its `vendor/`, and
+  reinstall without the lockfile: pnpm keeps a `file:` tarball it has seen under the same
+  version.
 
 **The config it uses.** Two packages hold what the example's configs used to:
 - `@vipierozan99/solid-native-metro-config`: `withSolidNative(config, { root?, devtools? })` runs the renderer's setup
@@ -225,7 +232,7 @@ screen in a library, and it would hide crashes from crash reporters that count t
 installed, built and ran. A tap sprang the box, an edit to `App.tsx` applied without a reload, a
 throw in `App` showed the overlay, and saving the fix rendered the app again.
 
-**Not done.** iOS; publishing the packages to npm, which would replace `vendor/`. On Expo:
+**Not done.** iOS. On Expo:
 "Expo" below.
 
 ## Libraries
@@ -272,11 +279,12 @@ An app can use Expo's tooling, and Expo's modules whose JS API is imperative (no
 hooks). Checked on the emulator with Expo SDK 58, which pins RN 0.88.1 and React 19.3.0 like this
 repo: an app made by `create-solid-native`, with `expo prebuild` in place of `android/`.
 
-**New app.** `node packages/create-solid-native/index.mjs <dir> --expo`, outside this repo
-(Expo would otherwise be installed into the workspace), then in the app `pnpm install`,
+**New app.** `pnpm create @vipierozan99/solid-native <dir> --expo` (or the checkout's
+`node packages/create-solid-native/index.mjs <dir> --expo`, outside this repo, since Expo would
+otherwise be installed into the workspace), then in the app `pnpm install`,
 `pnpm prebuild` (`expo prebuild -p android`: makes `android/`) and `pnpm android`. It's
 `templates/app` without `android/`, with `templates/expo` over it:
-- `expo@~58.1.1` and `@vipierozan99/solid-native-expo` added, packed into `vendor/` with the other packages;
+- `expo@~58.1.1` and `@vipierozan99/solid-native-expo` added, from npm or `vendor/` like the other packages;
   RN's CLI removed. `@vipierozan99/solid-native-expo` uses the app's `expo` without declaring it as a peer
   (pnpm would install Expo into this workspace).
 - `app.json`: an `expo` object with the name, slug, `android.package`, and

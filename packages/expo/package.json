@@ -1,8 +1,13 @@
 {
   "name": "@vipierozan99/solid-native-expo",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.0.1",
   "description": "Expo for Solid Native: a config plugin for `expo prebuild`, Expo's runtime without React, and Expo modules' native views as Solid components. Needs the app's expo (SDK 58+), not declared as a peer: pnpm would install Expo into this workspace.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vipierozan99/solid-native.git",
+    "directory": "packages/expo"
+  },
   "main": "app.plugin.js",
   "exports": {
     ".": "./app.plugin.js",
@@ -24,5 +29,8 @@
     "@vipierozan99/solid-native-core": "workspace:*",
     "@vipierozan99/solid-native-renderer": "workspace:*",
     "solid-js": "2.0.4"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

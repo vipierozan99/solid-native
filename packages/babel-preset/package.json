@@ -1,10 +1,19 @@
 {
   "name": "@vipierozan99/solid-native-babel-preset",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.0.1",
   "description": "Babel preset for Solid Native apps: RN's preset without its React JSX, Solid's JSX for the app's own code, worklets.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vipierozan99/solid-native.git",
+    "directory": "packages/babel-preset"
+  },
   "main": "index.cjs",
-  "files": ["index.cjs", "static-styles.cjs", "source-names.cjs"],
+  "files": [
+    "index.cjs",
+    "static-styles.cjs",
+    "source-names.cjs"
+  ],
   "peerDependencies": {
     "@react-native/babel-preset": "0.88.1",
     "@vipierozan99/solid-native-animated": "workspace:*",
@@ -12,7 +21,14 @@
     "react-native-worklets": "0.14.1"
   },
   "peerDependenciesMeta": {
-    "@vipierozan99/solid-native-animated": { "optional": true },
-    "react-native-worklets": { "optional": true }
+    "@vipierozan99/solid-native-animated": {
+      "optional": true
+    },
+    "react-native-worklets": {
+      "optional": true
+    }
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

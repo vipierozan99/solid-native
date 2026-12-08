@@ -1,9 +1,14 @@
 {
   "name": "@vipierozan99/solid-native-testing",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.0.1",
   "type": "module",
   "description": "Testing Solid Native components in Vitest: a plugin that sets Vitest up (JSX, React Native stubs, a fake native side), and a Testing Library API (render, screen, fireEvent, waitFor).",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vipierozan99/solid-native.git",
+    "directory": "packages/testing"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./vitest": {
@@ -32,7 +37,9 @@
     "vitest": "^5.1.2"
   },
   "peerDependenciesMeta": {
-    "@vipierozan99/solid-native-animated": { "optional": true }
+    "@vipierozan99/solid-native-animated": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@vipierozan99/solid-native-animated": "workspace:*",
@@ -41,5 +48,8 @@
     "@vipierozan99/solid-native-gestures": "workspace:*",
     "@vipierozan99/solid-native-renderer": "workspace:*",
     "solid-js": "2.0.4"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

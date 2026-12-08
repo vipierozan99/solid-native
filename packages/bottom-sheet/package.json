@@ -1,9 +1,14 @@
 {
   "name": "@vipierozan99/solid-native-bottom-sheet",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.0.1",
   "type": "module",
   "description": "A bottom sheet for Solid Native: snap points, drag and fling, a backdrop, on the UI thread (@vipierozan99/solid-native-gestures and @vipierozan99/solid-native-animated).",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vipierozan99/solid-native.git",
+    "directory": "packages/bottom-sheet"
+  },
   "exports": {
     ".": "./src/index.tsx"
   },
@@ -23,5 +28,8 @@
     "@vipierozan99/solid-native-gestures": "workspace:*",
     "@vipierozan99/solid-native-renderer": "workspace:*",
     "solid-js": "2.0.4"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

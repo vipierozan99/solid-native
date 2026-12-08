@@ -1,9 +1,14 @@
 {
   "name": "@vipierozan99/solid-native-skia",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.0.1",
   "type": "module",
   "description": "Skia for Solid Native: a Canvas and Solid components over @shopify/react-native-skia's native drawing, without its React code. Needs @shopify/react-native-skia 2.14 and @vipierozan99/solid-native-animated in the app.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vipierozan99/solid-native.git",
+    "directory": "packages/skia"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./testing": "./src/testing.ts"
@@ -25,5 +30,8 @@
     "@vipierozan99/solid-native-core": "workspace:*",
     "@vipierozan99/solid-native-renderer": "workspace:*",
     "solid-js": "2.0.4"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

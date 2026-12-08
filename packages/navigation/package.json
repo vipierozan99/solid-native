@@ -1,9 +1,14 @@
 {
   "name": "@vipierozan99/solid-native-navigation",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.0.1",
   "type": "module",
   "description": "A native stack, native bottom tabs and a drawer for Solid Native, on react-native-screens' native views, with deep links. Needs react-native-screens 4.31 in the app; the drawer (@vipierozan99/solid-native-navigation/drawer) needs @vipierozan99/solid-native-animated and @vipierozan99/solid-native-gestures.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vipierozan99/solid-native.git",
+    "directory": "packages/navigation"
+  },
   "exports": {
     ".": "./src/index.tsx",
     "./drawer": "./src/drawer.tsx"
@@ -32,5 +37,8 @@
     "@vipierozan99/solid-native-gestures": {
       "optional": true
     }
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

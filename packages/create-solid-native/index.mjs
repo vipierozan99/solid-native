@@ -11,21 +11,32 @@
 //   <dir>'s last part, in PascalCase.
 // --package: the Android application id and Kotlin package. Default: com.<name, lowercase>.
 //
-// Inside this repo's pnpm workspace (apps/<dir>), the app uses the workspace packages, as the
-// example does: run `pnpm install` at the root. Anywhere else, the Solid Native packages aren't
-// published yet, so they're packed from this checkout into the app's vendor/ and installed from
-// there (`file:` tarballs: Metro doesn't follow `link:`s out of the app, and they'd bring this
-// repo's solid-js too). The app gets its own node_modules: run `pnpm install` in it. The
+// Installed from npm (`npm create @vipierozan99/solid-native <dir>`), it carries the templates
+// (copied in by prepack) and the app depends on the packages of the same version on npm.
+//
+// Run from this repo's checkout instead: inside its pnpm workspace (apps/<dir>), the app uses the
+// workspace packages, as the example does: run `pnpm install` at the root. Anywhere else, the
+// packages are packed from this checkout into the app's vendor/ and installed from there
+// (`file:` tarballs: Metro doesn't follow `link:`s out of the app, and they'd bring this repo's
+// solid-js too), so the app runs this checkout's code, published or not.
+//
+// Outside the workspace the app gets its own node_modules: run `pnpm install` in it. The
 // template's paths assume a hoisted layout; pnpm-workspace.yaml and .npmrc set it.
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const template = join(repo, "templates", "app");
-const expoTemplate = join(repo, "templates", "expo");
+const here = dirname(fileURLToPath(import.meta.url));
+const repo = resolve(here, "../..");
+/** Installed from npm: the templates came with the package (prepack.mjs). */
+const published = existsSync(join(here, "templates"));
+const templates = published ? join(here, "templates") : join(repo, "templates");
+const template = join(templates, "app");
+const expoTemplate = join(templates, "expo");
+/** The version of the packages a published scaffolder's app gets: its own. */
+const VERSION = JSON.parse(readFileSync(join(here, "package.json"), "utf8")).version;
 /** What the Expo variant installs: Expo SDK 58, which pins this repo's RN and React. */
 const EXPO_VERSION = "~58.1.1";
 
@@ -45,7 +56,7 @@ if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(pkg)) fail(`--package must loo
 if (existsSync(target) && readdirSync(target).length > 0) fail(`${target} exists and isn't empty`);
 
 // In the workspace: apps/<dir> or templates/<dir>, two levels down, like the template.
-const inWorkspace = [join(repo, "apps"), join(repo, "templates")].includes(dirname(target));
+const inWorkspace = !published && [join(repo, "apps"), join(repo, "templates")].includes(dirname(target));
 const expo = args.expo === true;
 if (expo && inWorkspace) fail("--expo makes an app outside this repo: Expo would be installed into the workspace.");
 
@@ -54,6 +65,8 @@ const SKIP = new Set(["node_modules", "build", ".gradle", ".cxx", ".kotlin"]);
 const skipped = (src) => SKIP.has(basename(src)) || (expo && src === join(template, "android"));
 cpSync(template, target, { recursive: true, filter: (src) => !skipped(src) });
 renameSync(join(target, "gitignore"), join(target, ".gitignore"));
+// npm's tarballs drop the executable bit.
+if (existsSync(join(target, "android/gradlew"))) chmodSync(join(target, "android/gradlew"), 0o755);
 
 if (expo) {
   cpSync(expoTemplate, target, { recursive: true });
@@ -82,7 +95,7 @@ if (!inWorkspace) {
   // pnpm 11 reads nodeLinker from pnpm-workspace.yaml, older ones from .npmrc.
   writeFileSync(join(target, "pnpm-workspace.yaml"), "nodeLinker: hoisted\n");
   writeFileSync(join(target, ".npmrc"), "node-linker=hoisted\n");
-  packVendored();
+  if (!published) packVendored();
 }
 
 console.log(`Created ${name} (${pkg}) in ${target}${expo ? ", on Expo" : ""}`);
@@ -131,8 +144,10 @@ function outsideRepo(file, text) {
       .replace(", { root: path.resolve(__dirname, '../..') }", "");
   }
   if (rel === "package.json") {
-    // Unpublished: the tarballs packVendored writes.
-    return text.replace(/"@vipierozan99\/solid-native-([a-z-]+)": "workspace:\*"/g, (_, dir) => `"@vipierozan99/solid-native-${dir}": "file:./vendor/${tarball(dir)}"`);
+    // From npm, the same version as this scaffolder; from a checkout, the tarballs packVendored writes.
+    return text.replace(/"@vipierozan99\/solid-native-([a-z-]+)": "workspace:\*"/g, (_, dir) =>
+      `"@vipierozan99/solid-native-${dir}": "${published ? VERSION : `file:./vendor/${tarball(dir)}`}"`,
+    );
   }
   return text;
 }
@@ -149,7 +164,7 @@ function packVendored() {
   const vendor = join(target, "vendor");
   mkdirSync(vendor);
   for (const spec of Object.values({ ...deps.dependencies, ...deps.devDependencies })) {
-    const match = /^file:\.\/vendor\/solid-native-([a-z-]+)-/.exec(spec);
+    const match = /^file:\.\/vendor\/vipierozan99-solid-native-([a-z-]+)-\d/.exec(spec);
     if (!match) continue;
     // pnpm pack rewrites workspace:* to the packages' versions.
     execFileSync("pnpm", ["pack", "--pack-destination", vendor], { cwd: join(repo, "packages", match[1]), stdio: "ignore" });

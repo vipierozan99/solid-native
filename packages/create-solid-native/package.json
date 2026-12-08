@@ -1,9 +1,26 @@
 {
-  "name": "create-solid-native",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Creates a Solid Native app from templates/app.",
+  "name": "@vipierozan99/create-solid-native",
+  "version": "0.0.1",
+  "description": "Creates a Solid Native app: npm create @vipierozan99/solid-native <dir> [--expo].",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vipierozan99/solid-native.git",
+    "directory": "packages/create-solid-native"
+  },
   "type": "module",
-  "bin": { "create-solid-native": "./index.mjs" },
-  "files": ["index.mjs"]
+  "bin": {
+    "create-solid-native": "./index.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "templates"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "prepack": "node prepack.mjs",
+    "postpack": "node postpack.mjs"
+  }
 }

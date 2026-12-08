@@ -3,8 +3,9 @@
 A native layer for Solid 2.0 on React Native's bridgeless architecture (Fabric, JSI), RN 0.88.1.
 Solid renders through Fabric with no React in the app.
 
-**Status:** Android only, checked on the emulator. iOS has never been built. Nothing is published
-to npm. docs/parity.md has where each feature stands against React Native + Expo, and what to do
+**Status:** Android only, checked on the emulator. iOS has never been built. Version 0.0.1 of
+the packages is ready for npm under `@vipierozan99/solid-native-*`, with
+`pnpm create @vipierozan99/solid-native <dir>` for a new app (docs/dx.md, "New app"). docs/parity.md has where each feature stands against React Native + Expo, and what to do
 next.
 
 What works on Android: the renderer (one commit per task, even with React or faster on the
@@ -72,6 +73,17 @@ pnpm check:bundle  # bundles the example, fails if React gets in
 pnpm test:cpp      # the mount pipeline's C++ tests, on a connected emulator
 pnpm bench         # the renderer benchmark (docs/benchmark.md)
 pnpm docs:dev      # the docs site on localhost (Astro needs Node >= 22.23.4)
+```
+
+## Publishing
+
+Every package in `packages/` is published, all at one version: an app made by
+`@vipierozan99/create-solid-native` depends on the packages of the CLI's own version. To release,
+set the same `version` in each `packages/*/package.json`, then, logged in to npm:
+
+```bash
+pnpm -r publish --dry-run   # lists what would go out
+pnpm -r publish             # workspace:* becomes the exact version; apps/ and templates/ are private
 ```
 
 ## Running the example app

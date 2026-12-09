@@ -12,6 +12,7 @@ import {
   Platform,
   Pressable,
   SafeAreaProvider,
+  StatusBar,
   safeAreaInsets,
   Text,
   ToastAndroid,
@@ -299,4 +300,30 @@ describe("safe areas", () => {
     expect(screen.getByText("top 0")).toBeOnTheScreen();
   });
 
+});
+
+describe("StatusBar", () => {
+  it("shows the bar as the app set it: the last mounted StatusBar wins, then what's under it", async () => {
+    const [dark, setDark] = createSignal(false);
+    render(() => (
+      <View>
+        <StatusBar barStyle="dark-content" />
+        <Show when={dark()}>
+          <StatusBar barStyle="light-content" hidden />
+        </Show>
+      </View>
+    ));
+    await waitFor(() => expect(native.statusBar).toEqual({ barStyle: "dark-content", hidden: false }));
+    act(() => setDark(true));
+    await waitFor(() => expect(native.statusBar).toEqual({ barStyle: "light-content", hidden: true }));
+    act(() => setDark(false));
+    await waitFor(() => expect(native.statusBar).toEqual({ barStyle: "dark-content", hidden: false }));
+    StatusBar.setHidden(true);
+  });
+
+  it("starts each test as a fresh app: what the last test set is gone", async () => {
+    expect(native.statusBar).toEqual({ barStyle: null, hidden: false });
+    render(() => <StatusBar barStyle="light-content" />);
+    await waitFor(() => expect(native.statusBar).toEqual({ barStyle: "light-content", hidden: false }));
+  });
 });

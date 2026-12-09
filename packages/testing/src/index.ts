@@ -1133,6 +1133,8 @@ export const native = {
       for (const provider of providers) current().fabric.dispatchEvent(provider, "topInsetsChange", safeAreaMetrics());
     });
   },
+  /** The system status bar as the app last set it (`<StatusBar>`, `StatusBar.setBarStyle`): `barStyle` null until set. */
+  statusBar: stubs.statusBar as Readonly<{ barStyle: string | null; hidden: boolean }>,
   /** Gives an image a size, for `Image.getSize` (an image without one fails, as one that won't load). */
   setImageSize: stubs.setImageSize,
   /** URIs `Image.prefetch` fetched; they're cached for `Image.queryCache`. */

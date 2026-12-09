@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, vi } from "vitest";
 import { resetDevWarnings } from "@vipierozan99/solid-native-renderer";
 import { resetNativeStubs } from "@vipierozan99/solid-native-renderer/testing";
 import { FakeGestureHandler } from "@vipierozan99/solid-native-gestures/testing";
+import { resetCore } from "@vipierozan99/solid-native-core/testing";
 import { _setAnimated, _unexpectedDiagnostics, cleanup, matchers } from "./index";
 
 new FakeGestureHandler().install();
@@ -35,6 +36,7 @@ afterEach(() => {
   const events = capture?.stop() ?? [];
   capture = undefined;
   cleanup();
+  resetCore();
   resetNativeStubs();
   // An error that escapes every boundary halts Solid's reactivity for good: a test expecting
   // `render` to throw would halt the tests after it.

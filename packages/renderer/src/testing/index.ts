@@ -9,7 +9,7 @@ export function nextCommit(): Promise<void> {
 export { default as SoundManager } from "./react-native/SoundManager";
 export { default as BackHandler } from "./react-native/BackHandler";
 export { default as DeviceEventEmitter } from "./react-native/RCTDeviceEventEmitter";
-export { default as StatusBarManager, calls as statusBarCalls } from "./react-native/StatusBarManager";
+export { default as StatusBarManager, calls as statusBarCalls, statusBar } from "./react-native/StatusBarManager";
 /** Sends a dimensions change, as native's `didUpdateDimensions` does. */
 export { setDimensions, default as Dimensions } from "./react-native/Dimensions";
 /** Changes the color scheme and tells listeners, as native's `appearanceChanged` does. */
@@ -36,6 +36,7 @@ import { resetDimensions } from "./react-native/Dimensions";
 import { resetColorScheme } from "./react-native/AppearanceModule";
 import { resetClipboard } from "./react-native/Clipboard";
 import { resetImageLoader } from "./react-native/ImageLoader";
+import { resetStatusBarManager } from "./react-native/StatusBarManager";
 import { announcements } from "./react-native/AccessibilityInfoModule";
 
 /** Puts every RN API stub back as a fresh app has it: between tests (the testing package's setup). */
@@ -47,6 +48,7 @@ export function resetNativeStubs(): void {
   resetColorScheme();
   resetClipboard();
   resetImageLoader();
+  resetStatusBarManager();
   vibrations.length = 0;
   shared.length = 0;
   toasts.length = 0;

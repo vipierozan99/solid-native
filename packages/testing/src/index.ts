@@ -606,6 +606,22 @@ function dispatch(element: TestElement, type: string, payload: Record<string, un
  * Moves a press's handler on, as native would: a handler whose view went (an `onPress` that
  * unmounted its own Pressable: Dismiss, Clear, Close) gets nothing more.
  */
+/** The handler of this kind (`PanGestureHandler`) on the element or the nearest view around it. */
+function gestureAround(element: TestElement, name: string, what: string): number {
+  const { gestures } = current();
+  for (let at: TestElement | null = element; at; at = at.parent) {
+    let tags: number[] = [];
+    try {
+      tags = gestures.tagsOn(current().find(at.tag)!);
+    } catch {
+      // No gesture on this one: try its parent.
+    }
+    const found = tags.find((tag) => gestures.isLive(tag) && gestures.handler(tag).name === name);
+    if (found !== undefined) return found;
+  }
+  throw new Error(`fireEvent.${what}: no ${name} at or around the ${element.type} (tag ${element.tag}).`);
+}
+
 function step(handler: number, state: State): void {
   const { gestures } = current();
   if (gestures.isLive(handler)) gestures.setState(handler, state, INSIDE);
@@ -641,6 +657,36 @@ export const fireEvent = Object.assign(
           step(handler!, State.BEGAN);
           step(handler!, State.ACTIVE);
           step(handler!, State.END);
+        } finally {
+          flush();
+        }
+      });
+    },
+    /**
+     * A drag by `{ x, y }` dp on the element's pan gesture (or the nearest one around it): down,
+     * active, `steps` moves, then up with `velocity` (dp/s; default: the distance over 100 ms,
+     * a quick swipe). `onBegin`, `onActivate`, `onUpdate`, then `onDeactivate` and `onFinalize`,
+     * through the gesture handler as on device.
+     */
+    pan(element: TestElement, by: { x?: number; y?: number }, { steps = 5, velocity }: { steps?: number; velocity?: { x?: number; y?: number } } = {}): void {
+      const { fabric, gestures } = current();
+      const tag = gestureAround(element, "PanGestureHandler", "pan");
+      const dx = by.x ?? 0;
+      const dy = by.y ?? 0;
+      const vx = velocity?.x ?? dx * 10;
+      const vy = velocity?.y ?? dy * 10;
+      const at = (t: number) => {
+        const x = INSIDE.x + dx * t;
+        const y = INSIDE.y + dy * t;
+        return { x, y, absoluteX: x, absoluteY: y, translationX: dx * t, translationY: dy * t, velocityX: t === 0 ? 0 : vx, velocityY: t === 0 ? 0 : vy, numberOfPointers: 1 };
+      };
+      fabric.runTask(() => {
+        try {
+          if (!gestures.isLive(tag)) return;
+          gestures.setState(tag, State.BEGAN, at(0));
+          gestures.setState(tag, State.ACTIVE, at(0));
+          for (let i = 1; i <= steps && gestures.isLive(tag); i++) gestures.update(tag, at(i / steps));
+          if (gestures.isLive(tag)) gestures.setState(tag, State.END, at(1));
         } finally {
           flush();
         }

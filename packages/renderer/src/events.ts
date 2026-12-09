@@ -50,10 +50,12 @@ export function installEventHandler(): void {
   fabric.registerEventHandler(dispatchEvent);
 }
 
-/** Touches and gesture state changes: what tells the tests' `idle()` an input arrived. */
+/** Touches, gesture state changes and typing: what tells the tests' `idle()` an input arrived. */
 // A native stack's header arrow and a native tab bar's items come as their own events: taps that
-// never reach JS as touches.
-const INPUT = /^top(Touch(Start|End|Cancel)|GestureHandler(Reanimated)?StateChange|HeaderBackButtonClicked|TabSelected)$/;
+// never reach JS as touches. A text input's changes and focus are the keyboard's, and a tap on a
+// text input reaches JS as its focus.
+const INPUT =
+  /^top(Touch(Start|End|Cancel)|GestureHandler(Reanimated)?StateChange|HeaderBackButtonClicked|TabSelected|Change|Focus|Blur|SubmitEditing|KeyPress)$/;
 
 export function dispatchEvent(
   instanceHandle: object | null,

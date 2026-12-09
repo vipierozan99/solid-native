@@ -23,6 +23,9 @@
 #include <react/renderer/uimanager/UIManagerBinding.h>
 #include <react/renderer/uimanager/primitives.h>
 #include <worklets/Compat/StableApi.h>
+#if defined(__ANDROID__)
+#include <fbjni/fbjni.h>
+#endif
 
 namespace facebook::react {
 
@@ -51,6 +54,73 @@ class Target : public jsi::HostObject {
   const std::shared_ptr<const ShadowNodeFamily> family;
   const Tag tag;
 };
+
+/**
+ * A text input's text on the main thread: @vipierozan99/solid-native-core's SolidTextInputs
+ * (android/src/main/java/dev/solidnative/core/SolidTextInputs.kt), through JNI. Writes apply
+ * now (or, during a keystroke, at the front of the main queue) instead of at the next mount,
+ * so their result is known; `composing` reads the keyboard's word in progress. Without core's
+ * Android library (an app that didn't autolink it), `available` is false and writes go as the
+ * `setTextAndSelection` command, applied at the next mount with an unknown result.
+ */
+namespace TextInputs {
+#if defined(__ANDROID__)
+struct JSolidTextInputs : jni::JavaClass<JSolidTextInputs> {
+  static constexpr auto kJavaDescriptor = "Ldev/solidnative/core/SolidTextInputs;";
+};
+
+/** The class, or null when core's Android library isn't in the app. Looked up once, on the main thread. */
+jni::alias_ref<jclass> javaClass() {
+  static jni::global_ref<jclass> found = []() -> jni::global_ref<jclass> {
+    try {
+      return jni::make_global(JSolidTextInputs::javaClassStatic());
+    } catch (const std::exception &) {
+      return jni::global_ref<jclass>();
+    }
+  }();
+  return found;
+}
+
+bool available() {
+  return static_cast<bool>(javaClass());
+}
+
+/** 1 applied (or posted), 0 refused, -1 no such input. */
+int write(Tag tag, int eventCount, const std::optional<std::string> &text, int start, int end, bool endComposing, bool deferred) {
+  static const auto method = javaClass()->getStaticMethod<jint(jint, jint, jstring, jint, jint, jboolean, jboolean)>("write");
+  auto jtext = text ? jni::make_jstring(*text) : jni::local_ref<jni::JString>();
+  return method(javaClass(), tag, eventCount, jtext.get(), start, end, endComposing, deferred);
+}
+
+std::optional<std::pair<int, int>> composing(Tag tag) {
+  static const auto method = javaClass()->getStaticMethod<jni::JArrayInt(jint)>("composing");
+  auto range = method(javaClass(), tag);
+  if (!range) {
+    return std::nullopt;
+  }
+  auto values = range->getRegion(0, 2);
+  return std::make_pair(static_cast<int>(values[0]), static_cast<int>(values[1]));
+}
+
+bool busy(Tag tag) {
+  static const auto method = javaClass()->getStaticMethod<jboolean(jint)>("busy");
+  return method(javaClass(), tag);
+}
+#else
+bool available() {
+  return false;
+}
+int write(Tag, int, const std::optional<std::string> &, int, int, bool, bool) {
+  return -1;
+}
+std::optional<std::pair<int, int>> composing(Tag) {
+  return std::nullopt;
+}
+bool busy(Tag) {
+  return false;
+}
+#endif
+} // namespace TextInputs
 
 AnimationMutation mutation(const Target &target, folly::dynamic props, bool viaCommit) {
   AnimatedPropsBuilder builder;
@@ -130,6 +200,60 @@ class Applier : public jsi::HostObject {
                 static_cast<int>(args[4].asNumber()));
             return jsi::Value::undefined();
           });
+    }
+    if (property == "writeText") {
+      // (target, eventCount, text | null, start, end, endComposing, deferred) → 1 applied (or
+      // posted), 0 refused, -1 no such input. See TextInputs.
+      return jsi::Function::createFromHostFunction(
+          rt, name, 7, [state = state_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+            if (count < 7) {
+              throw jsi::JSError(rt, "writeText(target, eventCount, text, start, end, endComposing, deferred): expected seven arguments");
+            }
+            auto &target = *args[0].asObject(rt).getHostObject<Target>(rt);
+            auto eventCount = static_cast<int>(args[1].asNumber());
+            std::optional<std::string> text;
+            if (args[2].isString()) {
+              text = args[2].asString(rt).utf8(rt);
+            }
+            auto start = static_cast<int>(args[3].asNumber());
+            auto end = static_cast<int>(args[4].asNumber());
+            if (!TextInputs::available()) {
+              state->command(
+                  target,
+                  "setTextAndSelection",
+                  folly::dynamic::array(eventCount, text ? folly::dynamic(*text) : folly::dynamic(nullptr), start, end));
+              return jsi::Value(1);
+            }
+            return jsi::Value(TextInputs::write(target.tag, eventCount, text, start, end, args[5].getBool(), args[6].getBool()));
+          });
+    }
+    if (property == "composing") {
+      // (target) → [start, end] of the keyboard's word in progress, or null.
+      return jsi::Function::createFromHostFunction(
+          rt, name, 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) -> jsi::Value {
+            if (count < 1 || !TextInputs::available()) {
+              return jsi::Value::null();
+            }
+            auto range = TextInputs::composing(args[0].asObject(rt).getHostObject<Target>(rt)->tag);
+            if (!range) {
+              return jsi::Value::null();
+            }
+            return jsi::Array::createWithElements(rt, range->first, range->second);
+          });
+    }
+    if (property == "textBusy") {
+      // (target) → whether a write to it is posted or running: its selection events are the write's.
+      return jsi::Function::createFromHostFunction(
+          rt, name, 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+            if (count < 1 || !TextInputs::available()) {
+              return jsi::Value(false);
+            }
+            return jsi::Value(TextInputs::busy(args[0].asObject(rt).getHostObject<Target>(rt)->tag));
+          });
+    }
+    if (property == "textNative") {
+      // Whether writes apply on the main thread now, with a known result (core's Android library is linked).
+      return jsi::Value(TextInputs::available());
     }
     if (property == "measure") {
       // A node's layout in its surface's current tree (`measure` in a worklet): RN's own

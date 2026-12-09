@@ -3,6 +3,7 @@ import {
   getUIRuntimeHolder,
   isWorkletFunction,
   registerCustomSerializable,
+  runOnUIAsync,
   runOnUISync,
   scheduleOnRN,
   setSerializableMapping,
@@ -110,6 +111,10 @@ const nativeBridge: UIBridge = {
   runSync(fn, args) {
     setUp();
     return runOnUISync(fn, ...args);
+  },
+  runAsync(fn, args) {
+    setUp();
+    return runOnUIAsync(fn, ...args);
   },
   target(node) {
     setUp();

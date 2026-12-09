@@ -1,0 +1,34 @@
+// @vipierozan99/solid-native-core's Android library: SolidTextInputs, which the UI runtime
+// (@vipierozan99/solid-native-animated's C++ module) calls through JNI to write a text input's
+// text on the main thread and read the keyboard's composing word. Added to the app by React
+// Native's autolinking (react-native.config.js). No codegen, no C++.
+
+def getExtOrDefault(name, defaultValue) {
+  return rootProject.ext.has(name) ? rootProject.ext.get(name) : defaultValue
+}
+
+apply plugin: "com.android.library"
+
+// AGP 9 builds Kotlin itself (android.builtInKotlin, on by default); older ones need the plugin.
+def agpMajor = com.android.Version.ANDROID_GRADLE_PLUGIN_VERSION.tokenize(".")[0].toInteger()
+def builtInKotlin = providers.gradleProperty("android.builtInKotlin").orNull
+if (agpMajor <= 8 || (builtInKotlin != null && !builtInKotlin.toBoolean())) {
+  apply plugin: "kotlin-android"
+}
+
+android {
+  namespace "dev.solidnative.core"
+  compileSdkVersion getExtOrDefault("compileSdkVersion", 36)
+  defaultConfig {
+    minSdkVersion getExtOrDefault("minSdkVersion", 24)
+  }
+}
+
+repositories {
+  mavenCentral()
+  google()
+}
+
+dependencies {
+  implementation "com.facebook.react:react-android"
+}

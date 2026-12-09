@@ -1,6 +1,7 @@
 import Platform from "react-native/Libraries/Utilities/Platform";
 import RCTDeviceEventEmitter from "react-native/Libraries/EventEmitter/RCTDeviceEventEmitter";
 import KeyboardObserver from "react-native/Libraries/Components/Keyboard/NativeKeyboardObserver";
+import { addTestProbe } from "@vipierozan99/solid-native-renderer";
 import { blurFocusedInput } from "./text-input";
 
 /** Where the keyboard is, in window coordinates. */
@@ -66,6 +67,8 @@ export function trackKeyboard(): void {
 function observe(): void {
   if (observing) return;
   observing = true;
+  // For e2e tests: what the keyboard covers, so a tap doesn't land on a key.
+  addTestProbe("keyboard", () => metrics ?? null);
   for (const event of ["keyboardDidShow", "keyboardDidChangeFrame"] as const) {
     if (Platform.OS === "ios") KeyboardObserver?.addListener(event);
     RCTDeviceEventEmitter.addListener(event, (e: KeyboardEvent) => (metrics = e.endCoordinates));

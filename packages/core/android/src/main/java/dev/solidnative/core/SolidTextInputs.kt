@@ -1,0 +1,110 @@
+package dev.solidnative.core
+
+import android.os.Handler
+import android.os.Looper
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.InputMethodManager
+import android.content.Context
+import com.facebook.react.bridge.JavaOnlyArray
+import com.facebook.react.bridge.ReactContext
+import com.facebook.react.uimanager.UIManagerHelper
+import com.facebook.react.uimanager.common.UIManagerType
+import com.facebook.react.views.textinput.ReactEditText
+import com.facebook.react.views.textinput.ReactTextInputManager
+import java.lang.ref.WeakReference
+
+/**
+ * A text input's text, from the UI runtime (docs/textinput.md, "Proposed: control on the UI
+ * thread"). Called through JNI by @vipierozan99/solid-native-animated's C++ module
+ * (cpp/SolidUIModule.cpp, `TextInputs`), always on the main thread: the thread that owns the
+ * text, where keystrokes are ordered.
+ *
+ * - [write] sets text and selection with RN's own `setTextAndSelection` command, applied now
+ *   instead of at the next mount, so the result is known: refused if the user typed since
+ *   `eventCount` (RN's guard). During a keystroke (`deferred`) it waits for the keystroke's
+ *   task to end: the keyboard sets the cursor after the change listeners run, and would undo
+ *   a write made inside them.
+ * - [composing] is the keyboard's word in progress, from the text's composing spans.
+ * - A write that changes the text while a word is composing ends the composition first, and
+ *   restarts the keyboard's input: RN's write replaces the whole text and drops the spans, and
+ *   a keyboard that still thinks it's composing writes its word back over the result.
+ */
+object SolidTextInputs {
+  private var context: WeakReference<ReactContext>? = null
+  private val manager by lazy { ReactTextInputManager() }
+  private val main by lazy { Handler(Looper.getMainLooper()) }
+
+  /** Tags with a write posted or running: their selection events are the write's, not the user's. */
+  private val busy = HashMap<Int, Int>()
+
+  internal fun attach(reactContext: ReactContext) {
+    context = WeakReference(reactContext)
+  }
+
+  private fun view(tag: Int): ReactEditText? {
+    val reactContext = context?.get() ?: return null
+    return try {
+      UIManagerHelper.getUIManager(reactContext, UIManagerType.FABRIC)?.resolveView(tag) as? ReactEditText
+    } catch (_: Exception) {
+      null
+    }
+  }
+
+  /** `[start, end]` of the composing word, or null (none, or no such input). */
+  @JvmStatic
+  fun composing(tag: Int): IntArray? {
+    val text = view(tag)?.text ?: return null
+    val start = BaseInputConnection.getComposingSpanStart(text)
+    val end = BaseInputConnection.getComposingSpanEnd(text)
+    if (start < 0 || end < 0 || start == end) return null
+    return intArrayOf(minOf(start, end), maxOf(start, end))
+  }
+
+  /** Whether a write to `tag` is posted or running. */
+  @JvmStatic
+  fun busy(tag: Int): Boolean = busy.containsKey(tag)
+
+  /**
+   * Sets the text (null: keeps it) and selection. 1: applied (or posted, when `deferred`);
+   * 0: refused, the user typed since `eventCount`; -1: no such input mounted.
+   */
+  @JvmStatic
+  fun write(tag: Int, eventCount: Int, text: String?, start: Int, end: Int, endComposing: Boolean, deferred: Boolean): Int {
+    if (view(tag) == null) return -1
+    busy[tag] = (busy[tag] ?: 0) + 1
+    if (!deferred) {
+      try {
+        return apply(tag, eventCount, text, start, end, endComposing)
+      } finally {
+        release(tag)
+      }
+    }
+    main.postAtFrontOfQueue {
+      try {
+        apply(tag, eventCount, text, start, end, endComposing)
+      } finally {
+        release(tag)
+      }
+    }
+    return 1
+  }
+
+  private fun release(tag: Int) {
+    val left = (busy[tag] ?: 1) - 1
+    if (left <= 0) busy.remove(tag) else busy[tag] = left
+  }
+
+  private fun apply(tag: Int, eventCount: Int, text: String?, start: Int, end: Int, endComposing: Boolean): Int {
+    val view = view(tag) ?: return -1
+    if (!view.canUpdateWithEventCount(eventCount)) return 0
+    val editable = view.text
+    val ending = endComposing && editable != null && BaseInputConnection.getComposingSpanStart(editable) >= 0
+    if (ending) BaseInputConnection.removeComposingSpans(editable!!)
+    manager.receiveCommand(view, "setTextAndSelection", JavaOnlyArray.of(eventCount, text, start, end))
+    if (ending) {
+      val keyboard = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+      keyboard?.restartInput(view)
+    }
+    return 1
+  }
+}

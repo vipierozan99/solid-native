@@ -11,6 +11,10 @@ templates/*/android/app/build/
 templates/*/android/app/.cxx/
 templates/*/android/local.properties
 
+# A package's Android library, built by an app's Gradle build.
+packages/*/android/build/
+packages/*/android/.cxx/
+
 # Local tool state.
 .claude/
 .serena/

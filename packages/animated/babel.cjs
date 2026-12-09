@@ -4,8 +4,8 @@
 //   plugins: ['@vipierozan99/solid-native-animated/babel', 'react-native-worklets/plugin']
 //
 // - Makes functions worklets (adds the 'worklet' directive) where they can only be worklets:
-//   passed to `createUIMemo`, `createUIEffect` or `runOnUISync`, the value of an `on<Event>UI` JSX prop, or the `format` prop of
-//   @vipierozan99/solid-native-core's `TextInput`. A literal there, or a function this file declares and
+//   passed to `createUIMemo`, `createUIEffect` or `runOnUISync`, or the value of an `on<Event>UI` JSX prop (core's
+//   `TextInput`'s controller, `onChangeUI`, among them). A literal there, or a function this file declares and
 //   names there (`const move = (e) => ...; <View onMoveUI={move} />`), also through `a ? f : g`
 //   and `a && f`. `createUIMemo` counts when imported from "@vipierozan99/solid-native-animated", or, in
 //   this package's own files, from its modules.
@@ -131,13 +131,6 @@ module.exports = function solidNativeAnimated({ types: t }) {
     if (!isWorklet(fn)) fn.node.body.directives.unshift(t.directive(t.directiveLiteral("worklet")));
   }
 
-  /** Whether the attribute is on `<TextInput>` imported from @vipierozan99/solid-native-core. */
-  function isCoreTextInput(attribute) {
-    const element = attribute.parentPath.node.name;
-    if (!t.isJSXIdentifier(element)) return false;
-    return importedName(attribute, t.identifier(element.name), ["@vipierozan99/solid-native-core"]) === "TextInput";
-  }
-
   function isInside(path, ancestor) {
     return path.findParent((p) => p === ancestor) !== null;
   }
@@ -163,8 +156,7 @@ module.exports = function solidNativeAnimated({ types: t }) {
             JSXAttribute(attribute) {
               const name = attribute.node.name;
               if (!t.isJSXIdentifier(name)) return;
-              const uiEvent = /^on[A-Z]\w*UI$/.test(name.name);
-              if (!uiEvent && !(name.name === "format" && isCoreTextInput(attribute))) return;
+              if (!/^on[A-Z]\w*UI$/.test(name.name)) return;
               const value = attribute.get("value");
               if (value.isJSXExpressionContainer()) makeWorklet(value.get("expression"));
             },

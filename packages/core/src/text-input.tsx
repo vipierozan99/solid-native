@@ -1,33 +1,77 @@
 import { onCleanup, untrack } from "solid-js";
 import Platform from "react-native/Libraries/Utilities/Platform";
-import { devWarn, afterCommit, createElement, effect, type HostNode, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
+import {
+  afterCommit,
+  createElement,
+  devWarn,
+  enableNativeEvent,
+  uiThread,
+  type HostNode,
+  type JSX,
+  type NativeSyntheticEvent,
+} from "@vipierozan99/solid-native-renderer";
 import { applyProps, type Style, type ViewProps } from "./index";
 import { forward } from "./forward";
 import { Keyboard } from "./keyboard";
-import type { ImageStyle, StyleProp, TextStyle } from "./style";
+import type { StyleProp, TextStyle } from "./style";
+import {
+  carryCursor,
+  clampSelection,
+  resolveControl,
+  type ChangeInfo,
+  type ControlResult,
+  type Selection,
+  type TextControl,
+  type TextState,
+} from "./text-control";
 
 
-/** What a `TextInput`'s `ref` receives: commands, since native owns the text. */
+/** What a `TextInput`'s `ref` receives: its state as last seen, and commands, since native owns the text. */
 export interface TextInputHandle {
-  /** The text as of the last change JS has seen (formatted), or the last `setText`. */
+  /** The text as of the last change JS has seen (as the controller left it), or the last write. */
   readonly text: string;
-  /**
-   * The selection as of the last change or selection event JS has seen, or the last write.
-   * Selection events only come with an `onSelectionChange` or `selection` prop.
-   */
+  /** The selection as of the last change, cursor move or write JS has seen. */
   readonly selection: Selection;
-  /** Replaces the text (through `format`, if any); the cursor goes to the end unless given. */
-  setText(text: string, selection?: { start: number; end?: number }): void;
-  setSelection(start: number, end?: number): void;
-  clear(): void;
+  /** The keyboard's word in progress as of the last change JS has seen, or null. */
+  readonly composing: Selection | null;
+  /** Whether the input has focus. */
+  readonly focused: boolean;
+  /**
+   * The state now, synchronously: read on the UI runtime, under its lock (as `readOnUI`), so
+   * it has every keystroke that has finished. For code no event started (a server response,
+   * a timer); in an event handler `text` is already current. Without a UI runtime, `text`'s.
+   */
+  readText(): TextState;
+  /**
+   * Replaces the text, through the controller. The selection defaults to the cursor carried
+   * over when the input has focus, the end when it doesn't. Asynchronous: decided on the main
+   * thread, refused (`applied: false`) if the user typed first. The same text and selection as
+   * now does nothing. Ends the keyboard's word in progress.
+   */
+  setText(text: string, selection?: { start: number; end?: number }): Promise<WriteResult>;
+  /** Moves the selection, through the controller; as `setText`. */
+  setSelection(start: number, end?: number): Promise<WriteResult>;
+  /** `setText("")`. */
+  clear(): Promise<WriteResult>;
   focus(): void;
   blur(): void;
 }
 
-export interface Selection {
-  start: number;
-  end: number;
+/** What a write did: whether native took it, and the text and selection it left. */
+export interface WriteResult {
+  applied: boolean;
+  text: string;
+  selection: Selection;
 }
+
+/** `onChangeText`'s second argument. */
+export interface TextChangeInfo {
+  /** Whether the keyboard has a word in progress (a pinyin draft, an underlined word). */
+  composing: boolean;
+  source: "keyboard";
+}
+
+export type { ChangeInfo, ControlResult, Selection, TextControl, TextState };
 
 /** A change event's `nativeEvent`. */
 export interface TextInputChangeEvent {
@@ -36,8 +80,10 @@ export interface TextInputChangeEvent {
   selection?: { start: number; end: number };
 }
 
+type HandleRef = (handle: TextInputHandle) => void;
+
 export interface TextInputProps extends Omit<ViewProps, "ref"> {
-  /** The initial text. There's no `value`: native owns the text (see `setText`). */
+  /** The initial text, read once. There's no `value`: native owns the text (see `setText`). */
   defaultValue?: string;
   placeholder?: string;
   placeholderTextColor?: string;
@@ -50,31 +96,25 @@ export interface TextInputProps extends Omit<ViewProps, "ref"> {
   autoFocus?: boolean;
   keyboardType?: "default" | "number-pad" | "decimal-pad" | "numeric" | "email-address" | "phone-pad" | "url";
   returnKeyType?: "done" | "go" | "next" | "search" | "send";
+  /** Android's autofill hint (`"sms-otp"`, `"email"`, `"password"`...). */
+  autoComplete?: string;
   style?: StyleProp<TextStyle>;
   /**
-   * A worklet from the typed text to the text to show, run on the UI thread in the change
-   * callback: the formatted text is what gets drawn, the raw keystroke never is. It must be
-   * pure (it runs again on JS for `onChangeText`) and give the same result when run on its own
-   * output. The cursor goes after `format(text before the cursor)`. Needs
-   * @vipierozan99/solid-native-animated in the app (it owns the UI thread); without it, JS corrects the text,
-   * a frame or more late. Read once, when the input is created.
+   * The controller: a worklet run on the UI thread for every change before it's drawn (a
+   * keystroke, a cursor move, a JS write), which decides the text (see {@link TextControl}).
+   * Read once, when the input is created. Needs @vipierozan99/solid-native-animated in the app;
+   * without it, it runs on JS and corrects the text after the raw keystroke is drawn.
    */
-  format?: (text: string) => string;
-  /** The text after each change, formatted. */
-  onChangeText?: (text: string) => void;
+  onChangeUI?: TextControl;
+  /** The text after each change, as the controller left it. */
+  onChangeText?: (text: string, info: TextChangeInfo) => void;
   onChange?: (event: NativeSyntheticEvent) => void;
   onFocus?: (event: NativeSyntheticEvent) => void;
   onBlur?: (event: NativeSyntheticEvent) => void;
   onSubmitEditing?: (event: NativeSyntheticEvent) => void;
   onEndEditing?: (event: NativeSyntheticEvent) => void;
-  /** `nativeEvent.selection` is `{ start, end }`. */
+  /** `nativeEvent.selection` is `{ start, end }`. A JS event per cursor move. */
   onSelectionChange?: (event: NativeSyntheticEvent) => void;
-  /**
-   * The selection to set: sent to native when it changes (and when the input is created), as
-   * `setSelection` would. Not held: the user moves the cursor freely afterwards. `end`
-   * defaults to `start`.
-   */
-  selection?: { start: number; end?: number };
   /**
    * A key typed on the soft keyboard (`nativeEvent.key`: the character, `Backspace` or
    * `Enter`), before the text changes. Android sends it only for soft keyboards.
@@ -86,10 +126,11 @@ export interface TextInputProps extends Omit<ViewProps, "ref"> {
    * between `minHeight` and `maxHeight`); this is for following it from JS.
    */
   onContentSizeChange?: (event: NativeSyntheticEvent) => void;
-  ref?: (handle: TextInputHandle) => void;
+  /** Gets the handle; several can (a form library's and the app's). */
+  ref?: HandleRef | HandleRef[];
 }
 
-const OWN = new Set(["children", "ref", "defaultValue", "format", "onChangeText", "onChange", "onChangeUI", "selection", "onSelectionChange", "onFocus", "onBlur"]);
+const OWN = new Set(["children", "ref", "defaultValue", "onChangeText", "onChange", "onChangeUI", "onSelectionChange", "onFocus", "onBlur"]);
 
 // The focused input, for `Keyboard.dismiss` (RN's TextInputState).
 let focused: HostNode | null = null;
@@ -121,40 +162,86 @@ export function blurFocusedInput(): void {
 }
 
 /**
- * A text field whose text belongs to native (architecture §7): typing changes it natively, and
- * JS reads it from `onChangeText` and writes it with commands (`ref` → `setText`), not a
- * controlled `value`. `format` reshapes it on the UI thread before it's drawn. Android only
- * for now (`AndroidTextInput`).
+ * A text field whose text belongs to native (docs/textinput.md): typing changes it natively.
+ * A controller (`onChangeUI`) decides it on the UI thread, in the keystroke's own task; JS
+ * observes it (`onChangeText`, the handle) and writes it with commands (`setText`). Android
+ * only for now (`AndroidTextInput`).
  */
 export function TextInput(props: TextInputProps): JSX.Element {
   const node = createElement(
-    Platform.OS === "android" ? "AndroidTextInput" : props.multiline ? "RCTMultilineTextInputView" : "RCTSinglelineTextInputView",
+    Platform.OS === "android" ? "AndroidTextInput" : untrack(() => props.multiline) ? "RCTMultilineTextInputView" : "RCTSinglelineTextInputView",
   );
-  const format = props.format;
+  const control = untrack(() => props.onChangeUI) ?? null;
+  const ui = uiThread();
   // The initial text, as in RN: read once, so a later value doesn't write over what's typed.
   const initial = untrack(() => props.defaultValue) ?? "";
-  let text = format ? format(initial) : initial;
+  // JS's copy: as of the last event or write it has seen.
+  let state: TextState = { text: initial, selection: { start: initial.length, end: initial.length }, composing: null };
   let eventCount = 0;
-  let selection: Selection = { start: text.length, end: text.length };
+  let focusedNow = false;
+  // Whether the UI side has this input (after its first commit, with a UI runtime).
+  let onUIReady = false;
 
-  const command = (value: string | null, start: number, end: number) => {
-    selection = { start, end };
-    node.dispatchCommand("setTextAndSelection", [eventCount, value, start, end]);
+  /** JS's writes with no UI runtime, or before the input exists natively: a command, result guessed. */
+  const writeOnJS = (text: string | null, selection: { start: number; end?: number } | null): WriteResult => {
+    const target = text ?? state.text;
+    const next: TextState = {
+      text: target,
+      selection: selection
+        ? clampSelection(selection, target.length)
+        : text === null
+          ? state.selection
+          : defaultSelection(state, target, focusedNow),
+      composing: null,
+    };
+    const out = control ? resolveControl(next, control(next, state, { source: "js" })) : next;
+    if (out.text === state.text && sameSelection(out.selection, state.selection)) return { applied: true, ...out };
+    if (node.shadow) {
+      node.dispatchCommand("setTextAndSelection", [
+        eventCount,
+        out.text === state.text ? null : out.text,
+        out.selection.start,
+        out.selection.end,
+      ]);
+    } else {
+      // Not created natively yet: it's the text it starts with.
+      applyProps(node, { text: out.text } as ViewProps);
+    }
+    state = { text: out.text, selection: out.selection, composing: null };
+    return { applied: true, text: out.text, selection: out.selection };
   };
+
+  const write = (text: string | null, selection: { start: number; end?: number } | null): Promise<WriteResult> => {
+    if (!ui || !onUIReady) return Promise.resolve(writeOnJS(text, selection));
+    return ui.runAsync(writeOnUI, [node.tag, control, initial, text, selection, focusedNow, eventCount]).then((result) => {
+      if (result.applied) state = { text: result.text, selection: result.selection, composing: result.text === state.text ? state.composing : null };
+      return { applied: result.applied, text: result.text, selection: result.selection };
+    });
+  };
+
   const handle: TextInputHandle = {
     get text() {
-      return text;
+      return state.text;
     },
     get selection() {
-      return selection;
+      return state.selection;
     },
-    setText(next, selection) {
-      text = format ? format(next) : next;
-      const start = selection?.start ?? text.length;
-      command(text, start, selection?.end ?? start);
+    get composing() {
+      return state.composing;
     },
-    setSelection: (start, end = start) => command(null, start, end),
-    clear: () => handle.setText(""),
+    get focused() {
+      return focusedNow;
+    },
+    readText() {
+      if (!ui || !onUIReady) return state;
+      const read = ui.runSync(readOnUIInput, [node.tag, state, eventCount]);
+      // JS has now seen these keystrokes: a write based on them isn't refused for them.
+      eventCount = read.eventCount;
+      return { text: read.text, selection: read.selection, composing: read.composing };
+    },
+    setText: (text, selection) => write(text, selection ?? null),
+    setSelection: (start, end = start) => write(null, { start, end }),
+    clear: () => write("", null),
     focus: () => {
       node.dispatchCommand("focus", []);
       retryKeyboard();
@@ -184,14 +271,16 @@ export function TextInput(props: TextInputProps): JSX.Element {
   if (untrack(() => props.autoFocus)) afterCommit(retryKeyboard);
 
   const host = forward(props, OWN);
-  host.text = text;
+  host.text = initial;
   host.mostRecentEventCount = 0;
   host.onFocus = (event: NativeSyntheticEvent) => {
     focused = node;
+    focusedNow = true;
     props.onFocus?.(event);
   };
   host.onBlur = (event: NativeSyntheticEvent) => {
     blurs++;
+    focusedNow = false;
     if (focused === node) focused = null;
     props.onBlur?.(event);
   };
@@ -201,80 +290,239 @@ export function TextInput(props: TextInputProps): JSX.Element {
   host.onChange = (event: NativeSyntheticEvent) => {
     const native = event.nativeEvent as unknown as TextInputChangeEvent;
     eventCount = native.eventCount;
-    const raw = native.text;
-    text = format ? format(raw) : raw;
-    if (native.selection) {
-      // Where format puts the cursor (changeOnUI), so it matches what's drawn.
-      const at = (i: number) => (format ? Math.min(format(raw.slice(0, i)).length, text.length) : i);
-      selection = { start: at(native.selection.start), end: at(native.selection.end) };
-    }
-    // No UI thread to format on: correct it from here, after the raw text has been drawn.
-    if (format && text !== raw && !onUI(node)) {
-      const cursor = Math.min(format(raw.slice(0, native.selection?.end ?? raw.length)).length, text.length);
-      command(text, cursor, cursor);
+    const before = state;
+    if (ui && onUIReady) {
+      // What the controller left, on the UI side: read now, so it has this change (and any after it).
+      const read = ui.runSync(readOnUIInput, [node.tag, state, eventCount]);
+      eventCount = read.eventCount;
+      state = { text: read.text, selection: read.selection, composing: read.composing };
+    } else {
+      // No UI thread: the controller runs here, and corrects the text after the raw keystroke is drawn.
+      const length = native.text.length;
+      const next: TextState = { text: native.text, selection: native.selection ?? { start: length, end: length }, composing: null };
+      const out = control ? resolveControl(next, control(next, before, { source: "keyboard" })) : next;
+      if (out.text !== next.text || !sameSelection(out.selection, next.selection)) {
+        node.dispatchCommand("setTextAndSelection", [eventCount, out.text === next.text ? null : out.text, out.selection.start, out.selection.end]);
+      }
+      state = { text: out.text, selection: out.selection, composing: null };
     }
     props.onChange?.(event);
-    props.onChangeText?.(text);
+    if (state.text !== before.text || (state.composing === null) !== (before.composing === null)) {
+      props.onChangeText?.(state.text, { composing: state.composing !== null, source: "keyboard" });
+    }
   };
-  // Read once, like format: whether the input grows with its text.
-  const grow = !!props.multiline;
-  if (format || grow) host.onChangeUI = changeOnUI(format, grow);
-  // Selection events cost a JS event per cursor move: only when they're asked for.
-  if ("onSelectionChange" in props || "selection" in props) {
+  // Read once: whether the input grows with its text.
+  const grow = !!untrack(() => props.multiline);
+  if (ui) {
+    host.onChangeUI = changeOnUI(control, grow, initial);
+    host.onSelectionChangeUI = selectionOnUI(control, initial);
+  }
+  const jsSelection = untrack(() => "onSelectionChange" in props);
+  if (jsSelection) {
     host.onSelectionChange = (event: NativeSyntheticEvent) => {
       const next = (event.nativeEvent as unknown as { selection?: Selection }).selection;
-      if (next) selection = { start: next.start, end: next.end };
+      if (next) state = { ...state, selection: { start: next.start, end: next.end } };
       props.onSelectionChange?.(event);
     };
   }
   applyProps(node, host as ViewProps);
-  // The selection prop: sent when its value changes (not on a new object with the same
-  // value), once the input exists natively.
-  let sentSelection: string | undefined;
-  effect(
-    () => {
-      const wanted = props.selection;
-      return wanted ? `${wanted.start},${wanted.end ?? wanted.start}` : undefined;
-    },
-    (key: string | undefined) => {
-      if (key === undefined || key === sentSelection) return;
-      sentSelection = key;
-      const [start, end] = key.split(",").map(Number) as [number, number];
-      afterCommit(() => command(null, start, end));
-    },
-  );
-  if (format && !onUI(node)) {
-    devWarn("SN_TEXT_INPUT_FORMAT_ON_JS", "TextInput: format runs on JS, after the raw text is drawn. Import @vipierozan99/solid-native-animated in the app's entry to run it on the UI thread.");
+  // The UI side follows cursor moves (for the controller, `readText` and writes that keep the
+  // cursor): native sends them only when asked. Without a JS handler they stay on the UI thread.
+  if (ui && !jsSelection) enableNativeEvent(node, "onSelectionChange", true);
+  if (ui) {
+    afterCommit(() => {
+      if (!node.shadow) return;
+      void ui.runAsync(initOnUI, [node.tag, state.text, state.selection]);
+      onUIReady = true;
+    });
+    onCleanup(() => void ui.runAsync(disposeOnUI, [node.tag]));
+  } else if (control) {
+    devWarn(
+      "SN_TEXT_INPUT_CONTROL_ON_JS",
+      "TextInput: onChangeUI runs on JS, after the raw text is drawn. Import @vipierozan99/solid-native-animated in the app's entry to run it on the UI thread.",
+    );
   }
-  props.ref?.(handle);
+  const ref = untrack(() => props.ref);
+  const refs = Array.isArray(ref) ? ref : ref ? [ref] : [];
+  for (const ref of refs) ref(handle);
   return node;
 }
 
-/** Whether the node's `onChangeUI` went to a UI thread (@vipierozan99/solid-native-animated is loaded). */
-function onUI(node: HostNode): boolean {
-  return node.uiEvents?.has("onChangeUI") ?? false;
+function sameSelection(a: Selection, b: Selection): boolean {
+  "worklet";
+  return a.start === b.start && a.end === b.end;
 }
 
-interface UIThread {
-  setText(tag: number, count: number, text: string, start: number, end: number): void;
+/** A write's selection when none is given: with focus, the cursor carried over (kept at the end if it was there); else the end. */
+function defaultSelection(now: TextState, text: string, focusedNow: boolean): Selection {
+  "worklet";
+  if (!focusedNow) return { start: text.length, end: text.length };
+  // At the end (an empty input among them): it stays at the end.
+  const { start, end } = now.selection;
+  if (start === end && end === now.text.length) return { start: text.length, end: text.length };
+  return { start: carryCursor(now.text, text, now.selection.start), end: carryCursor(now.text, text, now.selection.end) };
+}
+
+// The UI side: each input's state on the UI runtime, by tag, and its handlers. All worklets.
+
+interface UIInput {
+  text: string;
+  selection: Selection;
+  composing: Selection | null;
+  /** The last change event's count: a write with it is refused if the user typed since. */
+  eventCount: number;
+  /** The last keystroke's own selection, before the controller: its selection event is ignored. */
+  typed: Selection | null;
+}
+
+/** What the UI graph (@vipierozan99/solid-native-animated) offers text inputs, by tag. */
+interface UIText {
+  writeText(tag: number, eventCount: number, text: string | null, start: number, end: number, endComposing: boolean, deferred: boolean): number;
+  composing(tag: number): [number, number] | null;
+  textBusy(tag: number): boolean;
   relayout(tag: number): void;
 }
 
+function uiText(): UIText {
+  "worklet";
+  return (globalThis as unknown as { __solidUI: UIText }).__solidUI;
+}
+
+function uiInput(tag: number, initial: string): UIInput {
+  "worklet";
+  const all = ((globalThis as unknown as { __solidTextInputs?: Map<number, UIInput> }).__solidTextInputs ??= new Map());
+  let input = all.get(tag);
+  if (!input) {
+    input = { text: initial, selection: { start: initial.length, end: initial.length }, composing: null, eventCount: 0, typed: null };
+    all.set(tag, input);
+  }
+  return input;
+}
+
+function initOnUI(tag: number, text: string, selection: Selection): void {
+  "worklet";
+  const all = ((globalThis as unknown as { __solidTextInputs?: Map<number, UIInput> }).__solidTextInputs ??= new Map());
+  if (!all.has(tag)) all.set(tag, { text, selection, composing: null, eventCount: 0, typed: null });
+}
+
+function disposeOnUI(tag: number): void {
+  "worklet";
+  (globalThis as unknown as { __solidTextInputs?: Map<number, UIInput> }).__solidTextInputs?.delete(tag);
+}
+
+function readOnUIInput(tag: number, fallback: TextState, eventCount: number): TextState & { eventCount: number } {
+  "worklet";
+  const input = (globalThis as unknown as { __solidTextInputs?: Map<number, UIInput> }).__solidTextInputs?.get(tag);
+  if (!input) return { ...fallback, eventCount };
+  return { text: input.text, selection: input.selection, composing: input.composing, eventCount: Math.max(eventCount, input.eventCount) };
+}
+
+function composingOf(ui: UIText, tag: number): Selection | null {
+  "worklet";
+  const range = ui.composing(tag);
+  return range ? { start: range[0], end: range[1] } : null;
+}
+
 /**
- * The change handler on the UI thread: runs `format` and writes the result back natively, and
- * for a growing (multiline) input, lays it out again before the next frame is drawn, so the
- * new line doesn't show at the old height first.
+ * A JS write, on the UI runtime (a main-thread task of its own, between keystrokes): through
+ * the controller, then to native now. `seen` is the last change JS had seen when it wrote (RN's
+ * rule): a keystroke JS hadn't seen refuses it, here or in native, so a write based on old text
+ * never overwrites newer typing. The result goes back to JS.
  */
-function changeOnUI(format: ((text: string) => string) | undefined, grow: boolean) {
+function writeOnUI(
+  tag: number,
+  control: TextControl | null,
+  initial: string,
+  text: string | null,
+  selection: { start: number; end?: number } | null,
+  focusedNow: boolean,
+  seen: number,
+): WriteResult {
+  "worklet";
+  const ui = uiText();
+  const input = uiInput(tag, initial);
+  const now: TextState = { text: input.text, selection: input.selection, composing: input.composing };
+  const target = text ?? now.text;
+  const next: TextState = {
+    text: target,
+    selection: selection ? clampSelection(selection, target.length) : text === null ? now.selection : defaultSelection(now, target, focusedNow),
+    composing: composingOf(ui, tag),
+  };
+  if (seen < input.eventCount) return { applied: false, text: now.text, selection: now.selection };
+  const out = control ? resolveControl(next, control(next, now, { source: "js" })) : { text: next.text, selection: next.selection };
+  if (out.text === now.text && sameSelection(out.selection, now.selection)) return { applied: true, text: now.text, selection: now.selection };
+  const textChanged = out.text !== now.text;
+  const result = ui.writeText(tag, seen, textChanged ? out.text : null, out.selection.start, out.selection.end, next.composing !== null && textChanged, false);
+  if (result !== 1) return { applied: false, text: now.text, selection: now.selection };
+  input.text = out.text;
+  input.selection = out.selection;
+  if (textChanged) input.composing = null;
+  return { applied: true, text: out.text, selection: out.selection };
+}
+
+/**
+ * The change handler on the UI thread, in the keystroke's task: runs the controller and writes
+ * its result back natively, right after the keystroke (before the frame is drawn). A result
+ * that changes the text while the keyboard composes a word ends the word first. For a growing
+ * (multiline) input, lays it out again before the next frame, so a new line doesn't show at the
+ * old height first.
+ */
+function changeOnUI(control: TextControl | null, grow: boolean, initial: string) {
   return (event: TextInputChangeEvent, info: { tag: number }) => {
     "worklet";
-    const ui = (globalThis as unknown as { __solidUI: UIThread }).__solidUI;
+    const ui = uiText();
     if (grow) ui.relayout(info.tag);
-    if (!format) return;
-    const out = format(event.text);
-    if (out === event.text) return;
-    const end = event.selection ? event.selection.end : event.text.length;
-    const cursor = Math.min(format(event.text.slice(0, end)).length, out.length);
-    ui.setText(info.tag, event.eventCount, out, cursor, cursor);
+    const input = uiInput(info.tag, initial);
+    const length = event.text.length;
+    const typed = event.selection ? { start: event.selection.start, end: event.selection.end } : { start: length, end: length };
+    const next: TextState = { text: event.text, selection: typed, composing: composingOf(ui, info.tag) };
+    const prev: TextState = { text: input.text, selection: input.selection, composing: input.composing };
+    input.eventCount = event.eventCount;
+    input.typed = typed;
+    const out = control ? resolveControl(next, control(next, prev, { source: "keyboard" })) : { text: next.text, selection: next.selection };
+    const textChanged = out.text !== next.text;
+    const endComposing = next.composing !== null && textChanged;
+    input.text = out.text;
+    input.selection = out.selection;
+    input.composing = endComposing ? null : next.composing;
+    if (textChanged || !sameSelection(out.selection, next.selection)) {
+      ui.writeText(info.tag, event.eventCount, textChanged ? out.text : null, out.selection.start, out.selection.end, endComposing, true);
+    }
+  };
+}
+
+/**
+ * Cursor moves on the UI thread: a tap, a drag, the keyboard's arrows. Runs the controller (a
+ * move it doesn't like is moved again), and keeps the UI side's selection current. A
+ * keystroke's own selection event and a write's are skipped: the change handler and the write
+ * already account for them.
+ */
+function selectionOnUI(control: TextControl | null, initial: string) {
+  return (event: { selection?: Selection }, info: { tag: number }) => {
+    "worklet";
+    if (!event.selection) return;
+    const ui = uiText();
+    if (ui.textBusy(info.tag)) return;
+    const input = uiInput(info.tag, initial);
+    const selection = { start: event.selection.start, end: event.selection.end };
+    if (sameSelection(selection, input.selection)) return;
+    if (input.typed && sameSelection(selection, input.typed)) {
+      input.typed = null;
+      return;
+    }
+    input.typed = null;
+    const next: TextState = { text: input.text, selection, composing: composingOf(ui, info.tag) };
+    const prev: TextState = { text: input.text, selection: input.selection, composing: input.composing };
+    input.selection = selection;
+    input.composing = next.composing;
+    if (!control) return;
+    const out = resolveControl(next, control(next, prev, { source: "keyboard" }));
+    const textChanged = out.text !== next.text;
+    if (!textChanged && sameSelection(out.selection, selection)) return;
+    const endComposing = next.composing !== null && textChanged;
+    input.text = out.text;
+    input.selection = out.selection;
+    if (endComposing) input.composing = null;
+    ui.writeText(info.tag, input.eventCount, textChanged ? out.text : null, out.selection.start, out.selection.end, endComposing, true);
   };
 }

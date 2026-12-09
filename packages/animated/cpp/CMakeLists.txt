@@ -10,6 +10,8 @@ add_library(solidui OBJECT ${solidui_SRC})
 # The UI runtime, for UI-thread events: worklets' stable C++ API (worklets/Compat/StableApi.h),
 # from its prefab package, which the app gets as a dependency of react-native-worklets.
 find_package(react-native-worklets REQUIRED CONFIG)
+# JNI, for text inputs (SolidUIModule.cpp, TextInputs): core's SolidTextInputs on the main thread.
+find_package(fbjni REQUIRED CONFIG)
 
 target_include_directories(solidui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
@@ -21,6 +23,7 @@ target_link_libraries(solidui
   solidnative
   react_codegen_SolidUISpec
   react-native-worklets::worklets
+  fbjni::fbjni
 )
 
 target_compile_reactnative_options(solidui PRIVATE)

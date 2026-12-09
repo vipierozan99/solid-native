@@ -511,6 +511,8 @@ function dispatch(element: TestElement, type: string, payload: Record<string, un
   const node = current().find(element.tag);
   if (!node) throw new Error(`fireEvent: the view (tag ${element.tag}) is no longer on the screen.`);
   fabric.runTask(() => {
+    // As native does: the UI thread's handlers (a TextInput's controller, `on<Event>UI`) first.
+    uiThread?.emit(node.tag, type, payload);
     fabric.dispatchEvent(node, type, payload);
     flush();
   });

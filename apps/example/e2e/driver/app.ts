@@ -32,6 +32,13 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * drives it with adb input, and reads its state from the test agent in the app over CDP. Needs
  * the debug build installed and Metro running.
  */
+/** An input's state as the app's ImeDriver logs it, after a step. */
+export interface ImeState {
+  text: string;
+  selection: { start: number; end: number };
+  composing: { start: number; end: number } | null;
+}
+
 export class App {
   private cdp: Cdp | undefined;
   private nextIdle = 1;
@@ -228,6 +235,58 @@ export class App {
     return this.input(() => this.adb.tap(x * this.density, y * this.density), options);
   }
 
+  /**
+   * Types `text` into the focused input as key events (`adb shell input text`), several per
+   * frame, as a fast typist; no composing word (see `ime`).
+   */
+  typeText(text: string, options: ActionOptions = {}): Promise<void> {
+    // input text's own escapes: a space is %s; quote for the device's shell.
+    const escaped = text.replace(/ /g, "%s").replace(/(["'`\\$&|;<>()])/g, "\\$1");
+    return this.input(() => this.adb.shell("input", "text", escaped), options);
+  }
+
+  /**
+   * Plays a keyboard on the focused input (the app's ImeDriver), a whole sequence at once: the
+   * system keyboard ends a composing word it didn't start, so one can't be kept between calls.
+   * `compose` sets the composing word, `commit` commits text, `finish` ends the composition.
+   * Returns what native had after each step (writes it posted included).
+   */
+  async ime(steps: [op: "compose" | "commit" | "finish", text?: string][], options: ActionOptions = {}): Promise<ImeState[]> {
+    const ops = steps.map(([op, text = ""]) => `${op}=${encodeURIComponent(text)}`).join(",");
+    await this.adb.shell("logcat", "-c");
+    await this.input(() => this.adb.shell("am", "broadcast", "-a", "com.solidexample.IME", "-p", "com.solidexample", "--es", "ops", ops), options);
+    for (const end = Date.now() + 5_000; Date.now() < end; await sleep(100)) {
+      const log = await this.adb.shell("logcat", "-d", "-s", "ImeDriver:I");
+      if (!/ done$/m.test(log)) continue;
+      return [...log.matchAll(/step \d+ \w+ text=\[(.*)\] selection=(-?\d+),(-?\d+) composing=(-?\d+),(-?\d+)$/gm)].map((m) => ({
+        text: m[1]!,
+        selection: { start: Number(m[2]), end: Number(m[3]) },
+        composing: m[4] === "-1" ? null : { start: Number(m[4]), end: Number(m[5]) },
+      }));
+    }
+    throw new Error(`ime(${ops}): the app's ImeDriver didn't finish (is the input focused?).`);
+  }
+
+  /** Android's key event `code` (67: Backspace, 66: Enter, 21/22: left/right). */
+  key(code: number, options: ActionOptions = {}): Promise<void> {
+    return this.input(() => this.adb.key(code), options);
+  }
+
+  /**
+   * The text the native view holds (the accessibility tree, through uiautomator), not what JS
+   * has seen: for checking that a write reached native.
+   */
+  async nativeText(testID: string): Promise<string> {
+    await this.adb.shell("uiautomator", "dump", "/sdcard/solid-e2e.xml");
+    const xml = await this.adb.shell("cat", "/sdcard/solid-e2e.xml");
+    const node = [...xml.matchAll(/<node [^>]*>/g)].map((m) => m[0]).find((n) => n.includes(`resource-id="${testID}"`));
+    if (!node) throw new Error(`nativeText("${testID}"): no native view has it.`);
+    const text = /\btext="([^"]*)"/.exec(node)?.[1] ?? "";
+    // An empty input reports its placeholder as its text.
+    if (text !== "" && text === /\bhint="([^"]*)"/.exec(node)?.[1]) return "";
+    return text.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+  }
+
   /** Android's Back. */
   back(options: ActionOptions = {}): Promise<void> {
     return this.input(() => this.adb.key(KEY_BACK), options);
@@ -257,10 +316,13 @@ export class App {
    * swiping in the screen's middle: for a row further down a list.
    */
   async reveal(testID: string, { margin = 80, attempts = 20, ...options }: ActionOptions & { margin?: number; attempts?: number } = {}): Promise<TestNode> {
-    const [width, height] = await this.screenSize();
+    const [width, screenHeight] = await this.screenSize();
     for (let i = 0; i < attempts; i++) {
       const node = await this.query(testID);
       if (!node.rect) throw new Error(`reveal("${testID}"): it has no layout yet.`);
+      // Above the keyboard while it's up: a tap under it would type.
+      const keyboard = (await this.probe("keyboard").catch(() => null)) as { screenY: number } | null;
+      const height = keyboard ? Math.min(screenHeight, keyboard.screenY) : screenHeight;
       const [, y, , h] = node.rect;
       const below = y + h - (height - margin);
       const above = margin - y;
@@ -282,9 +344,11 @@ export class App {
   }
 
   private async input(send: () => Promise<unknown>, { wait = true, timeout, ignore }: ActionOptions): Promise<void> {
+    // Not waiting, it doesn't ask JS anything: JS may be busy (a test blocking it on purpose).
+    if (!wait) return void (await send());
     const before = await this.call<number>("inputs");
     await send();
-    if (wait) await this.idle({ timeout, afterInput: before, ignore });
+    await this.idle({ timeout, afterInput: before, ignore });
   }
 
   /**

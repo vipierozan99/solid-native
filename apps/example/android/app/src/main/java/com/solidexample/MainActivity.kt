@@ -24,6 +24,8 @@ class MainActivity : ReactActivity() {
     // Same-frame check (src/SameFrame.tsx): watch what each drawn frame shows.
     if (intent.getStringExtra("screen") == "frame") FrameSampler(this).install()
     if (intent.getStringExtra("screen") == "textinput") TextSampler(this).install()
+    // Text input checks: a keyboard's composing word, played through an InputConnection.
+    if (BuildConfig.DEBUG) ImeDriver(this).install()
   }
 
   /**

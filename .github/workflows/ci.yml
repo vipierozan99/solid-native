@@ -15,6 +15,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+      # The mount pipeline's rewrites, under UBSan, with the runner's C++ compiler.
+      - run: pnpm test:cpp
       - run: pnpm check:bundle
       # Fails on a type in a public signature that its package doesn't export (apps/docs/scripts/build.mjs).
       - run: pnpm docs:build

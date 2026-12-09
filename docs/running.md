@@ -19,6 +19,10 @@ pnpm --filter solid-native-example start     # Metro first; keep it running
 pnpm --filter solid-native-example android   # second terminal: build, install, open
 ```
 
+`android` passes `--active-arch-only`: Gradle builds the C++ libraries for the device's ABI only.
+C++ is almost all of a clean build (455 of 490 s of task time, about 95 s per ABI; Skia 181 s,
+the app's own modules 131 s, measured Dec 2026), so building all four takes about four times as long.
+
 Start Metro before `android`: the script passes `--no-packager`, so it never starts Metro itself.
 Without that flag and with no Metro on 8081, the CLI tries to open Metro in a new terminal; on
 Linux it usually finds none, runs Metro inside its own process and blocks on it, so Gradle never
@@ -43,8 +47,8 @@ adb shell am start -n com.solidexample/.MainActivity --es screen basics
    (`reactNativeDir`, `codegenDir`, `cliFile`, `hermesCommand`). A "cannot find
    gradle-plugin", codegen or hermesc error almost certainly comes from one of these paths.
 
-   The renderer's `SolidNative` and animated's `SolidUI` C++ modules are autolinked as pure C++
-   TurboModules (`react-native.config.js` in each package): Gradle runs codegen for the
+   The renderer's `SolidNative`, core's `SolidCore` and animated's `SolidUI` C++ modules are
+   autolinked as C++ TurboModules (`react-native.config.js` in each package): Gradle runs codegen for the
    package's `specs/`, builds its `cpp/CMakeLists.txt` into the app's `libappmodules.so`, and
    registers the module in the generated `autolinking.cpp`. The app's own `jni/` folder only adds
    the example's measurement modules (SolidBench, SolidUISpike). Gradle caches the autolinking

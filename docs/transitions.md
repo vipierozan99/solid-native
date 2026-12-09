@@ -612,7 +612,7 @@ adb shell am start -n com.solidexample/.MainActivity --es screen transitions --e
 adb shell am start -n com.solidexample/.MainActivity --es screen layout --es scenario moves           # reparenting + layout
 adb shell am start -n com.solidexample/.MainActivity --es screen stack --es scenario shared           # across navigation; or modal
 node apps/example/scripts/layout-bench.mjs                                                            # frames vs Reanimated
-npm run test:cpp                                                                                      # the mount rewrites, on the emulator
+pnpm test:cpp                                                                                         # the mount rewrites (--device: on the emulator)
 ```
 
 The stack's push and pop are end-to-end tests (`pnpm test:e2e`, docs/testing.md): crossfade order,

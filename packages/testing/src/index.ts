@@ -628,6 +628,20 @@ function bind(nodes: () => FakeNode[]): Queries {
 }
 
 
+/**
+ * The queries, over `element` and the views inside it, as RN Testing Library's: a row of a list,
+ * a dialog. `within(screen.getByTestId("row-2")).getByRole("button", { name: "Delete" })`.
+ */
+export function within(element: TestElement): Queries {
+  return bind(() => {
+    const node = current().find(element.tag);
+    if (!node) throw new Error(`within: the view (tag ${element.tag}) is no longer on the screen.`);
+    const out: FakeNode[] = [node];
+    walk(node.children, (child) => void out.push(child));
+    return out;
+  });
+}
+
 /** The queries, over what the last `render` rendered. */
 export const screen: Queries & { toJSON(): JSONNode[]; debug(): void } = {
   ...bind(() => current().all()),

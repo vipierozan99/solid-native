@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { Pressable, Text, TextInput, View } from "@vipierozan99/solid-native-core";
-import { act, fireEvent, render, screen } from "@vipierozan99/solid-native-testing";
+import { act, fireEvent, render, screen, within } from "@vipierozan99/solid-native-testing";
 
 function Form() {
   return (
@@ -52,5 +52,23 @@ describe("queries", () => {
     ));
     setTimeout(() => act(() => setItems(["a", "b"])), 10);
     expect((await screen.findAllByText(/^[ab]$/)).map((t) => t.text)).toEqual(["a", "b"]);
+  });
+
+  it("within: the queries over one view and what's inside it", () => {
+    render(() => (
+      <View>
+        {["Milk", "Eggs"].map((item) => (
+          <View testID={`row-${item}`}>
+            <Text>{item}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Delete" onPress={() => {}} />
+          </View>
+        ))}
+      </View>
+    ));
+    expect(screen.getAllByRole("button", { name: "Delete" })).toHaveLength(2);
+    const row = within(screen.getByTestId("row-Eggs"));
+    expect(row.getByText("Eggs")).toBeOnTheScreen();
+    expect(row.queryByText("Milk")).toBeNull();
+    expect(row.getByRole("button", { name: "Delete" })).toBeOnTheScreen();
   });
 });

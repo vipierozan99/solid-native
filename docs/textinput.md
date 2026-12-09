@@ -42,13 +42,16 @@ const result = await input.setText("ABC"); // { applied, text, selection }
   `{ text, selection, composing }`; `info.source` is `"keyboard"` (a keystroke, a cursor move)
   or `"js"` (a write through the handle). It returns nothing (accept), a string (that text,
   the cursor carried over), `{ text?, selection? }` (placed exactly), or `prev` (refuse). Read
-  once, when the input is created. Cursor moves without a text change reach it too, so it can
+  once, when the input is created: one that changes with the app (a mask for the country
+  picked) reads a UI value inside, as `maxLength(() => limit.value)` does. Cursor moves without a text change reach it too, so it can
   keep the cursor out of a prefix or at the end of an amount.
-- **Ready-made controllers**, all worklets: `filter(re)` keeps the characters that match;
-  `upperCase` waits for the keyboard's composing word; `maxLength(n | () => n)` drops what
-  goes over (`n` may be a UI value); `mask("(999) 999-9999")` (`9` a digit, `a` a letter,
-  `*` either) places the cursor by slots, lets Backspace over a separator delete the digit
-  before it, and has `.unmask(text)`; `chain(...)` runs them in order. `carryCursor` is
+- **Ready-made controllers**, all worklets: `filter(re)` keeps the characters that match
+  (tested whole: an emoji is one); `upperCase` waits for the keyboard's composing word;
+  `maxLength(n | () => n)` drops what goes over (`n` may be a UI value, counted in UTF-16
+  units as RN's prop does, never cutting an emoji in half); `mask("(999) 999-9999")` (`9` a
+  digit, `a` a letter, `*` either) places the cursor by slots, keeps a selection (select all,
+  a drag of its handles), lets Backspace over a separator delete the digit before it, and has
+  `.unmask(text)`; `chain(...)` runs them in order. `carryCursor` is
   exported for controllers of one's own.
 - **`onChangeText(text, { composing, source })`** gets what the controller left, once per
   real change (a cursor move or a refused keystroke isn't one). `source` is `"keyboard"`; a
@@ -116,10 +119,21 @@ const result = await input.setText("ABC"); // { applied, text, selection }
   `SolidTextInputs.write` through JNI. That resolves the `ReactEditText`, checks
   `canUpdateWithEventCount`, ends the composing word if asked, and runs RN's own
   `setTextAndSelection` command on the view (no change event: RN disables diffing for it), so
-  it returns whether native took it. A controller's write from a keystroke is posted to the
-  front of the main thread's queue (`postAtFrontOfQueue`): writing inside `onTextChanged`
-  isn't safe, and the keyboard resets the selection after its own replace. It still runs
-  before the next frame is drawn. A JS write runs in its own task (`runOnUIAsync`).
+  it returns whether native took it. A controller's correction of a keystroke goes in two
+  parts. Its text is set inside the change, from a `TextWatcher`'s `afterTextChanged` (core's,
+  on the input's text): Android's undo history merges an edit made inside a text watcher into
+  the change, as it does for a formatter, so one undo takes back the keystroke and its
+  correction. Its selection is posted to the front of the main thread's queue
+  (`postAtFrontOfQueue`): the keyboard sets the cursor after its own replace, from where its
+  edit was. Both happen before the next frame is drawn. A correction that ends a composing word
+  or empties the text is posted whole (the keyboard sets its composing span after the
+  watchers too, and RN gives an empty text a new Editable). A JS write runs in its own task
+  (`runOnUIAsync`).
+- **Watching the text.** Core's watchers (the composing span, the corrections) go on the
+  input's text when the UI side first reads its composing range: on focus (an `onFocusUI`
+  handler), before the first keystroke, since a change only reaches the watchers there when
+  it starts. An autofill or an accessibility service's `setText` makes a new Editable; the
+  watchers follow at the next read, and until then a correction is posted whole.
 - **Selection events** are turned on natively (without a JS handler, no JS event per move),
   and reach the controller on the UI thread. The selection event of a keystroke, and those
   during a write, are skipped (the change handler and the write account for them).
@@ -165,6 +179,24 @@ text is read with `uiautomator`. All 14 pass:
   fills the rest (`123456`, the 7th and 8th dropped); "Clear" empties it.
 - **A word the keyboard ends without a change:** composing `de` after `ABC`, then
   `finishComposingText`, gives `ABCDE`, and JS sees it.
+- **The mask, edited as people do:** a 9 typed after the area code of `(555) 123-4567` gives
+  `(555) 912-3456` with the cursor after the 9; select all stays a selection; a paste of
+  `555.987.6543` over it gives `(555) 987-6543`; Backspace in the middle, and over a
+  separator, take the digit before the cursor.
+- **The keyboard's batch edits:** autocorrect replaces a word in one batch (delete it, commit
+  the correction): `ab1` corrected to `xyz ` gives `XYZ` in the code field. Split over several
+  turns, as the keyboard's messages arrive, the mask rewrote the text between the delete and
+  the commit, and the commit still landed right (`(555) 123-9999`). Taking up a word already
+  there (`setComposingRegion`) and composing over it gives the controller's result too.
+- **Not the keyboard:** a paste (the menu's Paste), an autofill (`autofill()`) and an
+  accessibility service's `ACTION_SET_TEXT` go through the controller: a pasted SMS text
+  (`Your code is 482-913. …`) fills the one-time code `482913`; an autofill fills it as well;
+  text over the 5-character limit from an accessibility service is refused.
+- **Undo** (`android.R.id.undo`: Ctrl+Z, a keyboard's undo key): after typing `5551234` into
+  the mask, one undo empties it, as in an input without a controller; after `abc` in the
+  `upperCase` field, undo goes back to empty.
+- **Emoji** over the 5-character limit is refused whole (`ab😀` stays when a second one
+  would make 6 units).
 - **Multiline:** `setSelection(0, 7)` and `setSelection(0)` reach native (`0–7`, `cursor at
   0`).
 
@@ -172,6 +204,15 @@ From before the redesign, and unchanged by it: three typed lines grew the multil
 the frame of the keystroke (with RN's relayout only, each new line was first drawn at the old
 height, `h=181 lines=3 scrollY=54`, then grown a frame later); with JS blocked, it grew at
 once.
+
+**Found with these checks, and fixed:** `mask` collapsed any selection to a cursor (select
+all, a drag of the handles didn't stay); `mask` put the cursor at 0 when more was before it
+than it has slots (a paste over a full field); `maxLength` could keep half an emoji;
+`filter` tested UTF-16 units, so a filter allowing emoji dropped them; and undo never got
+past a controller's correction, which was then an edit of its own (an undo brought back
+what the controller rewrote, and the controller rewrote it again). Taking the undo filter
+out of the text for a correction made it worse: the history's positions no longer matched
+the text, and undo in the mask gave a wrong number (`(555) 14`).
 
 **Gboard's suggestions**, tapped on its keys (not adb key events). Gboard 15.1 on this
 emulator doesn't compose, with or without the emulator's hardware keyboard (`hw.keyboard` yes
@@ -453,14 +494,21 @@ lowercase or forbidden character; with autocorrect off there's no composing word
 ```
 
 **3. A phone number: a mask.** The mask keeps the cursor among the digits and lets Backspace
-go through separators. JS gets the formatted text; the mask gives the digits back.
+go through separators. JS gets the formatted text; the mask gives the digits back. A mask
+fills its slots with what it's given, so a pasted or autofilled `+1 (555) 123-4567` would
+start with the country code (`(155) 512-3456`); what's known about the text comes off first.
 
 ```tsx
 const phone = mask("(999) 999-9999");
+const noCountryCode: TextControl = (next) => {
+  "worklet";
+  const text = next.text.replace(/^\s*\+1\D*/, "");
+  return text === next.text ? undefined : text;
+};
 
 <TextInput
   keyboardType="phone-pad"
-  onChangeUI={phone}
+  onChangeUI={chain(noCountryCode, phone)}
   onChangeText={(text) => setDigits(phone.unmask(text))} // "5551234567"
 />
 ```
@@ -769,8 +817,9 @@ What the primitives cover, in this example:
   (checked: `"secret" 6–6` before and after).
 - **Autofill and paste.** A password manager's fill or a paste is one change with many
   characters. A controller handles it as text, which is what it needs: a mask given a pasted
-  `+1 (555) 123-4567` keeps the digits that fit. Telling it apart from typing isn't possible
-  in general (next section).
+  `555.987.6543` formats it, and one given `+1 (555) 123-4567` needs the country code taken
+  off first (example 3). Telling it apart from typing isn't possible in general (next
+  section).
 - **Validation.** On blur or on submit, in JS, from `text()`. A check that must hold on every
   keystroke (a length, allowed characters) is a controller; one that only colors something can
   be a UI memo off a UI value the controller sets (example 5).
@@ -858,6 +907,8 @@ Where the build differs from the design above, and what the open questions came 
   dispatches `topComposingEnd` to the input. The UI side's handler runs the controller with
   `composing: null` (`upperCase` gets the finished word); JS's reads the UI side and calls
   `onChangeText`. Not sent for a word our own write ends.
+- **Undo.** A correction's text is set inside the change (above), so Android merges it into
+  the keystroke: one undo takes both back, to a text the controller had already decided.
 - **The name** stayed `onChangeUI`.
 
 ### iOS
@@ -874,6 +925,9 @@ The composing word is `markedTextRange` there, and ending it is `unmarkText`.
   `applied` is a guess), the composing word.
 - A `"native"` source for paste and autofill (above: not possible in general on Android).
 - A check of suggestions and autocorrect with a keyboard that composes (a phone).
+- A controller that refuses an autofill's or an accessibility service's text keeps the text
+  but puts the cursor at 0: that `setText` makes a new Editable, whose cursor starts at 0 and
+  is reported before the change is, so the refusal's `prev` has it there.
 - The first growth of an input whose state doesn't point at the cached spannable yet (only
   the first change, before RN's state update has been applied) is RN's.
 - `relayout` adds the input to the backend's registry with no props; like other bound nodes,

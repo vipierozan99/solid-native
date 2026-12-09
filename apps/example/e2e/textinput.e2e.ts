@@ -135,6 +135,75 @@ test("a rewrite under the composing word ends it, and the keyboard's next word s
   expect(await label("compose-filter-js", "JS sees: abc")).toBe("JS sees: abc");
 });
 
+/** Native's states, `text start-end`, for a compact comparison. */
+const shown = (states: { text: string; selection: { start: number; end: number } }[]) =>
+  states.map((state) => `${state.text} ${state.selection.start}-${state.selection.end}`);
+
+test("a mask: an edit in the middle, a selection kept, a paste over it", async () => {
+  await focus("phone");
+  const states = await app.ime([
+    ["commit", "5551234567"],
+    // A digit after the area code: the rest shifts, the cursor follows the digit.
+    ["select", "4:4"],
+    ["commit", "9"],
+    // Select all (long-press, the menu): stays a selection.
+    ["select", "0:14"],
+    ["state"],
+    // A paste over it, formatted another way.
+    ["paste", "555.987.6543"],
+  ]);
+  expect(shown(states)).toEqual([
+    "(555) 123-4567 14-14",
+    "(555) 123-4567 4-4",
+    "(555) 912-3456 7-7",
+    "(555) 912-3456 0-14",
+    "(555) 912-3456 0-14",
+    "(555) 987-6543 14-14",
+  ]);
+  expect(await label("phone-js", "(555) 987-6543 · digits 5559876543")).toBe("(555) 987-6543 · digits 5559876543");
+});
+
+test("the keyboard's batch edit (autocorrect replacing a word) goes through the controller", async () => {
+  await focus("formatted");
+  // Gboard's autocorrect: in one batch, delete the word and commit the correction.
+  const states = await app.ime([
+    ["commit", "ab1"],
+    ["correct", "3:xyz "],
+  ]);
+  expect(shown(states)).toEqual(["AB1 3-3", "XYZ 3-3"]);
+  expect(await label("codeJS", "JS sees: XYZ")).toBe("JS sees: XYZ");
+});
+
+test("paste, autofill and an accessibility service go through the controller", async () => {
+  await focus("limited");
+  const states = await app.ime([
+    ["a11y", "toolongtext"],
+    ["autofill", "abc"],
+    ["a11y", "abcdefg"],
+  ]);
+  // Refused, the text stays; the cursor doesn't: a set text is a new Editable, its cursor at 0
+  // before the change says so, and the refusal takes that back (docs/textinput.md, not built).
+  expect(states.map((state) => state.text)).toEqual(["", "abc", "abc"]);
+  await focus("otp-box-0");
+  await app.ime([["paste", "Your code is 482-913. Do not share it."]]);
+  expect(await label("otp-js", "Verifying 482913…")).toBe("Verifying 482913…");
+});
+
+test("undo takes back a keystroke with the controller's correction", async () => {
+  // The correction is set inside the change, so Android's undo history merges it into the
+  // keystroke; as an edit of its own, undo would bring back what the controller rewrote, the
+  // controller would rewrite it again, and undo would never get past it.
+  await focus("phone");
+  const digits = [..."5551234"].map((digit) => ["commit", digit] as ["commit", string]);
+  const phone = await app.ime([...digits, ["undo"]]);
+  expect(phone.at(-2)!.text).toBe("(555) 123-4");
+  expect(phone.at(-1)!.text).toBe("");
+  await focus("compose-upper");
+  const upper = await app.ime([["commit", "a"], ["commit", "b"], ["commit", "c"], ["undo"], ["undo"], ["undo"]]);
+  expect(upper[2]!.text).toBe("ABC");
+  expect(upper.at(-1)!.text).toBe("");
+});
+
 test("JS writes go through and report what they did", async () => {
   await focus("name");
   await press("fill");

@@ -1,13 +1,18 @@
 package com.solidexample
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.util.Log
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.autofill.AutofillValue
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
@@ -21,7 +26,12 @@ import android.widget.EditText
  *
  * `ops`, comma-separated `op=text` steps, the text URL-encoded: `compose` (setComposingText: the
  * keyboard's word in progress), `commit` (commitText), `finish` (finishComposingText), `state`
- * (nothing). Each step runs on its own main-thread turn, after the writes the last one posted,
+ * (nothing); `select=a:b` (setSelection), `delete=before:after` (deleteSurroundingText),
+ * `region=a:b` (setComposingRegion: the keyboard taking up a word already there), `batch` and
+ * `endbatch` (beginBatchEdit, endBatchEdit), `correct=n:text` (autocorrect as Gboard does it: in
+ * one batch, delete the `n` characters before the cursor and commit `text`); and the paths that
+ * aren't the keyboard: `paste=text` (the clipboard, then the menu's Paste), `autofill=text`
+ * (an autofill service), `a11y=text` (an accessibility service's ACTION_SET_TEXT), `undo`. Each step runs on its own main-thread turn, after the writes the last one posted,
  * and logs the input's text, selection and composing range (`adb logcat -s ImeDriver`); `done`
  * after the last.
  *
@@ -59,6 +69,30 @@ class ImeDriver(private val activity: Activity) : BroadcastReceiver() {
         "compose" -> connection?.setComposingText(text, 1)
         "commit" -> connection?.commitText(text, 1)
         "finish" -> connection?.finishComposingText()
+        "select" -> text.split(':').let { connection?.setSelection(it[0].toInt(), it[1].toInt()) }
+        "delete" -> text.split(':').let { connection?.deleteSurroundingText(it[0].toInt(), it[1].toInt()) }
+        "region" -> text.split(':').let { connection?.setComposingRegion(it[0].toInt(), it[1].toInt()) }
+        "batch" -> connection?.beginBatchEdit()
+        "endbatch" -> connection?.endBatchEdit()
+        "correct" ->
+            text.split(':', limit = 2).let {
+              connection?.beginBatchEdit()
+              connection?.deleteSurroundingText(it[0].toInt(), 0)
+              connection?.commitText(it[1], 1)
+              connection?.endBatchEdit()
+            }
+        "paste" -> {
+          val clipboard = activity.getSystemService(ClipboardManager::class.java)
+          clipboard.setPrimaryClip(ClipData.newPlainText("ImeDriver", text))
+          input.onTextContextMenuItem(android.R.id.paste)
+        }
+        "autofill" -> input.autofill(AutofillValue.forText(text))
+        "a11y" ->
+            input.performAccessibilityAction(
+                AccessibilityNodeInfo.ACTION_SET_TEXT,
+                Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) },
+            )
+        "undo" -> input.onTextContextMenuItem(android.R.id.undo)
         else -> Unit
       }
       // After this task (and the writes it posted to the front of the queue): what's there.

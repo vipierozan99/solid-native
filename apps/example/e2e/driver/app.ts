@@ -33,6 +33,11 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * the debug build installed and Metro running.
  */
 /** An input's state as the app's ImeDriver logs it, after a step. */
+/** The ImeDriver's steps (its doc lists what each does). */
+export type ImeOp =
+  | "compose" | "commit" | "finish" | "state" | "select" | "delete" | "region" | "batch" | "endbatch" | "correct"
+  | "paste" | "autofill" | "a11y" | "undo";
+
 export interface ImeState {
   text: string;
   selection: { start: number; end: number };
@@ -248,10 +253,11 @@ export class App {
   /**
    * Plays a keyboard on the focused input (the app's ImeDriver), a whole sequence at once: the
    * system keyboard ends a composing word it didn't start, so one can't be kept between calls.
-   * `compose` sets the composing word, `commit` commits text, `finish` ends the composition.
+   * `compose` sets the composing word, `commit` commits text, `finish` ends the composition;
+   * the rest are in ImeDriver.kt (a selection, a batch edit, paste, autofill, undo...).
    * Returns what native had after each step (writes it posted included).
    */
-  async ime(steps: [op: "compose" | "commit" | "finish", text?: string][], options: ActionOptions = {}): Promise<ImeState[]> {
+  async ime(steps: [op: ImeOp, text?: string][], options: ActionOptions = {}): Promise<ImeState[]> {
     const ops = steps.map(([op, text = ""]) => `${op}=${encodeURIComponent(text)}`).join(",");
     await this.adb.shell("logcat", "-c");
     await this.input(() => this.adb.shell("am", "broadcast", "-a", "com.solidexample.IME", "-p", "com.solidexample", "--es", "ops", ops), options);

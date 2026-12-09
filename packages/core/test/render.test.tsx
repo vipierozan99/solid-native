@@ -2,7 +2,7 @@ import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { registerEventTypes, render, type HostNode, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
 import { FakeFabric, nextCommit, type FakeNode } from "@vipierozan99/solid-native-renderer/testing";
-import { Text, View } from "@vipierozan99/solid-native-core";
+import { ScrollView, Text, View, type ScrollViewNode } from "@vipierozan99/solid-native-core";
 import { allowDiagnostics } from "@vipierozan99/solid-native-testing";
 
 const ROOT = 11;
@@ -250,6 +250,26 @@ describe("updates", () => {
     row.measureInWindow(() => calls.push(["window"]));
     row.measureLayout(list, () => calls.push(["layout"]), () => calls.push(["fail"]));
     expect(calls).toEqual([["fail"]]);
+  });
+
+  it("gives a ScrollView's ref RN's scrollTo, scrollToEnd and flashScrollIndicators", async () => {
+    let scroller!: ScrollViewNode;
+    await mount(() => (
+      <ScrollView testID="scroll" ref={scroller}>
+        <View />
+      </ScrollView>
+    ));
+    scroller.scrollTo({ y: 300 });
+    scroller.scrollTo({ x: 20, animated: false });
+    scroller.scrollToEnd();
+    scroller.flashScrollIndicators();
+    const tag = fabric.findByTestID(ROOT, "scroll").tag;
+    expect(fabric.commands.filter(([t]) => t === tag).map(([, name, args]) => [name, args])).toEqual([
+      ["scrollTo", [0, 300, true]],
+      ["scrollTo", [20, 0, false]],
+      ["scrollToEnd", [true]],
+      ["flashScrollIndicators", []],
+    ]);
   });
 
   it("updates mixed static/dynamic text in place, keeping the static text node", async () => {

@@ -1,7 +1,6 @@
 import { createSignal, For, onCleanup, Show } from "solid-js";
-import { ScrollView, Text, View } from "@vipierozan99/solid-native-core";
+import { ScrollView, Text, View, type ScrollViewNode } from "@vipierozan99/solid-native-core";
 import { LinearTransition } from "@vipierozan99/solid-native-animated";
-import type { HostNode } from "@vipierozan99/solid-native-renderer";
 
 /**
  * On-device checks for layout transitions (docs/transitions.md). Launch with
@@ -71,7 +70,7 @@ function Moves() {
   const steps = ["a", "b", "a", "c", "b", "c", "a"];
   const [pos, setPos] = createSignal("a");
   const [bars, setBars] = createSignal([0, 1, 2]);
-  let scroller!: HostNode;
+  let scroller!: ScrollViewNode;
   const card = (
     <View layout={LinearTransition.duration(600)} style={{ width: 120, padding: 6, backgroundColor: "#2d3748" }}>
       <ScrollView ref={scroller} horizontal style={{ height: 40 }}>
@@ -106,7 +105,7 @@ function Moves() {
   );
   timers.push(
     setTimeout(() => {
-      scroller.dispatchCommand("scrollTo", [200, 0, false]);
+      scroller.scrollTo({ x: 200, animated: false });
       log("scrolled to 200");
     }, 800),
   );

@@ -281,8 +281,8 @@ describe("fireEvent", () => {
   it("scrolls, sends layouts, and sends any event by name", () => {
     const seen: unknown[] = [];
     render(() => (
-      <ScrollView testID="list" onScroll={(e) => seen.push((e.nativeEvent as { contentOffset: { y: number } }).contentOffset.y)}
-        onLayout={(e) => seen.push((e.nativeEvent as { layout: { width: number } }).layout.width)}>
+      <ScrollView testID="list" onScroll={(e) => seen.push(e.nativeEvent.contentOffset.y)}
+        onLayout={(e) => seen.push(e.nativeEvent.layout.width)}>
         <TextInput testID="input" onFocus={() => seen.push("focus")} />
       </ScrollView>
     ));

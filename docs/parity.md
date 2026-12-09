@@ -64,7 +64,7 @@ docs/components.md has the details.
 | RN | Status | Notes | Effort |
 |---|---|---|---|
 | `View`, `Text`, nested text | Same | Nested `<Text>` becomes a virtual span, as in RN. | |
-| `ScrollView` | Same | With `keyboardShouldPersistTaps` and `keyboardDismissMode` (gestures.md). `scrollTo` via `ref`. | |
+| `ScrollView` | Same | With `keyboardShouldPersistTaps` and `keyboardDismissMode` (gestures.md). Its `ref` (`ScrollViewNode`) has `scrollTo({ x, y, animated })`, `scrollToEnd`, `flashScrollIndicators`; any view's has `measure`, `measureInWindow`, `measureLayout`. | |
 | `Image` | Same | Sources, resize modes, events. RN's statics on `Image`: `getSize`, `getSizeWithHeaders`, `prefetch`, `abortPrefetch`, `queryCache`, `resolveAssetSource` (Android's image loader; iOS has its own module, `NativeImageLoaderIOS`, whose `getSize` resolves to `[width, height]`: not built). | |
 | `ImageBackground` | Same | RN's: `style` on the view, the rest on the image, `imageStyle`, `imageRef`. | |
 | `TextInput` | Different | See "Text input" below. | |

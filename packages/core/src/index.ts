@@ -35,6 +35,12 @@ import type { StyleProp, ViewStyle } from "./style";
 import type { AccessibilityProps } from "./accessibility-props";
 export type Style = StyleProp<ViewStyle>;
 
+/**
+ * A ref callback. Bivariant, as React's ref types are: a component whose ref is a more specific
+ * node (a ScrollView's) still takes a callback written for any node.
+ */
+export type RefCallback<T> = { bivarianceHack(node: T): void }["bivarianceHack"];
+
 export interface ViewProps extends AccessibilityProps {
   style?: Style;
   testID?: string;
@@ -78,7 +84,7 @@ export interface ViewProps extends AccessibilityProps {
   nextFocusRight?: number;
   nextFocusUp?: number;
   /** The host node: a variable to assign, a callback, or a UI ref (`createUIRef`). */
-  ref?: HostNode | ((node: HostNode) => void);
+  ref?: HostNode | RefCallback<HostNode>;
   /**
    * Any native event the view sends (`onScroll`, a library view's `onTabSelected`), and its
    * UI-thread form (`onScrollUI`, with @vipierozan99/solid-native-animated). Other unknown
@@ -93,7 +99,22 @@ export function View(props: ViewProps): JSX.Element {
   return node;
 }
 
+/** What a ScrollView's ref has beyond the host node's: RN's ScrollView methods. */
+export interface ScrollViewMethods {
+  /** Scrolls to an offset, in dp; animated unless `animated: false`. */
+  scrollTo(options?: { x?: number; y?: number; animated?: boolean }): void;
+  /** Scrolls to the end: the bottom, or the right when horizontal. */
+  scrollToEnd(options?: { animated?: boolean }): void;
+  /** Shows the scroll indicators for a moment. */
+  flashScrollIndicators(): void;
+}
+
+/** A ScrollView's ref: its host node, with `scrollTo`, `scrollToEnd` and `flashScrollIndicators`. */
+export type ScrollViewNode = HostNode & ScrollViewMethods;
+
 export interface ScrollViewProps extends ViewProps {
+  /** The scroll view's node, with RN's `scrollTo`, `scrollToEnd` and `flashScrollIndicators`; or a UI ref (`createUIRef`). */
+  ref?: ScrollViewNode | RefCallback<ScrollViewNode>;
   horizontal?: boolean;
   /**
    * The scroll view's gesture (docs/gestures.md), for your gestures to relate to: a pan
@@ -146,9 +167,8 @@ const SCROLL_OWN = new Set(["children", "contentContainerStyle", "style", "horiz
 /**
  * RN's `ScrollView` host structure: a scroll view (`RCTScrollView`, or on Android
  * `AndroidHorizontalScrollView` when horizontal) holding one content view, with RN's base styles.
- * Other props go to the scroll view as they are; `refreshControl` takes a `RefreshControl`. No
- * JS-side features yet (sticky headers, `scrollTo`) beyond `keyboardShouldPersistTaps` and
- * `keyboardDismissMode`.
+ * Other props go to the scroll view as they are; `refreshControl` takes a `RefreshControl`. Its
+ * ref has RN's `scrollTo`, `scrollToEnd` and `flashScrollIndicators`.
  */
 export function ScrollView(props: ScrollViewProps): JSX.Element {
   const horizontal = !!props.horizontal;
@@ -190,6 +210,12 @@ export function ScrollView(props: ScrollViewProps): JSX.Element {
   // A child scroll view handles the drag before the refresh layout around it.
   if (wrapped && !("nestedScrollEnabled" in props)) outer.nestedScrollEnabled = true;
   if (horizontal) outer.horizontal = true;
+  const methods: ScrollViewMethods = {
+    scrollTo: ({ x = 0, y = 0, animated = true } = {}) => scroll.dispatchCommand("scrollTo", [x, y, animated]),
+    scrollToEnd: ({ animated = true } = {}) => scroll.dispatchCommand("scrollToEnd", [animated]),
+    flashScrollIndicators: () => scroll.dispatchCommand("flashScrollIndicators", []),
+  };
+  Object.assign(scroll, methods);
   applyProps(scroll, outer);
   applyProps(content, {
     collapsable: false,

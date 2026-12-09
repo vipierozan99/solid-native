@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { List, ScrollView, Text, TextInput, mask, upperCase, type TextInputHandle } from "@vipierozan99/solid-native-core";
-import { allowDiagnostics, fireEvent, render, screen } from "@vipierozan99/solid-native-testing";
+import { allowDiagnostics, fireEvent, formatTree, render, screen } from "@vipierozan99/solid-native-testing";
 
 describe("a TextInput's text in tests", () => {
   it("is what it started with, then what's typed", () => {
@@ -117,5 +117,13 @@ describe("mistakes from React Native habits", () => {
     fireEvent.type(screen.getByTestId("ro"), "y");
     expect(changes).toEqual([]);
     expect(screen.getByTestId("ro")).toHaveDisplayValue("fixed");
+  });
+
+  it("shows what's in the field as value in the printed tree", () => {
+    render(() => <TextInput testID="name" placeholder="Name" />);
+    fireEvent.type(screen.getByTestId("name"), "Ada");
+    const printed = formatTree([screen.toJSON()!].flat());
+    expect(printed).toContain('value="Ada"');
+    expect(printed).not.toContain("mostRecentEventCount");
   });
 });

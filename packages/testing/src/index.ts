@@ -122,9 +122,22 @@ export function formatTree(nodes: JSONNode[], indent = ""): string {
     .join("\n");
 }
 
+/** The whole rendered tree, as `toJSON` gives each view. */
+function rootJSON(): JSONNode[] {
+  return (current().fabric.root(ROOT) ?? []).map(toJSON);
+}
+
 function toJSON(node: FakeNode): JSONNode {
   if (node.viewName === "RCTRawText") return String(node.props.text);
-  return { type: node.viewName, props: { ...node.props }, children: node.children.map(toJSON) };
+  const props = { ...node.props };
+  if (node.viewName === "AndroidTextInput") {
+    // What's in the field, as RN's tree shows it: not the bridge's text and event count.
+    delete props.text;
+    delete props.mostRecentEventCount;
+    const value = inputText(node);
+    if (value !== "") props.value = value;
+  }
+  return { type: node.viewName, props, children: node.children.map(toJSON) };
 }
 
 // --- The rendered app -------------------------------------------------------------------------
@@ -325,8 +338,8 @@ export function render(app: () => JSX.Element, options: RenderOptions = {}): Ren
   return {
     ...bind(() => state.all()),
     unmount: cleanup,
-    toJSON: () => fabric.toJSON(ROOT),
-    debug: () => console.log(formatTree(fabric.toJSON(ROOT))),
+    toJSON: () => rootJSON(),
+    debug: () => console.log(formatTree(rootJSON())),
   };
 }
 
@@ -647,7 +660,7 @@ function bind(nodes: () => FakeNode[]): Queries {
   };
   const get = (kind: string, find: Finder, match: TextMatch, options?: RoleOptions) => {
     const found = query(kind, find, match, options);
-    if (!found) throw new Error(`No view found by ${describeQuery(kind, match, options)}.${hiddenNote(find, options)}\n\n${formatTree(current().fabric.toJSON(ROOT))}`);
+    if (!found) throw new Error(`No view found by ${describeQuery(kind, match, options)}.${hiddenNote(find, options)}\n\n${formatTree(rootJSON())}`);
     return found;
   };
   const getAll = (kind: string, find: Finder, match: TextMatch, options?: RoleOptions) => {
@@ -702,8 +715,8 @@ export function within(element: TestElement): Queries {
 /** The queries, over what the last `render` rendered. */
 export const screen: Queries & { toJSON(): JSONNode[]; debug(): void } = {
   ...bind(() => current().all()),
-  toJSON: () => current().fabric.toJSON(ROOT),
-  debug: () => console.log(formatTree(current().fabric.toJSON(ROOT))),
+  toJSON: () => rootJSON(),
+  debug: () => console.log(formatTree(rootJSON())),
 };
 
 // --- Waiting ----------------------------------------------------------------------------------

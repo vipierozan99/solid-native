@@ -208,6 +208,15 @@ export class FakeFabric implements FabricUIManager {
 
   dispatchCommand(node: ShadowNode, commandName: string, args: unknown[]): void {
     this.commands.push([unwrap(node).tag, commandName, args]);
+    this.onCommand?.(unwrap(node), commandName, args);
+  }
+
+  /** Called with each command: what native does about it (a TextInput's `blur` sends `topBlur`). */
+  onCommand?: (node: FakeNode, commandName: string, args: unknown[]) => void;
+
+  /** Whether a task (`runTask`) is running: native's answer to a command comes after it. */
+  get busy(): boolean {
+    return this.inTask;
   }
 
   sendAccessibilityEvent(node: ShadowNode, eventType: string): void {

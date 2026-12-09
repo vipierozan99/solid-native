@@ -268,6 +268,25 @@ export function render(app: () => JSX.Element, options: RenderOptions = {}): Ren
     },
   };
   rendered = state;
+  // A TextInput's focus and blur commands, answered as native does, after the task that sent them.
+  const answers: (() => void)[] = [];
+  fabric.onCommand = (node, name) => {
+    if (node.viewName !== "AndroidTextInput" || (name !== "focus" && name !== "blur")) return;
+    answers.push(() => {
+      if (current().find(node.tag) !== node) return;
+      const text = inputText(node);
+      if (name === "focus" && focusedInput !== node.tag) {
+        focusedInput = node.tag;
+        fabric.dispatchEvent(node, "topFocus", { text });
+      } else if (name === "blur" && focusedInput === node.tag) {
+        focusedInput = null;
+        fabric.dispatchEvent(node, "topEndEditing", { text });
+        fabric.dispatchEvent(node, "topBlur", { text });
+        if (keyboardShown) moveKeyboard(0);
+      }
+    });
+    if (!fabric.busy) fabric.runTask(() => {});
+  };
   // Native shows a mounted modal's window, then sends `topShow` (`onShow`); a safe-area
   // provider reports the window's insets once mounted, when they aren't zero.
   const shownModals = new Set<number>();
@@ -281,6 +300,7 @@ export function render(app: () => JSX.Element, options: RenderOptions = {}): Ren
       return found.filter((n) => !set.has(n.tag) && set.add(n.tag));
     };
     for (const modal of newly(shownModals, "RCTModalHostView")) fabric.dispatchEvent(modal, "topShow", {});
+    for (const answer of answers.splice(0)) answer();
     const mounted = newly(insetProviders, "RNCSafeAreaProvider");
     if (safeArea.changed) for (const provider of mounted) fabric.dispatchEvent(provider, "topInsetsChange", safeAreaMetrics());
   };
@@ -348,6 +368,7 @@ export function cleanup(): void {
   muteDevWarnings([]);
   safeArea.insets = { top: 0, right: 0, bottom: 0, left: 0 };
   safeArea.changed = false;
+  focusedInput = null;
   tabHosts.clear();
   inputTexts.clear();
   uiProps.clear();
@@ -783,6 +804,8 @@ function dispatch(element: TestElement, type: string, payload: Record<string, un
     fabric.dispatchEvent(node, type, payload);
     flush();
   });
+  if (node.viewName === "AndroidTextInput" && type === "topFocus") focusedInput = node.tag;
+  if (node.viewName === "AndroidTextInput" && type === "topBlur" && focusedInput === node.tag) focusedInput = null;
 }
 
 /**
@@ -1008,6 +1031,8 @@ export type { JSONNode, TestUIThread };
 // --- React Native's imperative APIs -------------------------------------------------------------
 
 let keyboardShown = false;
+/** The TextInput with focus, as native has it: what its `blur` command blurs. */
+let focusedInput: number | null = null;
 
 /** What UI handlers just set reaches native now, not a microtask later: as one frame on device. */
 function flushUI(): void {

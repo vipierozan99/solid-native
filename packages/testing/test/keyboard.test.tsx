@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Keyboard, KeyboardAvoidingView, Text, TextInput, View } from "@vipierozan99/solid-native-core";
+import { Keyboard, KeyboardAvoidingView, Pressable, Text, TextInput, View, type TextInputHandle } from "@vipierozan99/solid-native-core";
 import { KeyboardProvider, keyboardHeight } from "@vipierozan99/solid-native-animated";
 import { fireEvent, native, render, screen } from "@vipierozan99/solid-native-testing";
 
@@ -39,5 +39,36 @@ describe("native.showKeyboard", () => {
     ));
     native.showKeyboard(280 + run);
     expect(screen.getByTestId("footer")).toHaveStyle({ transform: [{ translateY: 280 + run }] });
+  });
+});
+
+describe("focus and blur from the app", () => {
+  it("Keyboard.dismiss blurs the focused input (onEndEditing, onBlur) and the keyboard goes down", () => {
+    const events: string[] = [];
+    render(() => (
+      <View>
+        <TextInput testID="note" onEndEditing={() => events.push("end")} onBlur={() => events.push("blur")} />
+        <Pressable onPress={() => Keyboard.dismiss()}>
+          <Text>Done</Text>
+        </Pressable>
+      </View>
+    ));
+    fireEvent(screen.getByTestId("note"), "focus");
+    native.showKeyboard();
+    fireEvent.press(screen.getByText("Done"));
+    expect(events).toEqual(["end", "blur"]);
+    expect(Keyboard.isVisible()).toBe(false);
+  });
+
+  it("a handle's focus() and blur() reach onFocus and onBlur", () => {
+    const events: string[] = [];
+    let input!: TextInputHandle;
+    render(() => <TextInput ref={(h) => (input = h)} onFocus={() => events.push("focus")} onBlur={() => events.push("blur")} />);
+    input.focus();
+    input.focus(); // already focused: nothing
+    expect(input.isFocused()).toBe(true);
+    input.blur();
+    expect(events).toEqual(["focus", "blur"]);
+    expect(input.isFocused()).toBe(false);
   });
 });

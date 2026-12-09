@@ -551,6 +551,11 @@ export const fireEvent = Object.assign(
      * duration has passed.
      */
     press(element: TestElement): void {
+      // A Switch toggles itself on device (Android's SwitchCompat): it sends its new value.
+      if (element.type === "AndroidSwitch") {
+        if (element.props.enabled !== false) dispatch(element, "topChange", { value: element.props.on !== true });
+        return;
+      }
       const { fabric } = current();
       const [, handler] = pressable(element);
       fabric.runTask(() => {
@@ -643,8 +648,20 @@ export const native = {
   openURL: (url: string): void => fromNative(() => stubs.openURLFromOutside(url)),
   /** `initialURL` (what `getInitialURL` gives), `canOpen(url)` (what `canOpenURL` answers; false makes `openURL` reject). */
   linking: stubs.linking,
-  /** Android's system Back: the latest `BackHandler` listener first. Returns whether one handled it. */
-  pressBack: (): boolean => fromNative(() => stubs.BackHandler.press()),
+  /** Android's system Back: the top open `Modal`'s `onRequestClose`, else the latest `BackHandler` listener first. Returns whether one handled it. */
+  pressBack: (): boolean => {
+    // An open Modal's window takes Back first on Android: its `onRequestClose`, whether or not it has one.
+    const modal = rendered?.all().filter((node) => node.viewName === "RCTModalHostView").at(-1);
+    if (modal) {
+      const { fabric } = current();
+      fabric.runTask(() => {
+        fabric.dispatchEvent(modal, "topRequestClose", {});
+        flush();
+      });
+      return true;
+    }
+    return fromNative(() => stubs.BackHandler.press());
+  },
   /** The app goes to `background`, comes back `active`: `AppState`'s `change`. */
   setAppState: (state: "active" | "background" | "inactive"): void => fromNative(() => stubs.setAppState(state)),
   /** A rotation or resize: `Dimensions`' `change` and `windowDimensions()`. */

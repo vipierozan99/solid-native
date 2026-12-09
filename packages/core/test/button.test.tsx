@@ -66,7 +66,9 @@ describe("Button", () => {
     await mount(() => <Button testID="btn" title="Save" onPress={() => log.push("press")} />);
     const box = node("btn").children[0]!;
     expect(box.props).toMatchObject({ elevation: 4, backgroundColor: 0xff2196f3 | 0 });
-    expect(JSON.stringify(fabric.toJSON(ROOT))).toContain("SAVE");
+    // Uppercase on screen (textTransform), the title as written for queries and screen readers.
+    expect(box.children[0]!.props).toMatchObject({ textTransform: "uppercase" });
+    expect(JSON.stringify(fabric.toJSON(ROOT))).toContain('"Save"');
     expect(node("btn").props).toMatchObject({ role: "button", accessibilityState: { disabled: undefined } });
     touch("btn", "Start");
     touch("btn", "End");

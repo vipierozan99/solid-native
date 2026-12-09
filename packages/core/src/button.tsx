@@ -40,8 +40,9 @@ export function Button(props: ButtonProps): JSX.Element {
           borderRadius: 2,
         }}
       >
-        <Text style={{ textAlign: "center", margin: 8, color: props.disabled ? "#a1a1a1" : "white", fontWeight: "500" }}>
-          {props.title.toUpperCase()}
+        {/* Uppercase on screen only: queries and screen readers get the title as written. */}
+        <Text style={{ textAlign: "center", margin: 8, color: props.disabled ? "#a1a1a1" : "white", fontWeight: "500", textTransform: "uppercase" }}>
+          {props.title}
         </Text>
       </View>
     </Pressable>

@@ -16,7 +16,7 @@ below. The playground's "Component kit" screen (`--es screen kit`) shows all of 
 | `SafeAreaProvider` | `RNCSafeAreaProvider` (react-native-safe-area-context) | Reports its insets: `safeAreaInsets()` and `safeAreaFrame()` read the nearest one as signals (docs/styling.md, "Safe areas"). |
 | `KeyboardAvoidingView` | `RCTView` | `padding`, `height` or `position` by what the keyboard covers. Below @vipierozan99/solid-native-animated's `KeyboardProvider`, it moves with the keyboard frame by frame (docs/animated.md, "Keyboard"). |
 | `RefreshControl` | `AndroidSwipeRefreshLayout` / `PullToRefreshView` | For `ScrollView`'s `refreshControl`. |
-| `Button` | `Pressable` over `RCTView` and `Text` | Android's look: an uppercase title on `color`, gray when `disabled`. Dims while pressed where RN's ripples. |
+| `Button` | `Pressable` over `RCTView` and `Text` | Android's look: an uppercase title on `color`, gray when `disabled`. Uppercase by `textTransform`, so `getByText` and screen readers get the title as written (RN uppercases the string). Dims while pressed where RN's ripples. |
 | `Keyboard` | keyboard events | `addListener`, `dismiss`, `isVisible`, `metrics`. A `ScrollView`'s `keyboardShouldPersistTaps` decides what a tap does while it's up (docs/gestures.md, "Keyboard taps"). |
 
 ## Controlled values

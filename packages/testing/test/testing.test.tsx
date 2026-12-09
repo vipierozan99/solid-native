@@ -86,7 +86,7 @@ describe("role queries", () => {
     ));
     expect(screen.getByRole("button", { name: "Save" }).text).toBe("Save");
     expect(screen.getByRole("button", { name: "Close dialog" }).text).toBe("×");
-    expect(screen.getByRole("button", { name: /send/i }).text).toBe("SEND");
+    expect(screen.getByRole("button", { name: /send/i }).text).toBe("Send");
     expect(screen.getAllByRole("button")).toHaveLength(3);
     expect(screen.getByRole("heading").text).toBe("Settings");
     // A Switch is read without `accessible`; its name is the view it's labelled by.

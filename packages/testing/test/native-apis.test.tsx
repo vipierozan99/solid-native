@@ -14,7 +14,7 @@ import {
   View,
   windowDimensions,
 } from "@vipierozan99/solid-native-core";
-import { fireEvent, native, render, screen } from "@vipierozan99/solid-native-testing";
+import { act, fireEvent, native, render, screen } from "@vipierozan99/solid-native-testing";
 
 function DeleteButton(props: { onDelete: () => void }) {
   return (
@@ -168,5 +168,43 @@ describe("native: RN's imperative APIs in tests", () => {
     open.mockRestore();
     await Linking.openURL("https://real");
     expect(native.openedURLs).toEqual(["https://real"]);
+  });
+});
+
+describe("native: Back and toggles", () => {
+  it("sends Back to the open Modal first, as its window takes it on Android", async () => {
+    const { Modal } = await import("@vipierozan99/solid-native-core");
+    function Dialog() {
+      const [open, setOpen] = createSignal(true);
+      return (
+        <Modal visible={open()} onRequestClose={() => setOpen(false)}>
+          <Text>In the dialog</Text>
+        </Modal>
+      );
+    }
+    render(() => <Dialog />);
+    expect(native.pressBack()).toBe(true);
+    expect(screen.queryByText("In the dialog")).toBeNull();
+    expect(native.pressBack()).toBe(false);
+  });
+});
+
+describe("fireEvent.press on a Switch", () => {
+  it("toggles it, as a tap does, and does nothing when it's disabled", async () => {
+    const { Switch } = await import("@vipierozan99/solid-native-core");
+    const changes: boolean[] = [];
+    const [disabled, setDisabled] = createSignal(false);
+    function Setting() {
+      const [on, setOn] = createSignal(false);
+      return <Switch testID="sw" disabled={disabled()} value={on()} onValueChange={(v) => { changes.push(v); setOn(v); }} />;
+    }
+    render(() => <Setting />);
+    fireEvent.press(screen.getByTestId("sw"));
+    fireEvent.press(screen.getByTestId("sw"));
+    expect(changes).toEqual([true, false]);
+    expect(screen.getByRole("switch").props.on).toBe(false);
+    act(() => setDisabled(true));
+    fireEvent.press(screen.getByTestId("sw"));
+    expect(changes).toEqual([true, false]);
   });
 });

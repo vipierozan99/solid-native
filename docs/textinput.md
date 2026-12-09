@@ -204,7 +204,7 @@ interface TextState {
 type Control = (
   next: TextState,
   prev: TextState,
-  info: { source: "keyboard" | "js" }, // js: setText, setSelection, clear
+  info: { source: "keyboard" | "js" | "native" }, // js: setText, setSelection, clear; native: autofill, paste
 ) => void | string | { text?: string; selection?: { start: number; end?: number } };
 ```
 
@@ -484,6 +484,138 @@ createEffect(
 <Pressable onPress={history.redo}><Text>Redo</Text></Pressable>
 ```
 
+### Forms backed by a server
+
+The most common form of all: load a record, let the user edit it, save, and see the server's
+version again, which may have changed in the meantime (another device, a poll, a push). The
+event-count guard can't cover it: it only protects the moment between a keystroke and a JS
+write, not "the user edited this field a minute ago and hasn't saved". Each field needs to
+remember the last server value it agreed with (its **base**), and compare three values when
+the server's changes: the base, the user's text, and the server's new value.
+
+| The server's value | The user's text | Then |
+|---|---|---|
+| Same as the base | Anything | Nothing to do |
+| Changed | Not edited (same as the base) | The input takes the server's value; that's the new base |
+| Changed, to the user's text or to what was saved | Edited | The base moves to it; the user's text stays |
+| Changed, to something else | Edited | The user's text stays; `conflict()` gives the server's value |
+
+Doing that by hand for every field is error-prone, so core would have a helper,
+`createTextField(source)`. It's the "explicit effect" from above, with the three-way rule in
+it, and it never writes over what the user typed:
+
+```ts
+const name = createTextField(() => profile().name);
+
+<TextInput {...name.props} />; // ref, defaultValue, onChangeText
+name.text();     // the text, as last seen
+name.dirty();    // edited since the base
+name.conflict(); // the server's value when it changed under an edit, else undefined
+name.accept();   // take the server's value (a conflict)
+name.reset();    // back to the base (discard the edit)
+name.sent();     // mark the current text as saved: the server echoing it isn't a conflict
+```
+
+**8. Edit a profile, save it, refresh it.** Solid 2's async does most of the work. The record is
+an async memo; `<Loading>` shows the fallback only the first time, so a refresh keeps the
+inputs mounted (an input that unmounted would lose its native text). Saving is an `action`:
+send, then `refresh` the record. When the server's answer is what was sent, nothing moves; when
+the server normalized it (trimmed spaces), the untouched fields take the normalized text; when
+someone else changed a field the user is editing, the field shows the conflict.
+
+```tsx
+function EditProfile(props: { id: string }) {
+  const profile = createMemo(() => api.getProfile(props.id)); // async
+  // Changes from elsewhere show up while editing, without losing the edits.
+  const poll = setInterval(() => refresh(profile), 30_000);
+  onCleanup(() => clearInterval(poll));
+  return (
+    <Loading fallback={<Spinner />}>
+      <ProfileForm id={props.id} profile={profile} />
+    </Loading>
+  );
+}
+
+function ProfileForm(props: { id: string; profile: () => Profile }) {
+  const name = createTextField(() => props.profile().name);
+  const bio = createTextField(() => props.profile().bio);
+  const [errors, setErrors] = createSignal<Partial<Record<keyof Profile, string>>>({});
+  const [saving, setSaving] = createSignal(false);
+
+  const save = action(async function* () {
+    const changes = { name: name.text(), bio: bio.text() };
+    name.sent();
+    bio.sent();
+    await api.updateProfile(props.id, changes); // throws { fields } on a validation error
+    yield;
+    refresh(props.profile); // the server's version: the fields merge it as above
+  });
+
+  const onSave = () => {
+    setSaving(true);
+    setErrors({});
+    save()
+      .catch((e) => setErrors(e.fields ?? {}))
+      .finally(() => setSaving(false));
+  };
+
+  return (
+    <View>
+      <TextInput {...name.props} placeholder="Name" />
+      <Show when={errors().name}>{(e) => <Text style={styles.error}>{e()}</Text>}</Show>
+      <Show when={name.conflict()}>
+        {(theirs) => (
+          <Pressable onPress={name.accept}>
+            <Text>Changed elsewhere to "{theirs()}". Use that</Text>
+          </Pressable>
+        )}
+      </Show>
+
+      <TextInput {...bio.props} placeholder="Bio" multiline />
+
+      <Pressable disabled={saving() || !(name.dirty() || bio.dirty())} onPress={onSave}>
+        <Text>{saving() ? "Saving…" : "Save"}</Text>
+      </Pressable>
+      <Pressable onPress={() => (name.reset(), bio.reset())}>
+        <Text>Discard</Text>
+      </Pressable>
+    </View>
+  );
+}
+```
+
+Details the helper takes care of:
+
+- **The cursor.** When a server value goes into an input that has focus, the cursor is carried
+  over by the controllers' rule (unchanged start and end), not sent to the end. A `setText`
+  without a selection does the same on a focused input.
+- **The composing word.** A field whose user is mid-word is edited, so the server's value never
+  goes in under the keyboard's draft.
+- **The first value.** `props.defaultValue` reads the source, so the form waits in `<Loading>`
+  for the record, and the input is created with the text: no empty first frame, no write.
+  (To check: that a pending read in `defaultValue`, which is read once untracked, suspends to
+  the boundary as a JSX read does.)
+- **Inputs in recycled `List` rows** (an editable list): a slot's item changes as it scrolls,
+  and the field has to start over for the new item, not merge it as a server change.
+  `createTextField(() => item().title, { key: () => item().id })`: a new key resets the base
+  and writes the text, keeping no edit and no conflict. An edit still unsaved when its row
+  scrolls away has to live in JS state (the field's `text()` saved by key), since the native
+  view now shows another item.
+
+### Other common cases
+
+- **A one-time code.** `autoComplete="sms-otp"` (Android's SMS autofill) and `textContentType`
+  are native props. A code drawn as six boxes is one input, transparent, over six `Text`s that
+  read a UI value set by its controller: the boxes update in the frame of the keystroke.
+- **Show or hide a password.** Changing `secureTextEntry` keeps the text and the cursor. RN on
+  Android resets the font and moves the cursor to the start; check ours.
+- **Autofill and paste.** A password manager's fill or a paste is one change with many
+  characters, from neither the keyboard nor JS: `info.source` would be `"native"`. A mask
+  given a pasted `+1 (555) 123-4567` keeps the digits that fit.
+- **Validation.** On blur or on submit, in JS, from `text()`. A check that must hold on every
+  keystroke (a length, allowed characters) is a controller; one that only colors something can
+  be a UI memo off a UI value the controller sets (example 5).
+
 ### RN, mapped
 
 | RN | Proposed |
@@ -493,6 +625,7 @@ createEffect(
 | Mask in `onChangeText` (flashes the raw text) | `onChangeUI={mask(…)}`, never flashes |
 | `maxLength` | Stays a native prop; `maxLength(n)` for a limit that changes (a UI value) |
 | `selection` prop | `setSelection` (in an effect, if it follows state) |
+| A form from the server (`value={draft.name}`, `useEffect` to reset the draft on refetch) | `createTextField(() => record().name)`: three-way, keeps edits, reports conflicts |
 | `defaultValue` | Same |
 
 ### Open questions

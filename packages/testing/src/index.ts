@@ -750,6 +750,15 @@ export async function waitFor<T>(check: () => T, { timeout = 1000, interval = 50
 
 // --- Events -----------------------------------------------------------------------------------
 
+/** Whether a touch can reach the view `tag`: no `pointerEvents: "none"` on it or around it, no `"box-only"` around it. */
+function touchable(tag: number): boolean {
+  for (let node = current().find(tag), self = true; node; node = current().parentOf(node.tag), self = false) {
+    const mode = node.props.pointerEvents; // the prop and `style.pointerEvents` both arrive as this
+    if (mode === "none" || (!self && mode === "box-only")) return false;
+  }
+  return true;
+}
+
 /** The element, or the nearest one around it, that a gesture is attached to (a Pressable's view). */
 function pressable(element: TestElement): number[] {
   const { gestures } = current();
@@ -857,7 +866,10 @@ export const fireEvent = Object.assign(
         return;
       }
       const { fabric } = current();
-      const [, handler] = pressable(element);
+      const [viewTag, handler] = pressable(element);
+      // As native's hit test (and RN Testing Library): a touch doesn't reach a view under
+      // `pointerEvents: "none"`, or inside a `"box-only"` one.
+      if (!touchable(viewTag!)) return;
       fabric.runTask(() => {
         try {
           step(handler!, State.BEGAN);

@@ -495,3 +495,32 @@ describe("renderHook", () => {
     expect(result.current.count()).toBe(6);
   });
 });
+
+describe("pointerEvents", () => {
+  it("blocks a press as native's hit test does", () => {
+    const pressed: string[] = [];
+    const Button = (props: { name: string }) => (
+      <Pressable onPress={() => pressed.push(props.name)}>
+        <Text>{props.name}</Text>
+      </Pressable>
+    );
+    render(() => (
+      <View>
+        <View pointerEvents="none">
+          <Button name="under none" />
+        </View>
+        <View style={{ pointerEvents: "none" }}>
+          <Button name="under style none" />
+        </View>
+        <View pointerEvents="box-only">
+          <Button name="in box-only" />
+        </View>
+        <View pointerEvents="box-none">
+          <Button name="in box-none" />
+        </View>
+      </View>
+    ));
+    for (const name of ["under none", "under style none", "in box-only", "in box-none"]) fireEvent.press(screen.getByText(name));
+    expect(pressed).toEqual(["in box-none"]);
+  });
+});

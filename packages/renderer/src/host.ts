@@ -1,5 +1,5 @@
 import { createRoot as createOwnerRoot, flush, getOwner, runWithOwner, type Owner } from "solid-js";
-import { getFabric, getSolidNative, type FabricUIManager, type MeasureCallback, type RawProps, type ShadowNode, type SolidNativeModule } from "./binding";
+import { getFabric, getSolidNative, type FabricUIManager, type MeasureCallback, type MeasureInWindowCallback, type MeasureLayoutCallback, type RawProps, type ShadowNode, type SolidNativeModule } from "./binding";
 import { flattenStyle, toNativeStyleValue, toNativeValue } from "./props";
 import { ariaState, isAriaProp, isAriaTarget, setAria, type AriaState } from "./aria";
 import { devWarn, isHandler, setFallbackSubject } from "./diagnostics";
@@ -121,6 +121,30 @@ export class HostNode {
     flush();
     if (scheduled) commit();
     if (this.shadow && this.isAttached) getFabric().measure(this.shadow, callback);
+  }
+
+  /**
+   * Where it is in its window: `callback(x, y, width, height)`, in dp (RN's `measureInWindow`).
+   * As `measure`: pending changes are committed first, and a node not in a surface gets no call.
+   */
+  measureInWindow(callback: MeasureInWindowCallback): void {
+    flush();
+    if (scheduled) commit();
+    if (this.shadow && this.isAttached) getFabric().measureInWindow(this.shadow, callback);
+  }
+
+  /**
+   * Where it is relative to `relativeTo`, one of its ancestors (a ScrollView's content, to scroll
+   * to it): `onSuccess(left, top, width, height)`, else `onFail` (RN's `measureLayout`).
+   */
+  measureLayout(relativeTo: HostNode, onSuccess: MeasureLayoutCallback, onFail?: () => void): void {
+    flush();
+    if (scheduled) commit();
+    if (this.shadow && this.isAttached && relativeTo.shadow && relativeTo.isAttached) {
+      getFabric().measureLayout(this.shadow, relativeTo.shadow, () => onFail?.(), onSuccess);
+    } else {
+      onFail?.();
+    }
   }
 
   /**

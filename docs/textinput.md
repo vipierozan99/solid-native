@@ -1,47 +1,84 @@
-# TextInput: native-owned text, formatted on the UI thread
+# TextInput: native owns the text, a controller on the UI thread decides it
 
-M4 (architecture §7). `TextInput` is in `@vipierozan99/solid-native-core` (`src/text-input.tsx`); `format`
-runs on the UI thread that `@vipierozan99/solid-native-animated` provides. Built and checked on Android;
+M4 (architecture §7). `TextInput` and its ready-made controllers are in
+`@vipierozan99/solid-native-core` (`src/text-input.tsx`, `src/text-control.ts`, and an Android
+library, `android/`, for the writes). The controller runs on the UI thread that
+`@vipierozan99/solid-native-animated` provides. Built and checked on Android (December 2026);
 iOS isn't built.
 
-A redesign is proposed below ("Proposed: control on the UI thread, commands from JS"): it
-replaces `format` and the `selection` prop. What follows first is the API as built.
+The design, and why, is in "Design: control on the UI thread, commands from JS" below. It
+replaced `format` and the `selection` prop. This section is the API as built and what was
+checked on a device.
 
 ## API
 
 ```tsx
-import { TextInput, type TextInputHandle } from "@vipierozan99/solid-native-core";
+import { TextInput, chain, filter, mask, upperCase, type TextInputHandle } from "@vipierozan99/solid-native-core";
 
 let input!: TextInputHandle;
 <TextInput
   defaultValue=""
-  placeholder="Code"
-  format={(text) => text.toUpperCase().replace(/[^A-Z0-9]/g, "")}
-  onChangeText={setCode}
+  // Control, on the UI thread, before the change is drawn. A worklet (the Babel plugin adds
+  // the directive to any inline `on…UI` prop).
+  onChangeUI={(next, prev) => (next.text.length > 12 ? prev : next.text.toUpperCase())}
+  // Observe, on JS: the text as the controller left it.
+  onChangeText={(text, { composing }) => setCode(text)}
+  // Command, from JS.
   ref={(handle) => (input = handle)}
 />;
-input.setText("ABC"); // cursor at the end; setText(text, { start, end? }) places it
-// also setSelection(start, end?), clear(), focus(), blur(), input.text, input.selection (a TextInputSelection)
+<TextInput onChangeUI={mask("(999) 999-9999")} />;
+<TextInput onChangeUI={chain(filter(/[A-Za-z0-9]/), upperCase)} autoCapitalize="characters" />;
+
+const result = await input.setText("ABC"); // { applied, text, selection }
+// also setSelection(start, end?), clear(), focus(), blur(),
+// input.text, input.selection, input.composing, input.focused, input.readText()
 ```
 
-- **Native owns the text.** There's no `value` prop: typing changes the text natively, JS reads
-  it from `onChangeText` (and `handle.text`), and writes it with commands through the `ref`
-  handle. RN's controlled input instead re-sends `value` after every keystroke and has native
-  check it against an event counter. Here a write is a command that carries the last event
-  count JS has seen, and native drops it if the user typed since, the same rule RN uses.
-- **`format(text)`** is a worklet (the Babel plugin, `@vipierozan99/solid-native-animated/babel`, adds the
-  directive to a function written inline as `format` on core's `TextInput`). It gets the whole
-  text after each change and returns the text to show. It must be pure and give the same
-  result when run on its own output. It runs on the UI thread, in the change event's dispatch,
-  and runs again on JS for `onChangeText`, so the text JS sees is the formatted one. The
-  cursor goes to `format(text before the cursor).length`: right for filters, case changes and
-  masks typed at the end. A mask's separator can't be deleted on its own, since the formatter
-  puts it back.
+- **Native owns the text.** No `value` prop: typing changes the text natively; a controller
+  (`onChangeUI`) decides it on the UI thread, in the keystroke's own main-thread task, before
+  it's drawn; JS observes (`onChangeText`, the handle) and writes with commands that can be
+  refused.
+- **`onChangeUI(next, prev, info)`**, a `TextControl`. `next` and `prev` are
+  `{ text, selection, composing }`; `info.source` is `"keyboard"` (a keystroke, a cursor move)
+  or `"js"` (a write through the handle). It returns nothing (accept), a string (that text,
+  the cursor carried over), `{ text?, selection? }` (placed exactly), or `prev` (refuse). Read
+  once, when the input is created. Cursor moves without a text change reach it too, so it can
+  keep the cursor out of a prefix or at the end of an amount.
+- **Ready-made controllers**, all worklets: `filter(re)` keeps the characters that match;
+  `upperCase` waits for the keyboard's composing word; `maxLength(n | () => n)` drops what
+  goes over (`n` may be a UI value); `mask("(999) 999-9999")` (`9` a digit, `a` a letter,
+  `*` either) places the cursor by slots, lets Backspace over a separator delete the digit
+  before it, and has `.unmask(text)`; `chain(...)` runs them in order. `carryCursor` is
+  exported for controllers of one's own.
+- **`onChangeText(text, { composing, source })`** gets what the controller left, once per
+  real change (a cursor move or a refused keystroke isn't one). `source` is `"keyboard"`; a
+  JS write doesn't call it, as in RN.
+- **The handle.** `text`, `selection`, `composing`: as of the last change JS has seen (events
+  reach JS in order, so in any event handler they have every keystroke before it).
+  `readText()`: the UI side's state now, synchronously, under the UI runtime's lock, for code
+  no event started (a server response, a timer). `focused`.
+- **Writes: `setText(text, selection?)`, `setSelection(start, end?)`, `clear()`** return a
+  promise of `{ applied, text, selection }`. A write goes through the controller (with
+  `source: "js"`), then to native as a main-thread task of its own. It carries the event
+  count JS had last seen (RN's rule): if the user typed something JS hadn't seen, it's
+  refused (`applied: false`), on the UI side or in native, and the typing stays. Without a
+  selection: with focus, the cursor carried over (kept at the end if it was there); without,
+  the end. The same text and selection as now does nothing and resolves `applied`. A write
+  ends the keyboard's word in progress.
+- **The composing word.** `next.composing` is read from the `Editable`'s composing spans in
+  the change's own task. When the controller's result changes the text while a word is
+  composing, the input ends the word (`removeComposingSpans`, then `restartInput`), so the
+  keyboard doesn't write its word back over the result.
+- **`ref` takes an array** (`ref={[mine, theirs]}`): a form library's field and the app can
+  both hold the handle.
+- **No UI runtime** (no `@vipierozan99/solid-native-animated` in the app): the controller runs
+  on JS, a frame late, and corrects with a command; a dev warning
+  (`SN_TEXT_INPUT_CONTROL_ON_JS`) says so. `applied` is then a guess (`true`).
 - Other props go to native as RN's: `placeholder`, `placeholderTextColor`, `editable`,
-  `multiline`, `maxLength`, `secureTextEntry`, `autoCapitalize`, `autoCorrect`, `autoFocus`,
-  `keyboardType`, `returnKeyType`, `onFocus`, `onBlur`, `onSubmitEditing`, `onEndEditing`,
-  `onSelectionChange`, `style`. A JS write (`setText`) doesn't call `onChangeText`, as in RN.
-- `format` is read once, when the input is created.
+  `multiline`, `maxLength`, `secureTextEntry`, `autoCapitalize`, `autoCorrect`,
+  `autoComplete`, `autoFocus`, `keyboardType`, `returnKeyType`, `onFocus`, `onBlur`,
+  `onSubmitEditing`, `onEndEditing`, `onSelectionChange`, `onKeyPress`,
+  `onContentSizeChange`, `style`.
 - **`autoFocus` and `focus()` bring the keyboard up, in a Modal too.** Android shows the
   keyboard for a focused input only once its window has focus, and a Modal's dialog gets it a
   moment after the input is attached (and after `onShow`): the input got the cursor, but the
@@ -49,13 +86,6 @@ input.setText("ABC"); // cursor at the end; setText(text, { start, end? }) place
   over the next 800 ms (`FOCUS_RETRIES` in `text-input.tsx`), until the keyboard is up or the
   input loses focus. The `focus` screen of the example and `e2e/focus.e2e.ts` check the three
   cases: autoFocus on a screen, autoFocus in a Modal, `focus()` in a Modal's `onShow`.
-- **`selection={{ start, end? }}`** sets the selection when its value changes (and once the
-  input exists, if given at creation), through the same command as `setSelection`. It isn't
-  held: the user moves the cursor freely afterwards, and the prop only acts again when it
-  changes. A new object with the same value does nothing. `handle.selection` is the last
-  selection JS has seen, from change events (the cursor where `format` put it), selection
-  events and writes. Selection events, a JS event per cursor move, are only turned on with
-  `onSelectionChange` or `selection`.
 - **`onKeyPress`** gets `nativeEvent.key`: the character, `Backspace` or `Enter`, before the
   text changes. Android reports keys from the soft keyboard only (RN's `InputConnection`
   wrapper), not hardware keys.
@@ -70,36 +100,86 @@ input.setText("ABC"); // cursor at the end; setText(text, { start, end? }) place
   (`relayout`): an empty layout update returned from the backend's next frame callback, which
   commits before that frame is drawn. Cloning a measured node dirties its measurement, so the
   input measures its text again. It can't be done in the change event itself: the cached
-  spannable is updated after the change listeners run. Needs `@vipierozan99/solid-native-animated`, like
-  `format`; without it, the growth is RN's.
-- **The raw text is never drawn.** Typing `a-b-c1x2y3z` (adb's key events, several per frame)
-  drew `A`, `ABC1X`, `ABC1X2Y3Z`; in release, `x-y-z9-q.w` then `e-r-t` drew `X`, `XY`,
-  `XYZ`, `XYZ9`, `XYZ9Q`, `XYZ9QW`, `XYZ9QWERT`. Before the entry imported
-  `@vipierozan99/solid-native-animated`, the screen had no UI thread, and the same check drew `a` and
-  `a-b-c` before `ABC1`: the JS fallback, a frame late.
-- **With JS blocked for 3 s**, typing `q-w` drew `…Q`, `…QW` at once, while the JS label
-  still showed the text from before the block; it caught up after.
-- **Cursor:** typing `-k` then `j` three characters from the end gave `…3KJZQ` (the 12-character
-  limit dropped the last `W`): each went in at the cursor, and the cursor stayed after it.
-- **Phone mask:** `5551234567` shows `(555) 123-4567`; JS sees the same text.
-- **Commands:** Set text, Select first word (the selection shows), Clear (the placeholder shows),
-  Focus and Blur work; Enter submits (`onSubmitEditing`), then blurs.
-- **Notes (multiline):** three typed lines grew the field from 46 to 90 dp of content, with
-  `onKeyPress` and the cursor position reported to JS. With RN's relayout only, the sampler
-  (which also logs the field's height, lines and scroll at draw time) showed each new line
-  drawn first at the old height with the text scrolled up a line (`h=181 lines=3
-  scrollY=54`), then grown (`h=238 lines=3 scrollY=0`) a frame later. With `relayout`, every
-  new line is drawn at its new height in the same frame (`h=181 lines=2`, `h=238 lines=3`, ...,
-  never scrolled) up to the 160 dp `maxHeight`, where it scrolls as it should; deleting lines
-  shrinks it the same way. With JS blocked, three new lines grew it at once while the JS
-  readout still showed the old content height. The `selection` prop's "Select
-  all" selected 0–33 and "Cursor to start" put the cursor at 0, both shown on screen.
+  spannable is updated after the change listeners run. Needs `@vipierozan99/solid-native-animated`;
+  without it, the growth is RN's.
 
-## Proposed: control on the UI thread, commands from JS
+### How it's wired
 
-Not built. The props above are named by feature (`format`, `onChangeText`, `setText`,
-`selection`), but what divides them is where they run, and so whether they can keep up with
-the keyboard:
+- **Reads.** React Native's change event reaches the UI runtime synchronously, in the task of
+  the `TextWatcher` that saw the edit (the event listener the animated package installs). The
+  UI side keeps each input's state there (`globalThis.__solidTextInputs`, by tag): text,
+  selection, composing range, the last event count. `readText()` reads it with `runOnUISync`.
+- **Writes.** `__solidUI.writeText` (C++, `SolidUIModule.cpp`) calls core's Kotlin
+  `SolidTextInputs.write` through JNI. That resolves the `ReactEditText`, checks
+  `canUpdateWithEventCount`, ends the composing word if asked, and runs RN's own
+  `setTextAndSelection` command on the view (no change event: RN disables diffing for it), so
+  it returns whether native took it. A controller's write from a keystroke is posted to the
+  front of the main thread's queue (`postAtFrontOfQueue`): writing inside `onTextChanged`
+  isn't safe, and the keyboard resets the selection after its own replace. It still runs
+  before the next frame is drawn. A JS write runs in its own task (`runOnUIAsync`).
+- **Selection events** are turned on natively (without a JS handler, no JS event per move),
+  and reach the controller on the UI thread. The selection event of a keystroke, and those
+  during a write, are skipped (the change handler and the write account for them).
+- **Autolinking.** Core has a `react-native.config.js` and an Android library
+  (`dev.solidnative.core.SolidCorePackage`) that autolinking adds. Without it (core's Kotlin
+  missing), `writeText` falls back to RN's command through the UI manager, and `applied` is a
+  guess.
+
+### Checked on a device
+
+The example's `textinput` screen (`src/TextInputDemo.tsx`) has a section per behavior, and
+`e2e/textinput.e2e.ts` checks each on the emulator (API 36, Gboard). The keyboard's
+composing word is played by the app's `ImeDriver` (debug builds: a broadcast receiver that
+calls `setComposingText` / `commitText` on the focused input's `InputConnection`) and native's
+text is read with `uiautomator`. All 14 pass:
+
+- **A controller's rewrite is never drawn raw.** `chain(filter, upperCase, maxLength(12))`:
+  typing `a-b-c1x2y3z` as adb key events (several per frame) drew `A`, `AB`, `ABC1X2Y3Z`
+  (`TextSampler` logs each draw); then `qwertyuiop` stopped at `ABC1X2Y3ZQWE`.
+- **With JS blocked for 3 s**, typing `q-w` gave native `QW` before JS was back; JS caught up
+  after.
+- **Mask:** `5551234567` gives `(555) 123-4567`; four Backspaces give `(555) 123` (the
+  trailing separator goes with its digit).
+- **Refusing** past 5 characters: `abcdefgh` leaves `abcde` in native and in JS.
+- **A custom controller keeping the cursor at the end** (an amount, `$123.45`): a tap at the
+  field's left edge left the cursor at 7, and the next digit made `$1234.56`.
+- **The composing word.** `upperCase`: composing `ab` stays `ab` (underlined, `composing
+  0–2`) and JS hears `(composing)`; committing `abc` gives `ABC`. `filter(/[a-z]/)`: composing
+  `ab1` gives `ab` with the word ended; the keyboard's next word `c` composes after it
+  (`abc`, `composing 2–3`), not over it.
+- **JS writes:** `setText("Ada Lovelace")` → `applied`, cursor at 12; `setSelection(0, 3)` →
+  `applied 0–3`; `clear()` → `applied "" 0–0`.
+- **A refused JS write:** JS blocked for 2 s, then `setText("from JS")`; `zz` typed meanwhile.
+  The write came back `refused "zz" 2–2`, and native kept `zz`.
+- **`readText()`** after typing `hello`: `"hello" 5–5`.
+- **A form library's field** (`src/textinput/field.ts`, on these primitives): a server change
+  goes into a clean field; with the field edited, the next one is a conflict and the edit
+  stays; "take the server's" writes it; a save with a trailing space comes back trimmed from
+  the server and goes in.
+- **Showing a password** keeps the text and the cursor (`"secret" 6–6` before and after).
+- **One-time code:** `12a345678` gives `123456`.
+- **Multiline:** `setSelection(0, 7)` and `setSelection(0)` reach native (`0–7`, `cursor at
+  0`).
+
+From before the redesign, and unchanged by it: three typed lines grew the multiline field in
+the frame of the keystroke (with RN's relayout only, each new line was first drawn at the old
+height, `h=181 lines=3 scrollY=54`, then grown a frame later); with JS blocked, it grew at
+once.
+
+**Found while checking.** A real keyboard ends a composing word it didn't start, within about
+100 ms (Gboard, and the voice keyboard too), so the `ImeDriver` plays a whole sequence in one
+broadcast. The test agent counts text-input events (`topChange`, `topFocus`, ...) as inputs
+for `idle()`. And with Android 15's edge-to-edge, `adjustResize` doesn't move the page for the
+keyboard: a focused input low on the page stays under it (`KeyboardAvoidingView` is the app's
+tool for that); the e2e driver's `reveal` scrolls above the keyboard (a `keyboard` test
+probe).
+
+## Design: control on the UI thread, commands from JS
+
+Written before it was built, and kept as the reasoning; "As built" at the end of the section
+says where the build differs. The props it replaced were named by feature (`format`,
+`onChangeText`, `setText`, `selection`), but what divides them is where they run, and so
+whether they can keep up with the keyboard:
 
 ```
  ┌──────────────── in step with the keystroke ────────────────┐       ┌──── a frame or more late ────┐
@@ -112,7 +192,7 @@ the keyboard:
                                                                       └──────────────────────────────┘
 ```
 
-| Today | Runs on | Can change the text? | Is really |
+| Before | Runs on | Can change the text? | Is really |
 |---|---|---|---|
 | `format` | UI, before the draw | Yes | A controller, but a narrow one: no previous text, no cursor |
 | `onChangeText` | JS, later | No | An observer |
@@ -146,7 +226,7 @@ gives each side one role:
                  └──────────────────────────────────────────────────────────────────┘
 ```
 
-### The proposed API
+### The API
 
 ```tsx
 import { TextInput, mask, type TextInputHandle } from "@vipierozan99/solid-native-core";
@@ -549,6 +629,7 @@ export function createField(source: () => string, options?: { key?: () => unknow
     const b = untrack(base), local = untrack(text);
     if (b === undefined || local === b) return void write(remote); // not edited
     if (remote === b) return;                                     // nothing new
+    if (local === sent) return void write(remote);                // saved, then normalized
     if (remote === local || remote === sent) return void setBase(remote);
     setTheirs(remote);                                            // a conflict
   });
@@ -656,8 +737,8 @@ What the primitives cover, in this example:
 - **A one-time code.** `autoComplete="sms-otp"` (Android's SMS autofill) and `textContentType`
   are native props. A code drawn as six boxes is one input, transparent, over six `Text`s that
   read a UI value set by its controller: the boxes update in the frame of the keystroke.
-- **Show or hide a password.** Changing `secureTextEntry` keeps the text and the cursor. RN on
-  Android resets the font and moves the cursor to the start; check ours.
+- **Show or hide a password.** Changing `secureTextEntry` keeps the text and the cursor
+  (checked: `"secret" 6–6` before and after).
 - **Autofill and paste.** A password manager's fill or a paste is one change with many
   characters, from neither the keyboard nor JS: `info.source` would be `"native"`. A mask
   given a pasted `+1 (555) 123-4567` keeps the digits that fit.
@@ -667,7 +748,7 @@ What the primitives cover, in this example:
 
 ### RN, mapped
 
-| RN | Proposed |
+| RN | Solid Native |
 |---|---|
 | `value={v} onChangeText={setV}` | `onChangeText={setV}`, and an effect if JS changes `v` too |
 | `value` that refuses a keystroke (not calling `setV`) | `onChangeUI` returning `prev` |
@@ -720,20 +801,29 @@ against the real text, and `{ applied, text }` comes back with the next delivery
 Anything that must happen in the keystroke's frame belongs in the controller, which already
 runs in the keystroke's own task.
 
-### Open questions
+### As built
 
-- **Refusing a change: correct it, or never apply it?** Today `format` corrects: native applies
-  the keystroke, and the worklet writes back in the same dispatch, before the draw. A refusal
-  done the same way never shows on screen, but the keyboard sees the edit and then its undo:
-  check autocorrect and suggestions (outside the composing word; inside it, the input ends the
-  composition first). Android's `InputFilter` intercepts the edit before it's applied, which is
-  closer to a veto, but it gets a range edit rather than the whole text. Prototype both.
-- **Reading the composing range.** RN's change event doesn't carry it. The UI side would read it
-  from the `Editable`'s composing spans (`BaseInputConnection.getComposingSpanStart`) in the
-  same dispatch. Check that it's already updated when the change listeners run, and that
-  `restartInput` after a rewrite doesn't make Gboard or Samsung's keyboard send the word again.
-- **The name.** `onChangeUI` fits the other `…UI` names, but it returns the text, which no
-  `on…` handler does. `control` is the other candidate.
+Where the build differs from the design above, and what the open questions came to:
+
+- **`info.source` is `"keyboard"` or `"js"`; no `"native"`.** A paste or an autofill arrives
+  as an ordinary change event; Android doesn't say where it came from. A controller sees it as
+  `"keyboard"`, one change with many characters (a mask given `+1 (555) 123-4567` keeps the
+  digits that fit).
+- **The write guard is the count JS has seen**, not the UI side's latest. A write decided on
+  the UI side with the UI side's count could never be refused, and would overwrite typing JS
+  hadn't seen. `readText()` counts as seeing it: a write after it is checked against it.
+- **Refusing is a correction**, not a veto: native applies the keystroke, and the controller's
+  write undoes it before the frame is drawn. It never shows. Unchecked: what a keyboard's
+  suggestions do after seeing the edit and its undo (the checks typed key events, and played
+  composing words through the `ImeDriver`). `InputFilter`, a real veto, wasn't needed so far.
+- **The composing range is readable in the change's task** (the spans are already updated
+  when RN's `TextWatcher` runs), and `restartInput` after ending a word doesn't make Gboard
+  send it again (the `filter` check above).
+- **A word the keyboard finishes without changing the text sends no change event**, so a
+  controller that waits for the word (`upperCase`) doesn't run when it's finished that way (a
+  tap elsewhere, Gboard ending it). It runs at the next keystroke. Pair `upperCase` with
+  `autoCapitalize="characters"`, so the word is in capitals already.
+- **The name** stayed `onChangeUI`.
 
 ### iOS
 
@@ -745,13 +835,12 @@ The composing word is `markedTextRange` there, and ending it is `unmarkText`.
 
 ## Not built yet
 
-- iOS: `RCTSinglelineTextInputView` / `RCTMultilineTextInputView` are chosen there, but the
-  command path (`schedulerDidDispatchCommand` from the main thread) and the event's thread are
-  unchecked.
+- iOS (above): the controller, the writes (`writeText` falls back to RN's command there, and
+  `applied` is a guess), the composing word.
+- A `"native"` source for paste and autofill.
 - The first growth of an input whose state doesn't point at the cached spannable yet (only
   the first change, before RN's state update has been applied) is RN's.
 - `relayout` adds the input to the backend's registry with no props; like other bound nodes,
   it stays there until the registry is emptied, and the registry's commit hook clones it on
   each JS commit.
 - `inputAccessoryView` (iOS only in RN).
-- `format` returning a selection, for masks that need the cursor elsewhere.

@@ -951,6 +951,22 @@ export const fireEvent = Object.assign(
   },
 );
 
+/**
+ * RN Testing Library's `renderHook`: runs `primitive` inside a rendered component, so it has
+ * what the app's tree gives (its owner, `wrapper`'s contexts), and returns what it returned. A
+ * Solid primitive runs once: `result.current` is its return value, accessors and all, read
+ * after `act`. `createTodos(storage)` needs none of this: `createRoot` (above) does.
+ */
+export function renderHook<T>(primitive: () => T, options: Pick<RenderOptions, "wrapper"> = {}): { result: { readonly current: T }; unmount(): void } {
+  let value: { current: T } | undefined;
+  const { unmount } = render(() => {
+    value = { current: primitive() };
+    return null as unknown as JSX.Element;
+  }, options);
+  if (!value) throw new Error("renderHook: the primitive didn't run.");
+  return { result: value, unmount };
+}
+
 /** What RN Testing Library's `userEvent` methods do, here. */
 export interface UserEvent {
   press(element: TestElement): Promise<void>;

@@ -2,7 +2,7 @@ import { createContext, createSignal, For, Show, useContext } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { Button, List, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, View } from "@vipierozan99/solid-native-core";
 import { createUIValue, withTiming } from "@vipierozan99/solid-native-animated";
-import { act, fireEvent, getUIThread, render, screen, userEvent, waitFor } from "@vipierozan99/solid-native-testing";
+import { act, fireEvent, getUIThread, render, renderHook, screen, userEvent, waitFor } from "@vipierozan99/solid-native-testing";
 
 function Counter() {
   const [count, setCount] = createSignal(0);
@@ -479,5 +479,19 @@ describe("userEvent", () => {
     await user.press(screen.getByText("Go"));
     await user.longPress(screen.getByText("Go"));
     expect(pressed).toEqual(["press", "long"]);
+  });
+});
+
+describe("renderHook", () => {
+  it("runs a primitive in a rendered tree, with the wrapper's contexts", () => {
+    const Count = createContext(10);
+    function createCounter() {
+      const [count, setCount] = createSignal(useContext(Count));
+      return { count, increment: () => setCount((c) => c + 1) };
+    }
+    const { result } = renderHook(createCounter, { wrapper: (props) => <Count value={5}>{props.children}</Count> });
+    expect(result.current.count()).toBe(5);
+    act(() => result.current.increment());
+    expect(result.current.count()).toBe(6);
   });
 });

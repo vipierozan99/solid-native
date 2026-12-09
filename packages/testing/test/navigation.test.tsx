@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Pressable, Text } from "@vipierozan99/solid-native-core";
 import { Stack, Tabs, useNavigation, useTabs } from "@vipierozan99/solid-native-navigation";
-import { fireEvent, native, render, screen } from "@vipierozan99/solid-native-testing";
+import { fireEvent, native, render, screen, waitFor } from "@vipierozan99/solid-native-testing";
 
 type Routes = { list: undefined; item: { id: number } };
 
@@ -77,5 +77,23 @@ describe("testing an app's navigation", () => {
   it("says which tab items there are when one isn't found", () => {
     render(tabs);
     expect(() => native.pressTab("Settings")).toThrow(`no tab item with that testID or title. Tab items: "Home", "inbox-tab".`);
+  });
+
+  it("opens on the URL the app started with, and follows a link while it runs", async () => {
+    native.linking.initialURL = "myapp://item/3";
+    render(() => (
+      <Stack<Routes>
+        initial="list"
+        linking={{ prefixes: ["myapp://"], screens: { list: "", item: { path: "item/:id", parse: { id: Number } } } }}
+        screens={{ list: { component: List }, item: { component: Item } }}
+      />
+    ));
+    await waitFor(() => screen.getByText("Item 3"));
+    native.openURL("myapp://item/9");
+    await waitFor(() => screen.getByText("Item 9"));
+    expect(native.pressBack()).toBe(true);
+    expect(screen.getByText("Item 3")).toBeVisible();
+    expect(native.pressBack()).toBe(true);
+    expect(screen.getByText("Open 7")).toBeVisible();
   });
 });

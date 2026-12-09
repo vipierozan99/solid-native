@@ -305,7 +305,7 @@ they're on top again, read from native's accessibility tree.
 With `@vipierozan99/solid-native-testing` (testing.md, "Testing an app"), a test drives the
 navigators as a user does: `fireEvent.press` on what pushes, `native.pressBack()` for Android's
 Back (header back arrow included), `native.pressTab("Inbox")` for a tab bar item (by
-`tabBarItemTestID` or `title`; native draws the bar). Queries leave out what the user can't see:
+`tabBarItemTestID` or `title`; native draws the bar). Deep links: set `native.linking.initialURL` before `render` for the URL the app opens with, `native.openURL(url)` for one sent while it runs. Queries leave out what the user can't see:
 a stack's covered screens and unselected tabs.
 
 ## iOS

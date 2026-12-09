@@ -111,7 +111,8 @@ export interface ListProps<T> {
   style?: Style;
   contentContainerStyle?: Style;
   testID?: string;
-  ref?: (handle: ListHandle) => void;
+  /** Gets the handle: a callback, or (`ref={handle}`) a variable, which Solid's compiler assigns. */
+  ref?: ListHandle | ((handle: ListHandle) => void);
 }
 
 /**
@@ -317,7 +318,9 @@ export function List<T>(props: ListProps<T>): JSX.Element {
     // Before the first layout: one guessed screen, no overscan, so the first commit is small.
     const view = viewport() || 800;
     const over = viewport() ? (props.overscan ?? view) : 0;
-    const y = scrollPos() - base();
+    // Within the rows: a bounce past either end (iOS), a footer, or an offset past the last row
+    // (estimates that measured smaller) still shows the rows at that end.
+    const y = Math.min(Math.max(scrollPos() - base(), 0), Math.max(o[n]! - view, 0));
     // A new viewport (the first layout replaces the 800 dp guess) gets a new window.
     if (prev && view === rangeView) {
       const [first, end] = prev.split(":").map(Number) as [number, number];
@@ -468,7 +471,9 @@ export function List<T>(props: ListProps<T>): JSX.Element {
     const row = (o[unit + 1] ?? o[unit] ?? 0) - (o[unit] ?? 0);
     return Math.max(0, top - viewPosition * (viewport() - row) - viewOffset);
   };
-  props.ref?.({
+  // Read once, untracked: `ref={handle}` is a getter the compiler made.
+  const ref = untrack(() => props.ref);
+  if (typeof ref === "function") ref({
     scrollToOffset: (arg: number | { offset: number; animated?: boolean }, positional: boolean = false) => {
       const { offset, animated = true }: { offset: number; animated?: boolean } = typeof arg === "number" ? { offset: arg, animated: positional } : arg;
       target = undefined;

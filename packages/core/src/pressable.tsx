@@ -1,7 +1,7 @@
 import type { AccessibilityProps } from "./accessibility-props";
-import { createSignal, omit, untrack } from "solid-js";
+import { createSignal, getObserver, omit, untrack } from "solid-js";
 import { attachVirtualGesture, GestureDetector, type AnyGesture } from "@vipierozan99/solid-native-gestures";
-import type { GestureResponderEvent, HostNode, JSX, NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
+import { devWarn, type GestureResponderEvent, type HostNode, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
 import { View, type Style, type ViewProps } from "./index";
 import { createPress, PressScopeContext, type RectOrSize } from "./press";
 
@@ -53,8 +53,12 @@ export interface PressableProps extends AccessibilityProps, Omit<ViewProps, "chi
  */
 export function Pressable(props: PressableProps): JSX.Element {
   const [pressed, setPressed] = createSignal(false);
+  // Dev: while the function child runs; a read of `pressed` then is read once.
+  let makingChildren = false;
   const state: PressableState = {
     get pressed() {
+      // Read in what the child made (a text's reactive child) is tracked there: that's fine.
+      if (dev && makingChildren && !getObserver()) warnPressedReadOnce();
       return pressed();
     },
   };
@@ -88,7 +92,13 @@ export function Pressable(props: PressableProps): JSX.Element {
   // Made under the scope's provider, so presses inside see it.
   const children = () => {
     const children = props.children;
-    return typeof children === "function" ? untrack(() => children(state)) : children;
+    if (typeof children !== "function") return children;
+    makingChildren = true;
+    try {
+      return untrack(() => children(state));
+    } finally {
+      makingChildren = false;
+    }
   };
 
   const node = (
@@ -147,3 +157,15 @@ const OWN_PROPS = [
   "block",
   "focusable",
 ] as const;
+
+const dev = typeof __DEV__ !== "undefined" && __DEV__;
+
+/** Dev: the function child read `pressed` as it ran (destructured it), not where it's shown. */
+function warnPressedReadOnce(): void {
+  devWarn(
+    "SN_PRESSED_READ_ONCE",
+    "Pressable's function child read `pressed` once, as it was made (`({ pressed }) => …` destructures it): it won't change. " +
+      "The child is called once with a reactive state: take `state` and read `state.pressed` where it's used, `(state) => <Text>{state.pressed ? \"Pressed\" : \"Press me\"}</Text>`.",
+    { key: "Pressable.pressed" },
+  );
+}

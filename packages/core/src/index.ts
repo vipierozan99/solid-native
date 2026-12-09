@@ -206,7 +206,8 @@ function checkScrollStyle(style: unknown): void {
 }
 
 export function ScrollView(props: ScrollViewProps): JSX.Element {
-  const horizontal = !!props.horizontal;
+  // Read once: it picks the native view (Android's horizontal scroll view is another class).
+  const horizontal = untrack(() => !!props.horizontal);
   const android = Platform.OS === "android";
   const scroll = createElement(horizontal && android ? "AndroidHorizontalScrollView" : "RCTScrollView");
   const content = createElement(horizontal && android ? "AndroidHorizontalScrollContentView" : "RCTScrollContentView");
@@ -245,6 +246,14 @@ export function ScrollView(props: ScrollViewProps): JSX.Element {
       return wrapped ? [base, splitLayout(props.style).inner] : [base, props.style];
     },
   });
+  // Android's scroll view sends the momentum events only when asked (RN's ScrollView asks when
+  // one of them has a handler).
+  if (!("sendMomentumEvents" in props)) {
+    Object.defineProperty(outer, "sendMomentumEvents", {
+      enumerable: true,
+      get: () => !!(props.onMomentumScrollBegin || props.onMomentumScrollEnd || props.onMomentumScrollBeginUI || props.onMomentumScrollEndUI),
+    });
+  }
   // A child scroll view handles the drag before the refresh layout around it.
   if (wrapped && !("nestedScrollEnabled" in props)) outer.nestedScrollEnabled = true;
   if (horizontal) outer.horizontal = true;

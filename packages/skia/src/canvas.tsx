@@ -31,7 +31,7 @@ export interface CanvasRef {
 
 export interface CanvasProps extends Omit<ViewProps, "ref" | "children"> {
   children?: JSX.Element;
-  ref?: (canvas: CanvasRef) => void;
+  ref?: CanvasRef | ((canvas: CanvasRef) => void);
   /** Outlines what's drawn, and shows frame times. */
   debug?: boolean;
   /** The canvas has no transparent pixels, which draws faster. */
@@ -94,7 +94,7 @@ export function Canvas(props: CanvasProps): JSX.Element {
 
   // Read once, as a ref is: untracked, or a spread's props (a merge) warn about the read.
   const setRef = untrack(() => props.ref);
-  if (setRef) {
+  if (typeof setRef === "function") {
     const canvas: CanvasRef = {
       makeImageSnapshot: (rect) => views().makeImageSnapshot(nativeId, rect),
       redraw: () => views().requestRedraw(nativeId),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { createSignal, For } from "solid-js";
 import { List, ScrollView, Text, TextInput, mask, upperCase, type TextInputHandle } from "@vipierozan99/solid-native-core";
-import { allowDiagnostics, fireEvent, formatTree, render, screen, userEvent } from "@vipierozan99/solid-native-testing";
+import { allowDiagnostics, fireEvent, formatTree, render, screen, userEvent, waitFor } from "@vipierozan99/solid-native-testing";
 
 describe("a TextInput's text in tests", () => {
   it("is what it started with, then what's typed", () => {
@@ -8,7 +9,9 @@ describe("a TextInput's text in tests", () => {
     expect(screen.getByTestId("name").text).toBe("Ada");
     fireEvent.changeText(screen.getByTestId("name"), "Ada L");
     expect(screen.getByTestId("name").text).toBe("Ada L");
-    expect(screen.getByText("Ada L").type).toBe("AndroidTextInput");
+    // As RN Testing Library's: a text query finds texts, the display value finds an input's.
+    expect(screen.queryByText("Ada L")).toBeNull();
+    expect(screen.getByDisplayValue("Ada L").type).toBe("AndroidTextInput");
   });
 
   it("is what a controller made of the keystroke", () => {
@@ -179,5 +182,44 @@ describe("mistakes from React Native habits", () => {
     fireEvent.press(screen.getByTestId("name"));
     fireEvent.press(screen.getByTestId("fixed"));
     expect(log).toEqual(["name"]);
+  });
+});
+
+describe("type's submitEditing", () => {
+  it("submits what was typed, then blurs, as RN Testing Library's", async () => {
+    const log: string[] = [];
+    render(() => (
+      <TextInput
+        placeholder="Todo"
+        onSubmitEditing={(e) => log.push(`submit ${e.nativeEvent.text}`)}
+        onBlur={() => log.push("blur")}
+      />
+    ));
+    await userEvent.setup().type(screen.getByPlaceholderText("Todo"), "Milk", { submitEditing: true });
+    expect(log).toEqual(["submit Milk", "blur"]);
+  });
+});
+
+describe("a todo input cleared on submit", () => {
+  it("adds the item, and the input is empty once setText has run on the UI thread", async () => {
+    const [items, setItems] = createSignal<string[]>([]);
+    let input!: TextInputHandle;
+    render(() => (
+      <>
+        <TextInput
+          ref={input}
+          placeholder="Todo"
+          submitBehavior="submit"
+          onSubmitEditing={(e) => {
+            setItems([...items(), e.nativeEvent.text]);
+            void input.setText("");
+          }}
+        />
+        <For each={items()}>{(item) => <Text>{item}</Text>}</For>
+      </>
+    ));
+    await userEvent.setup().type(screen.getByPlaceholderText("Todo"), "Milk\n");
+    expect(screen.getByText("Milk")).toBeOnTheScreen();
+    await waitFor(() => expect(screen.getByPlaceholderText("Todo")).toHaveDisplayValue(""));
   });
 });

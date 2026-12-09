@@ -1,8 +1,8 @@
 import { createContext, createSignal, For, Show, useContext } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
-import { Button, List, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, View } from "@vipierozan99/solid-native-core";
+import { Button, List, Modal, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, View } from "@vipierozan99/solid-native-core";
 import { createUIValue, withTiming } from "@vipierozan99/solid-native-animated";
-import { act, fireEvent, getUIThread, render, renderHook, screen, userEvent, waitFor } from "@vipierozan99/solid-native-testing";
+import { act, allowDiagnostics, fireEvent, getUIThread, native, render, renderHook, screen, userEvent, waitFor } from "@vipierozan99/solid-native-testing";
 
 function Counter() {
   const [count, setCount] = createSignal(0);
@@ -547,5 +547,89 @@ describe("fireEvent(element, name) with RN Testing Library's names", () => {
     fireEvent(screen.getByTestId("wifi"), "valueChange", true);
     fireEvent(screen.getByTestId("feed"), "scroll", { nativeEvent: { contentOffset: { x: 0, y: 50 } } });
     expect(log).toEqual(["press", "long", "text Ada", "switch true", "scroll 50"]);
+  });
+});
+
+describe("act with an async callback", () => {
+  it("commits what it writes after an await", async () => {
+    const [count, setCount] = createSignal(0);
+    render(() => <Text>{`Count ${count()}`}</Text>);
+    await act(async () => {
+      await Promise.resolve();
+      setCount(1);
+    });
+    expect(screen.getByText("Count 1")).toBeOnTheScreen();
+  });
+});
+
+describe("an open Modal", () => {
+  it("hides what's behind it from queries, and touches don't reach it", async () => {
+    const [open, setOpen] = createSignal(false);
+    const presses: string[] = [];
+    render(() => (
+      <>
+        <Pressable onPress={() => presses.push("behind")}>
+          <Text>Behind</Text>
+        </Pressable>
+        <Pressable onPress={() => setOpen(true)}>
+          <Text>Open</Text>
+        </Pressable>
+        <Modal visible={open()} onRequestClose={() => setOpen(false)}>
+          <Text>In the modal</Text>
+        </Modal>
+      </>
+    ));
+    const behind = screen.getByText("Behind");
+    fireEvent.press(screen.getByText("Open"));
+    expect(await screen.findByText("In the modal")).toBeOnTheScreen();
+    expect(screen.queryByText("Behind")).toBeNull();
+    expect(screen.getByText("Behind", { includeHiddenElements: true })).toBeTruthy();
+    fireEvent.press(behind);
+    expect(presses).toEqual([]);
+    native.pressBack();
+    await waitFor(() => expect(screen.queryByText("In the modal")).toBeNull());
+    fireEvent.press(screen.getByText("Behind"));
+    expect(presses).toEqual(["behind"]);
+  });
+});
+
+describe("the printed tree", () => {
+  it("shows colors as hex, not as native's integers", () => {
+    render(() => (
+      <View style={{ backgroundColor: "rgba(0, 0, 0, 0.5)" }}>
+        <Text style={{ color: "red" }}>Hi</Text>
+      </View>
+    ));
+    const [view] = screen.toJSON() as unknown as [{ props: Record<string, unknown>; children: [{ props: Record<string, unknown> }] }];
+    expect(view.props.backgroundColor).toBe("#00000080");
+    expect(view.children[0].props.color).toBe("#ff0000");
+  });
+});
+
+describe("pressIn and pressOut", () => {
+  it("hold the press, then let it go without a press, as RN Testing Library's", async () => {
+    const log: string[] = [];
+    render(() => (
+      <Pressable
+        testID="p"
+        onPressIn={() => log.push("in")}
+        onPressOut={() => log.push("out")}
+        onPress={() => log.push("press")}
+        style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
+      >
+        {(state) => <Text>{state.pressed ? "Down" : "Up"}</Text>}
+      </Pressable>
+    ));
+    fireEvent(screen.getByTestId("p"), "pressIn");
+    expect(screen.getByText("Down")).toBeOnTheScreen();
+    expect(screen.getByTestId("p")).toHaveStyle({ opacity: 0.5 });
+    await fireEvent(screen.getByTestId("p"), "pressOut");
+    expect(screen.getByText("Up")).toBeOnTheScreen();
+    expect(log).toEqual(["in", "out"]);
+  });
+
+  it("warns when the function child destructures pressed, which then never changes", () => {
+    allowDiagnostics("SN_PRESSED_READ_ONCE");
+    render(() => <Pressable onPress={() => {}}>{({ pressed }) => <Text>{pressed ? "Down" : "Up"}</Text>}</Pressable>);
   });
 });

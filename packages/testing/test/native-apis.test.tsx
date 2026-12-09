@@ -2,20 +2,29 @@ import { createSignal, onCleanup, Show } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import {
   Alert,
+  Appearance,
   AppState,
   BackHandler,
   colorScheme,
+  I18nManager,
   Image,
   Linking,
   Modal,
   PermissionsAndroid,
+  PixelRatio,
   Platform,
   Pressable,
   SafeAreaProvider,
   StatusBar,
   safeAreaInsets,
+  Share,
   Text,
   ToastAndroid,
+  useColorScheme,
+  useSafeAreaFrame,
+  useSafeAreaInsets,
+  useWindowDimensions,
+  Vibration,
   View,
   windowDimensions,
 } from "@vipierozan99/solid-native-core";
@@ -140,7 +149,8 @@ describe("native: RN's imperative APIs in tests", () => {
     render(() => (
       <Text testID="env">{`${windowDimensions().width} ${colorScheme()}`}</Text>
     ));
-    native.setDimensions({ window: { width: 800, height: 400, scale: 2, fontScale: 1 }, screen: { width: 800, height: 440, scale: 2, fontScale: 1 } });
+    // Merged into the current metrics: the scale, font scale and screen stay.
+    native.setDimensions({ window: { width: 800, height: 400 } });
     native.setColorScheme("dark");
     expect(screen.getByTestId("env").text).toBe("800 dark");
   });
@@ -295,6 +305,15 @@ describe("safe areas", () => {
     expect(screen.getAllByText("top 24")).toHaveLength(2);
   });
 
+  it("set before render reach the providers it mounts, and the library's hooks read them", () => {
+    native.setSafeAreaInsets({ top: 24, bottom: 16 });
+    function Insets() {
+      return <Text>{`${useSafeAreaInsets().top},${useSafeAreaInsets().bottom} ${useSafeAreaFrame().width}x${useSafeAreaFrame().height}`}</Text>;
+    }
+    render(() => <Insets />, { wrapper: SafeAreaProvider });
+    expect(screen.getByText("24,16 400x800")).toBeOnTheScreen();
+  });
+
   it("start at zero in each test", () => {
     render(() => <Header />, { wrapper: SafeAreaProvider });
     expect(screen.getByText("top 0")).toBeOnTheScreen();
@@ -325,5 +344,42 @@ describe("StatusBar", () => {
     expect(native.statusBar).toEqual({ barStyle: null, hidden: false });
     render(() => <StatusBar barStyle="light-content" />);
     await waitFor(() => expect(native.statusBar).toEqual({ barStyle: "light-content", hidden: false }));
+  });
+});
+
+describe("React Native's device APIs", () => {
+  it("PixelRatio and I18nManager answer as a 2x phone, left to right", () => {
+    expect(PixelRatio.get()).toBe(2);
+    expect(PixelRatio.getFontScale()).toBe(1);
+    expect(PixelRatio.roundToNearestPixel(1.3)).toBe(1.5);
+    expect(PixelRatio.getPixelSizeForLayoutSize(10)).toBe(20);
+    expect(I18nManager.isRTL).toBe(false);
+  });
+
+  it("Appearance follows the system's scheme and tells its listeners", async () => {
+    const seen: unknown[] = [];
+    const subscription = Appearance.addChangeListener(({ colorScheme }) => seen.push(colorScheme));
+    native.setColorScheme("dark");
+    expect(Appearance.getColorScheme()).toBe("dark");
+    await waitFor(() => expect(seen).toEqual(["dark"]));
+    subscription.remove();
+  });
+
+  it("Share and Vibration record what the app asked", async () => {
+    expect(await Share.share({ message: "hi" })).toEqual({ action: "sharedAction" });
+    expect(native.shared).toEqual([{ content: { message: "hi" } }]);
+    Vibration.vibrate(100);
+    expect(native.vibrations).toEqual([100]);
+  });
+
+  it("useWindowDimensions and useColorScheme, read in JSX, follow a turn and a scheme change", async () => {
+    function Screen() {
+      return <Text testID="env">{`${useWindowDimensions().width}x${useWindowDimensions().height} ${useColorScheme()}`}</Text>;
+    }
+    render(() => <Screen />);
+    expect(screen.getByTestId("env")).toHaveTextContent("400x800 light");
+    native.setDimensions({ window: { width: 800, height: 400 } });
+    native.setColorScheme("dark");
+    await waitFor(() => expect(screen.getByTestId("env")).toHaveTextContent("800x400 dark"));
   });
 });

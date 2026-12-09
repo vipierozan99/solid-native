@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSignal, OBSERVE, untrack } from "solid-js";
 import { render, resetDevWarnings } from "@vipierozan99/solid-native-renderer";
 import { FakeFabric, nextCommit, type FakeNode } from "@vipierozan99/solid-native-renderer/testing";
-import { List, SectionList, Text, View, type ListHandle, type ViewToken } from "@vipierozan99/solid-native-core";
+import { List, ScrollView, SectionList, Text, View, type ListHandle, type ViewToken } from "@vipierozan99/solid-native-core";
 import { allowDiagnostics } from "@vipierozan99/solid-native-testing";
 
 const ROOT = 41;
@@ -63,6 +63,33 @@ function spacers(): [number, number] {
 const Row = (props: { item: () => string }) => <View testID={`row:${props.item()}`} />;
 
 describe("List", () => {
+  it("shows its last rows at an offset past them (a bounce, a scroll past the end)", async () => {
+    await mount(() => (
+      <List testID="list" each={items(50)} itemHeight={40} overscan={0}>
+        {(item) => <Row item={item} />}
+      </List>
+    ));
+    await layout(400);
+    await scroll(5000);
+    expect(rows().at(-1)).toBe("item 49");
+    expect(rows()).toHaveLength(10);
+    await scroll(-80);
+    expect(rows()[0]).toBe("item 0");
+  });
+
+  it("takes ref={handle}, a variable, as Solid's components do", async () => {
+    let handle!: ListHandle;
+    await mount(() => (
+      <List testID="list" each={items(100)} estimatedItemHeight={20} ref={handle}>
+        {(item) => <Row item={item} />}
+      </List>
+    ));
+    await layout(100);
+    handle.scrollToOffset(40);
+    const tag = fabric.findByTestID(ROOT, "list").tag;
+    expect(fabric.commands.map(([t, name]) => [t, name])).toEqual([[tag, "scrollTo"]]);
+  });
+
   it("follows the target row when measuring moves it", async () => {
     let handle!: ListHandle;
     await mount(() => (
@@ -180,7 +207,8 @@ describe("List", () => {
     expect(reached).toBe(2);
     setList(["a", "b"]);
     await nextCommit();
-    expect(rows()).toEqual([]);
+    // Scrolled past the rows there are now: the rows at the end show, before native's scroll.
+    expect(rows()).toEqual(["a", "b"]);
     await scroll(0);
     expect(rows()).toEqual(["a", "b"]);
   });
@@ -549,5 +577,27 @@ describe("React Native's prop names", () => {
       </SectionList>
     ));
     expect(capture.stop().filter((e) => (e.code as string) === "SN_RN_PROP_NAME")[0]!.message).toContain("`sectionHeader={(section) => …}`");
+  });
+});
+
+describe("momentum events", () => {
+  // Android's scroll view sends them only when its sendMomentumEvents prop is on; RN's
+  // ScrollView turns it on when a handler is given.
+  it("are asked of native when a List or ScrollView has a handler, and not otherwise", async () => {
+    // In an object: createSignal(fn) would make a computed signal.
+    const [handler, setHandler] = createSignal<{ end?: () => void }>({ end: () => {} });
+    await mount(() => (
+      <View>
+        <List testID="list" each={items(3)} itemHeight={20} onMomentumScrollEnd={handler().end}>
+          {(item) => <Row item={item} />}
+        </List>
+        <ScrollView testID="plain" />
+      </View>
+    ));
+    expect(fabric.findByTestID(ROOT, "list").props.sendMomentumEvents).toBe(true);
+    expect(fabric.findByTestID(ROOT, "plain").props.sendMomentumEvents).toBe(false);
+    setHandler({});
+    await nextCommit();
+    expect(fabric.findByTestID(ROOT, "list").props.sendMomentumEvents).toBe(false);
   });
 });

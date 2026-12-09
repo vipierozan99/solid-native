@@ -29,7 +29,7 @@ function same(a: unknown, b: unknown): boolean {
  */
 export function svgNode(
   viewName: string,
-  props: { ref?: (node: HostNode) => void } & PressProps,
+  props: { ref?: HostNode | ((node: HostNode) => void) } & PressProps,
   build: () => Props,
   children?: () => unknown,
 ): JSX.Element {
@@ -55,6 +55,6 @@ export function svgNode(
   if (children) insert(node, children);
   // Read once, as a ref is: untracked, or a spread's props (a merge) warn about the read.
   const setRef = untrack(() => props.ref);
-  if (setRef) ref(() => setRef, node);
+  if (typeof setRef === "function") ref(() => setRef, node);
   return node as unknown as JSX.Element;
 }

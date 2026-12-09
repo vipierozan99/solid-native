@@ -101,7 +101,7 @@ export interface CommonProps extends FillProps, StrokeProps, TransformProps, Pre
   testID?: string;
   accessible?: boolean;
   accessibilityLabel?: string;
-  ref?: (node: HostNode) => void;
+  ref?: HostNode | ((node: HostNode) => void);
 }
 
 export interface SvgProps extends FillProps, StrokeProps, FontProps, PressProps {
@@ -122,7 +122,7 @@ export interface SvgProps extends FillProps, StrokeProps, FontProps, PressProps 
   accessible?: boolean;
   accessibilityLabel?: string;
   focusable?: boolean;
-  ref?: (node: HostNode) => void;
+  ref?: HostNode | ((node: HostNode) => void);
   children?: JSX.Element;
 }
 
@@ -220,7 +220,7 @@ export interface LinearGradientProps extends GradientProps {
   y1?: NumberProp;
   x2?: NumberProp;
   y2?: NumberProp;
-  ref?: (node: HostNode) => void;
+  ref?: HostNode | ((node: HostNode) => void);
 }
 
 export interface RadialGradientProps extends GradientProps {
@@ -231,7 +231,7 @@ export interface RadialGradientProps extends GradientProps {
   r?: NumberProp;
   rx?: NumberProp;
   ry?: NumberProp;
-  ref?: (node: HostNode) => void;
+  ref?: HostNode | ((node: HostNode) => void);
 }
 
 export interface TextProps extends CommonProps, FontProps {
@@ -254,7 +254,7 @@ export interface ViewBoxProps {
 
 export interface SymbolProps extends ViewBoxProps {
   id?: string;
-  ref?: (node: HostNode) => void;
+  ref?: HostNode | ((node: HostNode) => void);
   children?: JSX.Element;
 }
 
@@ -267,7 +267,7 @@ export interface PatternProps extends TransformProps, ViewBoxProps {
   patternUnits?: Units;
   patternContentUnits?: Units;
   patternTransform?: Transform;
-  ref?: (node: HostNode) => void;
+  ref?: HostNode | ((node: HostNode) => void);
   children?: JSX.Element;
 }
 
@@ -280,7 +280,7 @@ export interface MarkerProps extends ViewBoxProps {
   markerUnits?: "strokeWidth" | "userSpaceOnUse";
   /** `"auto"`, `"auto-start-reverse"`, or an angle. */
   orient?: "auto" | "auto-start-reverse" | NumberProp;
-  ref?: (node: HostNode) => void;
+  ref?: HostNode | ((node: HostNode) => void);
   children?: JSX.Element;
 }
 
@@ -326,7 +326,7 @@ export interface FilterProps {
   height?: NumberProp;
   filterUnits?: Units;
   primitiveUnits?: Units;
-  ref?: (node: HostNode) => void;
+  ref?: HostNode | ((node: HostNode) => void);
   children?: JSX.Element;
 }
 
@@ -337,7 +337,7 @@ export interface FilterPrimitiveProps {
   height?: NumberProp;
   /** The name later primitives read this one's output by (`in`). */
   result?: string;
-  ref?: (node: HostNode) => void;
+  ref?: HostNode | ((node: HostNode) => void);
 }
 
 /** `SourceGraphic`, `SourceAlpha`, or an earlier primitive's `result`. */

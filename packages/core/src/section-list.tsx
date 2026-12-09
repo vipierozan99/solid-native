@@ -1,4 +1,4 @@
-import { createMemo, Show, untrack, type Accessor } from "solid-js";
+import { createMemo, omit, Show, untrack, type Accessor } from "solid-js";
 import type { JSX } from "@vipierozan99/solid-native-renderer";
 import { checkRNPropNames, List, type ListHandle, type ListProps, type ViewToken } from "./list";
 
@@ -32,7 +32,8 @@ export interface SectionListProps<S extends Section<unknown>, T = S["data"][numb
   /** Section headers stick to the top until the next pushes them out. Default false, as RN's on Android. */
   stickySectionHeaders?: boolean;
   onViewableItemsChanged?: (info: { viewableItems: ViewToken<T>[]; changed: ViewToken<T>[] }) => void;
-  ref?: (handle: SectionListHandle) => void;
+  /** Gets the handle: a callback, or (`ref={handle}`) a variable, which Solid's compiler assigns. */
+  ref?: SectionListHandle | ((handle: SectionListHandle) => void);
 }
 
 export interface SectionListHandle extends ListHandle {
@@ -90,11 +91,13 @@ export function SectionList<S extends Section<unknown>>(props: SectionListProps<
       list?.scrollToIndex(start + header + Math.max(-header, itemIndex), animated);
     },
   };
-  props.ref?.(handle);
+  // Read once, untracked: `ref={handle}` is a getter the compiler made.
+  const ref = untrack(() => props.ref);
+  if (typeof ref === "function") ref(handle);
 
   const sticky = untrack(() => props.stickySectionHeaders === true && props.sectionHeader !== undefined);
-  const { sections: _sections, children: _children, sectionHeader: _h, sectionFooter: _f, key: _k, separator: _s, stickySectionHeaders: _st, onViewableItemsChanged: _v, ref: _r, ...rest } = props;
-  void [_sections, _children, _h, _f, _k, _s, _st, _v, _r];
+  // The rest go to the List; omit reads none of them (a destructure would read each once).
+  const rest = omit(props, "sections", "children", "sectionHeader", "sectionFooter", "key", "separator", "stickySectionHeaders", "onViewableItemsChanged", "ref");
 
   return (
     <List<Entry<T, S>>

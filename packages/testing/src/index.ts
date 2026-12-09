@@ -137,7 +137,18 @@ function toJSON(node: FakeNode): JSONNode {
     const value = inputText(node);
     if (value !== "") props.value = value;
   }
+  // Colors as the app writes them, not as native's ARGB integers: a snapshot's diff reads.
+  for (const key in props) if (COLOR_KEY.test(key) && typeof props[key] === "number") props[key] = hexColor(props[key] as number);
   return { type: node.viewName, props, children: node.children.map(toJSON) };
+}
+
+/** A processed color (ARGB, 32 bits) as `#rrggbb`, or `#rrggbbaa` when it isn't opaque. */
+function hexColor(argb: number): string {
+  const n = argb >>> 0;
+  const hex = (v: number) => v.toString(16).padStart(2, "0");
+  const alpha = n >>> 24;
+  const rgb = `#${hex((n >>> 16) & 255)}${hex((n >>> 8) & 255)}${hex(n & 255)}`;
+  return alpha === 255 ? rgb : `${rgb}${hex(alpha)}`;
 }
 
 // --- The rendered app -------------------------------------------------------------------------
@@ -249,7 +260,8 @@ let animated: { installTestUIThread(): TestUIThread } | null | undefined;
  * rendered. `screen` queries the result.
  */
 export function render(app: () => JSX.Element, options: RenderOptions = {}): RenderResult {
-  cleanup();
+  // What the test set natively before (the insets) stays: only the last render goes.
+  unmountRendered();
   const fabric = new FakeFabric().install();
   const gestures = new FakeGestureHandler(fabric).install();
   // Core's UI-thread layer, always; with @vipierozan99/solid-native-animated, when the app uses
@@ -378,19 +390,24 @@ export function _unexpectedDiagnostics(events: readonly DiagnosticEvent[]): Diag
 
 /** Unmounts what `render` rendered. The setup file calls it after each test. */
 export function cleanup(): void {
-  muteDevWarnings([]);
   safeArea.insets = { top: 0, right: 0, bottom: 0, left: 0 };
   safeArea.changed = false;
+  unmountRendered();
+  if (keyboardShown) {
+    keyboardShown = false;
+    stubs.DeviceEventEmitter.emit("keyboardDidHide", null);
+  }
+}
+
+/** Unmounts the last render and forgets what native held for its views. */
+function unmountRendered(): void {
+  muteDevWarnings([]);
   focusedInput = null;
   tabHosts.clear();
   inputTexts.clear();
   uiProps.clear();
   appliedSeen = 0;
   collectedSeen = 0;
-  if (keyboardShown) {
-    keyboardShown = false;
-    stubs.DeviceEventEmitter.emit("keyboardDidHide", null);
-  }
   textsSeen = 0;
   commandsSeen = 0;
   if (!rendered) return;
@@ -412,15 +429,27 @@ function settle(): void {
 export function act<T>(work: () => T): T {
   let result!: T;
   // Logic tested without a screen (a store) has nothing to commit: run and flush.
+  const settle = () => {
+    if (rendered) rendered.fabric.runTask(() => flush());
+    else flush();
+  };
   if (!rendered) {
     result = work();
     flush();
-    return result;
+  } else {
+    rendered.fabric.runTask(() => {
+      result = work();
+      flush();
+    });
   }
-  rendered.fabric.runTask(() => {
-    result = work();
-    flush();
-  });
+  // An async callback (await act(async () => …)): what it writes after an await is flushed and
+  // committed once it's done, as RN Testing Library's act.
+  if (result !== null && typeof result === "object" && typeof (result as { then?: unknown }).then === "function") {
+    return (result as unknown as Promise<unknown>).then((value) => {
+      settle();
+      return value;
+    }) as T;
+  }
   return result;
 }
 
@@ -428,9 +457,20 @@ export function act<T>(work: () => T): T {
 
 export type TextMatch = string | RegExp;
 
+/** RN Testing Library's default normalizer: trims, and collapses runs of whitespace. */
+function normalize(text: string): string {
+  return text.trim().replace(/\s+/g, " ");
+}
+
+/** The running query's text options (`exact`, `normalizer`): matching reads them. Outside a query (a matcher), text is compared as it is. */
+const AS_IS: TextMatchOptions = { normalizer: (text) => text };
+let matchOptions: TextMatchOptions = AS_IS;
+
 function matches(value: unknown, match: TextMatch): boolean {
   if (typeof value !== "string") return false;
-  return typeof match === "string" ? value === match : match.test(value);
+  const text = matchOptions.normalizer!(value);
+  if (typeof match !== "string") return match.test(text);
+  return matchOptions.exact === false ? text.toLowerCase().includes(match.toLowerCase()) : text === match;
 }
 
 type Finder = (nodes: FakeNode[]) => FakeNode[];
@@ -440,16 +480,27 @@ const byPlaceholder = (text: TextMatch): Finder => (nodes) => nodes.filter((n) =
 const byLabel = (text: TextMatch): Finder => (nodes) => nodes.filter((n) => matches(n.props.accessibilityLabel ?? n.props["aria-label"], text));
 const byHint = (text: TextMatch): Finder => (nodes) => nodes.filter((n) => matches(n.props.accessibilityHint, text));
 const byDisplayValue = (value: TextMatch): Finder => (nodes) => nodes.filter((n) => n.viewName === "AndroidTextInput" && matches(inputText(n), value));
-/** Text views whose whole text matches, outermost only (a nested Text is part of its parent's). */
+/**
+ * Text views whose whole text matches, outermost only (a nested Text is part of its parent's).
+ * Not a TextInput's text, as RN Testing Library's: `getByDisplayValue` finds that.
+ */
 const byText = (text: TextMatch): Finder => (nodes) => {
-  const found = nodes.filter((n) => (n.viewName === "RCTText" || n.viewName === "RCTVirtualText" || n.viewName === "AndroidTextInput") && matches(textOf(n), text));
+  const found = nodes.filter((n) => (n.viewName === "RCTText" || n.viewName === "RCTVirtualText") && matches(textOf(n), text));
   const inside = new Set<number>();
   for (const n of found) walk(n.children, (child) => void inside.add(child.tag));
   return found.filter((n) => !inside.has(n.tag));
 };
 
+/** How a string matches, as RN Testing Library's. */
+export interface TextMatchOptions {
+  /** False: a case-insensitive substring matches. Default true: the whole text, exactly. */
+  exact?: boolean;
+  /** What the text is compared as. Default: trimmed, whitespace collapsed. */
+  normalizer?: (text: string) => string;
+}
+
 /** What every query takes. */
-export interface QueryOptions {
+export interface QueryOptions extends TextMatchOptions {
   /**
    * Also match views hidden by themselves or an ancestor (`display: "none"`, `aria-hidden`,
    * `accessibilityElementsHidden`, `importantForAccessibility: "no-hide-descendants"`): a
@@ -496,7 +547,20 @@ function hiddenTags(): Set<number> {
       hidden.add(node.tag);
     }
   });
+  // An open Modal is a window over the app's: TalkBack reads only it, the last one shown.
+  const inside = topModal();
+  if (inside) walk(current().fabric.root(ROOT), (node) => void (inside.has(node.tag) || hidden.add(node.tag)));
   return hidden;
+}
+
+/** The views in the Modal shown last (it and what's in it), or null with none open. */
+function topModal(): Set<number> | null {
+  let top: FakeNode | undefined;
+  walk(current().fabric.root(ROOT), (node) => void (node.viewName === "RCTModalHostView" && (top = node)));
+  if (!top) return null;
+  const inside = new Set([top.tag]);
+  walk(top.children, (node) => void inside.add(node.tag));
+  return inside;
 }
 
 /** Screens see-through modals leave visible under them. */
@@ -596,43 +660,43 @@ export interface Queries {
   getAllByTestId(id: TextMatch, options?: QueryOptions): TestElement[];
   queryByTestId(id: TextMatch, options?: QueryOptions): TestElement | null;
   queryAllByTestId(id: TextMatch, options?: QueryOptions): TestElement[];
-  findByTestId(id: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
-  findAllByTestId(id: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  findByTestId(id: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement>;
+  findAllByTestId(id: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement[]>;
   /** Texts (and inputs) whose whole text matches, nested texts included. */
   getByText(text: TextMatch, options?: QueryOptions): TestElement;
   getAllByText(text: TextMatch, options?: QueryOptions): TestElement[];
   queryByText(text: TextMatch, options?: QueryOptions): TestElement | null;
   queryAllByText(text: TextMatch, options?: QueryOptions): TestElement[];
-  findByText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
-  findAllByText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  findByText(text: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement>;
+  findAllByText(text: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement[]>;
   /** Inputs by `placeholder`. */
   getByPlaceholderText(text: TextMatch, options?: QueryOptions): TestElement;
   getAllByPlaceholderText(text: TextMatch, options?: QueryOptions): TestElement[];
   queryByPlaceholderText(text: TextMatch, options?: QueryOptions): TestElement | null;
   queryAllByPlaceholderText(text: TextMatch, options?: QueryOptions): TestElement[];
-  findByPlaceholderText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
-  findAllByPlaceholderText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  findByPlaceholderText(text: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement>;
+  findAllByPlaceholderText(text: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement[]>;
   /** Inputs by the text in them (typed, or written by the app). */
   getByDisplayValue(value: TextMatch, options?: QueryOptions): TestElement;
   getAllByDisplayValue(value: TextMatch, options?: QueryOptions): TestElement[];
   queryByDisplayValue(value: TextMatch, options?: QueryOptions): TestElement | null;
   queryAllByDisplayValue(value: TextMatch, options?: QueryOptions): TestElement[];
-  findByDisplayValue(value: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
-  findAllByDisplayValue(value: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  findByDisplayValue(value: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement>;
+  findAllByDisplayValue(value: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement[]>;
   /** By `accessibilityLabel` (or `aria-label`). */
   getByLabelText(text: TextMatch, options?: QueryOptions): TestElement;
   getAllByLabelText(text: TextMatch, options?: QueryOptions): TestElement[];
   queryByLabelText(text: TextMatch, options?: QueryOptions): TestElement | null;
   queryAllByLabelText(text: TextMatch, options?: QueryOptions): TestElement[];
-  findByLabelText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
-  findAllByLabelText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  findByLabelText(text: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement>;
+  findAllByLabelText(text: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement[]>;
   /** By `accessibilityHint`. */
   getByHintText(text: TextMatch, options?: QueryOptions): TestElement;
   getAllByHintText(text: TextMatch, options?: QueryOptions): TestElement[];
   queryByHintText(text: TextMatch, options?: QueryOptions): TestElement | null;
   queryAllByHintText(text: TextMatch, options?: QueryOptions): TestElement[];
-  findByHintText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
-  findAllByHintText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  findByHintText(text: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement>;
+  findAllByHintText(text: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement[]>;
   /** By role (`role` or `accessibilityRole`), among the views a screen reader reads: `accessible`
    * ones (a Pressable, a Button), texts, inputs and switches. `name` matches the label, else the
    * text inside: `getByRole("button", { name: "Save" })`. */
@@ -640,8 +704,8 @@ export interface Queries {
   getAllByRole(role: TextMatch, options?: RoleOptions): TestElement[];
   queryByRole(role: TextMatch, options?: RoleOptions): TestElement | null;
   queryAllByRole(role: TextMatch, options?: RoleOptions): TestElement[];
-  findByRole(role: TextMatch, options?: RoleOptions & WaitForOptions): Promise<TestElement>;
-  findAllByRole(role: TextMatch, options?: RoleOptions & WaitForOptions): Promise<TestElement[]>;
+  findByRole(role: TextMatch, options?: RoleOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement>;
+  findAllByRole(role: TextMatch, options?: RoleOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement[]>;
 }
 
 function bind(nodes: () => FakeNode[]): Queries {
@@ -651,7 +715,13 @@ function bind(nodes: () => FakeNode[]): Queries {
       const hidden = hiddenTags();
       candidates = candidates.filter((n) => !hidden.has(n.tag));
     }
-    return find(candidates).map((n) => new TestElement(n.tag));
+    const outer = matchOptions;
+    matchOptions = { exact: options?.exact, normalizer: options?.normalizer ?? normalize };
+    try {
+      return find(candidates).map((n) => new TestElement(n.tag));
+    } finally {
+      matchOptions = outer;
+    }
   };
   const query = (kind: string, find: Finder, match: TextMatch, options?: RoleOptions) => {
     const found = all(find, options);
@@ -660,19 +730,25 @@ function bind(nodes: () => FakeNode[]): Queries {
   };
   const get = (kind: string, find: Finder, match: TextMatch, options?: RoleOptions) => {
     const found = query(kind, find, match, options);
-    if (!found) throw new Error(`No view found by ${describeQuery(kind, match, options)}.${hiddenNote(find, options)}${nativeTextNote(kind, match)}\n\n${formatTree(rootJSON())}`);
+    if (!found) throw new Error(`No view found by ${describeQuery(kind, match, options)}.${hiddenNote(find, options)}${nativeTextNote(kind, match)}${roleNote(kind, match, options)}\n\n${formatTree(rootJSON())}`);
     return found;
   };
   const getAll = (kind: string, find: Finder, match: TextMatch, options?: RoleOptions) => {
     const found = all(find, options);
-    if (found.length === 0) throw new Error(`No view found by ${describeQuery(kind, match, options)}.${hiddenNote(find, options)}${nativeTextNote(kind, match)}`);
+    if (found.length === 0) throw new Error(`No view found by ${describeQuery(kind, match, options)}.${hiddenNote(find, options)}${nativeTextNote(kind, match)}${roleNote(kind, match, options)}`);
     return found;
   };
   /** When a query found nothing visible: how many hidden views it would have matched. */
+  // A role query by name that found nothing, where that text is on the screen: what it lacks is
+  // the role (a Pressable has none unless given one), which screen readers need too.
+  const roleNote = (kind: string, match: TextMatch, options?: RoleOptions) => {
+    if (kind !== "role" || options?.name === undefined || all(byText(options.name)).length === 0) return "";
+    return ` Text matching ${typeof options.name === "string" ? JSON.stringify(options.name) : String(options.name)} is on the screen, in no view with role ${JSON.stringify(match)}: give its Pressable role="${String(match)}" (screen readers announce it by its role too).`;
+  };
   const hiddenNote = (find: Finder, options?: QueryOptions) => {
     if (options?.includeHiddenElements) return "";
     const hidden = all(find, { includeHiddenElements: true }).length;
-    return hidden ? ` ${hidden} hidden view${hidden > 1 ? "s" : ""} match (display: "none" or the like); pass { includeHiddenElements: true } to include them.` : "";
+    return hidden ? ` ${hidden} hidden view${hidden > 1 ? "s" : ""} match (display: "none", behind an open Modal, or the like); pass { includeHiddenElements: true } to include them.` : "";
   };
   const kinds = {
     TestId: ["testID", (m) => byTestId(m)],
@@ -689,10 +765,11 @@ function bind(nodes: () => FakeNode[]): Queries {
     queries[`getAllBy${name}`] = (m: TextMatch, options?: RoleOptions) => getAll(label, finder(m, options), m, options);
     queries[`queryBy${name}`] = (m: TextMatch, options?: RoleOptions) => query(label, finder(m, options), m, options);
     queries[`queryAllBy${name}`] = (m: TextMatch, options?: RoleOptions) => all(finder(m, options), options);
-    queries[`findBy${name}`] = (m: TextMatch, { timeout, interval, ...options }: RoleOptions & WaitForOptions = {}) =>
-      waitFor(() => get(label, finder(m, options), m, options), { timeout, interval });
-    queries[`findAllBy${name}`] = (m: TextMatch, { timeout, interval, ...options }: RoleOptions & WaitForOptions = {}) =>
-      waitFor(() => getAll(label, finder(m, options), m, options), { timeout, interval });
+    // The wait's options in the second argument, or in a third as RN Testing Library's.
+    queries[`findBy${name}`] = (m: TextMatch, { timeout, interval, ...options }: RoleOptions & WaitForOptions = {}, wait: WaitForOptions = {}) =>
+      waitFor(() => get(label, finder(m, options), m, options), { timeout: wait.timeout ?? timeout, interval: wait.interval ?? interval });
+    queries[`findAllBy${name}`] = (m: TextMatch, { timeout, interval, ...options }: RoleOptions & WaitForOptions = {}, wait: WaitForOptions = {}) =>
+      waitFor(() => getAll(label, finder(m, options), m, options), { timeout: wait.timeout ?? timeout, interval: wait.interval ?? interval });
   }
   return queries as unknown as Queries;
 }
@@ -783,8 +860,13 @@ function nativeTextNote(kind: string, match: unknown): string {
   return "";
 }
 
-/** Whether a touch can reach the view `tag`: no `pointerEvents: "none"` on it or around it, no `"box-only"` around it. */
+/**
+ * Whether a touch can reach the view `tag`: no `pointerEvents: "none"` on it or around it, no
+ * `"box-only"` around it, and not behind an open Modal (its window takes the touches).
+ */
 function touchable(tag: number): boolean {
+  const modal = topModal();
+  if (modal && !modal.has(tag)) return false;
   for (let node = current().find(tag), self = true; node; node = current().parentOf(node.tag), self = false) {
     const mode = node.props.pointerEvents; // the prop and `style.pointerEvents` both arrive as this
     if (mode === "none" || (!self && mode === "box-only")) return false;
@@ -876,6 +958,8 @@ function step(handler: number, state: State): void {
 }
 
 let eventCount = 0;
+/** RN's Pressability: a press out waits until the press has lasted this long. */
+const MIN_PRESS_DURATION = 130;
 
 /**
  * Sends `element` a native event: `fireEvent(input, "submitEditing", { text })` sends
@@ -889,6 +973,8 @@ export const fireEvent = Object.assign(
     // text): the helper does it as the device would, where a bare event would do nothing.
     if (name === "press") return fireEvent.press(element);
     if (name === "longPress") return fireEvent.longPress(element);
+    if (name === "pressIn") return fireEvent.pressIn(element);
+    if (name === "pressOut") return fireEvent.pressOut(element);
     if (name === "changeText" && typeof payload === "string") return fireEvent.changeText(element, payload);
     if (name === "valueChange" && element.type === "AndroidSwitch") {
       if (payload !== (element.props.on === true)) fireEvent.press(element);
@@ -967,6 +1053,42 @@ export const fireEvent = Object.assign(
         }
       });
     },
+    /**
+     * A finger down on the element and held there: `onPressIn`, and a Pressable's `pressed`
+     * state, until `pressOut`.
+     */
+    pressIn(element: TestElement): void {
+      const { fabric } = current();
+      const [viewTag, handler] = pressable(element);
+      if (!touchable(viewTag!)) return;
+      fabric.runTask(() => {
+        try {
+          step(handler!, State.BEGAN);
+        } finally {
+          flush();
+        }
+      });
+    },
+    /**
+     * After `pressIn`, the finger leaving without a press (it slid off, a scroll took the touch):
+     * `onPressOut`, and no `onPress`. It comes once the press has lasted RN's minimum (130 ms),
+     * as on device, which this waits for.
+     */
+    async pressOut(element: TestElement): Promise<void> {
+      const { fabric } = current();
+      const [, handler] = pressable(element);
+      fabric.runTask(() => {
+        try {
+          step(handler!, State.CANCELLED);
+        } finally {
+          flush();
+        }
+      });
+      const clock = fakeClock();
+      if (clock) await clock.advanceTimersByTimeAsync(MIN_PRESS_DURATION);
+      else await new Promise((resolve) => setTimeout(resolve, MIN_PRESS_DURATION));
+      flush();
+    },
     /** A long press: down, held past `delayLongPress`, then up. Needs fake timers to wait. */
     async longPress(element: TestElement, ms = 600): Promise<void> {
       const { fabric } = current();
@@ -1010,9 +1132,10 @@ export const fireEvent = Object.assign(
      * Typing `text` key by key, at the end of what's in the input, as RN Testing Library's
      * `userEvent.type`: focus, then for each key `onKeyPress` and a change, each one going
      * through the input's controller (a mask formats as the user types), then `onEndEditing`
-     * and blur unless `skipBlur`. `"\b"` is Backspace.
+     * and blur unless `skipBlur`. `"\b"` is Backspace. `submitEditing` presses the submit key
+     * after the text (`onSubmitEditing`), before the blur.
      */
-    type(element: TestElement, text: string, options: { skipBlur?: boolean } = {}): void {
+    type(element: TestElement, text: string, options: TypeOptions = {}): void {
       if (element.props.editable === false) return;
       dispatch(element, "topFocus", { text: element.text });
       for (const key of text) {
@@ -1036,6 +1159,7 @@ export const fireEvent = Object.assign(
         }
         fireEvent.changeText(element, key === "\b" ? now.slice(0, -1) : now + key);
       }
+      if (options.submitEditing) dispatch(element, "topSubmitEditing", { text: element.text });
       if (options.skipBlur) return;
       dispatch(element, "topEndEditing", { text: element.text });
       dispatch(element, "topBlur", { text: element.text });
@@ -1091,11 +1215,19 @@ export function renderHook<T>(primitive: () => T, options: Pick<RenderOptions, "
 const safeArea = { insets: { top: 0, right: 0, bottom: 0, left: 0 }, changed: false };
 const safeAreaMetrics = () => ({ insets: { ...safeArea.insets }, frame: { x: 0, y: 0, ...stubs.Dimensions.get("window") } });
 
+/** How `type` types, as RN Testing Library's `userEvent.type`. */
+export interface TypeOptions {
+  /** Keep focus after typing: no `onEndEditing`, no blur. */
+  skipBlur?: boolean;
+  /** Press the submit key after typing (`onSubmitEditing`), before the blur. */
+  submitEditing?: boolean;
+}
+
 /** What RN Testing Library's `userEvent` methods do, here. */
 export interface UserEvent {
   press(element: TestElement): Promise<void>;
   longPress(element: TestElement, options?: { duration?: number }): Promise<void>;
-  type(element: TestElement, text: string, options?: { skipBlur?: boolean }): Promise<void>;
+  type(element: TestElement, text: string, options?: TypeOptions): Promise<void>;
   clear(element: TestElement): Promise<void>;
   /** Pastes `text` at the end of the input: one change, as a paste is. */
   paste(element: TestElement, text: string): Promise<void>;

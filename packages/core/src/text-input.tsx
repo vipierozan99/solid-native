@@ -148,8 +148,11 @@ export interface TextInputProps extends Omit<ViewProps, "ref"> {
    * between `minHeight` and `maxHeight`); this is for following it from JS.
    */
   onContentSizeChange?: (event: TextInputContentSizeChangeEvent) => void;
-  /** Gets the handle; several can (a form library's and the app's). */
-  ref?: TextInputRef | TextInputRef[];
+  /**
+   * Gets the handle: a callback, or (`ref={input}`) a variable, which Solid's compiler assigns.
+   * Several can (a form library's and the app's).
+   */
+  ref?: TextInputHandle | TextInputRef | TextInputRef[];
 }
 
 const OWN = new Set(["children", "ref", "value", "defaultValue", "onChangeText", "onChange", "onChangeUI", "onSelectionChange", "onFocus", "onBlur"]);
@@ -394,7 +397,8 @@ export function TextInput(props: TextInputProps): JSX.Element {
   onCleanup(() => void ui.runAsync(disposeOnUI, [node.tag]));
   const ref = untrack(() => props.ref);
   const refs = Array.isArray(ref) ? ref : ref ? [ref] : [];
-  for (const ref of refs) ref(handle);
+  // A variable is made a callback by the compiler; anything else isn't one to call.
+  for (const ref of refs) if (typeof ref === "function") ref(handle);
   return node;
 }
 

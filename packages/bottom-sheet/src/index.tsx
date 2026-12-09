@@ -50,7 +50,8 @@ export interface BottomSheetProps {
   handleIndicatorStyle?: Style;
   /** The spring it moves with. */
   animationConfig?: SpringConfig;
-  ref?: (handle: BottomSheetHandle) => void;
+  /** Gets the handle: a callback, or (`ref={sheet}`) a variable. */
+  ref?: BottomSheetHandle | ((handle: BottomSheetHandle) => void);
   testID?: string;
   children?: JSX.Element;
 }
@@ -180,7 +181,9 @@ export function BottomSheet(props: BottomSheetProps): JSX.Element {
     position: y,
     animatedIndex,
   };
-  props.ref?.(handle);
+  // Read once, untracked: `ref={handle}` is a getter the compiler made.
+  const ref = untrack(() => props.ref);
+  if (typeof ref === "function") ref(handle);
 
   let last = initial;
   createEffect(

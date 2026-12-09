@@ -39,6 +39,25 @@ const [refreshing, setRefreshing] = createSignal(false);
 <ScrollView refreshControl={<RefreshControl refreshing={refreshing()} onRefresh={load} />}>
 ```
 
+## Props read once
+
+Most props follow their signals: `style={{ opacity: visible() ? 1 : 0 }}` updates the view. A
+few are read once, when the component is made, because they decide what's created (another
+native view, a list's layout) or start something that runs on its own:
+
+| Component | Read once | Why |
+|---|---|---|
+| `ScrollView` | `horizontal`, `refreshControl`, `gesture` | `horizontal` is another native view on Android; the refresh control wraps the scroll view. |
+| `List` | `horizontal`, `numColumns`, `inverted`, whether `itemType` and `stickyHeaderIndices` are given, whether `onViewableItemsChanged` is | They make the list's layout. |
+| `SectionList` | `stickySectionHeaders`, whether `sectionHeader` is given | As `List`'s. |
+| `TextInput` | `defaultValue`, `multiline`, `onChangeUI`, `autoFocus` | Native owns the text (`setText` changes it); the controller is installed on the UI thread. |
+| `Pressable` | its function child (called once, with a reactive state) | Read `state.pressed` where it's shown (`SN_PRESSED_READ_ONCE`). |
+| `BottomSheet` | `index` (the one it starts at), `enablePanDownToClose` | `snapToIndex` moves it after. |
+| `Stack`, `Tabs`, `Drawer` | `screens`, `initial`; `Drawer`'s `drawerType`, `drawerPosition`, `overlayOpacity` | docs/navigation.md. |
+
+To change one, make the component again: `<Show when={horizontal()} keyed>{(h) => <ScrollView
+horizontal={h}>…</ScrollView>}</Show>`. A `ref` is read once too, as in any Solid component.
+
 ## Differences from RN
 
 Touch is different throughout: `Pressable`, `ScrollView`, `Switch`, `<Text onPress>` and

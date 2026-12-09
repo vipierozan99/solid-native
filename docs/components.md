@@ -16,7 +16,7 @@ and the rest of TextInput's, `GestureResponderEvent` (touches, presses), all fro
 | `ActivityIndicator` | `AndroidProgressBar` / `ActivityIndicatorView` | `size`: `small` (20), `large` (36) or a number. |
 | `Image` | `RCTImageView` | `source` as in RN (`require`, `{ uri, headers }`, several sizes), or `src`. |
 | `StatusBar` | `StatusBarManager` module | Renders nothing; a stack of mounted bars, last one wins. |
-| `Modal` | `RCTModalHostView` | Content in a window of its own, with its own gesture root; Back calls `onRequestClose`. |
+| `Modal` | `RCTModalHostView` | Content in a window of its own, with its own gesture root; Back calls `onRequestClose`. Only that: Back goes to the modal's window, not to `BackHandler`, so a `Stack` inside doesn't pop by itself (as in RN). Pop it there: `onRequestClose={() => (nav.canGoBack() ? nav.pop() : close())}`, or use a stack screen with `presentation: "modal"` (navigation.md). |
 | `SafeAreaView` | `RNCSafeAreaView` (react-native-safe-area-context) | Pads (or with `mode="margin"`, margins) by the system bars and cutouts it overlaps, natively; `edges` picks which. Needs no provider. |
 | `SafeAreaProvider` | `RNCSafeAreaProvider` (react-native-safe-area-context) | Reports its insets: `safeAreaInsets()` and `safeAreaFrame()` read the nearest one as signals (docs/styling.md, "Safe areas"). |
 | `KeyboardAvoidingView` | `RCTView` | `padding`, `height` or `position` by what the keyboard covers. Below @vipierozan99/solid-native-animated's `KeyboardProvider`, it moves with the keyboard frame by frame (docs/animated.md, "Keyboard"). |

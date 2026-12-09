@@ -4,7 +4,7 @@ import resolveAssetSource from "react-native/Libraries/Image/resolveAssetSource"
 import processColor from "react-native/Libraries/StyleSheet/processColor";
 import { nativeComponent, type Style } from "@vipierozan99/solid-native-core";
 import { devWarn, addIdleCheck, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
-import { TabReselectContext } from "./contexts";
+import { FocusContext, navigatorContext, screensOf, TabReselectContext } from "./contexts";
 import { LinkContext, matchPath, useLinks, type Link, type LinkingConfig } from "./linking";
 import { Freeze } from "./freeze";
 import { createSlot, restorable, routeState, StateSlotContext, useStateSlot, type NavigationState, type StateSlot } from "./state";
@@ -106,9 +106,7 @@ const TabsContext = createContext<{ nav: TabsNavigation; tab?: string } | null>(
 
 /** The enclosing tabs' navigation, from inside a tab (or anything it renders). */
 export function useTabs<R extends TabRoutes = TabRoutes>(): TabsNavigation<R> {
-  const context = useContext(TabsContext);
-  if (!context) throw new Error("useTabs must be called inside a <Tabs> tab.");
-  return context.nav as unknown as TabsNavigation<R>;
+  return navigatorContext(TabsContext, "useTabs", "a <Tabs> tab").nav as unknown as TabsNavigation<R>;
 }
 
 
@@ -133,7 +131,7 @@ interface TabSelectedEvent {
 
 export function Tabs<R extends TabRoutes>(props: TabsProps<R>): JSX.Element {
   // Read once, at creation: untracked, so reactive props (a spread's) don't warn about it.
-  const definitions = untrack(() => props.screens) as Record<string, TabDefinition>;
+  const definitions = screensOf<TabDefinition>("Tabs", props);
   const names = Object.keys(definitions);
   if (names.length === 0) throw new Error("<Tabs>: `screens` needs a tab.");
   const first = untrack(() => props.initial) ?? names[0]!;
@@ -199,11 +197,13 @@ export function Tabs<R extends TabRoutes>(props: TabsProps<R>): JSX.Element {
     show(e.selectedScreenKey);
   };
 
+  const outerFocus = useContext(FocusContext);
+  const focused = (tab: Tab) => outerFocus() && selected() === tab.name;
   const navFor = (tab?: Tab): TabsNavigation => ({
     selected: () => selected(),
     select,
     setOptions: (options) => (tab ?? byName.get(untrack(selected))!).setOptions(options),
-    isFocused: () => !tab || selected() === tab.name,
+    isFocused: () => (tab ? focused(tab) : outerFocus()),
   });
 
   // Deep links: select the linked tab; the rest of the path goes to the navigators inside it.
@@ -219,10 +219,11 @@ export function Tabs<R extends TabRoutes>(props: TabsProps<R>): JSX.Element {
     select(match.name);
   });
 
-  if (props.handleBack !== false) {
+  {
     // Registered before the stacks inside the tabs (they mount after), so they get Back first.
+    // handleBack is read at each press, so it can change.
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (untrack(selected) === first) return false;
+      if (props.handleBack === false || untrack(selected) === first) return false;
       select(first);
       return true;
     });
@@ -262,6 +263,7 @@ export function Tabs<R extends TabRoutes>(props: TabsProps<R>): JSX.Element {
                       onCleanup(() => tab.reselected.delete(listener));
                     }}
                   >
+                    <FocusContext value={() => focused(tab)}>
                     <LinkContext value={tab.link}>
                       <StateSlotContext value={tab.child.slot}>
                         {untrack(() => options().freezeOnBlur) ? (
@@ -273,6 +275,7 @@ export function Tabs<R extends TabRoutes>(props: TabsProps<R>): JSX.Element {
                         )}
                       </StateSlotContext>
                     </LinkContext>
+                    </FocusContext>
                   </TabReselectContext>
                 </TabsContext>
               </Show>

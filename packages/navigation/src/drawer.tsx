@@ -35,6 +35,7 @@ import {
   type Link,
   type LinkingConfig,
 } from "./linking";
+import { FocusContext, navigatorContext, screensOf } from "./contexts";
 import { Freeze } from "./freeze";
 import { createSlot, restorable, routeState, StateSlotContext, useStateSlot, type NavigationState, type StateSlot } from "./state";
 
@@ -153,9 +154,7 @@ const DrawerContext = createContext<{
 export function useDrawer<
   R extends DrawerRoutes = DrawerRoutes,
 >(): DrawerNavigation<R> {
-  const context = useContext(DrawerContext);
-  if (!context) throw new Error("useDrawer must be called inside a <Drawer>.");
-  return context.nav as unknown as DrawerNavigation<R>;
+  return navigatorContext(DrawerContext, "useDrawer", "a <Drawer>").nav as unknown as DrawerNavigation<R>;
 }
 
 interface DrawerScreen {
@@ -181,10 +180,7 @@ export function Drawer<R extends DrawerRoutes>(
   props: DrawerProps<R>,
 ): JSX.Element {
   // Read once, at creation: untracked, so reactive props (a spread's) don't warn about it.
-  const definitions = untrack(() => props.screens) as Record<
-    string,
-    DrawerScreenDefinition<any>
-  >;
+  const definitions = screensOf<DrawerScreenDefinition<any>>("Drawer", props);
   const names = Object.keys(definitions);
   if (names.length === 0)
     throw new Error("<Drawer>: `screens` needs a screen.");
@@ -321,6 +317,8 @@ export function Drawer<R extends DrawerRoutes>(
     setSelected(name);
     if (!untrack(visited).has(name)) setVisited((v) => new Set([...v, name]));
   };
+  const outerFocus = useContext(FocusContext);
+  const focused = (screen: DrawerScreen) => outerFocus() && selected() === screen.name;
   const navFor = (screen?: DrawerScreen): DrawerNavigation => ({
     open: () => setOpen(true),
     close: () => setOpen(false),
@@ -338,7 +336,7 @@ export function Drawer<R extends DrawerRoutes>(
       target.setParams({ ...(untrack(target.params) as object), ...params });
     },
     params: () => (screen ?? byName.get(selected())!).params(),
-    isFocused: () => !screen || selected() === screen.name,
+    isFocused: () => (screen ? focused(screen) : outerFocus()),
   });
   const nav = navFor();
 
@@ -356,11 +354,12 @@ export function Drawer<R extends DrawerRoutes>(
     show(match.name, match.params);
   });
 
-  if (props.handleBack !== false && !permanent) {
+  if (!permanent) {
+    // handleBack is read at each press, so it can change.
     const subscription = BackHandler.addEventListener(
       "hardwareBackPress",
       () => {
-        if (!isOpen()) return false;
+        if (props.handleBack === false || !isOpen()) return false;
         setOpen(false);
         return true;
       },
@@ -397,9 +396,14 @@ export function Drawer<R extends DrawerRoutes>(
       )}
     </DrawerContext>
   );
+  // As React Navigation's: a screen reader skips the closed drawer, and the screens behind the
+  // open one (a modal panel). Not a permanent drawer, which is always both.
+  const hidden = (when: boolean) => (!permanent && when ? "no-hide-descendants" : "auto");
   const drawer = (
     <View
       testID={props.testID && `${props.testID}-drawer`}
+      importantForAccessibility={hidden(!isOpen())}
+      accessibilityElementsHidden={!permanent && !isOpen()}
       style={[
         { width: width(), backgroundColor: "white" },
         permanent
@@ -420,6 +424,8 @@ export function Drawer<R extends DrawerRoutes>(
   );
   const pages = (
     <View
+      importantForAccessibility={hidden(isOpen())}
+      accessibilityElementsHidden={!permanent && isOpen()}
       style={[
         { flex: 1 },
         permanent ? null : { transform: [{ translateX: screensX }] },
@@ -443,6 +449,7 @@ export function Drawer<R extends DrawerRoutes>(
                 <DrawerContext
                   value={{ nav: navFor(screen), screen: screen.name }}
                 >
+                  <FocusContext value={() => focused(screen)}>
                   <LinkContext value={screen.link}>
                     <StateSlotContext value={screen.child.slot}>
                       {untrack(() => screen.options().freezeOnBlur) ? (
@@ -454,6 +461,7 @@ export function Drawer<R extends DrawerRoutes>(
                       )}
                     </StateSlotContext>
                   </LinkContext>
+                  </FocusContext>
                 </DrawerContext>
               </Show>
             </View>

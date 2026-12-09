@@ -2,7 +2,7 @@ import { createContext, createMemo, createRenderEffect, createSignal, For, onCle
 import BackHandler from "react-native/Libraries/Utilities/BackHandler";
 import { nativeComponent, SharedTransitionScopeContext, type SharedTransitionGroup, type Style } from "@vipierozan99/solid-native-core";
 import { devWarn, addIdleCheck, type HostNode, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
-import { TabReselectContext } from "./contexts";
+import { FocusContext, navigatorContext, screensOf, TabReselectContext } from "./contexts";
 import { LinkContext, matchPath, useLinks, type Link, type LinkingConfig } from "./linking";
 import { Freeze } from "./freeze";
 import { createSlot, restorable, routeState, StateSlotContext, useStateSlot, type NavigationState, type StateSlot } from "./state";
@@ -152,11 +152,27 @@ export type RouteArgs<R extends Routes, K extends keyof R> = undefined extends R
 
 export interface Navigation<R extends Routes = Routes> {
   push<K extends keyof R & string>(...args: RouteArgs<R, K>): void;
+  /**
+   * Goes back to the screen with this name and params if it's in the stack, else pushes it (as
+   * a deep link does, and React Navigation's `navigate` did before 7).
+   */
+  navigate<K extends keyof R & string>(...args: RouteArgs<R, K>): void;
+  /**
+   * Back, as the header's arrow: pops this stack's top screen, or when it's this stack's first,
+   * goes back in the stack around it (a stack in a screen of another). Nothing to go back to:
+   * nothing happens.
+   */
+  goBack(): void;
   /** Pops `count` screens (default 1), never the first. */
   pop(count?: number): void;
   popToTop(): void;
   /** Replaces this stack's top screen. */
   replace<K extends keyof R & string>(...args: RouteArgs<R, K>): void;
+  /**
+   * Merges into the params of the screen it was read in (the top one outside a screen). Its
+   * `props.params` and `options(params)` follow.
+   */
+  setParams(params: Partial<NonNullable<R[keyof R]>> & object): void;
   /** Merges into the options of the screen it was read in (the top one outside a screen). */
   setOptions(options: ScreenOptions): void;
   canGoBack(): boolean;
@@ -169,7 +185,9 @@ export interface Navigation<R extends Routes = Routes> {
 interface Entry {
   key: string;
   name: string;
-  params: unknown;
+  /** Reactive: `setParams` changes them. */
+  readonly params: unknown;
+  setParams: (params: object) => void;
   options: Accessor<ScreenOptions>;
   setOptions: (options: ScreenOptions) => void;
   /** What's left of a link that led here, for the navigators inside the screen. */
@@ -186,18 +204,17 @@ const NavigationContext = createContext<{ nav: Navigation; entry?: Entry } | nul
 
 /** The enclosing stack's navigation, from inside a screen (or anything a screen renders). */
 export function useNavigation<R extends Routes = Routes>(): Navigation<R> {
-  const context = useContext(NavigationContext);
-  if (!context) throw new Error("useNavigation must be called inside a <Stack> screen.");
-  return context.nav as unknown as Navigation<R>;
+  return navigatorContext(NavigationContext, "useNavigation", "a <Stack> screen").nav as unknown as Navigation<R>;
 }
 
 export interface StackProps<R extends Routes> {
   screens: { [K in keyof R]: ScreenDefinition<R[K]> };
   /**
    * The first screen: its name, or its name and params. Or several, bottom first, for a stack
-   * that opens deep (a link to a detail, with its list under it for Back).
+   * that opens deep (a link to a detail, with its list under it for Back). Default: the first
+   * screen in `screens`, as for `Tabs` and `Drawer`.
    */
-  initial: InitialRoute<R> | InitialRoute<R>[];
+  initial?: InitialRoute<R> | InitialRoute<R>[];
   /** Every screen's defaults; a screen's own options override them. */
   screenOptions?: ScreenOptions;
   style?: Style;
@@ -220,19 +237,25 @@ const TRANSPARENT = new Set<string>(["transparentModal", "containedTransparentMo
 
 export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
   // Read once, at creation: untracked, so reactive props (a spread's) don't warn about it.
-  const screens = untrack(() => props.screens) as Record<string, ScreenDefinition<unknown>>;
+  const screens = screensOf<ScreenDefinition<unknown>>("Stack", props);
+  // The stack this one is in a screen of, for goBack from this one's first screen.
+  const parent = useContext(NavigationContext);
   const entry = (name: string, params: unknown, saved?: NavigationState): Entry => {
     const definition = screens[name];
-    if (!definition) throw new Error(`<Stack>: no screen named "${name}".`);
+    if (!definition) throw new Error(`<Stack>: no screen named "${name}" (its screens: ${Object.keys(screens).join(", ")}).`);
     const [own, setOwn] = createSignal<ScreenOptions>({}, { ownedWrite: true });
     const [link, setLink] = createSignal<Link | null>(null, { ownedWrite: true });
     const [instant, setInstant] = createSignal(false, { ownedWrite: true });
-    const fixed = typeof definition.options === "function" ? definition.options(params) : definition.options;
+    const [current, setCurrent] = createSignal<unknown>(params, { ownedWrite: true });
+    const options = definition.options;
     return {
       key: `${name}-${++nextKey}`,
       name,
-      params,
-      options: () => ({ ...props.screenOptions, ...fixed, ...own() }),
+      get params() {
+        return current();
+      },
+      setParams: (next) => setCurrent((prev: unknown) => ({ ...(prev as object), ...next })),
+      options: () => ({ ...props.screenOptions, ...(typeof options === "function" ? options(current()) : options), ...own() }),
       setOptions: (options) => setOwn((prev) => ({ ...prev, ...options })),
       link,
       setLink,
@@ -241,9 +264,11 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
       child: createSlot(saved),
     };
   };
-  const initialRoutes = untrack(() => props.initial);
+  const initialRoutes = untrack(() => props.initial) ?? Object.keys(screens)[0];
+  if (initialRoutes === undefined) throw new Error("<Stack>: `screens` is empty.");
   const initial = (Array.isArray(initialRoutes) ? initialRoutes : [initialRoutes]).map((r) => (typeof r === "string" ? { name: r, params: undefined } : r));
   if (initial.length === 0) throw new Error("<Stack>: `initial` needs a screen.");
+  for (const r of initial) if (!(r.name in screens)) throw new Error(`<Stack>: \`initial\` names "${r.name}", which isn't in \`screens\` (${Object.keys(screens).join(", ")}).`);
   // A NavigationContainer's saved state, if it fits these screens; else `initial`.
   const slot = useStateSlot();
   const restored = restorable(slot, "stack", screens);
@@ -286,14 +311,28 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
       const index = list.findIndex((e) => e.key === key);
       return index > 0 ? list.slice(0, index) : list;
     });
+  const outerFocus = useContext(FocusContext);
+  const focused = (self: Entry) => outerFocus() && entries().at(-1) === self;
   const navFor = (self?: Entry): Navigation => ({
     push: (name: string, params?: unknown) => setEntries((list) => [...list, entry(name, params)]),
+    navigate: (name: string, params?: unknown) =>
+      setEntries((list) => {
+        for (let i = list.length - 1; i >= 0; i--) {
+          if (list[i]!.name === name && sameParams(list[i]!.params, params)) return list.slice(0, i + 1);
+        }
+        return [...list, entry(name, params)];
+      }),
+    goBack: () => {
+      if (untrack(entries).length > 1) pop();
+      else parent?.nav.goBack();
+    },
     pop,
     popToTop: () => setEntries((list) => list.slice(0, 1)),
     replace: (name: string, params?: unknown) => setEntries((list) => [...list.slice(0, -1), entry(name, params)]),
     setOptions: (options) => (self ?? entries().at(-1)!).setOptions(options),
+    setParams: (params) => (self ?? untrack(entries).at(-1)!).setParams(params),
     canGoBack: () => entries().length > 1,
-    isFocused: () => !self || entries().at(-1) === self,
+    isFocused: () => (self ? focused(self) : outerFocus()),
     routes: () => entries().map(({ key, name, params }) => ({ key, name, params })),
   });
 
@@ -323,7 +362,7 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
       return;
     }
     const list = untrack(entries);
-    const index = list.findIndex((e) => e.name === match.name && sameParams(e.params, match.params));
+    const index = untrack(() => list.findIndex((e) => e.name === match.name && sameParams(e.params, match.params)));
     const rest = { path: match.rest, seq: link.seq, initial: link.initial };
     if (index >= 0) {
       list[index]!.setLink(rest);
@@ -336,10 +375,11 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
     setEntries((current) => [...current, next]);
   });
 
-  if (props.handleBack !== false) {
+  {
     // The latest listener runs first: a stack inside a screen of this one gets Back before it.
+    // handleBack is read at each press, so it can change (a screen with unsaved edits).
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (entries().length < 2) return false;
+      if (props.handleBack === false || entries().length < 2) return false;
       pop();
       return true;
     });
@@ -379,6 +419,7 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
             >
               <ScreenContentWrapper style={[CONTENT, options().contentStyle]}>
                 <NavigationContext value={{ nav: navFor(e), entry: e }}>
+                  <FocusContext value={() => focused(e)}>
                   <LinkContext value={e.link}>
                     <TabReselectContext value={null}>
                       <SharedTransitionScopeContext value={{ group, key: e.key }}>
@@ -394,6 +435,7 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
                       </SharedTransitionScopeContext>
                     </TabReselectContext>
                   </LinkContext>
+                  </FocusContext>
                 </NavigationContext>
               </ScreenContentWrapper>
               <HeaderConfig style={HEADER_CONFIG} pointerEvents="box-none" {...headerConfig(options())}>

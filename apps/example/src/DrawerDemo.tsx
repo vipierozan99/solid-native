@@ -42,16 +42,16 @@ function screen(title: string, body: () => JSX.Element) {
           component: body,
           options: {
             title,
-            headerLeft: ({ tintColor }) => (
+            headerLeft: (header) => (
               <MenuButton
                 id={`menu-${title.toLowerCase()}`}
-                tintColor={tintColor}
+                tintColor={header.tintColor}
               />
             ),
             // On Android a left view hides the toolbar's title: show it as a view.
-            headerTitle: ({ tintColor }) => (
+            headerTitle: (header) => (
               <Text
-                style={{ color: tintColor, fontSize: 20, fontWeight: "500" }}
+                style={{ color: header.tintColor, fontSize: 20, fontWeight: "500" }}
               >
                 {title}
               </Text>

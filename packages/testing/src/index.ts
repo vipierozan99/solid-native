@@ -660,12 +660,12 @@ function bind(nodes: () => FakeNode[]): Queries {
   };
   const get = (kind: string, find: Finder, match: TextMatch, options?: RoleOptions) => {
     const found = query(kind, find, match, options);
-    if (!found) throw new Error(`No view found by ${describeQuery(kind, match, options)}.${hiddenNote(find, options)}\n\n${formatTree(rootJSON())}`);
+    if (!found) throw new Error(`No view found by ${describeQuery(kind, match, options)}.${hiddenNote(find, options)}${nativeTextNote(kind, match)}\n\n${formatTree(rootJSON())}`);
     return found;
   };
   const getAll = (kind: string, find: Finder, match: TextMatch, options?: RoleOptions) => {
     const found = all(find, options);
-    if (found.length === 0) throw new Error(`No view found by ${describeQuery(kind, match, options)}.${hiddenNote(find, options)}`);
+    if (found.length === 0) throw new Error(`No view found by ${describeQuery(kind, match, options)}.${hiddenNote(find, options)}${nativeTextNote(kind, match)}`);
     return found;
   };
   /** When a query found nothing visible: how many hidden views it would have matched. */
@@ -767,6 +767,20 @@ export async function waitFor<T>(check: () => T, { timeout = 1000, interval = 50
 function touchPayload(tag: number, down: boolean): Record<string, unknown> {
   const touch = { identifier: 0, target: tag, pageX: 0, pageY: 0, locationX: 0, locationY: 0, timestamp: Date.now() };
   return { ...touch, touches: down ? [touch] : [], changedTouches: [touch] };
+}
+
+/**
+ * For a text query that found nothing: the text a native bar draws itself (a tab item's title, a
+ * stack header's title), which isn't a view, and how a test gets at it.
+ */
+function nativeTextNote(kind: string, match: unknown): string {
+  if (kind !== "text" || !(typeof match === "string" || match instanceof RegExp)) return "";
+  const nodes = current().all();
+  const tab = nodes.find((n) => n.viewName === "RNSTabsScreenAndroid" && matches(n.props.title, match as TextMatch));
+  if (tab) return ` "${String(tab.props.title)}" is a tab item's title, which the native tab bar draws (not a view): native.pressTab("${String(tab.props.title)}") selects it.`;
+  const header = nodes.find((n) => n.viewName === "RNSScreenStackHeaderConfig" && matches(n.props.title, match as TextMatch));
+  if (header) return ` "${String(header.props.title)}" is a stack header's title, which the native header draws (not a view): it's the header config's title prop.`;
+  return "";
 }
 
 /** Whether a touch can reach the view `tag`: no `pointerEvents: "none"` on it or around it, no `"box-only"` around it. */

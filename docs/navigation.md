@@ -22,13 +22,29 @@ type Routes = { inbox: undefined; message: { id: number } };
 
 function Message(props: { params: { id: number } }) {
   const nav = useNavigation<Routes>();
-  // nav.push("message", { id: 2 }), nav.pop(), nav.popToTop(), nav.replace(…),
-  // nav.setOptions({ title }), nav.canGoBack(), nav.isFocused(), nav.routes()
+  // nav.push("message", { id: 2 }), nav.navigate(…), nav.goBack(), nav.pop(), nav.popToTop(),
+  // nav.replace(…), nav.setOptions({ title }), nav.setParams({ id: 3 }), nav.canGoBack(),
+  // nav.isFocused(), nav.routes()
 }
 ```
 
-`Stack` props: `screens`, `initial`, `screenOptions`, `handleBack` (Android's Back pops the
-stack while it can; default true), `linking` ("Deep links"), `style`. `RouteArgs` types
+`navigate(name, params)` goes back to that screen if it's in the stack (same name and params),
+else pushes it: React Navigation's `navigate` before 7, and what a deep link does. `goBack()` is
+the header's arrow: it pops, or from a nested stack's first screen goes back in the stack around
+it. `setParams(params)` merges into the screen's params: `props.params` is reactive, and so
+are options made from them (`options: ({ id }) => …`). `isFocused()` is reactive, and as React Navigation's it
+counts the navigators around: a screen in an unselected tab, or under a screen a parent stack
+pushed, isn't focused. `createEffect(nav.isFocused, (focused) => …)` is React Navigation's
+`useFocusEffect`. `useNavigation()` (and `useTabs()`, `useDrawer()`) reads the component's
+context: call it in the body and keep the result, as handlers and code after an `await` have no
+owner to read it from (the error says so). As any reactive prop, read them in JSX,
+a memo or a handler; read once in the component's body (`const id = props.params.id`), Solid's
+dev build warns (`STRICT_READ_UNTRACKED`), and `untrack(() => props.params.id)` says it's
+meant.
+
+`Stack` props: `screens`, `initial` (default: the first screen), `screenOptions`, `handleBack` (Android's Back pops the
+stack while it can; default true; read at each press, so `handleBack={!editing()}` lets a
+screen with unsaved edits take Back itself), `linking` ("Deep links"), `style`. `RouteArgs` types
 `push`/`replace`'s arguments (the params are optional when the route's may be undefined);
 `InitialRoute` is one entry of `initial`.
 
@@ -57,9 +73,9 @@ out by the native toolbar, as in React Navigation's native stack:
 
 ```tsx
 nav.setOptions({
-  headerRight: ({ tintColor }) => (
+  headerRight: (props) => (
     <Pressable onPress={() => nav.push("compose")} hitSlop={8}>
-      <Text style={{ color: tintColor, fontSize: 18 }}>+</Text>
+      <Text style={{ color: props.tintColor, fontSize: 18 }}>+</Text>
     </Pressable>
   ),
   headerSearchBarOptions: {
@@ -71,7 +87,9 @@ nav.setOptions({
 ```
 
 A header view is made again only when its function changes (another option changing leaves it
-alone); it can read signals for its state. `setOptions` can be called in the screen's body. A
+alone); it can read signals for its state. Its props (`tintColor`, a title function's
+`children`) follow the options: read them as `props.tintColor`, not destructured, which reads
+them once (eslint-plugin-solid's `no-destructure` says so). `setOptions` can be called in the screen's body. A
 string `headerTitle` is the title. On Android a `headerLeft` hides the toolbar's title (RN
 Screens: the left view takes the navigation icon's place and the title's); give a
 `headerTitle` function to show one beside it. On Android the search bar is an icon in the toolbar that
@@ -171,9 +189,17 @@ function Inbox() {
   min(320, screen width - 56)), `overlayColor`, `overlayOpacity`, `swipeEnabled`,
   `swipeEdgeWidth` (32 dp), `animationConfig` (a spring), `handleBack`, `lazy`, `onOpenChange`,
   `drawerContent` (replaces the default list of screens; it gets the navigation and the screens
-  with their options).
+  with their options). `screens`, `initial`, `drawerPosition`, `drawerType` and
+  `overlayOpacity` are read when it's made. For a drawer that's permanent on a wide screen,
+  make it again when that changes, keyed on the type:
+  `<Show when={width() >= 768 ? "permanent" : "front"} keyed>{(type) => <Drawer drawerType={type} … />}</Show>`.
+  In a `NavigationContainer` ("Saving the state"), a navigator made again where one was
+  restores its screens and their state; outside one it starts again from `initial`.
 - Closed, a swipe opens it only from the edge; open, a swipe anywhere drags it. A tap on the
   overlay and Android's Back close it.
+- A screen reader skips the closed drawer, and the screens behind the open one
+  (`importantForAccessibility: "no-hide-descendants"`, `accessibilityElementsHidden` on iOS), as
+  React Navigation's; tests' queries leave them out too. Not a permanent drawer.
 - Options: `title` (the item's label), `drawerActiveTintColor`, `drawerInactiveTintColor`,
   `drawerActiveBackgroundColor`, `drawerItemTestID`.
 - A screen that wants a header puts a `Stack` in it, with a menu button as `headerLeft` (the

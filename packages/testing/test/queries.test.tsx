@@ -83,3 +83,13 @@ describe("a role query that finds nothing", () => {
     expect(() => screen.getByRole("button", { name: "Save" })).toThrow('give its Pressable role="button"');
   });
 });
+
+describe("text matching, as RN Testing Library's", () => {
+  it("trims and collapses whitespace; exact: false matches a substring in any case; a normalizer replaces that", () => {
+    render(() => <Text>{"  Hello   World  "}</Text>);
+    expect(screen.getByText("Hello World")).toBeOnTheScreen();
+    expect(screen.getByText("hello", { exact: false })).toBeOnTheScreen();
+    expect(screen.queryByText("hello")).toBeNull();
+    expect(screen.getByText("  Hello   World  ", { normalizer: (text) => text })).toBeOnTheScreen();
+  });
+});

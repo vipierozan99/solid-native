@@ -428,9 +428,20 @@ export function act<T>(work: () => T): T {
 
 export type TextMatch = string | RegExp;
 
+/** RN Testing Library's default normalizer: trims, and collapses runs of whitespace. */
+function normalize(text: string): string {
+  return text.trim().replace(/\s+/g, " ");
+}
+
+/** The running query's text options (`exact`, `normalizer`): matching reads them. Outside a query (a matcher), text is compared as it is. */
+const AS_IS: TextMatchOptions = { normalizer: (text) => text };
+let matchOptions: TextMatchOptions = AS_IS;
+
 function matches(value: unknown, match: TextMatch): boolean {
   if (typeof value !== "string") return false;
-  return typeof match === "string" ? value === match : match.test(value);
+  const text = matchOptions.normalizer!(value);
+  if (typeof match !== "string") return match.test(text);
+  return matchOptions.exact === false ? text.toLowerCase().includes(match.toLowerCase()) : text === match;
 }
 
 type Finder = (nodes: FakeNode[]) => FakeNode[];
@@ -448,8 +459,16 @@ const byText = (text: TextMatch): Finder => (nodes) => {
   return found.filter((n) => !inside.has(n.tag));
 };
 
+/** How a string matches, as RN Testing Library's. */
+export interface TextMatchOptions {
+  /** False: a case-insensitive substring matches. Default true: the whole text, exactly. */
+  exact?: boolean;
+  /** What the text is compared as. Default: trimmed, whitespace collapsed. */
+  normalizer?: (text: string) => string;
+}
+
 /** What every query takes. */
-export interface QueryOptions {
+export interface QueryOptions extends TextMatchOptions {
   /**
    * Also match views hidden by themselves or an ancestor (`display: "none"`, `aria-hidden`,
    * `accessibilityElementsHidden`, `importantForAccessibility: "no-hide-descendants"`): a
@@ -651,7 +670,13 @@ function bind(nodes: () => FakeNode[]): Queries {
       const hidden = hiddenTags();
       candidates = candidates.filter((n) => !hidden.has(n.tag));
     }
-    return find(candidates).map((n) => new TestElement(n.tag));
+    const outer = matchOptions;
+    matchOptions = { exact: options?.exact, normalizer: options?.normalizer ?? normalize };
+    try {
+      return find(candidates).map((n) => new TestElement(n.tag));
+    } finally {
+      matchOptions = outer;
+    }
   };
   const query = (kind: string, find: Finder, match: TextMatch, options?: RoleOptions) => {
     const found = all(find, options);

@@ -10,9 +10,9 @@
  */
 import type { DecayConfig, RepeatConfig, SpringConfig, TimingConfig, UIAnimation } from "./animations";
 import { COLOR_PROPS, interpolateColor, parseColor, processColorUI } from "./colors";
-import type { UIExtension, UIHost as UILayerHost, UIUpdate } from "./ui/host";
+import type { UIExtension, UIHost as UILayerHost, UIUpdate } from "@vipierozan99/solid-native-core/ui";
 
-export type { UIUpdate } from "./ui/host";
+export type { UIUpdate } from "@vipierozan99/solid-native-core/ui";
 
 /** What the graph reads from a target (cpp/SolidUIModule.cpp, Target). */
 interface TargetInfo {

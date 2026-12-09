@@ -4,9 +4,9 @@
  * node's own `measure` and `dispatchCommand` (`ref.node`).
  */
 import type { UIRef, UIRefTarget } from "./core";
-import type { MeasuredLayout, UIHost } from "./ui/host";
+import type { MeasuredLayout, UIHost } from "@vipierozan99/solid-native-core/ui";
 
-export type { MeasuredLayout } from "./ui/host";
+export type { MeasuredLayout } from "@vipierozan99/solid-native-core/ui";
 
 /**
  * The node's layout now, in the shadow tree the UI thread last committed (so animated layout

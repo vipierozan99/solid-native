@@ -4,7 +4,7 @@ import { render } from "@vipierozan99/solid-native-renderer";
 import { FakeFabric, nextCommit } from "@vipierozan99/solid-native-renderer/testing";
 import { View } from "@vipierozan99/solid-native-core";
 import { createUIMemo, createUIValue } from "../src/core";
-import { getUILayerBridge, setUILayerBridge } from "../src/ui/layer";
+import { getUILayerBridge, setUILayerBridge } from "@vipierozan99/solid-native-core/ui";
 import { installTestUIThread, type TestUIThread } from "../src/testing";
 import { allowDiagnostics } from "@vipierozan99/solid-native-testing";
 

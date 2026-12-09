@@ -12,7 +12,7 @@ import {
   queueUI,
   setUIListener,
   setUIValueHandler,
-} from "./ui/layer";
+} from "@vipierozan99/solid-native-core/ui";
 
 /**
  * A value that lives on the UI thread (architecture §6, §10). Read it by calling it, inside

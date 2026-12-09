@@ -1,6 +1,9 @@
 import { $PROXY, untrack } from "solid-js";
 import Platform from "react-native/Libraries/Utilities/Platform";
 import { createNativeGesture, GestureDetector, InterceptingGestureDetector, type NativeGesture } from "@vipierozan99/solid-native-gestures";
+// The UI-thread layer's bridge: worklets' UI runtime and core's native module (docs/ui-layer-plan.md).
+// Tests run the layer in-process instead (@vipierozan99/solid-native-testing leaves this out).
+import "./ui/native";
 import { createKeyboardTaps, KeyboardTapsContext, type KeyboardShouldPersistTaps } from "./keyboard-taps";
 import { Keyboard, trackKeyboard } from "./keyboard";
 import {

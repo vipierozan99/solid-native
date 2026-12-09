@@ -1,8 +1,8 @@
 import { receiveFromUI, setUIBridge, type UIBridge } from "./core";
 import { installUIGraph, type UIGraph, type UIRefData } from "./graph";
-import { installTestUILayer, type TestUILayer } from "./ui/testing";
+import { installTestUILayer, type TestUILayer } from "@vipierozan99/solid-native-core/ui/testing";
 
-export type { AppliedBatch, CollectedBatch } from "./ui/testing";
+export type { AppliedBatch, CollectedBatch } from "@vipierozan99/solid-native-core/ui/testing";
 
 export interface TestUIThread extends Omit<TestUILayer, "host" | "setCrossing" | "onUIThread"> {
   /** Progress values sent to native's layout transitions: `[id, value]`, oldest first. */

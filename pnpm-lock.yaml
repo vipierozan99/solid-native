@@ -201,6 +201,10 @@ importers:
         version: 2.0.4
 
   packages/core:
+    dependencies:
+      react-native-worklets:
+        specifier: ^0.14.1
+        version: 0.14.1(@babel/core@7.29.17)(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(react-native@0.88.1(@babel/core@7.29.17)(@react-native-community/cli@20.2.0(typescript@7.0.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
     devDependencies:
       '@vipierozan99/solid-native-gestures':
         specifier: workspace:*

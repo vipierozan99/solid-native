@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Builds the C++ tests (packages/*/cpp/test/*_test.cpp) and runs them under UBSan. The tests use
 # no React Native or Android types, so by default they run on this machine:
-# - with the host's C++ compiler (`c++`: g++ or clang++, with UBSan's runtime), when it has one;
-# - else with the Android NDK's clang, as a static x86_64 binary, which Linux runs as it is
-#   (UBSan traps: a failure is SIGILL, without the runtime's message).
+# - on Linux x86_64 with the Android NDK's clang (the toolchain the app builds with), as a static
+#   x86_64 binary, which Linux runs as it is (UBSan traps: a failure is SIGILL, without the
+#   runtime's message);
+# - else with the host's C++ compiler (`c++`, with UBSan's runtime).
 # --device builds for the connected device or emulator and runs there over adb, as the app does.
 # Usage: scripts/test-cpp.sh [--device] [random seeds per randomized test, default 2000]
 set -euo pipefail
@@ -32,11 +33,11 @@ if $device; then
     *) echo "Unsupported device ABI: $abi" >&2; exit 1 ;;
   esac
   flags+=(-static-libstdc++)
+elif [ "$(uname -sm)" = "Linux x86_64" ] && host_ndk="$(ndk_clang x86_64-linux-android30 2>/dev/null)" && [ -x "$host_ndk" ]; then
+  cxx="$host_ndk"
+  flags+=(-static -fsanitize-trap=undefined)
 elif command -v c++ >/dev/null; then
   cxx=c++
-elif [ "$(uname -sm)" = "Linux x86_64" ]; then
-  cxx="$(ndk_clang x86_64-linux-android30)"
-  flags+=(-static -fsanitize-trap=undefined)
 else
   echo "No host C++ compiler: install one, or run on a device with --device" >&2
   exit 1

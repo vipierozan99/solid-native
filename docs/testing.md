@@ -42,8 +42,8 @@ own state.
   `packages/renderer/src/testing/react-native/`. Runs in CI.
 - **L2, `pnpm test:cpp`.** `scripts/test-cpp.sh` builds `packages/*/cpp/test/*_test.cpp` and runs
   each under UBSan with a seed count. The tests use no React Native or Android types, so they run
-  on the machine: with its C++ compiler, else with the NDK's clang as a static x86_64 binary that
-  Linux runs as it is. CI runs them. `--device` builds for the connected device's ABI and runs
+  on the machine: on Linux x86_64 with the NDK's clang, as a static x86_64 binary that Linux runs
+  as it is (UBSan traps), else with the machine's C++ compiler. CI runs them. `--device` builds for the connected device's ABI and runs
   there over adb.
 - **On-device tooling that isn't tests.** `pnpm bench` and friends launch screens with
   `am start --es screen … --es scenario …` (`apps/example/src/Root.tsx`), and read frame

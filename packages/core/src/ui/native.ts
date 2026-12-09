@@ -1,13 +1,13 @@
 /**
- * The UI-thread layer's bridge in the app: the worklets UI runtime, and the C++ module
- * (cpp/SolidUIModule.cpp) that makes targets and the applier. Set up on first use.
+ * The UI-thread layer's bridge in the app: the worklets UI runtime, and core's C++ module
+ * (cpp/SolidCoreModule.cpp) that makes targets and the applier. Set up on first use.
  */
 import { createSerializable, getUIRuntimeHolder, isWorkletFunction, runOnUIAsync, runOnUISync } from "react-native-worklets";
 import type { HostNode } from "@vipierozan99/solid-native-renderer";
 import { installUIHost, type UIApplier, type UIHost } from "./host";
 import { setUILayerBridge, type UILayerBridge } from "./layer";
 
-/** The C++ module's part the layer uses. */
+/** Core's C++ module. */
 interface UILayerModule {
   /** A native handle for a committed node; it crosses to the UI runtime by reference. */
   createTarget(shadowNode: object): object;
@@ -22,8 +22,8 @@ let applier: UIApplier | undefined;
 export function ensureUILayer(): UIApplier {
   if (applier) return applier;
   const proxy = (globalThis as { nativeModuleProxy?: Record<string, unknown> }).nativeModuleProxy;
-  module = proxy?.SolidUI as UILayerModule | undefined;
-  if (!module) throw new Error("@vipierozan99/solid-native-core: the UI-thread native module isn't linked.");
+  module = proxy?.SolidCore as UILayerModule | undefined;
+  if (!module) throw new Error("@vipierozan99/solid-native-core: its native module (SolidCore) isn't linked: rebuild the app.");
   // What native runs on the UI runtime when events arrive. Serialized, it's bound to no runtime:
   // native can hold it across reloads.
   const dispatcher = createSerializable(() => {

@@ -14,7 +14,7 @@ import type { UIExtension, UIHost as UILayerHost, UIUpdate } from "@vipierozan99
 
 export type { UIUpdate } from "@vipierozan99/solid-native-core/ui";
 
-/** What the graph reads from a target (cpp/SolidUIModule.cpp, Target). */
+/** What the graph reads from a target (core's cpp/SolidCoreModule.cpp, Target). */
 interface TargetInfo {
   surfaceId: number;
 }

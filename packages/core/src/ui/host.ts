@@ -42,7 +42,7 @@ export interface DecideRequest {
   source: string;
 }
 
-/** Native's side, on the UI runtime (cpp/SolidUIModule.cpp, Applier). */
+/** Native's side, on the UI runtime (cpp/SolidCoreModule.cpp, Applier). */
 export interface UIApplier {
   /**
    * Applies updates now, in one shadow-tree commit that's mounted at once, layout props or not

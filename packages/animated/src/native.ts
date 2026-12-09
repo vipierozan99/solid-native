@@ -14,6 +14,8 @@ import "./transitions";
  * layer's host (ui/), and the SolidUI C++ module (cpp/SolidUIModule.cpp) runs layout transitions.
  */
 interface SolidUIModule {
+  /** A host object with `progress(id, value)`, for the UI runtime. */
+  createProgress(): { progress(id: number, value: number): void };
   installTransitions(): void;
   setTransition(shadowNode: object, config: object | null): void;
   setSharedStart(shadowNode: object, start: object, source: object | null): void;
@@ -39,10 +41,12 @@ let ready = false;
 
 function setUp(): void {
   if (ready) return;
-  const applier = ensureUILayer() as unknown as { progress(id: number, value: number): void };
+  // The layer's host first: the graph registers on it.
+  ensureUILayer();
   const proxy = (globalThis as { nativeModuleProxy?: Record<string, unknown> }).nativeModuleProxy;
   const module = proxy?.SolidUI as SolidUIModule | undefined;
   if (!module) throw new Error("@vipierozan99/solid-native-animated: the SolidUI native module isn't linked.");
+  const transitions = module.createProgress();
   runOnUISync(() => {
     "worklet";
     installUIGraph({
@@ -56,7 +60,7 @@ function setUp(): void {
       },
       progress(id, value) {
         "worklet";
-        applier.progress(id, value);
+        transitions.progress(id, value);
       },
     });
   });

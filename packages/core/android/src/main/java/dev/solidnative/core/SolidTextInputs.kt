@@ -22,8 +22,8 @@ import java.lang.ref.WeakReference
 
 /**
  * A text input's text, from the UI runtime (docs/textinput.md, "Proposed: control on the UI
- * thread"). Called through JNI by @vipierozan99/solid-native-animated's C++ module
- * (cpp/SolidUIModule.cpp, `TextInputs`), always on the main thread: the thread that owns the
+ * thread"). Called through JNI by core's C++ module
+ * (cpp/SolidCoreModule.cpp, `TextInputs`), always on the main thread: the thread that owns the
  * text, where keystrokes are ordered.
  *
  * - [decide] runs an input's controller on an edit before it's applied ([SolidEditText]): the
@@ -161,7 +161,7 @@ object SolidTextInputs {
   /** A controller's decision on an edit: the text and selection to apply. */
   class Decision(val text: String, val start: Int, val end: Int)
 
-  /** Registered by @vipierozan99/solid-native-animated's C++ module (cpp/SolidUIModule.cpp). */
+  /** Registered by core's C++ module (cpp/SolidCoreModule.cpp). */
   @JvmStatic
   private external fun decideNative(
       tag: Int,

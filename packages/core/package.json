@@ -17,6 +17,8 @@
   },
   "files": [
     "src",
+    "cpp",
+    "specs",
     "android/build.gradle",
     "android/src",
     "react-native.config.js"
@@ -35,6 +37,14 @@
     "react-native-gesture-handler": "3.5.1",
     "react-native-safe-area-context": "5.11.1",
     "solid-js": "2.0.4"
+  },
+  "codegenConfig": {
+    "name": "SolidCoreSpec",
+    "type": "modules",
+    "jsSrcsDir": "specs",
+    "android": {
+      "javaPackageName": "dev.solidnative.core"
+    }
   },
   "publishConfig": {
     "access": "public"

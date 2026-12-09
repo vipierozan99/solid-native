@@ -437,7 +437,7 @@ function uiInput(tag: number, initial: string): UIInput {
 }
 
 /**
- * An edit, before it's applied (core's Android SolidEditText, through animated's C++ module):
+ * An edit, before it's applied (core's Android SolidEditText, through core's C++ module):
  * the input's controller decides it. Null: apply it as is. Either way the change event that
  * follows is this decision, not run again.
  */

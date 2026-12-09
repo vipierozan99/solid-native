@@ -2,7 +2,7 @@ import { createContext, createMemo, createRenderEffect, createSignal, For, onCle
 import BackHandler from "react-native/Libraries/Utilities/BackHandler";
 import { nativeComponent, SharedTransitionScopeContext, type SharedTransitionGroup, type Style } from "@vipierozan99/solid-native-core";
 import { devWarn, addIdleCheck, type HostNode, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
-import { FocusContext, TabReselectContext } from "./contexts";
+import { FocusContext, navigatorContext, TabReselectContext } from "./contexts";
 import { LinkContext, matchPath, useLinks, type Link, type LinkingConfig } from "./linking";
 import { Freeze } from "./freeze";
 import { createSlot, restorable, routeState, StateSlotContext, useStateSlot, type NavigationState, type StateSlot } from "./state";
@@ -204,9 +204,7 @@ const NavigationContext = createContext<{ nav: Navigation; entry?: Entry } | nul
 
 /** The enclosing stack's navigation, from inside a screen (or anything a screen renders). */
 export function useNavigation<R extends Routes = Routes>(): Navigation<R> {
-  const context = useContext(NavigationContext);
-  if (!context) throw new Error("useNavigation must be called inside a <Stack> screen.");
-  return context.nav as unknown as Navigation<R>;
+  return navigatorContext(NavigationContext, "useNavigation", "a <Stack> screen").nav as unknown as Navigation<R>;
 }
 
 export interface StackProps<R extends Routes> {

@@ -35,7 +35,7 @@ import {
   type Link,
   type LinkingConfig,
 } from "./linking";
-import { FocusContext } from "./contexts";
+import { FocusContext, navigatorContext } from "./contexts";
 import { Freeze } from "./freeze";
 import { createSlot, restorable, routeState, StateSlotContext, useStateSlot, type NavigationState, type StateSlot } from "./state";
 
@@ -154,9 +154,7 @@ const DrawerContext = createContext<{
 export function useDrawer<
   R extends DrawerRoutes = DrawerRoutes,
 >(): DrawerNavigation<R> {
-  const context = useContext(DrawerContext);
-  if (!context) throw new Error("useDrawer must be called inside a <Drawer>.");
-  return context.nav as unknown as DrawerNavigation<R>;
+  return navigatorContext(DrawerContext, "useDrawer", "a <Drawer>").nav as unknown as DrawerNavigation<R>;
 }
 
 interface DrawerScreen {

@@ -4,7 +4,7 @@ import resolveAssetSource from "react-native/Libraries/Image/resolveAssetSource"
 import processColor from "react-native/Libraries/StyleSheet/processColor";
 import { nativeComponent, type Style } from "@vipierozan99/solid-native-core";
 import { devWarn, addIdleCheck, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
-import { FocusContext, TabReselectContext } from "./contexts";
+import { FocusContext, navigatorContext, TabReselectContext } from "./contexts";
 import { LinkContext, matchPath, useLinks, type Link, type LinkingConfig } from "./linking";
 import { Freeze } from "./freeze";
 import { createSlot, restorable, routeState, StateSlotContext, useStateSlot, type NavigationState, type StateSlot } from "./state";
@@ -106,9 +106,7 @@ const TabsContext = createContext<{ nav: TabsNavigation; tab?: string } | null>(
 
 /** The enclosing tabs' navigation, from inside a tab (or anything it renders). */
 export function useTabs<R extends TabRoutes = TabRoutes>(): TabsNavigation<R> {
-  const context = useContext(TabsContext);
-  if (!context) throw new Error("useTabs must be called inside a <Tabs> tab.");
-  return context.nav as unknown as TabsNavigation<R>;
+  return navigatorContext(TabsContext, "useTabs", "a <Tabs> tab").nav as unknown as TabsNavigation<R>;
 }
 
 

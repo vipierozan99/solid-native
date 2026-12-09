@@ -35,7 +35,9 @@ it. `setParams(params)` merges into the screen's params: `props.params` is react
 are options made from them (`options: ({ id }) => …`). `isFocused()` is reactive, and as React Navigation's it
 counts the navigators around: a screen in an unselected tab, or under a screen a parent stack
 pushed, isn't focused. `createEffect(nav.isFocused, (focused) => …)` is React Navigation's
-`useFocusEffect`. As any reactive prop, read them in JSX,
+`useFocusEffect`. `useNavigation()` (and `useTabs()`, `useDrawer()`) reads the component's
+context: call it in the body and keep the result, as handlers and code after an `await` have no
+owner to read it from (the error says so). As any reactive prop, read them in JSX,
 a memo or a handler; read once in the component's body (`const id = props.params.id`), Solid's
 dev build warns (`STRICT_READ_UNTRACKED`), and `untrack(() => props.params.id)` says it's
 meant.

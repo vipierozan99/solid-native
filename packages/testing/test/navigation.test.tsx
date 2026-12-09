@@ -248,3 +248,28 @@ describe("isFocused", () => {
     expect(tabs.isFocused()).toBe(false);
   });
 });
+
+describe("useNavigation's errors", () => {
+  it("says a call in a handler has no owner, not that there's no stack", () => {
+    let error: unknown;
+    function Home() {
+      return (
+        <Pressable
+          onPress={() => {
+            try {
+              useNavigation();
+            } catch (e) {
+              error = e;
+            }
+          }}
+        >
+          <Text>Go</Text>
+        </Pressable>
+      );
+    }
+    render(() => <Stack initial="home" screens={{ home: { component: Home } }} />);
+    fireEvent.press(screen.getByText("Go"));
+    expect(String(error)).toContain("useNavigation was called with no owner (in an event handler");
+    expect(() => useTabs()).toThrow("no owner");
+  });
+});

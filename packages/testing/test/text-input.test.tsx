@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { List, Text, TextInput, mask, upperCase, type TextInputHandle } from "@vipierozan99/solid-native-core";
+import { List, ScrollView, Text, TextInput, mask, upperCase, type TextInputHandle } from "@vipierozan99/solid-native-core";
 import { allowDiagnostics, fireEvent, render, screen } from "@vipierozan99/solid-native-testing";
 
 describe("a TextInput's text in tests", () => {
@@ -60,5 +60,22 @@ describe("mistakes from React Native habits", () => {
     } finally {
       console.error = error;
     }
+  });
+
+  it("warns that a ScrollView's alignItems goes in contentContainerStyle", () => {
+    allowDiagnostics("SN_SCROLL_VIEW_CHILD_LAYOUT");
+    const warn = console.warn;
+    const out: string[] = [];
+    console.warn = (...args: unknown[]) => void out.push(args.join(" "));
+    try {
+      render(() => (
+        <ScrollView style={{ alignItems: "center" }}>
+          <Text>x</Text>
+        </ScrollView>
+      ));
+    } finally {
+      console.warn = warn;
+    }
+    expect(out.join("\n")).toContain("ScrollView's style has alignItems, which lays out its content view, not your children: put it in contentContainerStyle.");
   });
 });

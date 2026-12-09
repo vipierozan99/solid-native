@@ -9,6 +9,7 @@ import { Keyboard, trackKeyboard } from "./keyboard";
 import {
   createComponent,
   createElement,
+  devWarn,
   effect,
   flattenStyle,
   insert,
@@ -170,6 +171,17 @@ const SCROLL_OWN = new Set(["children", "contentContainerStyle", "style", "horiz
  * Other props go to the scroll view as they are; `refreshControl` takes a `RefreshControl`. Its
  * ref has RN's `scrollTo`, `scrollToEnd` and `flashScrollIndicators`.
  */
+/** RN's invariant, as a warning: these lay out the content view, which holds the children. */
+function checkScrollStyle(style: unknown): void {
+  const flat = flattenStyle(style);
+  const keys = ["alignItems", "justifyContent"].filter((key) => flat[key] !== undefined);
+  if (keys.length === 0) return;
+  devWarn(
+    "SN_SCROLL_VIEW_CHILD_LAYOUT",
+    `ScrollView's style has ${keys.join(" and ")}, which lays out its content view, not your children: put ${keys.length > 1 ? "them" : "it"} in contentContainerStyle.`,
+  );
+}
+
 export function ScrollView(props: ScrollViewProps): JSX.Element {
   const horizontal = !!props.horizontal;
   const android = Platform.OS === "android";
@@ -205,7 +217,10 @@ export function ScrollView(props: ScrollViewProps): JSX.Element {
   Object.defineProperty(outer, "style", {
     enumerable: true,
     // Wrapped in Android's refresh layout, which takes the layout styles (RN's splitLayoutProps).
-    get: () => (wrapped ? [base, splitLayout(props.style).inner] : [base, props.style]),
+    get: () => {
+      if (dev) checkScrollStyle(props.style);
+      return wrapped ? [base, splitLayout(props.style).inner] : [base, props.style];
+    },
   });
   // A child scroll view handles the drag before the refresh layout around it.
   if (wrapped && !("nestedScrollEnabled" in props)) outer.nestedScrollEnabled = true;

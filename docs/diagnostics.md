@@ -41,7 +41,9 @@ Status: done. Each item was committed on its own.
     (`SN_SMALL_TOUCH_TARGET`, advisory), an `Image` from a URI with no size (`SN_IMAGE_NO_SIZE`).
 11. **A TextInput given `value`** (`SN_TEXT_INPUT_VALUE`): React Native's controlled input, which
     this TextInput doesn't have (textinput.md, "No `value`").
-12. **Tests**: `@vipierozan99/solid-native-testing` collects diagnostics during a test; the repo's tests
+12. **A ScrollView laid out by `style`** (`SN_SCROLL_VIEW_CHILD_LAYOUT`): `alignItems` or
+    `justifyContent` in `style`, which RN refuses with an invariant.
+13. **Tests**: `@vipierozan99/solid-native-testing` collects diagnostics during a test; the repo's tests
     fail on unexpected ones.
 
 ## Reading one
@@ -210,6 +212,14 @@ ignored. In place of RN's `value={v} onChangeText={setV}`:
 - `onChangeUI` to refuse or rewrite a keystroke before it's drawn (`mask`, `filter`, `maxLength`);
 - the ref's `setText(text)` (or `clear()`) to change it from JS, in an effect if it follows a
   signal.
+
+### SN_SCROLL_VIEW_CHILD_LAYOUT
+
+A `ScrollView`'s `style` has `alignItems` or `justifyContent`. A scroll view has one child, its
+content view, which holds yours: these lay out that content view, so `alignItems: "center"`
+shrinks it to its content's width and the children aren't laid out as meant. Put them in
+`contentContainerStyle`, which styles the content view. React Native throws an invariant here;
+Solid Native warns.
 
 ### SN_SMALL_TOUCH_TARGET
 

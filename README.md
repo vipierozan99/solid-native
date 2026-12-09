@@ -70,7 +70,7 @@ pnpm install
 pnpm test          # vitest, against FakeFabric and FakeGestureHandler
 pnpm typecheck
 pnpm check:bundle  # bundles the example, fails if React gets in
-pnpm test:cpp      # the mount pipeline's C++ tests, on a connected emulator
+pnpm test:cpp      # the mount pipeline's C++ tests (here; --device on the emulator)
 pnpm bench         # the renderer benchmark (docs/benchmark.md)
 pnpm docs:dev      # the docs site on localhost (Astro needs Node >= 22.23.4)
 ```

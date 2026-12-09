@@ -23,7 +23,7 @@ own state.
  │     asserts on renderer and animator state, logs,    │
  │     screenshots                                      │
  ├──────────────────────────────────────────────────────┤
- │ L2  C++ units: mount rewrites                        │   device, NDK + adb  exists
+ │ L2  C++ units: mount rewrites                        │   host C++, CI       exists
  │     (rewrites_test.cpp, randomized seeds, UBSan)     │   pnpm test:cpp
  ├──────────────────────────────────────────────────────┤
  │ L1  JS units: every package's test/ and the          │   Node, FakeFabric   exists
@@ -40,9 +40,11 @@ own state.
   enforces Fabric's rules (committed nodes are sealed, clones merge props, `completeRoot`
   replaces the tree) and counts calls. RN modules that can't load in Node are stubs in
   `packages/renderer/src/testing/react-native/`. Runs in CI.
-- **L2, `pnpm test:cpp`.** `scripts/test-cpp.sh` builds `packages/*/cpp/test/*_test.cpp` with the
-  NDK for the device's ABI, pushes each binary and runs it under UBSan with a seed count. Needs a
-  device, so CI doesn't run it.
+- **L2, `pnpm test:cpp`.** `scripts/test-cpp.sh` builds `packages/*/cpp/test/*_test.cpp` and runs
+  each under UBSan with a seed count. The tests use no React Native or Android types, so they run
+  on the machine: with its C++ compiler, else with the NDK's clang as a static x86_64 binary that
+  Linux runs as it is. CI runs them. `--device` builds for the connected device's ABI and runs
+  there over adb.
 - **On-device tooling that isn't tests.** `pnpm bench` and friends launch screens with
   `am start --es screen … --es scenario …` (`apps/example/src/Root.tsx`), and read frame
   timings and thread CPU from `dumpsys gfxinfo` and `/proc` (`apps/example/scripts/frames.mjs`).
@@ -410,7 +412,7 @@ back to defaults), then focusing an input once by hand, brought the soft keyboar
 
 A second job on `ubuntu-latest` (KVM is available): an x86_64 emulator through
 `reactivecircus/android-emulator-runner`, a debug build, Metro started in the background, then
-`pnpm test:cpp` and `pnpm test:e2e`. L2 gets run in CI for the first time as a side effect.
+`pnpm test:e2e` (and `pnpm test:cpp --device`; the main job already runs L2 on the host).
 Cache the Gradle build and the emulator snapshot; expect the job to take several minutes, so it
 can run on pull requests and pushes to main rather than every push.
 

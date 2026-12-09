@@ -1,0 +1,10 @@
+// @ts-nocheck-free
+import "@vipierozan99/solid-native-core";
+import { View, Text, TextInput, Pressable, Button, ScrollView, List, Image, Switch, Modal, StyleSheet } from "@vipierozan99/solid-native-core";
+import { createSignal, createMemo, createEffect, Show, For } from "solid-js";
+// solidexample://demo/tabs/inbox/message/3
+<Stack linking={{ prefixes: ["solidexample://"], screens: { menu: "", demo: "demo/:id" } }} … />   // the playground
+  <Tabs linking={{ screens: { home: "home", inbox: "inbox", settings: "settings" } }} … />            // in demo "tabs"
+    <Stack linking={{ screens: { inbox: "", message: { path: "message/:id", parse: { id: Number } } } }} … />  // in tab "inbox"
+
+export {};

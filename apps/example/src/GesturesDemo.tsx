@@ -62,7 +62,7 @@ export function GesturesDemo() {
       <View testID="header" style={{ height: headerHeight, backgroundColor: "#2b6cb0", justifyContent: "flex-end", padding: 8 }}>
         <Text style={{ color: "white", fontSize: 20 }}>Scroll me</Text>
       </View>
-      <ScrollView testID="list" style={{ flex: 1 }} onScrollUI={(event: { contentOffset: { y: number } }) => scrollY.set(event.contentOffset.y)}>
+      <ScrollView testID="list" style={{ flex: 1 }} onScrollUI={(event) => scrollY.set(event.contentOffset.y)}>
         <GestureDetector gesture={innerDrag}>
           <View
             testID="innerCard"

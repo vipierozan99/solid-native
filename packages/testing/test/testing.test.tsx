@@ -426,3 +426,35 @@ describe("render's wrapper", () => {
     expect(screen.getByText("theme: dark")).toBeOnTheScreen();
   });
 });
+
+describe("List's FlatList props", () => {
+  it("pulls to refresh with onRefresh and refreshing, and passes the scroll events on", () => {
+    const onRefresh = vi.fn();
+    const ended = vi.fn();
+    const [refreshing, setRefreshing] = createSignal(false);
+    render(() => (
+      <List testID="feed" each={["a", "b"]} onRefresh={onRefresh} refreshing={refreshing()} onMomentumScrollEnd={ended}>
+        {(item) => <Text>{item()}</Text>}
+      </List>
+    ));
+    fireEvent(screen.getByTestId("feed"), "refresh");
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    act(() => setRefreshing(true));
+    let layout = screen.getByTestId("feed").parent;
+    while (layout && layout.type !== "AndroidSwipeRefreshLayout") layout = layout.parent;
+    expect(layout?.props.refreshing).toBe(true);
+    fireEvent(screen.getByTestId("feed"), "momentumScrollEnd", { contentOffset: { x: 0, y: 40 } });
+    expect(ended.mock.calls[0]![0].nativeEvent.contentOffset.y).toBe(40);
+  });
+
+  it("runs onScrollUI on the UI thread", () => {
+    const offsets: number[] = [];
+    render(() => (
+      <List testID="feed" each={["a"]} onScrollUI={(event) => void offsets.push(event.contentOffset.y)}>
+        {(item) => <Text>{item()}</Text>}
+      </List>
+    ));
+    fireEvent.scroll(screen.getByTestId("feed"), 120);
+    expect(offsets).toEqual([120]);
+  });
+});

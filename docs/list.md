@@ -56,6 +56,9 @@ FlatList's other props, under Solid names where they take JSX:
 | `maintainVisibleContentPosition` | The same, or `true` for `{ minIndexForVisible: 0 }` |
 | `viewabilityConfig`, `onViewableItemsChanged` | The same; tokens are `{ item, key, index, isViewable }` |
 | FlashList's `getItemType` | `itemType` |
+| `refreshControl`, or `onRefresh` and `refreshing` | The same: `onRefresh` makes a default `RefreshControl` |
+| `onScrollBeginDrag`, `onScrollEndDrag`, `onMomentumScrollBegin`, `onMomentumScrollEnd`, `scrollEnabled` | The same, on its ScrollView |
+| Reanimated's scroll handler | `onScrollUI`, a worklet on the UI thread (`event.contentOffset`) |
 | `SectionList` | `SectionList` (below) |
 
 `horizontal`, `numColumns`, `inverted`, `itemType` and whether there are sticky rows are read

@@ -21,13 +21,14 @@ import {
   type HostNode,
   type JSX,
   type NativeSyntheticEvent,
+  type TouchEventPayload,
 } from "@vipierozan99/solid-native-renderer";
 
 declare const __DEV__: boolean | undefined;
 const dev = typeof __DEV__ !== "undefined" && __DEV__;
 
 export type { NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
-import type { LayoutChangeEvent, ScrollEvent } from "./events";
+import type { LayoutChangeEvent, NativeScrollEvent, ScrollEvent } from "./events";
 export type * from "./events";
 
 import type { StyleProp, ViewStyle } from "./style";
@@ -51,6 +52,16 @@ export interface ViewProps extends AccessibilityProps {
   onTouchMove?: (event: NativeSyntheticEvent) => void;
   onTouchEnd?: (event: NativeSyntheticEvent) => void;
   onTouchCancel?: (event: NativeSyntheticEvent) => void;
+  /**
+   * UI-thread forms of the touch events (worklets, with @vipierozan99/solid-native-animated;
+   * docs/animated.md): the payload, RN's `nativeEvent`.
+   */
+  onTouchStartUI?: (event: TouchEventPayload) => void;
+  onTouchMoveUI?: (event: TouchEventPayload) => void;
+  onTouchEndUI?: (event: TouchEventPayload) => void;
+  onTouchCancelUI?: (event: TouchEventPayload) => void;
+  /** `onLayout` on the UI thread: the payload, `{ layout }`. */
+  onLayoutUI?: (event: LayoutChangeEvent["nativeEvent"]) => void;
   /** Animates the view in when it's inserted (`FadeIn`, ... from @vipierozan99/solid-native-animated; docs/transitions.md). */
   entering?: EnterHandler;
   /** Animates the view out when it's removed; it stays mounted until the animation ends (`FadeOut`, ...). */
@@ -139,6 +150,18 @@ export interface ScrollViewProps extends ViewProps {
    */
   keyboardDismissMode?: "none" | "on-drag" | "interactive";
   onScrollBeginDrag?: (event: ScrollEvent) => void;
+  onScrollEndDrag?: (event: ScrollEvent) => void;
+  onMomentumScrollBegin?: (event: ScrollEvent) => void;
+  onMomentumScrollEnd?: (event: ScrollEvent) => void;
+  /**
+   * UI-thread forms of the scroll events (worklets, with @vipierozan99/solid-native-animated;
+   * docs/animated.md): the payload, RN's `nativeEvent` (`contentOffset`, ...).
+   */
+  onScrollUI?: (event: NativeScrollEvent) => void;
+  onScrollBeginDragUI?: (event: NativeScrollEvent) => void;
+  onScrollEndDragUI?: (event: NativeScrollEvent) => void;
+  onMomentumScrollBeginUI?: (event: NativeScrollEvent) => void;
+  onMomentumScrollEndUI?: (event: NativeScrollEvent) => void;
   // RN's ScrollView props, passed to native as they are.
   scrollEnabled?: boolean;
   showsVerticalScrollIndicator?: boolean;

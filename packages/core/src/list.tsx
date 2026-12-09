@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, For, getOwner, onCleanup, Show, untrack, type Accessor } from "solid-js";
-import type { ScrollEvent } from "./events";
+import type { NativeScrollEvent, ScrollEvent } from "./events";
+import { RefreshControl } from "./refresh-control";
 import { afterCommit, devWarn, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
 import Dimensions from "react-native/Libraries/Utilities/Dimensions";
 import type { NativeGesture } from "@vipierozan99/solid-native-gestures";
@@ -87,6 +88,19 @@ export interface ListProps<T> {
   /** Default 400. */
   onEndReachedThreshold?: number;
   onScroll?: (event: ScrollEvent) => void;
+  onScrollBeginDrag?: (event: ScrollEvent) => void;
+  onScrollEndDrag?: (event: ScrollEvent) => void;
+  onMomentumScrollBegin?: (event: ScrollEvent) => void;
+  onMomentumScrollEnd?: (event: ScrollEvent) => void;
+  /** `onScroll` on the UI thread (a worklet, with @vipierozan99/solid-native-animated): the payload. */
+  onScrollUI?: (event: NativeScrollEvent) => void;
+  /** Pull to refresh: a `<RefreshControl refreshing={…} onRefresh={…} />`. */
+  refreshControl?: JSX.Element;
+  /** FlatList's shorthand for a default `refreshControl`: called on a pull; `refreshing` shows the spinner. */
+  onRefresh?: () => void;
+  refreshing?: boolean;
+  /** `false`: the user can't scroll it (it still scrolls from code). */
+  scrollEnabled?: boolean;
   /** The scroll view's gesture, for your gestures to relate to (`ScrollView`'s `gesture`). */
   gesture?: NativeGesture;
   /** As `ScrollView`'s. */
@@ -508,6 +522,16 @@ export function List<T>(props: ListProps<T>): JSX.Element {
         if (dev) checkVirtualized(size(event));
       }}
       onScroll={onScroll}
+      onScrollBeginDrag={props.onScrollBeginDrag}
+      onScrollEndDrag={props.onScrollEndDrag}
+      onMomentumScrollBegin={props.onMomentumScrollBegin}
+      onMomentumScrollEnd={props.onMomentumScrollEnd}
+      onScrollUI={props.onScrollUI}
+      scrollEnabled={props.scrollEnabled}
+      refreshControl={
+        props.refreshControl ??
+        (props.onRefresh ? <RefreshControl refreshing={props.refreshing ?? false} onRefresh={props.onRefresh} /> : undefined)
+      }
     >
       <Show when={props.header}>
         {(() => {

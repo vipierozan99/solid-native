@@ -162,7 +162,7 @@ type Routes = { inbox: undefined; starred: undefined; settings: undefined };
 
 function Inbox() {
   const drawer = useDrawer<Routes>();
-  return <Button label="Settings" onPress={() => drawer.navigate("settings")} />;
+  return <Button title="Settings" onPress={() => drawer.navigate("settings")} />;
 }
 ```
 

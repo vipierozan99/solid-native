@@ -1,0 +1,7 @@
+// @ts-nocheck-free
+import "@vipierozan99/solid-native-core";
+import { requireNativeView } from "@vipierozan99/solid-native-expo/views";
+const Image = requireNativeView<{ source: unknown; contentFit?: string; onLoad?: (e) => void }, { startAnimating(): Promise<void> }>("ExpoImage");
+<Image source={[{ uri, width: 300, height: 200 }]} contentFit="cover" onLoad={…} ref={(image) => image.startAnimating()} />
+
+export {};

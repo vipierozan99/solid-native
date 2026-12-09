@@ -368,6 +368,8 @@ type Finder = (nodes: FakeNode[]) => FakeNode[];
 const byTestId = (id: TextMatch): Finder => (nodes) => nodes.filter((n) => matches(n.props.testID, id));
 const byPlaceholder = (text: TextMatch): Finder => (nodes) => nodes.filter((n) => matches(n.props.placeholder, text));
 const byLabel = (text: TextMatch): Finder => (nodes) => nodes.filter((n) => matches(n.props.accessibilityLabel ?? n.props["aria-label"], text));
+const byHint = (text: TextMatch): Finder => (nodes) => nodes.filter((n) => matches(n.props.accessibilityHint, text));
+const byDisplayValue = (value: TextMatch): Finder => (nodes) => nodes.filter((n) => n.viewName === "AndroidTextInput" && matches(inputText(n), value));
 /** Text views whose whole text matches, outermost only (a nested Text is part of its parent's). */
 const byText = (text: TextMatch): Finder => (nodes) => {
   const found = nodes.filter((n) => (n.viewName === "RCTText" || n.viewName === "RCTVirtualText" || n.viewName === "AndroidTextInput") && matches(textOf(n), text));
@@ -515,32 +517,61 @@ function describeQuery(kind: string, match: TextMatch, options?: RoleOptions): s
 /**
  * Queries leave out hidden views (`display: "none"` and the like, `QueryOptions`) unless asked:
  * a `List` keeps recycled rows mounted and hidden, still bound to items, with their testIDs.
+ * Each kind has RN Testing Library's six: `getBy` (throws on none or several), `getAllBy` (on
+ * none), `queryBy` (null on none), `queryAllBy`, `findBy` and `findAllBy` (wait for them).
  */
 export interface Queries {
+  /** By `testID`. */
   getByTestId(id: TextMatch, options?: QueryOptions): TestElement;
   getAllByTestId(id: TextMatch, options?: QueryOptions): TestElement[];
   queryByTestId(id: TextMatch, options?: QueryOptions): TestElement | null;
   queryAllByTestId(id: TextMatch, options?: QueryOptions): TestElement[];
   findByTestId(id: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
+  findAllByTestId(id: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  /** Texts (and inputs) whose whole text matches, nested texts included. */
   getByText(text: TextMatch, options?: QueryOptions): TestElement;
   getAllByText(text: TextMatch, options?: QueryOptions): TestElement[];
   queryByText(text: TextMatch, options?: QueryOptions): TestElement | null;
   queryAllByText(text: TextMatch, options?: QueryOptions): TestElement[];
   findByText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
+  findAllByText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  /** Inputs by `placeholder`. */
   getByPlaceholderText(text: TextMatch, options?: QueryOptions): TestElement;
+  getAllByPlaceholderText(text: TextMatch, options?: QueryOptions): TestElement[];
   queryByPlaceholderText(text: TextMatch, options?: QueryOptions): TestElement | null;
+  queryAllByPlaceholderText(text: TextMatch, options?: QueryOptions): TestElement[];
+  findByPlaceholderText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
+  findAllByPlaceholderText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  /** Inputs by the text in them (typed, or written by the app). */
+  getByDisplayValue(value: TextMatch, options?: QueryOptions): TestElement;
+  getAllByDisplayValue(value: TextMatch, options?: QueryOptions): TestElement[];
+  queryByDisplayValue(value: TextMatch, options?: QueryOptions): TestElement | null;
+  queryAllByDisplayValue(value: TextMatch, options?: QueryOptions): TestElement[];
+  findByDisplayValue(value: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
+  findAllByDisplayValue(value: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  /** By `accessibilityLabel` (or `aria-label`). */
   getByLabelText(text: TextMatch, options?: QueryOptions): TestElement;
+  getAllByLabelText(text: TextMatch, options?: QueryOptions): TestElement[];
   queryByLabelText(text: TextMatch, options?: QueryOptions): TestElement | null;
-  /**
-   * By role (`role` or `accessibilityRole`), among the views a screen reader reads: `accessible`
+  queryAllByLabelText(text: TextMatch, options?: QueryOptions): TestElement[];
+  findByLabelText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
+  findAllByLabelText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  /** By `accessibilityHint`. */
+  getByHintText(text: TextMatch, options?: QueryOptions): TestElement;
+  getAllByHintText(text: TextMatch, options?: QueryOptions): TestElement[];
+  queryByHintText(text: TextMatch, options?: QueryOptions): TestElement | null;
+  queryAllByHintText(text: TextMatch, options?: QueryOptions): TestElement[];
+  findByHintText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
+  findAllByHintText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  /** By role (`role` or `accessibilityRole`), among the views a screen reader reads: `accessible`
    * ones (a Pressable, a Button), texts, inputs and switches. `name` matches the label, else the
-   * text inside: `getByRole("button", { name: "Save" })`. Hidden ones are left out.
-   */
+   * text inside: `getByRole("button", { name: "Save" })`. */
   getByRole(role: TextMatch, options?: RoleOptions): TestElement;
   getAllByRole(role: TextMatch, options?: RoleOptions): TestElement[];
   queryByRole(role: TextMatch, options?: RoleOptions): TestElement | null;
   queryAllByRole(role: TextMatch, options?: RoleOptions): TestElement[];
   findByRole(role: TextMatch, options?: RoleOptions & WaitForOptions): Promise<TestElement>;
+  findAllByRole(role: TextMatch, options?: RoleOptions & WaitForOptions): Promise<TestElement[]>;
 }
 
 function bind(nodes: () => FakeNode[]): Queries {
@@ -573,28 +604,29 @@ function bind(nodes: () => FakeNode[]): Queries {
     const hidden = all(find, { includeHiddenElements: true }).length;
     return hidden ? ` ${hidden} hidden view${hidden > 1 ? "s" : ""} match (display: "none" or the like); pass { includeHiddenElements: true } to include them.` : "";
   };
-  return {
-    getByTestId: (id, options) => get("testID", byTestId(id), id, options),
-    getAllByTestId: (id, options) => getAll("testID", byTestId(id), id, options),
-    queryByTestId: (id, options) => query("testID", byTestId(id), id, options),
-    queryAllByTestId: (id, options) => all(byTestId(id), options),
-    findByTestId: (id, { timeout, interval, ...options } = {}) => waitFor(() => get("testID", byTestId(id), id, options), { timeout, interval }),
-    getByText: (text, options) => get("text", byText(text), text, options),
-    getAllByText: (text, options) => getAll("text", byText(text), text, options),
-    queryByText: (text, options) => query("text", byText(text), text, options),
-    queryAllByText: (text, options) => all(byText(text), options),
-    findByText: (text, { timeout, interval, ...options } = {}) => waitFor(() => get("text", byText(text), text, options), { timeout, interval }),
-    getByPlaceholderText: (text, options) => get("placeholder", byPlaceholder(text), text, options),
-    queryByPlaceholderText: (text, options) => query("placeholder", byPlaceholder(text), text, options),
-    getByLabelText: (text, options) => get("label", byLabel(text), text, options),
-    queryByLabelText: (text, options) => query("label", byLabel(text), text, options),
-    getByRole: (role, options) => get("role", byRole(role, options), role, options),
-    getAllByRole: (role, options) => getAll("role", byRole(role, options), role, options),
-    queryByRole: (role, options) => query("role", byRole(role, options), role, options),
-    queryAllByRole: (role, options) => all(byRole(role, options), options),
-    findByRole: (role, { timeout, interval, ...options } = {}) => waitFor(() => get("role", byRole(role, options), role, options), { timeout, interval }),
-  };
+  const kinds = {
+    TestId: ["testID", (m) => byTestId(m)],
+    Text: ["text", (m) => byText(m)],
+    PlaceholderText: ["placeholder", (m) => byPlaceholder(m)],
+    DisplayValue: ["display value", (m) => byDisplayValue(m)],
+    LabelText: ["label", (m) => byLabel(m)],
+    HintText: ["hint", (m) => byHint(m)],
+    Role: ["role", (m, options) => byRole(m, options)],
+  } satisfies Record<string, [string, (match: TextMatch, options?: RoleOptions) => Finder]>;
+  const queries: Record<string, unknown> = {};
+  for (const [name, [label, finder]] of Object.entries(kinds)) {
+    queries[`getBy${name}`] = (m: TextMatch, options?: RoleOptions) => get(label, finder(m, options), m, options);
+    queries[`getAllBy${name}`] = (m: TextMatch, options?: RoleOptions) => getAll(label, finder(m, options), m, options);
+    queries[`queryBy${name}`] = (m: TextMatch, options?: RoleOptions) => query(label, finder(m, options), m, options);
+    queries[`queryAllBy${name}`] = (m: TextMatch, options?: RoleOptions) => all(finder(m, options), options);
+    queries[`findBy${name}`] = (m: TextMatch, { timeout, interval, ...options }: RoleOptions & WaitForOptions = {}) =>
+      waitFor(() => get(label, finder(m, options), m, options), { timeout, interval });
+    queries[`findAllBy${name}`] = (m: TextMatch, { timeout, interval, ...options }: RoleOptions & WaitForOptions = {}) =>
+      waitFor(() => getAll(label, finder(m, options), m, options), { timeout, interval });
+  }
+  return queries as unknown as Queries;
 }
+
 
 /** The queries, over what the last `render` rendered. */
 export const screen: Queries & { toJSON(): JSONNode[]; debug(): void } = {

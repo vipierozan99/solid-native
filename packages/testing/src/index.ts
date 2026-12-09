@@ -412,15 +412,27 @@ function settle(): void {
 export function act<T>(work: () => T): T {
   let result!: T;
   // Logic tested without a screen (a store) has nothing to commit: run and flush.
+  const settle = () => {
+    if (rendered) rendered.fabric.runTask(() => flush());
+    else flush();
+  };
   if (!rendered) {
     result = work();
     flush();
-    return result;
+  } else {
+    rendered.fabric.runTask(() => {
+      result = work();
+      flush();
+    });
   }
-  rendered.fabric.runTask(() => {
-    result = work();
-    flush();
-  });
+  // An async callback (await act(async () => …)): what it writes after an await is flushed and
+  // committed once it's done, as RN Testing Library's act.
+  if (result !== null && typeof result === "object" && typeof (result as { then?: unknown }).then === "function") {
+    return (result as unknown as Promise<unknown>).then((value) => {
+      settle();
+      return value;
+    }) as T;
+  }
   return result;
 }
 

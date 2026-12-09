@@ -549,3 +549,15 @@ describe("fireEvent(element, name) with RN Testing Library's names", () => {
     expect(log).toEqual(["press", "long", "text Ada", "switch true", "scroll 50"]);
   });
 });
+
+describe("act with an async callback", () => {
+  it("commits what it writes after an await", async () => {
+    const [count, setCount] = createSignal(0);
+    render(() => <Text>{`Count ${count()}`}</Text>);
+    await act(async () => {
+      await Promise.resolve();
+      setCount(1);
+    });
+    expect(screen.getByText("Count 1")).toBeOnTheScreen();
+  });
+});

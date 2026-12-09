@@ -1,5 +1,5 @@
 import { flush, type DiagnosticEvent } from "solid-js";
-import { directHandlerName, flattenStyle, muteDevWarnings, processColor, render as renderRoot, type HostNode, type JSX } from "@vipierozan99/solid-native-renderer";
+import { createComponent, directHandlerName, flattenStyle, muteDevWarnings, processColor, render as renderRoot, type HostNode, type JSX } from "@vipierozan99/solid-native-renderer";
 import { FakeFabric, type FakeNode, type JSONNode, type Layout } from "@vipierozan99/solid-native-renderer/testing";
 import * as stubs from "@vipierozan99/solid-native-renderer/testing";
 import { FakeGestureHandler, State } from "@vipierozan99/solid-native-gestures/testing";
@@ -161,6 +161,11 @@ export interface RenderOptions {
    * (`SN_SMALL_TOUCH_TARGET`) is off until then.
    */
   layout?: { width: number; height: number };
+  /**
+   * A component around the app, as RN Testing Library's: the providers the app's root has
+   * (`SafeAreaProvider`, a store's context), for a test that renders one screen.
+   */
+  wrapper?: (props: { children: JSX.Element }) => JSX.Element;
 }
 
 export interface RenderResult extends Queries {
@@ -264,7 +269,18 @@ export function render(app: () => JSX.Element, options: RenderOptions = {}): Ren
   };
   rendered = state;
   fabric.runTask(() => {
-    dispose = renderRoot(app, ROOT);
+    const wrapper = options.wrapper;
+    dispose = renderRoot(
+      wrapper
+        ? () =>
+            createComponent(wrapper as unknown as (props: { children: JSX.Element }) => HostNode, {
+              get children() {
+                return app();
+              },
+            })
+        : app,
+      ROOT,
+    );
   });
   settle();
   for (const node of state.all()) {

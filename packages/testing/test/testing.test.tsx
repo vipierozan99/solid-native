@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { createContext, createSignal, For, Show, useContext } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { Button, List, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, View } from "@vipierozan99/solid-native-core";
 import { createUIValue, withTiming } from "@vipierozan99/solid-native-animated";
@@ -415,5 +415,14 @@ describe("printing the screen", () => {
         "</View>",
       ].join("\n"),
     );
+  });
+});
+
+describe("render's wrapper", () => {
+  it("puts the app inside it: the providers the app's root has", () => {
+    const Theme = createContext("light");
+    const Label = () => <Text>{`theme: ${useContext(Theme)}`}</Text>;
+    render(() => <Label />, { wrapper: (props) => <Theme value="dark">{props.children}</Theme> });
+    expect(screen.getByText("theme: dark")).toBeOnTheScreen();
   });
 });

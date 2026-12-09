@@ -102,13 +102,13 @@ describe("babel plugin", () => {
     expect(out).toContain("onScroll={e => log(e)}");
   });
 
-  it("makes core TextInput's format a worklet, and no other format prop", () => {
+  it("makes TextInput's controller (onChangeUI) a worklet, and leaves format props alone", () => {
     const out = compile(`
       import { TextInput } from "@vipierozan99/solid-native-core";
-      const a = <TextInput format={(text) => text.toUpperCase()} />;
+      const a = <TextInput onChangeUI={(next) => next.text.toUpperCase()} />;
       const b = <Other format={(text) => text.trim()} />;
     `);
-    expect(out).toContain('format={text => {\n  "worklet";\n\n  return text.toUpperCase();\n}}');
+    expect(out).toContain('onChangeUI={next => {\n  "worklet";\n\n  return next.text.toUpperCase();\n}}');
     expect(out).toContain("format={text => text.trim()}");
   });
 

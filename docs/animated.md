@@ -75,7 +75,7 @@ const height = createUIMemo(() => {
 
 - **Babel plugin** (`@vipierozan99/solid-native-animated/babel`, before `react-native-worklets/plugin`).
   It makes functions passed to `createUIMemo`, `createUIEffect` or `runOnUISync`, given to
-  `on<Event>UI` props, or to core `TextInput`'s `format`, worklets:
+  `on<Event>UI` props (core `TextInput`'s `onChangeUI` among them), worklets:
   literals, functions the same file declares and names there (not reassigned), and either
   branch of `a ? f : g` or `a && f`. It fails the build when a
   worklet reads a JS signal (§9.3): a binding made by `createSignal`, `createMemo`,
@@ -133,7 +133,7 @@ const jump = createTapGesture({
   animated layout and transforms show. Layout changes aren't tracked: measure from an event, a
   gesture or a frame, not as a dependency.
 - `scrollTo(ref, x, y, animated)` and `dispatchCommand(ref, name, args)` send a view command from
-  the UI thread, the way a `TextInput`'s `format` writes text: straight to the scheduler's
+  the UI thread, the way a `TextInput` without core's Android library writes text: straight to the scheduler's
   delegate (on Android, `FabricUIManager.dispatchCommand`), which runs it at the next frame's
   mount. `UIManager::dispatchCommand` would go through the JS thread.
 - `createScrollOffset(ref, { horizontal? })` is the offset of the scroll view the ref is on, as
@@ -252,7 +252,7 @@ keeps Reanimated's names where it can.
 | `cancelAnimation(sv)` | Any `set` cancels the running animation (its callback gets `false`) |
 | `entering`, `exiting`, `layout`, `sharedTransitionTag`, `FadeIn`..., `Keyframe` | The same props and builders (docs/transitions.md), on a different mechanism |
 | Gesture callbacks as worklets (RNGH with Reanimated) | `@vipierozan99/solid-native-gestures`: callbacks marked `"worklet"` run on the UI thread through this package's event listener (docs/gestures.md) |
-| Reanimated's Babel plugin makes hook callbacks worklets | `@vipierozan99/solid-native-animated/babel` makes functions given to `createUIMemo`, `createUIEffect`, `runOnUISync`, `on<Event>UI` and `TextInput`'s `format` worklets (literals, or named functions declared in the same file); elsewhere (gesture callbacks) write `"worklet"` |
+| Reanimated's Babel plugin makes hook callbacks worklets | `@vipierozan99/solid-native-animated/babel` makes functions given to `createUIMemo`, `createUIEffect`, `runOnUISync`, `on<Event>UI` (`TextInput`'s `onChangeUI` too) worklets (literals, or named functions declared in the same file); elsewhere (gesture callbacks) write `"worklet"` |
 | `useAnimatedKeyboard` | `keyboardHeight()`, `keyboardProgress()` below a `KeyboardProvider` ("Keyboard") |
 | `useAnimatedRef`, `measure`, `scrollTo`, `dispatchCommand` | `createUIRef`, `measure`, `scrollTo`, `dispatchCommand` ("Refs") |
 | `useScrollViewOffset` | `createScrollOffset(ref)` ("Refs") |
@@ -288,7 +288,7 @@ release bundle.
 Import the package once in the app's entry, after the renderer's setup (`import
 '@vipierozan99/solid-native-animated'`, as `apps/example/index.js` does). Importing it installs the UI
 thread, and Metro's inline requires load a module only when one of its exports is first
-used: a screen whose only UI-thread code is an `on<Event>UI` prop or a `TextInput` `format`
+used: a screen whose only UI-thread code is an `on<Event>UI` prop (a `TextInput`'s `onChangeUI`)
 would otherwise render with no UI thread, and its handlers would be plain props.
 
 ## How it works

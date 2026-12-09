@@ -47,6 +47,8 @@ export interface UIBridge {
   deliver(ops: UIOp[]): void;
   /** Runs `fn`, a worklet, on the UI runtime with `args`, and returns its result: JS blocks meanwhile. */
   runSync<A extends unknown[], R>(fn: (...args: A) => R, args: A): R;
+  /** Runs `fn`, a worklet, on the UI runtime later (on Android, a main-thread task); the promise has its result. */
+  runAsync<A extends unknown[], R>(fn: (...args: A) => R, args: A): Promise<R>;
   /** The native handle the UI runtime updates a committed node through. */
   target(node: HostNode): object;
   /**
@@ -338,6 +340,11 @@ function deliver(): void {
 
 const handler = {
   isUIValue,
+  // For core's TextInput (docs/textinput.md): its UI-thread side, without core importing this package.
+  thread: {
+    runSync: <A extends unknown[], R>(fn: (...args: A) => R, args: A): R => getBridge().runSync(fn, args),
+    runAsync: <A extends unknown[], R>(fn: (...args: A) => R, args: A): Promise<R> => getBridge().runAsync(fn, args),
+  },
   update(node: HostNode, changes: Record<string, unknown>): void {
     queue({ node, changes });
     unbindWithOwner(node);

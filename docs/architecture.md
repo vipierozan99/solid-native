@@ -188,8 +188,9 @@ the cursor can jump.
 
 **Decision:**
 
-- `format` runs on the UI thread, synchronously in the native text-change callback, before the
-  text is drawn. It's a worklet; the raw keystroke is never shown.
+- A controller (`onChangeUI`) runs on the UI thread, synchronously in the native text-change
+  callback, before the text is drawn. It's a worklet that accepts, rewrites or refuses each
+  change; the raw keystroke is never shown.
 - The text is native-owned: native writes, Solid reads. JS writes are commands (`setText`,
   `setSelection`), not a controlled-value loop.
 
@@ -254,7 +255,7 @@ import {
   createSignal, createMemo, createEffect, action,
   isPending, Loading, For, Show,
 } from "solid-js";
-import { View, Text, TextInput, ScrollView } from "@vipierozan99/solid-native-core";
+import { View, Text, TextInput, ScrollView, chain, filter, upperCase } from "@vipierozan99/solid-native-core";
 import { createUIValue, createUIMemo, toUI, toJS, withSpring } from "@vipierozan99/solid-native-animated";
 import { createPanGesture, GestureDetector } from "@vipierozan99/solid-native-gestures";
 
@@ -288,7 +289,7 @@ export function ContactSearch() {
         <TextInput
           placeholder="Search by code"
           // runs on the UI thread before the text is drawn
-          format={(text) => text.toUpperCase().replace(/[^A-Z0-9 ]/g, "")}
+          onChangeUI={chain(filter(/[A-Za-z0-9 ]/), upperCase)}
           onChangeText={setQuery}
         />
         <Show when={isPending(() => results())}>
@@ -408,7 +409,7 @@ Layer notes that still hold:
 3. **M3, UI graph.** `createUIValue`, `createUIMemo`, `toUI`, `toJS`, animations, UI-thread
    events, the worklet Babel check. *Done, Android* (docs/animated.md). Gestures moved to RNGH
    (docs/gestures.md).
-4. **M4, TextInput.** UI-thread `format`, native-owned text. *Done, Android*
+4. **M4, TextInput.** A UI-thread controller, native-owned text. *Done, Android*
    (docs/textinput.md).
 5. **M5, lists.** A recycling `List`. *Done* (docs/list.md).
 6. **M6, DX.** Metro config, fast refresh, error overlay, app template, Expo prebuild and

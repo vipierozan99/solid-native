@@ -21,8 +21,13 @@ export interface TestUIThread {
   readonly collected: CollectedBatch[];
   /** Every listen/unlisten the graph asked native for, oldest first. */
   readonly listening: [op: "listen" | "unlisten", tag: number, type: string, consume?: boolean][];
-  /** Every text write the graph asked native for: `[tag, eventCount, text, start, end]`. */
-  readonly texts: [tag: number, eventCount: number, text: string, start: number, end: number][];
+  /** Every text write the graph asked native for: `[tag, eventCount, text (null: kept), start, end, endComposing, deferred]`. */
+  readonly texts: [tag: number, eventCount: number, text: string | null, start: number, end: number, endComposing: boolean, deferred: boolean][];
+  /**
+   * Native's side of each text input, by tag, as a test sets it: the event count it has seen
+   * (a write with an older one is refused) and the keyboard's composing word.
+   */
+  readonly textInputs: Map<number, { eventCount?: number; composing?: [number, number] | null; busy?: boolean }>;
   /** Every relayout the graph asked native for, by tag. */
   readonly relayouts: number[];
   /** Each node's layout as native's `measure` reports it, by tag: set it for `measure(ref)` (zeros if unset). */
@@ -59,7 +64,8 @@ export function installTestUIThread(): TestUIThread {
   const applied: AppliedBatch[] = [];
   const collected: CollectedBatch[] = [];
   const listening: [op: "listen" | "unlisten", tag: number, type: string, consume?: boolean][] = [];
-  const texts: [tag: number, eventCount: number, text: string, start: number, end: number][] = [];
+  const texts: TestUIThread["texts"][number][] = [];
+  const textInputs: TestUIThread["textInputs"] = new Map();
   const relayouts: number[] = [];
   const progress: [id: number, value: number][] = [];
   const layouts: TestUIThread["layouts"] = new Map();
@@ -78,8 +84,16 @@ export function installTestUIThread(): TestUIThread {
       void listening.push(["listen", (target as { tag: number }).tag, type, consume]),
     unlisten: (target: object, type: string) => void listening.push(["unlisten", (target as { tag: number }).tag, type]),
     takeEvent: () => undefined,
-    setText: (target: object, eventCount: number, text: string, start: number, end: number) =>
-      void texts.push([(target as { tag: number }).tag, eventCount, text, start, end]),
+    writeText(target: object, eventCount: number, text: string | null, start: number, end: number, endComposing: boolean, deferred: boolean) {
+      const tag = (target as { tag: number }).tag;
+      const native = textInputs.get(tag);
+      if (!deferred && native?.eventCount !== undefined && eventCount < native.eventCount) return 0;
+      texts.push([tag, eventCount, text, start, end, endComposing, deferred]);
+      if (native && endComposing) native.composing = null;
+      return 1;
+    },
+    composing: (target: object) => textInputs.get((target as { tag: number }).tag)?.composing ?? null,
+    textBusy: (target: object) => textInputs.get((target as { tag: number }).tag)?.busy ?? false,
     relayout: (target: object) => void relayouts.push((target as { tag: number }).tag),
     progress: (id: number, value: number) => void progress.push([id, value]),
     // Like FakeFabric: a node with no layout set measures as zeros.
@@ -131,6 +145,19 @@ export function installTestUIThread(): TestUIThread {
       run(() => void (result = fn(...(toUI(args) as typeof args))));
       return result;
     },
+    // Like runOnUIAsync: a later task, then the result back on JS.
+    runAsync: (fn, args) =>
+      new Promise((resolve, reject) =>
+        setTimeout(() => {
+          try {
+            let result!: ReturnType<typeof fn>;
+            run(() => void (result = fn(...(toUI(args) as typeof args))));
+            resolve(result);
+          } catch (error) {
+            reject(error);
+          }
+        }, 0),
+      ),
     target: (node: HostNode) => ({ tag: node.tag, surfaceId: 1 }),
     uiGraph: () => graph,
     onUIThread: () => onUI,
@@ -166,5 +193,5 @@ export function installTestUIThread(): TestUIThread {
   const endShared = (tag: number) => {
     for (const listener of sharedEndListeners) listener(tag);
   };
-  return { applied, collected, listening, texts, relayouts, progress, layouts, commands, transitions, sharedStarts, sharedSources, endShared, graph, run, frame, frames, emit };
+  return { applied, collected, listening, texts, textInputs, relayouts, progress, layouts, commands, transitions, sharedStarts, sharedSources, endShared, graph, run, frame, frames, emit };
 }

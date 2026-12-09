@@ -79,7 +79,7 @@ export interface ViewProps extends AccessibilityProps {
    * UI-thread form (`onScrollUI`, with @vipierozan99/solid-native-animated). Other unknown
    * props are type errors: a typo like `testId` doesn't pass silently.
    */
-  [handler: `on${string}`]: ((event: never) => unknown) | undefined;
+  [handler: `on${string}`]: ((...args: never[]) => unknown) | undefined;
 }
 
 export function View(props: ViewProps): JSX.Element {
@@ -349,7 +349,30 @@ export type { AccessibilityProps, AccessibilityState, AccessibilityValue, Role }
 export { Pressable, type PressableProps, type PressableState } from "./pressable";
 export { Button, type ButtonProps } from "./button";
 export { Text, type TextProps } from "./text";
-export { TextInput, type TextInputChangeEvent, type TextInputHandle, type TextInputProps, type Selection as TextInputSelection } from "./text-input";
+export {
+  TextInput,
+  type TextChangeInfo,
+  type TextInputChangeEvent,
+  type TextInputHandle,
+  type TextInputProps,
+  type WriteResult,
+} from "./text-input";
+export {
+  carryCursor,
+  chain,
+  filter,
+  mask,
+  maxLength,
+  upperCase,
+  type ChangeInfo,
+  type ChangeSource,
+  type Edit,
+  type ControlResult,
+  type MaskControl,
+  type Selection as TextInputSelection,
+  type TextControl,
+  type TextState,
+} from "./text-control";
 export { createPress, PressScopeContext, type Press, type PressConfig, type PressScope, type Rect, type RectOrSize } from "./press";
 export { ActivityIndicator, type ActivityIndicatorProps } from "./activity-indicator";
 export { Image, type ImageProps, type ImageSource, type ImageStatics, type ImageURISource, type ResizeMode, type SizeCallback } from "./image";

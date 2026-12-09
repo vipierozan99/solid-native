@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSignal } from "solid-js";
 import { render } from "@vipierozan99/solid-native-renderer";
 import { FakeFabric, nextCommit } from "@vipierozan99/solid-native-renderer/testing";
-import { TextInput, type TextInputHandle } from "@vipierozan99/solid-native-core";
+import { TextInput, chain, filter, upperCase, type TextInputHandle } from "@vipierozan99/solid-native-core";
 import { allowDiagnostics } from "@vipierozan99/solid-native-testing";
 
 const ROOT = 31;
@@ -30,7 +29,7 @@ const change = (text: string, eventCount: number, cursor = text.length) =>
     selection: { start: cursor, end: cursor },
   });
 
-const upper = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]/g, "");
+const upper = chain(filter(/[A-Za-z0-9]/), upperCase);
 
 describe("TextInput", () => {
   it("is an AndroidTextInput with its initial text, and reports changes", async () => {
@@ -46,16 +45,19 @@ describe("TextInput", () => {
     expect(fabric.commands).toEqual([]);
   });
 
-  it("writes through commands with the last event count, formatted", async () => {
-    allowDiagnostics("SN_TEXT_INPUT_FORMAT_ON_JS");
+  it("writes through commands with the last event count, through the controller (no UI thread: on JS)", async () => {
+    allowDiagnostics("SN_TEXT_INPUT_CONTROL_ON_JS");
     let handle!: TextInputHandle;
-    await mount(() => <TextInput testID="input" format={upper} ref={(h) => (handle = h)} />);
+    await mount(() => <TextInput testID="input" onChangeUI={upper} ref={(h) => (handle = h)} />);
     const tag = fabric.findByTestID(ROOT, "input").tag;
-    handle.setText("ab-c");
+    expect(await handle.setText("ab-c")).toEqual({ applied: true, text: "ABC", selection: { start: 3, end: 3 } });
     expect(handle.text).toBe("ABC");
     change("ABCd", 4);
-    handle.setSelection(1);
-    handle.clear();
+    expect(handle.text).toBe("ABCD");
+    await handle.setSelection(1);
+    // The same text and selection as now: nothing to send.
+    await handle.setText("ABCD", { start: 1 });
+    await handle.clear();
     handle.focus();
     expect(fabric.commands).toEqual([
       [tag, "setTextAndSelection", [0, "ABC", 3, 3]],
@@ -65,6 +67,20 @@ describe("TextInput", () => {
       [tag, "setTextAndSelection", [4, "", 0, 0]],
       [tag, "focus", []],
     ]);
+  });
+
+  it("gives every ref the handle, and a write before the input exists is its starting text", async () => {
+    const seen: string[] = [];
+    await mount(() => (
+      <TextInput
+        testID="input"
+        ref={[(h) => void h.setText("draft"), (h) => seen.push(h.text)]}
+      />
+    ));
+    const input = fabric.findByTestID(ROOT, "input");
+    expect(input.props.text).toBe("draft");
+    expect(seen).toEqual(["draft"]);
+    expect(fabric.commands).toEqual([]);
   });
 
   it("asks for focus again while the keyboard stays down, until the input loses focus", async () => {
@@ -88,40 +104,57 @@ describe("TextInput", () => {
     }
   });
 
-  it("puts the cursor after the formatted text before it", async () => {
-    allowDiagnostics("SN_TEXT_INPUT_FORMAT_ON_JS");
+  it("carries the cursor over a rewrite, and reports only real changes", async () => {
+    allowDiagnostics("SN_TEXT_INPUT_CONTROL_ON_JS");
     const seen: string[] = [];
-    await mount(() => <TextInput testID="input" format={upper} onChangeText={(t) => seen.push(t)} />);
+    await mount(() => <TextInput testID="input" onChangeUI={upper} onChangeText={(t) => seen.push(t)} />);
     const tag = fabric.findByTestID(ROOT, "input").tag;
-    // Typed "x" after "a-b" with the cursor at 4 of "a-bx-c".
+    // Typed "x" after "a-b" with the cursor at 4 of "a-bx-c": the "-" before it go, so 3.
     change("a-bx-c", 2, 4);
     expect(seen).toEqual(["ABXC"]);
     expect(fabric.commands).toEqual([[tag, "setTextAndSelection", [2, "ABXC", 3, 3]]]);
+    // A refused keystroke (here: a forbidden character, all of it filtered) changes nothing.
+    change("ABXC!", 4);
+    expect(seen).toEqual(["ABXC"]);
   });
 
-  it("sends the selection prop at creation and when it changes, not when it's only a new object", async () => {
-    const [selection, setSelection] = createSignal<{ start: number; end?: number }>({ start: 0, end: 2 });
+  it("refuses a change when the controller returns prev", async () => {
+    allowDiagnostics("SN_TEXT_INPUT_CONTROL_ON_JS");
     let handle!: TextInputHandle;
-    await mount(() => <TextInput testID="input" defaultValue="hello" selection={selection()} ref={(h) => (handle = h)} />);
+    await mount(() => (
+      <TextInput
+        testID="input"
+        defaultValue="abc"
+        onChangeUI={(next, prev) => (next.text.length > 3 ? prev : undefined)}
+        ref={(h) => (handle = h)}
+      />
+    ));
+    const tag = fabric.findByTestID(ROOT, "input").tag;
+    change("abcd", 2);
+    expect(handle.text).toBe("abc");
+    expect(fabric.commands).toEqual([[tag, "setTextAndSelection", [2, "abc", 3, 3]]]);
+  });
+
+  it("keeps the JS selection current from selection events, when asked for", async () => {
+    let handle!: TextInputHandle;
+    await mount(() => <TextInput testID="input" defaultValue="hello" onSelectionChange={() => {}} ref={(h) => (handle = h)} />);
     const input = fabric.findByTestID(ROOT, "input");
-    // Selection events are on: the prop needs to know where the cursor is.
     expect(input.props.onSelectionChange).toBe(true);
-    expect(fabric.commands).toEqual([[input.tag, "setTextAndSelection", [0, null, 0, 2]]]);
-
-    setSelection({ start: 0, end: 2 });
-    await nextCommit();
-    setSelection({ start: 5 });
-    await nextCommit();
-    expect(fabric.commands).toEqual([
-      [input.tag, "setTextAndSelection", [0, null, 0, 2]],
-      [input.tag, "setTextAndSelection", [0, null, 5, 5]],
-    ]);
-    expect(handle.selection).toEqual({ start: 5, end: 5 });
-
     fabric.dispatchEvent(input, "topSelectionChange", { selection: { start: 1, end: 3 } });
     expect(handle.selection).toEqual({ start: 1, end: 3 });
     change("hello!", 2);
     expect(handle.selection).toEqual({ start: 6, end: 6 });
+  });
+
+  it("tracks focus", async () => {
+    let handle!: TextInputHandle;
+    await mount(() => <TextInput testID="input" ref={(h) => (handle = h)} />);
+    const input = fabric.findByTestID(ROOT, "input");
+    expect(handle.focused).toBe(false);
+    fabric.dispatchEvent(input, "topFocus", {});
+    expect(handle.focused).toBe(true);
+    fabric.dispatchEvent(input, "topBlur", {});
+    expect(handle.focused).toBe(false);
   });
 
   it("asks native for key presses and content sizes only when handled, and passes them on", async () => {

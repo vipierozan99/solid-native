@@ -31,7 +31,7 @@ locally). The same pages, in the repo:
 | [gestures.md](docs/gestures.md) | One gesture system on RNGH; presses, scroll views, keyboard taps |
 | [animated.md](docs/animated.md) | UI-thread values, animations, the keyboard |
 | [transitions.md](docs/transitions.md) | `layout`, `entering`, `exiting`, shared transitions |
-| [textinput.md](docs/textinput.md) | Native-owned text, `format` on the UI thread |
+| [textinput.md](docs/textinput.md) | Native-owned text, a controller on the UI thread, commands from JS |
 | [list.md](docs/list.md) | The recycling `List` and `SectionList` |
 | [navigation.md](docs/navigation.md) | Native stack, bottom tabs, drawer, deep links |
 | [bottom-sheet.md](docs/bottom-sheet.md) | `@vipierozan99/solid-native-bottom-sheet` on gestures and UI values |

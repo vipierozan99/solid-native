@@ -29,7 +29,7 @@ debug and release). **iOS has never been built.** Read every "Same" below as "Sa
 | Styling | RN's keys, types and CSS-like strings (shadows, filters, gradients), `StyleSheet`, `PlatformColor`. |
 | Touch and gestures | One gesture system (RNGH) for everything, by design. Pressable has focus but no ripple or hover. |
 | Animation | Reanimated's model and names on a Solid API. Transitions, refs in worklets (`measure`, `scrollTo`) and UI values in any prop included. |
-| Text input | Native-owned text, formatted on the UI thread. Ahead of RN for masks. No `value` prop. |
+| Text input | Native-owned text, decided by a controller on the UI thread. Ahead of RN for masks. No `value` prop. |
 | Lists | A recycling `List` that uses less CPU than FlatList, with FlatList's layouts (horizontal, columns, inverted, sticky rows, sections). |
 | Navigation | A native stack (with header views and a search bar), native bottom tabs and a drawer, with deep links. No file-based routing. |
 | Native modules and Expo | Expo's tooling and imperative modules work. Native views go through `nativeComponent` and `requireNativeView`. React wrappers can't be used; SVG has a Solid one. |
@@ -154,8 +154,9 @@ docs/textinput.md has the details.
 | Feature | Status | Notes | Effort |
 |---|---|---|---|
 | Uncontrolled input, events, keyboard props | Same | | |
-| Controlled `value` | Different | No `value` prop. Native owns the text, and JS writes with `setText` through `ref`. | |
-| Formatting and masks | Ahead | `format` runs on the UI thread, so the raw keystroke is never drawn. | |
+| Controlled `value` | Different | No `value` prop. Native owns the text; a controller (`onChangeUI`) can refuse or rewrite each change, and JS writes with `setText` through `ref`, which says whether it was applied. | |
+| Formatting and masks | Ahead | `onChangeUI` runs on the UI thread, so the raw keystroke is never drawn; `mask`, `filter`, `upperCase`, `maxLength` place the cursor and respect the keyboard's composing word. | |
+| `selection` prop | Different | `setSelection` through `ref` (in an effect, if it follows state). | |
 | Growing multiline | Ahead | No one-frame flicker (RN relays it out a frame late). | |
 | `onKeyPress` for hardware keys | Partial | Soft keyboard only on Android, as in RN. | |
 | iOS | Missing | | |

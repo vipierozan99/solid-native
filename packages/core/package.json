@@ -13,7 +13,10 @@
     ".": "./src/index.ts"
   },
   "files": [
-    "src"
+    "src",
+    "android/build.gradle",
+    "android/src",
+    "react-native.config.js"
   ],
   "peerDependencies": {
     "@vipierozan99/solid-native-gestures": "workspace:*",

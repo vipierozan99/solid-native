@@ -37,12 +37,33 @@ export interface UIApplier {
   unlisten(target: object, type: string): void;
   /** The next event native queued for `dispatchNative`, or undefined. */
   takeEvent(): UIEventRecord | undefined;
+  /** An edit to decide before it's applied (core's Android SolidEditText), or undefined. */
+  takeDecide?(): { tag: number; prev: unknown; next: unknown; edit: unknown; source: string } | undefined;
+  /** The decision on it: `{ text, start, end }`, or null to apply it as is. */
+  setDecision?(decision: { text: string; start: number; end: number } | null): void;
   /**
-   * Sets a text input's text and selection from the UI thread (its `setTextAndSelection`
-   * command, queued for the next frame, before it's drawn). `eventCount` is the change event's:
-   * native drops the write if the user typed again since.
+   * Sets a text input's text (null: keeps it) and selection from the UI thread, on the main
+   * thread now (core's SolidTextInputs), or with `deferred` at the front of the main queue,
+   * after the keystroke whose change event is running. Refused if the user typed since
+   * `eventCount`. 1: applied (or posted), 0: refused, -1: no such input. Without core's
+   * Android library, sent as the `setTextAndSelection` command for the next mount: 1.
+   * `endComposing` ends the keyboard's word in progress first.
    */
-  setText(target: object, eventCount: number, text: string, start: number, end: number): void;
+  writeText(
+    target: object,
+    eventCount: number,
+    text: string | null,
+    start: number,
+    end: number,
+    endComposing: boolean,
+    deferred: boolean,
+  ): number;
+  /** `[start, end]` of a text input's composing word (the keyboard's word in progress), or null. */
+  composing(target: object): [number, number] | null;
+  /** Whether a write to the text input is posted or running: its selection events are the write's. */
+  textBusy(target: object): boolean;
+  /** Whether text inputs run their controller before an edit applies (core's Android SolidEditText). */
+  readonly editsOwned?: boolean;
   /**
    * Lays the node out again at the next frame, before it's drawn: for a node whose size comes
    * from native content (a growing text input) that changed outside a commit.
@@ -145,8 +166,14 @@ export interface UIGraph {
   dispatch(event: UIEventRecord): void;
   /** Runs the handlers of the events native queued; native calls it when events arrive. */
   dispatchNative(): void;
-  /** Sets the text of node `tag` (a text input with UI event handlers); see `UIApplier.setText`. */
-  setText(tag: number, eventCount: number, text: string, start: number, end: number): void;
+  /** `UIApplier.writeText` for node `tag` (a text input with UI event handlers); -1 if it has none. */
+  writeText(tag: number, eventCount: number, text: string | null, start: number, end: number, endComposing: boolean, deferred: boolean): number;
+  /** `UIApplier.composing` for node `tag`. */
+  composing(tag: number): [number, number] | null;
+  /** `UIApplier.textBusy` for node `tag`. */
+  textBusy(tag: number): boolean;
+  /** `UIApplier.editsOwned`. */
+  editsOwned(): boolean;
   /** Lays out node `tag` (one with UI event handlers) again at the next frame; see `UIApplier.relayout`. */
   relayout(tag: number): void;
   /** `UIApplier.measure`, for worklets (`measure(ref)`). */
@@ -707,11 +734,31 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
 
   function dispatchNative(): void {
     for (let event = applier.takeEvent(); event !== undefined; event = applier.takeEvent()) dispatch(event);
+    // An edit before it's applied: the input's controller decides (core's __solidDecide).
+    const request = applier.takeDecide?.();
+    if (request !== undefined) {
+      const decide = (globalThis as unknown as { __solidDecide?: (...args: unknown[]) => { text: string; start: number; end: number } | null }).__solidDecide;
+      applier.setDecision?.(decide ? decide(request.tag, request.prev, request.next, request.edit, request.source) : null);
+    }
   }
 
-  function setText(tag: number, eventCount: number, text: string, start: number, end: number): void {
+  function writeText(tag: number, eventCount: number, text: string | null, start: number, end: number, endComposing: boolean, deferred: boolean): number {
     const entry = handlers.get(tag);
-    if (entry) applier.setText(entry.target, eventCount, text, start, end);
+    return entry ? applier.writeText(entry.target, eventCount, text, start, end, endComposing, deferred) : -1;
+  }
+
+  function composing(tag: number): [number, number] | null {
+    const entry = handlers.get(tag);
+    return entry ? applier.composing(entry.target) : null;
+  }
+
+  function editsOwned(): boolean {
+    return applier.editsOwned === true;
+  }
+
+  function textBusy(tag: number): boolean {
+    const entry = handlers.get(tag);
+    return entry ? applier.textBusy(entry.target) : false;
   }
 
   function relayout(tag: number): void {
@@ -828,7 +875,10 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     // Native runs it on the UI runtime when events arrive; a handler's sets flush when the
     // runtime drains its microtasks, right after.
     dispatchNative,
-    setText,
+    writeText,
+    composing,
+    textBusy,
+    editsOwned,
     relayout,
     measure: (target) => applier.measure(target),
     command: (target, name, args) => applier.command(target, name, args),

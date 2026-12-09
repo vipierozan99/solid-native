@@ -326,6 +326,8 @@ export function afterCommit(callback: () => void, force = true): void {
 export interface UIPropsHandler {
   /** Whether a style value or prop holds UI values (at any depth, e.g. inside `transform`). */
   isUIValue(value: unknown): boolean;
+  /** Runs worklets on the UI runtime, for components that keep state there (core's TextInput). */
+  thread?: UIThread;
   /**
    * The node's UI-owned style keys and props that changed: their new values, processed like
    * native props unless they hold UI values, and `null` for a key that was removed.
@@ -351,6 +353,28 @@ export function uiEventType(prop: string): string | null {
 /** Whether `value` is a UI-thread value (`@vipierozan99/solid-native-animated`'s), for the devtools. */
 export function isUIValue(value: unknown): boolean {
   return uiHandler !== null && uiHandler.isUIValue(value);
+}
+
+/** The UI runtime, as a component reaches it (see {@link uiThread}). */
+export interface UIThread {
+  /** Runs `fn`, a worklet, on the UI runtime now and returns its result: JS waits for the runtime's lock. */
+  runSync<A extends unknown[], R>(fn: (...args: A) => R, args: A): R;
+  /** Runs `fn`, a worklet, on the UI runtime later (on Android, a main-thread task). */
+  runAsync<A extends unknown[], R>(fn: (...args: A) => R, args: A): Promise<R>;
+}
+
+/** The UI runtime, when a package provides one (`@vipierozan99/solid-native-animated`), else null. */
+export function uiThread(): UIThread | null {
+  return uiHandler?.thread ?? null;
+}
+
+/**
+ * Turns on a native event that has no JS handler (`onSelectionChange` on a text input): for a
+ * UI-thread handler that needs native to send it. With `false`, off again.
+ */
+export function enableNativeEvent(node: HostNode, name: string, on: boolean): void {
+  if (typeof node.handlers[name] === "function") return;
+  updateNativeProp(node, name, on ? true : null);
 }
 
 export function setUIPropsHandler(handler: UIPropsHandler | null): void {

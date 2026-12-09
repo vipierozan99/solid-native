@@ -20,6 +20,8 @@ export {
   setFrozen,
   setTransitionStyle,
   setUIPropsHandler,
+  enableNativeEvent,
+  uiThread,
   surfaceOverlays,
   uiEventType,
   whenCreated,
@@ -33,6 +35,7 @@ export {
   type PresenceMode,
   type PropHandler,
   type UIPropsHandler,
+  type UIThread,
 } from "./host";
 export { flattenStyle, processColor, registerViewProps, type ViewPropsConfig } from "./props";
 export type { MeasureCallback } from "./binding";

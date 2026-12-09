@@ -325,6 +325,10 @@ export function TextInput(props: TextInputProps): JSX.Element {
     host.onChangeUI = changeOnUI(control, grow, initial);
     host.onSelectionChangeUI = selectionOnUI(control, initial);
     host.onComposingEndUI = composingEndOnUI(control, initial);
+    // On focus, before the first keystroke: core's Android library starts watching the text
+    // when its composing range is first read, and a change only reaches the watchers that were
+    // there when it started (a controller's correction is set from one: see SolidTextInputs).
+    host.onFocusUI = focusOnUI;
     // The keyboard ended a word without changing the text (core's Android library sends it):
     // the controller may have rewritten it, and JS hears that the word is done.
     host.onComposingEnd = () => {
@@ -436,6 +440,11 @@ function readOnUIInput(tag: number, fallback: TextState, eventCount: number): Te
   const input = (globalThis as unknown as { __solidTextInputs?: Map<number, UIInput> }).__solidTextInputs?.get(tag);
   if (!input) return { ...fallback, eventCount };
   return { text: input.text, selection: input.selection, composing: input.composing, eventCount: Math.max(eventCount, input.eventCount) };
+}
+
+function focusOnUI(_event: unknown, info: { tag: number }) {
+  "worklet";
+  uiText().composing(info.tag);
 }
 
 function composingOf(ui: UIText, tag: number): Selection | null {

@@ -4,7 +4,9 @@ import android.os.Handler
 import android.os.Looper
 import android.text.SpanWatcher
 import android.text.Spannable
+import android.text.Editable
 import android.text.Spanned
+import android.text.TextWatcher
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.InputMethodManager
 import android.content.Context
@@ -28,7 +30,8 @@ import java.lang.ref.WeakReference
  *   instead of at the next mount, so the result is known: refused if the user typed since
  *   `eventCount` (RN's guard). During a keystroke (`deferred`) it waits for the keystroke's
  *   task to end: the keyboard sets the cursor after the change listeners run, and would undo
- *   a write made inside them.
+ *   a write made inside them. Its text, though, is set inside the change, from our
+ *   `afterTextChanged` (see [Corrections]); only the selection waits.
  * - [composing] is the keyboard's word in progress, from the text's composing spans. Reading it
  *   also starts watching the spans: when the keyboard ends a word without changing the text
  *   (`finishComposingText`: a tap elsewhere, the keyboard closing), no change event says so,
@@ -74,11 +77,44 @@ object SolidTextInputs {
   /** Tags whose composing word our own write is ending: no `topComposingEnd` for those. */
   private val ending = HashSet<Int>()
 
-  /** Watches `text`'s composing spans (once per Editable: clearing the text makes a new one). */
+  /**
+   * Watches `text`'s composing spans and its changes (once per Editable: clearing the text makes
+   * a new one). The UI side reads the composing range on focus (a selection change) and on each
+   * change, so this is on the text before the first keystroke: the text's watchers for a change
+   * are the ones there when it starts.
+   */
   private fun watch(view: ReactEditText, text: Spannable) {
     if (text.getSpans(0, text.length, ComposingWatcher::class.java).isNotEmpty()) return
     val composing = BaseInputConnection.getComposingSpanStart(text) >= 0
     text.setSpan(ComposingWatcher(view.id, composing), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+    text.setSpan(Corrections(view.id), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+  }
+
+  /** A controller's text, waiting for the end of the change it corrects. */
+  private class Correction(val eventCount: Int, val text: String, val start: Int, val end: Int)
+
+  private val corrections = HashMap<Int, Correction>()
+
+  /**
+   * Sets a controller's text from `afterTextChanged`, inside the change it corrects (the
+   * controller runs in RN's `onTextChanged`). Android's undo history merges an edit made inside
+   * a text watcher into the change (Editor's UndoInputFilter, for formatters), so an undo takes
+   * back the keystroke and its correction together, and gives the text as it was before them,
+   * which the controller has already decided. Set after the change instead, the correction
+   * would be an edit of its own: an undo would bring back what the controller rewrote, the
+   * controller would rewrite it again, and undo would never get past it.
+   */
+  private class Corrections(private val tag: Int) : TextWatcher {
+    override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) = Unit
+
+    override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) = Unit
+
+    override fun afterTextChanged(s: Editable) {
+      val correction = corrections.remove(tag) ?: return
+      val view = view(tag) ?: return
+      if (view.text !== s || !view.canUpdateWithEventCount(correction.eventCount)) return
+      manager.receiveCommand(view, "setTextAndSelection", JavaOnlyArray.of(correction.eventCount, correction.text, correction.start, correction.end))
+    }
   }
 
   private class ComposingWatcher(private val tag: Int, private var was: Boolean) : SpanWatcher {
@@ -134,9 +170,16 @@ object SolidTextInputs {
         release(tag)
       }
     }
+    // A correction of the text, with no word to end and some text left (RN replaces the
+    // Editable for an empty one): its text inside the change, if a change is running.
+    val inside = text?.isNotEmpty() == true && !endComposing
+    if (inside) corrections[tag] = Correction(eventCount, text!!, start, end)
     main.postAtFrontOfQueue {
       try {
-        apply(tag, eventCount, text, start, end, endComposing)
+        // The text went in inside the change: now the selection, which the keyboard set
+        // after the change, from where its edit was.
+        val textNow = if (inside && corrections.remove(tag) == null) null else text
+        apply(tag, eventCount, textNow, start, end, endComposing)
       } finally {
         release(tag)
       }

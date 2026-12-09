@@ -31,7 +31,7 @@ import java.lang.ref.WeakReference
  *   `eventCount` (RN's guard). During a keystroke (`deferred`) it waits for the keystroke's
  *   task to end: the keyboard sets the cursor after the change listeners run, and would undo
  *   a write made inside them. Its text, though, is set inside the change, from our
- *   `afterTextChanged` (see [Corrections]); only the selection waits.
+ *   `afterTextChanged` (see [Changes]); only the selection waits.
  * - [composing] is the keyboard's word in progress, from the text's composing spans. Reading it
  *   also starts watching the spans: when the keyboard ends a word without changing the text
  *   (`finishComposingText`: a tap elsewhere, the keyboard closing), no change event says so,
@@ -77,18 +77,29 @@ object SolidTextInputs {
   /** Tags whose composing word our own write is ending: no `topComposingEnd` for those. */
   private val ending = HashSet<Int>()
 
+  /** The inputs with a [Changes] listener. */
+  private val listened = java.util.WeakHashMap<ReactEditText, Changes>()
+
   /**
-   * Watches `text`'s composing spans and its changes (once per Editable: clearing the text makes
-   * a new one). The UI side reads the composing range on focus (a selection change) and on each
-   * change, so this is on the text before the first keystroke: the text's watchers for a change
-   * are the ones there when it starts.
+   * Watches `text`'s composing spans (once per Editable: clearing the text, or a `setText`,
+   * makes a new one), and the view's changes (once per view: its listeners carry over to a new
+   * Editable). The UI side reads the composing range on focus (`onFocusUI`) and on each change,
+   * so both are there before the first keystroke.
    */
   private fun watch(view: ReactEditText, text: Spannable) {
+    if (view !in listened) {
+      val changes = Changes(view.id)
+      listened[view] = changes
+      // RN keeps its listeners in a CopyOnWriteArrayList: safe to add during a change.
+      view.addTextChangedListener(changes)
+    }
     if (text.getSpans(0, text.length, ComposingWatcher::class.java).isNotEmpty()) return
     val composing = BaseInputConnection.getComposingSpanStart(text) >= 0
     text.setSpan(ComposingWatcher(view.id, composing), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-    text.setSpan(Corrections(view.id), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
   }
+
+  /** Tags with a text change running (between `beforeTextChanged` and `afterTextChanged`). */
+  private val changing = HashMap<Int, Int>()
 
   /** A controller's text, waiting for the end of the change it corrects. */
   private class Correction(val eventCount: Int, val text: String, val start: Int, val end: Int)
@@ -96,7 +107,14 @@ object SolidTextInputs {
   private val corrections = HashMap<Int, Correction>()
 
   /**
-   * Sets a controller's text from `afterTextChanged`, inside the change it corrects (the
+   * A text change on the view, start to end (its listeners carry over to a new Editable).
+   *
+   * While it runs, the input is [busy]: the selection events inside it aren't the user's. A
+   * `setText` (an autofill, an accessibility service) makes a new Editable whose cursor is at 0
+   * before the change event comes; taken as a cursor move, a controller refusing the text
+   * would put the cursor there.
+   *
+   * At its end, sets a controller's text, inside the change it corrects (the
    * controller runs in RN's `onTextChanged`). Android's undo history merges an edit made inside
    * a text watcher into the change (Editor's UndoInputFilter, for formatters), so an undo takes
    * back the keystroke and its correction together, and gives the text as it was before them,
@@ -104,12 +122,17 @@ object SolidTextInputs {
    * would be an edit of its own: an undo would bring back what the controller rewrote, the
    * controller would rewrite it again, and undo would never get past it.
    */
-  private class Corrections(private val tag: Int) : TextWatcher {
-    override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) = Unit
+  private class Changes(private val tag: Int) : TextWatcher {
+    override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {
+      changing[tag] = (changing[tag] ?: 0) + 1
+    }
 
     override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) = Unit
 
     override fun afterTextChanged(s: Editable) {
+      // Added during a change, the listener sees its end and not its start.
+      val left = (changing[tag] ?: 1) - 1
+      if (left <= 0) changing.remove(tag) else changing[tag] = left
       val correction = corrections.remove(tag) ?: return
       val view = view(tag) ?: return
       if (view.text !== s || !view.canUpdateWithEventCount(correction.eventCount)) return
@@ -151,9 +174,9 @@ object SolidTextInputs {
         ?.dispatchEvent(ComposingEndEvent(UIManagerHelper.getSurfaceId(view), tag))
   }
 
-  /** Whether a write to `tag` is posted or running. */
+  /** Whether a write to `tag` is posted or running, or a change to its text is running. */
   @JvmStatic
-  fun busy(tag: Int): Boolean = busy.containsKey(tag)
+  fun busy(tag: Int): Boolean = busy.containsKey(tag) || changing.containsKey(tag)
 
   /**
    * Sets the text (null: keeps it) and selection. 1: applied (or posted, when `deferred`);

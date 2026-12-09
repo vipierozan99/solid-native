@@ -164,6 +164,10 @@ export interface MaskControl extends TextControl {
  * (`"(999) 999-9999"`). The cursor stays among the characters typed: it goes after as many of
  * them as were before it. Backspace over a separator deletes the character before it, so the
  * separator never traps the cursor. Acts at once (a wrong character never shows).
+ *
+ * A leading `+` and digits (a pattern without a `+` of its own) is a country code, as a paste
+ * or an autofill of `+1 (555) 123-4567` has: when there's more than the slots hold, its digits
+ * go first (up to 3, the longest country code), so the number fills the slots.
  */
 export function mask(pattern: string): MaskControl {
   const control = ((next: TextState, prev: TextState) => {
@@ -206,6 +210,18 @@ export function mask(pattern: string): MaskControl {
         if (i < cursor) beforeCursor++;
         if (i < anchor) beforeAnchor++;
       }
+    }
+    // A country code, when there's more than the slots hold: its digits go.
+    let slots = 0;
+    for (let p = 0; p < pattern.length; p++) if (isSlot(pattern[p]!)) slots++;
+    const plus = text.search(/\S/);
+    if (typed.length > slots && plus >= 0 && text[plus] === "+" && pattern.indexOf("+") < 0) {
+      let digits = 0;
+      while (plus + 1 + digits < text.length && /[0-9]/.test(text[plus + 1 + digits]!)) digits++;
+      const drop = Math.min(typed.length - slots, digits, 3);
+      typed.splice(0, drop);
+      beforeCursor = Math.max(0, beforeCursor - drop);
+      beforeAnchor = Math.max(0, beforeAnchor - drop);
     }
     // Fill the slots in order; a character that fits no slot is dropped. The cursor goes
     // right after the last character that was before it, and so does each end of a selection.

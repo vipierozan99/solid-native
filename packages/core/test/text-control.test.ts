@@ -84,18 +84,23 @@ describe("controllers", () => {
       expect(run(phone, at("(123) 9-7890", 7), selected("(123) 456-7890", 6, 9))).toBe("(123) 9|78-90");
     });
 
-    it("takes a pasted number with its country code when that comes off first (the docs' example 3)", () => {
-      const noCountryCode: TextControl = (next) => {
-        const text = next.text.replace(/^\s*\+1\D*/, "");
-        return text === next.text ? undefined : text;
-      };
-      expect(run(chain(noCountryCode, phone), at("+1 (555) 123-4567"))).toBe("(555) 123-4567|");
-      expect(run(chain(noCountryCode, phone), at("(55", 3), at("(5", 2))).toBe("(55|");
+    it("drops a country code when there's more than the slots hold", () => {
+      expect(run(phone, at("+1 (555) 123-4567"))).toBe("(555) 123-4567|");
+      expect(run(phone, at("+15551234567"))).toBe("(555) 123-4567|");
+      expect(run(phone, at(" +1 555.123.4567"))).toBe("(555) 123-4567|");
+      // Pasted over the whole field, the cursor after it.
+      expect(run(phone, at("+1 (555) 987-6543"), at("(555) 123-4567", 14))).toBe("(555) 987-6543|");
+      // A code of 2 digits, a number of 10: both go in fine.
+      expect(run(phone, at("+44 7946 095812"))).toBe("(794) 609-5812|");
+      // Fits: nothing's dropped (the "+" isn't a slot).
+      expect(run(phone, at("+555"))).toBe("(555|");
+      // A pattern with its own "+" keeps it.
+      expect(run(mask("+9 (999) 999-9999"), at("+15551234567"))).toBe("+1 (555) 123-4567|");
     });
 
     it("puts the cursor at the end when more was before it than the slots hold", () => {
       expect(run(phone, at("(123) 456-7890+1 (555) 123-4567"), at("(123) 456-7890"))).toBe("(123) 456-7890|");
-      expect(run(phone, at("+1 (555) 123-4567"), at(""))).toBe("(155) 512-3456|");
+      expect(run(phone, at("1 (555) 123-4567"), at(""))).toBe("(155) 512-3456|");
     });
   });
 

@@ -862,9 +862,21 @@ let eventCount = 0;
  * `topSubmitEditing`, which reaches `onSubmitEditing`. The helpers below cover the usual ones.
  */
 export const fireEvent = Object.assign(
-  (element: TestElement, event: string, payload: Record<string, unknown> = {}): void => {
-    const name = event.replace(/^on/, "").replace(/^top/, "");
-    dispatch(element, `top${name[0]!.toUpperCase()}${name.slice(1)}`, payload);
+  (element: TestElement, event: string, payload: unknown = {}): void | Promise<void> => {
+    const raw = event.replace(/^on/, "").replace(/^top/, "");
+    const name = raw[0]!.toLowerCase() + raw.slice(1);
+    // RN Testing Library's names, for what goes through native here (a gesture, the input's
+    // text): the helper does it as the device would, where a bare event would do nothing.
+    if (name === "press") return fireEvent.press(element);
+    if (name === "longPress") return fireEvent.longPress(element);
+    if (name === "changeText" && typeof payload === "string") return fireEvent.changeText(element, payload);
+    if (name === "valueChange" && element.type === "AndroidSwitch") {
+      if (payload !== (element.props.on === true)) fireEvent.press(element);
+      return;
+    }
+    // RN Testing Library's handler argument, `{ nativeEvent: … }`: native sends what's inside.
+    const body = payload !== null && typeof payload === "object" && "nativeEvent" in payload ? (payload as { nativeEvent: unknown }).nativeEvent : payload;
+    dispatch(element, `top${raw[0]!.toUpperCase()}${raw.slice(1)}`, body as Record<string, unknown>);
   },
   {
     /**

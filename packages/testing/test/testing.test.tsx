@@ -524,3 +524,28 @@ describe("pointerEvents", () => {
     expect(pressed).toEqual(["in box-none"]);
   });
 });
+
+describe("fireEvent(element, name) with RN Testing Library's names", () => {
+  it("presses, types, toggles and scrolls as the helpers do", async () => {
+    const log: string[] = [];
+    render(() => (
+      <View>
+        <Pressable onPress={() => log.push("press")} onLongPress={() => log.push("long")}>
+          <Text>Go</Text>
+        </Pressable>
+        <TextInput testID="name" onChangeText={(text) => log.push(`text ${text}`)} />
+        <Switch testID="wifi" value={false} onValueChange={(on) => log.push(`switch ${on}`)} />
+        <ScrollView testID="feed" onScroll={(e) => log.push(`scroll ${e.nativeEvent.contentOffset.y}`)}>
+          <Text>Item</Text>
+        </ScrollView>
+      </View>
+    ));
+    fireEvent(screen.getByText("Go"), "press");
+    await fireEvent(screen.getByText("Go"), "longPress");
+    fireEvent(screen.getByTestId("name"), "changeText", "Ada");
+    fireEvent(screen.getByTestId("wifi"), "valueChange", false); // already off: nothing
+    fireEvent(screen.getByTestId("wifi"), "valueChange", true);
+    fireEvent(screen.getByTestId("feed"), "scroll", { nativeEvent: { contentOffset: { x: 0, y: 50 } } });
+    expect(log).toEqual(["press", "long", "text Ada", "switch true", "scroll 50"]);
+  });
+});

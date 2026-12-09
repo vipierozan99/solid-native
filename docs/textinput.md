@@ -60,7 +60,7 @@ const result = await input.setText("ABC"); // { applied, text, selection }
 - **The handle.** `text`, `selection`, `composing`: as of the last change JS has seen (events
   reach JS in order, so in any event handler they have every keystroke before it).
   `readText()`: the UI side's state now, synchronously, under the UI runtime's lock, for code
-  no event started (a server response, a timer). `focused`.
+  no event started (a server response, a timer). `focused` (`isFocused()`, as RN's ref).
 - **Writes: `setText(text, selection?)`, `setSelection(start, end?)`, `clear()`** return a
   promise of `{ applied, text, selection }`. A write goes through the controller (with
   `source: "js"`), then to native as a main-thread task of its own. It carries the event

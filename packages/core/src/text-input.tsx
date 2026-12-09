@@ -40,6 +40,8 @@ export interface TextInputHandle {
   readonly composing: Selection | null;
   /** Whether the input has focus. */
   readonly focused: boolean;
+  /** `focused`, as RN's TextInput ref has it. */
+  isFocused(): boolean;
   /**
    * The state now, synchronously: read on the UI runtime, under its lock (as `readOnUI`), so
    * it has every keystroke that has finished. For code no event started (a server response,
@@ -263,6 +265,7 @@ export function TextInput(props: TextInputProps): JSX.Element {
     get focused() {
       return focusedNow;
     },
+    isFocused: () => focusedNow,
     readText() {
       if (!onUIReady) return state;
       const read = ui.runSync(readOnUIInput, [node.tag, state, eventCount]);

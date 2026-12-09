@@ -11,6 +11,8 @@ import {
   PermissionsAndroid,
   Platform,
   Pressable,
+  SafeAreaProvider,
+  safeAreaInsets,
   Text,
   ToastAndroid,
   View,
@@ -263,4 +265,38 @@ describe("Modal", () => {
     act(() => setVisible(true));
     expect(onShow).toHaveBeenCalledTimes(2);
   });
+});
+
+describe("safe areas", () => {
+  function Header() {
+    const insets = safeAreaInsets();
+    return <Text>{`top ${insets().top}`}</Text>;
+  }
+
+  it("are zero until the test sets them; providers get the change, and start with it", () => {
+    const [more, setMore] = createSignal(false);
+    render(() => (
+      <View>
+        <SafeAreaProvider>
+          <Header />
+        </SafeAreaProvider>
+        <Show when={more()}>
+          <SafeAreaProvider testID="later">
+            <Header />
+          </SafeAreaProvider>
+        </Show>
+      </View>
+    ));
+    expect(screen.getByText("top 0")).toBeOnTheScreen();
+    native.setSafeAreaInsets({ top: 24 });
+    expect(screen.getByText("top 24")).toBeOnTheScreen();
+    act(() => setMore(true));
+    expect(screen.getAllByText("top 24")).toHaveLength(2);
+  });
+
+  it("start at zero in each test", () => {
+    render(() => <Header />, { wrapper: SafeAreaProvider });
+    expect(screen.getByText("top 0")).toBeOnTheScreen();
+  });
+
 });

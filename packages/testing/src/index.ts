@@ -268,17 +268,21 @@ export function render(app: () => JSX.Element, options: RenderOptions = {}): Ren
     },
   };
   rendered = state;
-  // Native shows a mounted modal's window, then sends `topShow` (`onShow`).
+  // Native shows a mounted modal's window, then sends `topShow` (`onShow`); a safe-area
+  // provider reports the window's insets once mounted, when they aren't zero.
   const shownModals = new Set<number>();
+  const insetProviders = new Set<number>();
   fabric.onTaskEnd = () => {
     if (rendered !== state) return;
-    const modals = state.all().filter((n) => n.viewName === "RCTModalHostView");
-    for (const tag of shownModals) if (!modals.some((n) => n.tag === tag)) shownModals.delete(tag);
-    for (const modal of modals) {
-      if (shownModals.has(modal.tag)) continue;
-      shownModals.add(modal.tag);
-      fabric.dispatchEvent(modal, "topShow", {});
-    }
+    const nodes = state.all();
+    const newly = (set: Set<number>, viewName: string) => {
+      const found = nodes.filter((n) => n.viewName === viewName);
+      for (const tag of set) if (!found.some((n) => n.tag === tag)) set.delete(tag);
+      return found.filter((n) => !set.has(n.tag) && set.add(n.tag));
+    };
+    for (const modal of newly(shownModals, "RCTModalHostView")) fabric.dispatchEvent(modal, "topShow", {});
+    const mounted = newly(insetProviders, "RNCSafeAreaProvider");
+    if (safeArea.changed) for (const provider of mounted) fabric.dispatchEvent(provider, "topInsetsChange", safeAreaMetrics());
   };
   fabric.runTask(() => {
     const wrapper = options.wrapper;
@@ -342,6 +346,8 @@ export function _unexpectedDiagnostics(events: readonly DiagnosticEvent[]): Diag
 /** Unmounts what `render` rendered. The setup file calls it after each test. */
 export function cleanup(): void {
   muteDevWarnings([]);
+  safeArea.insets = { top: 0, right: 0, bottom: 0, left: 0 };
+  safeArea.changed = false;
   tabHosts.clear();
   inputTexts.clear();
   uiProps.clear();
@@ -967,6 +973,10 @@ export function renderHook<T>(primitive: () => T, options: Pick<RenderOptions, "
   return { result: value, unmount };
 }
 
+/** The window's safe-area insets in this test (`native.setSafeAreaInsets`): zero until set. */
+const safeArea = { insets: { top: 0, right: 0, bottom: 0, left: 0 }, changed: false };
+const safeAreaMetrics = () => ({ insets: { ...safeArea.insets }, frame: { x: 0, y: 0, ...stubs.Dimensions.get("window") } });
+
 /** What RN Testing Library's `userEvent` methods do, here. */
 export interface UserEvent {
   press(element: TestElement): Promise<void>;
@@ -1109,6 +1119,20 @@ export const native = {
   permissions: stubs.permissions,
   /** Permissions `PermissionsAndroid.request` asked for. */
   requestedPermissions: stubs.requestedPermissions,
+  /**
+   * The window's safe-area insets change (a notch, a rotation): every `SafeAreaProvider` gets
+   * them, as native reports them, and those mounted later start with them. Zero again after
+   * each test.
+   */
+  setSafeAreaInsets(insets: Partial<{ top: number; right: number; bottom: number; left: number }>): void {
+    Object.assign(safeArea.insets, insets);
+    safeArea.changed = true;
+    if (!rendered) return;
+    const providers = rendered.all().filter((n) => n.viewName === "RNCSafeAreaProvider");
+    fromNative(() => {
+      for (const provider of providers) current().fabric.dispatchEvent(provider, "topInsetsChange", safeAreaMetrics());
+    });
+  },
   /** Gives an image a size, for `Image.getSize` (an image without one fails, as one that won't load). */
   setImageSize: stubs.setImageSize,
   /** URIs `Image.prefetch` fetched; they're cached for `Image.queryCache`. */

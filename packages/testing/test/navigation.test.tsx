@@ -1,3 +1,4 @@
+import { createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { Pressable, Text } from "@vipierozan99/solid-native-core";
 import { Stack, Tabs, useNavigation, useTabs } from "@vipierozan99/solid-native-navigation";
@@ -271,5 +272,26 @@ describe("useNavigation's errors", () => {
     fireEvent.press(screen.getByText("Go"));
     expect(String(error)).toContain("useNavigation was called with no owner (in an event handler");
     expect(() => useTabs()).toThrow("no owner");
+  });
+});
+
+describe("handleBack", () => {
+  it("is read at each Back press, so a screen can hold Back while it has unsaved edits", () => {
+    const [guarded, setGuarded] = createSignal(false);
+    let nav!: ReturnType<typeof useNavigation>;
+    function Home() {
+      nav = useNavigation();
+      return <Text>Home</Text>;
+    }
+    render(() => (
+      <Stack handleBack={!guarded()} initial="home" screens={{ home: { component: Home }, edit: { component: () => <Text>Edit</Text> } }} />
+    ));
+    act(() => nav.push("edit"));
+    act(() => setGuarded(true));
+    expect(native.pressBack()).toBe(false); // the stack lets it through: the app's own listener decides
+    expect(nav.routes().map((r) => r.name)).toEqual(["home", "edit"]);
+    act(() => setGuarded(false));
+    expect(native.pressBack()).toBe(true);
+    expect(nav.routes().map((r) => r.name)).toEqual(["home"]);
   });
 });

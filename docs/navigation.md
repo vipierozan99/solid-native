@@ -43,7 +43,8 @@ dev build warns (`STRICT_READ_UNTRACKED`), and `untrack(() => props.params.id)` 
 meant.
 
 `Stack` props: `screens`, `initial`, `screenOptions`, `handleBack` (Android's Back pops the
-stack while it can; default true), `linking` ("Deep links"), `style`. `RouteArgs` types
+stack while it can; default true; read at each press, so `handleBack={!editing()}` lets a
+screen with unsaved edits take Back itself), `linking` ("Deep links"), `style`. `RouteArgs` types
 `push`/`replace`'s arguments (the params are optional when the route's may be undefined);
 `InitialRoute` is one entry of `initial`.
 

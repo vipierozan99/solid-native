@@ -372,10 +372,11 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
     setEntries((current) => [...current, next]);
   });
 
-  if (props.handleBack !== false) {
+  {
     // The latest listener runs first: a stack inside a screen of this one gets Back before it.
+    // handleBack is read at each press, so it can change (a screen with unsaved edits).
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (entries().length < 2) return false;
+      if (props.handleBack === false || entries().length < 2) return false;
       pop();
       return true;
     });

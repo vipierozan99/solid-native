@@ -219,10 +219,11 @@ export function Tabs<R extends TabRoutes>(props: TabsProps<R>): JSX.Element {
     select(match.name);
   });
 
-  if (props.handleBack !== false) {
+  {
     // Registered before the stacks inside the tabs (they mount after), so they get Back first.
+    // handleBack is read at each press, so it can change.
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (untrack(selected) === first) return false;
+      if (props.handleBack === false || untrack(selected) === first) return false;
       select(first);
       return true;
     });

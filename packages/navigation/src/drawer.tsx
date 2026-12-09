@@ -357,11 +357,12 @@ export function Drawer<R extends DrawerRoutes>(
     show(match.name, match.params);
   });
 
-  if (props.handleBack !== false && !permanent) {
+  if (!permanent) {
+    // handleBack is read at each press, so it can change.
     const subscription = BackHandler.addEventListener(
       "hardwareBackPress",
       () => {
-        if (!isOpen()) return false;
+        if (props.handleBack === false || !isOpen()) return false;
         setOpen(false);
         return true;
       },

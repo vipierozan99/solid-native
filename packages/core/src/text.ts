@@ -1,3 +1,4 @@
+import type { TextLayoutEvent } from "./events";
 import { attachVirtualGesture } from "@vipierozan99/solid-native-gestures";
 import { devWarn, createComponent, createElement, type GestureResponderEvent, type JSX } from "@vipierozan99/solid-native-renderer";
 import { forward } from "./forward";
@@ -13,6 +14,8 @@ export interface TextProps extends ViewProps {
   onLongPress?: (event: GestureResponderEvent) => void;
   onPressIn?: (event: GestureResponderEvent) => void;
   onPressOut?: (event: GestureResponderEvent) => void;
+  /** The text's lines once laid out (`nativeEvent.lines`), as RN's. */
+  onTextLayout?: (event: TextLayoutEvent) => void;
   /** Ignores presses. */
   disabled?: boolean;
 }

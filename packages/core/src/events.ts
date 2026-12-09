@@ -7,6 +7,8 @@ export type LayoutRectangle = RN.LayoutRectangle;
 /** `onLayout`: `nativeEvent.layout` is `{ x, y, width, height }`, in dp. */
 export type LayoutChangeEvent = NativeSyntheticEvent<{ layout: LayoutRectangle }>;
 export type NativeScrollEvent = RN.NativeScrollEvent;
+/** `Text`'s `onTextLayout`: `nativeEvent.lines`, each line's text and frame, with font metrics. */
+export type TextLayoutEvent = NativeSyntheticEvent<RN.TextLayoutEvent["nativeEvent"]>;
 /** `onScroll` and the other scroll events: `contentOffset`, `contentSize`, `layoutMeasurement`, … */
 export type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
 export type TextInputChangeEvent = NativeSyntheticEvent<RN.TextInputChangeEvent["nativeEvent"]>;

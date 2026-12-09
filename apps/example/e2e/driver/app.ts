@@ -258,7 +258,9 @@ export class App {
    * Returns what native had after each step (writes it posted included).
    */
   async ime(steps: [op: ImeOp, text?: string][], options: ActionOptions = {}): Promise<ImeState[]> {
-    const ops = steps.map(([op, text = ""]) => `${op}=${encodeURIComponent(text)}`).join(",");
+    // Encoded whole: adb runs the command in the device's shell, where ( ) ' ! * mean something.
+    const encode = (text: string) => encodeURIComponent(text).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+    const ops = steps.map(([op, text = ""]) => `${op}=${encode(text)}`).join(",");
     await this.adb.shell("logcat", "-c");
     await this.input(() => this.adb.shell("am", "broadcast", "-a", "com.solidexample.IME", "-p", "com.solidexample", "--es", "ops", ops), options);
     for (const end = Date.now() + 5_000; Date.now() < end; await sleep(100)) {

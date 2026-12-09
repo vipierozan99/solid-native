@@ -151,6 +151,9 @@ test("a mask: an edit in the middle, a selection kept, a paste over it", async (
     ["state"],
     // A paste over it, formatted another way.
     ["paste", "555.987.6543"],
+    // One with the country code: it goes, the number fills the slots.
+    ["select", "0:14"],
+    ["paste", "+1 (555) 246-8013"],
   ]);
   expect(shown(states)).toEqual([
     "(555) 123-4567 14-14",
@@ -159,8 +162,10 @@ test("a mask: an edit in the middle, a selection kept, a paste over it", async (
     "(555) 912-3456 0-14",
     "(555) 912-3456 0-14",
     "(555) 987-6543 14-14",
+    "(555) 987-6543 0-14",
+    "(555) 246-8013 14-14",
   ]);
-  expect(await label("phone-js", "(555) 987-6543 · digits 5559876543")).toBe("(555) 987-6543 · digits 5559876543");
+  expect(await label("phone-js", "(555) 246-8013 · digits 5552468013")).toBe("(555) 246-8013 · digits 5552468013");
 });
 
 test("the keyboard's batch edit (autocorrect replacing a word) goes through the controller", async () => {
@@ -181,9 +186,9 @@ test("paste, autofill and an accessibility service go through the controller", a
     ["autofill", "abc"],
     ["a11y", "abcdefg"],
   ]);
-  // Refused, the text stays; the cursor doesn't: a set text is a new Editable, its cursor at 0
-  // before the change says so, and the refusal takes that back (docs/textinput.md, not built).
-  expect(states.map((state) => state.text)).toEqual(["", "abc", "abc"]);
+  // Refused, the text and the cursor stay (a set text is a new Editable, its cursor at 0 for
+  // a moment inside the change: not a cursor move).
+  expect(shown(states)).toEqual([" 0-0", "abc 3-3", "abc 3-3"]);
   await focus("otp-box-0");
   await app.ime([["paste", "Your code is 482-913. Do not share it."]]);
   expect(await label("otp-js", "Verifying 482913…")).toBe("Verifying 482913…");

@@ -227,7 +227,8 @@ export function cleanup(): void {
 
 /** Runs pending Solid updates and the commit they schedule. */
 function settle(): void {
-  current().fabric.runTask(() => flush());
+  if (rendered) rendered.fabric.runTask(() => flush());
+  else flush();
 }
 
 /**
@@ -236,7 +237,13 @@ function settle(): void {
  */
 export function act<T>(work: () => T): T {
   let result!: T;
-  current().fabric.runTask(() => {
+  // Logic tested without a screen (a store) has nothing to commit: run and flush.
+  if (!rendered) {
+    result = work();
+    flush();
+    return result;
+  }
+  rendered.fabric.runTask(() => {
     result = work();
     flush();
   });
@@ -628,7 +635,7 @@ export type { JSONNode, TestUIThread };
 
 /** Runs what native would send (a back press, an app-state change), committing it when something is rendered. */
 function fromNative<T>(work: () => T): T {
-  return rendered ? act(work) : work();
+  return act(work);
 }
 
 /**

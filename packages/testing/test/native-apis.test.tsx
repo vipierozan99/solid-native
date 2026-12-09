@@ -14,7 +14,7 @@ import {
   View,
   windowDimensions,
 } from "@vipierozan99/solid-native-core";
-import { act, fireEvent, native, render, screen } from "@vipierozan99/solid-native-testing";
+import { act, fireEvent, native, render, screen, waitFor } from "@vipierozan99/solid-native-testing";
 
 function DeleteButton(props: { onDelete: () => void }) {
   return (
@@ -206,5 +206,22 @@ describe("fireEvent.press on a Switch", () => {
     act(() => setDisabled(true));
     fireEvent.press(screen.getByTestId("sw"));
     expect(changes).toEqual([true, false]);
+  });
+});
+
+describe("without a screen", () => {
+  it("waitFor and act work for logic tested without render", async () => {
+    const { createRoot } = await import("solid-js");
+    const store = createRoot(() => {
+      const [items, setItems] = createSignal<string[]>([]);
+      return { items, load: () => Promise.resolve().then(() => setItems(["a", "b"])), clear: () => setItems([]) };
+    });
+    void store.load();
+    expect(await waitFor(() => {
+      if (store.items().length !== 2) throw new Error("not loaded");
+      return store.items();
+    })).toEqual(["a", "b"]);
+    act(() => store.clear());
+    expect(store.items()).toEqual([]);
   });
 });

@@ -113,10 +113,10 @@ The API, after React Native Testing Library:
 | `fireEvent.changeText(el, text)`, `submitEditing(el)` | A TextInput's events. |
 | `fireEvent.scroll(el, y)`, `layout(el, { width, height })` | `onScroll`, `onLayout`. |
 | `fireEvent(el, "focus", payload)` | Any native event, by name (`topFocus`). |
-| `waitFor(check, { timeout, interval })` | Retries until `check` stops throwing. With Vitest's fake timers on, it advances them instead of sleeping. |
+| `waitFor(check, { timeout, interval })` | Retries until `check` stops throwing. With Vitest's fake timers on, it advances them instead of sleeping. Works without `render` too (a store's async load). |
 | `cleanup()` | Unmounts every render; the plugin's setup runs it after each test. |
 | `allowDiagnostics(...codes)` | With `diagnostics: "fail"`: this test may raise these codes (none given: any). |
-| `act(work)` | Runs `work` and commits: for changes made from the test itself (setting a signal). Events already do it. |
+| `act(work)` | Runs `work` and commits: for changes made from the test itself (setting a signal). Events already do it. Without `render`, runs it and flushes. |
 | `getUIThread()` | Animated's test UI thread for the render: `frames()` runs animations, `applied` has what they set on each view. |
 | `native` | Fakes of RN's imperative APIs from core, put back as a fresh app has them after each test. What the app asked: `alerts`, `openedURLs`, `toasts`, `vibrations`, `shared`, `requestedPermissions`. What native sends, committed like an event: `pressAlertButton(text)`, `dismissAlert()`, `pressBack()` (an open `Modal`'s `onRequestClose` first, as its window takes Back), `openURL(url)` (another app opens a link), `setAppState`, `setDimensions`, `setColorScheme`. What native answers: `linking.initialURL`, `linking.canOpen`, `permissions[name]` (granted unless set). `Platform` is Android. `vi.spyOn(Alert, "alert")` works too. |
 

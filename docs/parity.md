@@ -267,3 +267,20 @@ Done since this list was first written: RN's imperative APIs, the environment as
 worklets, UI values in any prop and swipe to close the keyboard (animated.md); native bottom
 tabs and deep links (navigation.md); SVG (svg.md); Skia (skia.md); testing for apps (testing.md, "Testing an
 app").
+
+## Unchecked on a device
+
+Built and unit-tested against the fake native side, not yet seen on the emulator. Each is a
+prop or event React Native passes the same way, so it should work; this is what to look at.
+
+- `Button`: its title in uppercase (`textTransform`), as Android's.
+- `measureInWindow` and `measureLayout` on a host ref; `ScrollView`'s `scrollToEnd` and
+  `flashScrollIndicators`.
+- `TextInput` warns of `value` and doesn't pass it to native.
+- `TextInput`'s `submitBehavior="submit"`: the return key submits and the keyboard stays up.
+- `Text`'s `onTextLayout` on Fabric Android (the lines' metrics).
+- `List`: `refreshControl` / `onRefresh` (pull to refresh), `onScrollUI`, the momentum and
+  drag events, `scrollToIndex` with `viewPosition`.
+- Stack: `navigate`, `goBack` from a nested stack's first screen, `setParams` updating the
+  header's title; `isFocused()` inside tabs.
+- Drawer: TalkBack skipping the closed drawer, and the screens behind the open one.

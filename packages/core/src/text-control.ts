@@ -111,7 +111,8 @@ export function filter(allowed: RegExp): TextControl {
     "worklet";
     const test = new RegExp(source, flags);
     let out = "";
-    for (let i = 0; i < next.text.length; i++) if (test.test(next.text[i]!)) out += next.text[i];
+    // By code point: an emoji is two UTF-16 units, and half of one matches nothing.
+    for (const c of next.text) if (test.test(c)) out += c;
     return out === next.text ? undefined : out;
   };
 }
@@ -137,9 +138,17 @@ export function maxLength(limit: number | (() => number)): TextControl {
     const max = typeof limit === "function" ? limit() : limit;
     const over = next.text.length - max;
     if (over <= 0) return undefined;
-    const cut = Math.max(0, next.selection.end - over);
+    // Never half an emoji (a surrogate pair): a cut inside one moves before it.
+    const whole = (text: string, at: number) => {
+      const code = text.charCodeAt(at);
+      return at > 0 && at < text.length && code >= 0xdc00 && code <= 0xdfff ? at - 1 : at;
+    };
+    const cut = whole(next.text, Math.max(0, next.selection.end - over));
     const text = next.text.slice(0, cut) + next.text.slice(next.selection.end);
-    if (text.length > max) return { text: text.slice(0, max), selection: { start: Math.min(cut, max) } };
+    if (text.length > max) {
+      const end = whole(text, max);
+      return { text: text.slice(0, end), selection: { start: Math.min(cut, end) } };
+    }
     return { text, selection: { start: cut } };
   };
 }
@@ -167,6 +176,7 @@ export function mask(pattern: string): MaskControl {
     const prefix = pattern.slice(0, lead);
     let text = next.text;
     let cursor = next.selection.end;
+    let anchor = next.selection.start;
     // Backspace that removed only a separator: remove the typed character before it too.
     if (
       prev.text.length - text.length === 1 &&
@@ -179,26 +189,30 @@ export function mask(pattern: string): MaskControl {
       if (before >= 0) {
         text = text.slice(0, before) + text.slice(before + 1);
         cursor = before;
+        anchor = before;
       }
     }
     // The characters typed (a leading separator run is the mask's, not the user's), and how
-    // many of them come before the cursor.
+    // many of them come before each end of the selection.
     let start = 0;
     if (prefix.length > 0 && text.startsWith(prefix)) start = prefix.length;
     const typed: string[] = [];
     let beforeCursor = 0;
+    let beforeAnchor = 0;
     for (let i = start; i < text.length; i++) {
       const c = text[i]!;
       if (/[0-9A-Za-z]/.test(c) || c.toLowerCase() !== c.toUpperCase()) {
         typed.push(c);
         if (i < cursor) beforeCursor++;
+        if (i < anchor) beforeAnchor++;
       }
     }
     // Fill the slots in order; a character that fits no slot is dropped. The cursor goes
-    // right after the last character that was before it.
+    // right after the last character that was before it, and so does each end of a selection.
     let out = "";
     let used = 0;
     let at = 0;
+    let atAnchor = 0;
     for (let p = 0; p < pattern.length && used < typed.length; p++) {
       const slot = pattern[p]!;
       if (!isSlot(slot)) {
@@ -207,18 +221,28 @@ export function mask(pattern: string): MaskControl {
       }
       while (used < typed.length && !fits(slot, typed[used]!)) {
         if (used < beforeCursor) beforeCursor--;
+        if (used < beforeAnchor) beforeAnchor--;
         typed.splice(used, 1);
       }
       if (used >= typed.length) break;
       out += typed[used];
       used++;
       if (used === beforeCursor) at = out.length;
+      if (used === beforeAnchor) atAnchor = out.length;
     }
+    // More was before the cursor than the slots hold (a paste over a full field): the end.
+    if (beforeCursor > used) at = out.length;
+    if (beforeAnchor > used) atAnchor = out.length;
     // Separators after the last character typed go (and a lone prefix, with nothing typed).
     while (out.length > 0 && !isSlot(pattern[out.length - 1]!)) out = out.slice(0, -1);
     at = Math.min(at, out.length);
-    if (out === next.text && at === next.selection.start && at === next.selection.end) return undefined;
-    return { text: out, selection: { start: at } };
+    atAnchor = Math.min(atAnchor, out.length);
+    const from = Math.min(at, atAnchor);
+    const to = Math.max(at, atAnchor);
+    if (out === next.text && from === next.selection.start && to === next.selection.end) return undefined;
+    // A selection made on the text as it is (a drag of its handles, select all) stays.
+    if (out === next.text && next.selection.start !== next.selection.end) return undefined;
+    return { text: out, selection: { start: from, end: to } };
   }) as unknown as MaskControl;
   control.unmask = (text: string) => {
     let out = "";

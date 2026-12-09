@@ -67,5 +67,49 @@ describe("controllers", () => {
     it("unmasks", () => {
       expect(phone.unmask("(555) 123-4567")).toBe("5551234567");
     });
+
+    const selected = (text: string, start: number, end: number): TextState => ({ text, selection: { start, end }, composing: null });
+    const resolved = (next: TextState, prev: TextState) => resolveControl(next, phone(next, prev, { source: "keyboard" }));
+
+    it("leaves a selection made on its text alone (select all, a drag of the handles)", () => {
+      expect(resolved(selected("(123) 456-7890", 0, 14), at("(123) 456-7890", 14))).toEqual({
+        text: "(123) 456-7890",
+        selection: { start: 0, end: 14 },
+      });
+      expect(resolved(selected("(123) 456-7890", 1, 9), at("(123) 456-7890", 0)).selection).toEqual({ start: 1, end: 9 });
+    });
+
+    it("puts what's typed over a selection in its place", () => {
+      // "456" selected in "(123) 456-7890", and a 9 typed over it.
+      expect(run(phone, at("(123) 9-7890", 7), selected("(123) 456-7890", 6, 9))).toBe("(123) 9|78-90");
+    });
+
+    it("takes a pasted number with its country code when that comes off first (the docs' example 3)", () => {
+      const noCountryCode: TextControl = (next) => {
+        const text = next.text.replace(/^\s*\+1\D*/, "");
+        return text === next.text ? undefined : text;
+      };
+      expect(run(chain(noCountryCode, phone), at("+1 (555) 123-4567"))).toBe("(555) 123-4567|");
+      expect(run(chain(noCountryCode, phone), at("(55", 3), at("(5", 2))).toBe("(55|");
+    });
+
+    it("puts the cursor at the end when more was before it than the slots hold", () => {
+      expect(run(phone, at("(123) 456-7890+1 (555) 123-4567"), at("(123) 456-7890"))).toBe("(123) 456-7890|");
+      expect(run(phone, at("+1 (555) 123-4567"), at(""))).toBe("(155) 512-3456|");
+    });
+  });
+
+  describe("emoji (two UTF-16 units)", () => {
+    it("maxLength never keeps half of one", () => {
+      expect(run(maxLength(3), at("ab😀"), at("ab"))).toBe("ab|");
+      expect(run(maxLength(4), at("ab😀c"), at("ab😀"))).toBe("ab😀|");
+      expect(run(maxLength(5), at("😀😀😀"), at("😀😀"))).toBe("😀😀|");
+      expect(run(maxLength(4), at("😀😀😀", 2), at("😀😀", 0))).toBe("|😀😀");
+    });
+
+    it("filter tests whole characters", () => {
+      expect(run(filter(/[a-z]|\p{Extended_Pictographic}/u), at("a😀1b"))).toBe("a😀b|");
+      expect(run(filter(/[a-z]/), at("a😀b"))).toBe("ab|");
+    });
   });
 });

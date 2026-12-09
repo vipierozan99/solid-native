@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Keyboard, KeyboardAvoidingView, Pressable, Text, TextInput, View, type TextInputHandle } from "@vipierozan99/solid-native-core";
+import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View, type TextInputHandle } from "@vipierozan99/solid-native-core";
 import { KeyboardProvider, keyboardHeight } from "@vipierozan99/solid-native-animated";
 import { fireEvent, native, render, screen } from "@vipierozan99/solid-native-testing";
 
@@ -70,5 +70,35 @@ describe("focus and blur from the app", () => {
     input.blur();
     expect(events).toEqual(["focus", "blur"]);
     expect(input.isFocused()).toBe(false);
+  });
+});
+
+describe("keyboardShouldPersistTaps", () => {
+  async function tapSend(mode?: "handled" | "always") {
+    const log: string[] = [];
+    render(() => (
+      <ScrollView keyboardShouldPersistTaps={mode}>
+        <TextInput testID="message" onBlur={() => log.push("blur")} />
+        <Pressable onPress={() => log.push("press")}>
+          <Text>Send</Text>
+        </Pressable>
+      </ScrollView>
+    ));
+    fireEvent(screen.getByTestId("message"), "focus");
+    native.showKeyboard();
+    fireEvent.press(screen.getByText("Send"));
+    // The scroll view hides the keyboard a task after the touch ends, as on device.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return log;
+  }
+
+  it("never (the default): the first tap only hides the keyboard", async () => {
+    expect(await tapSend()).toEqual(["blur"]);
+    expect(Keyboard.isVisible()).toBe(false);
+  });
+
+  it("handled: a press takes the tap, and the keyboard stays", async () => {
+    expect(await tapSend("handled")).toEqual(["press"]);
+    expect(Keyboard.isVisible()).toBe(true);
   });
 });

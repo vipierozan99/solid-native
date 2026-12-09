@@ -763,6 +763,12 @@ export async function waitFor<T>(check: () => T, { timeout = 1000, interval = 50
 
 // --- Events -----------------------------------------------------------------------------------
 
+/** A one-finger touch event's payload on the view `tag`, down (`touches` has it) or lifted. */
+function touchPayload(tag: number, down: boolean): Record<string, unknown> {
+  const touch = { identifier: 0, target: tag, pageX: 0, pageY: 0, locationX: 0, locationY: 0, timestamp: Date.now() };
+  return { ...touch, touches: down ? [touch] : [], changedTouches: [touch] };
+}
+
 /** Whether a touch can reach the view `tag`: no `pointerEvents: "none"` on it or around it, no `"box-only"` around it. */
 function touchable(tag: number): boolean {
   for (let node = current().find(tag), self = true; node; node = current().parentOf(node.tag), self = false) {
@@ -895,6 +901,10 @@ export const fireEvent = Object.assign(
       // As native's hit test (and RN Testing Library): a touch doesn't reach a view under
       // `pointerEvents: "none"`, or inside a `"box-only"` one.
       if (!touchable(viewTag!)) return;
+      // The finger's touch events too, around the gesture's, as a view's touches bubble on
+      // device: a scroll view hears its taps by them (keyboardShouldPersistTaps).
+      const target = new TestElement(viewTag!);
+      dispatch(target, "topTouchStart", touchPayload(viewTag!, true));
       fabric.runTask(() => {
         try {
           step(handler!, State.BEGAN);
@@ -904,6 +914,7 @@ export const fireEvent = Object.assign(
           flush();
         }
       });
+      if (current().find(viewTag!)) dispatch(target, "topTouchEnd", touchPayload(viewTag!, false));
     },
     /**
      * A drag by `{ x, y }` dp on the element's pan gesture (or the nearest one around it): down,

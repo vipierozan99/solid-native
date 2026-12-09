@@ -113,6 +113,29 @@ describe("UI-thread events", () => {
     expect(ui.texts).toEqual([[input.tag, 4, "abc", 3, 3, true, true]]);
   });
 
+  it("runs a controller that waited for the word when the keyboard ends it without a change", async () => {
+    const seen: string[] = [];
+    await mount(() => <TextInput testID="input" onChangeUI={upperCase} onChangeText={(t, info) => seen.push(`${t}${info.composing ? "…" : ""}`)} />);
+    const input = fabric.findByTestID(ROOT, "input");
+    await tick();
+    expect(ui.listening).toContainEqual(["listen", input.tag, "topComposingEnd", false]);
+    ui.textInputs.set(input.tag, { composing: [0, 2] });
+    const typed = { text: "ab", eventCount: 2, selection: { start: 2, end: 2 } };
+    ui.emit(input.tag, "topChange", typed);
+    fabric.dispatchEvent(input, "topChange", typed);
+    expect(ui.texts).toEqual([]);
+    expect(seen).toEqual(["ab…"]);
+    // finishComposingText: the spans go, the text stays, and core's Android library says so.
+    ui.textInputs.set(input.tag, {});
+    ui.emit(input.tag, "topComposingEnd", { target: input.tag });
+    expect(ui.texts).toEqual([[input.tag, 2, "AB", 2, 2, false, true]]);
+    fabric.dispatchEvent(input, "topComposingEnd", { target: input.tag });
+    expect(seen).toEqual(["ab…", "AB"]);
+    // Once only: a second end (or one after a committed word) has nothing to do.
+    ui.emit(input.tag, "topComposingEnd", { target: input.tag });
+    expect(ui.texts).toHaveLength(1);
+  });
+
   it("runs the controller on cursor moves, but not on a keystroke's or a write's own", async () => {
     // Keeps the cursor at the end.
     await mount(() => (

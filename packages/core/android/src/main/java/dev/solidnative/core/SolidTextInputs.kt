@@ -2,13 +2,18 @@ package dev.solidnative.core
 
 import android.os.Handler
 import android.os.Looper
+import android.text.SpanWatcher
+import android.text.Spannable
+import android.text.Spanned
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.InputMethodManager
 import android.content.Context
+import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.JavaOnlyArray
 import com.facebook.react.bridge.ReactContext
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.common.UIManagerType
+import com.facebook.react.uimanager.events.Event
 import com.facebook.react.views.textinput.ReactEditText
 import com.facebook.react.views.textinput.ReactTextInputManager
 import java.lang.ref.WeakReference
@@ -24,7 +29,11 @@ import java.lang.ref.WeakReference
  *   `eventCount` (RN's guard). During a keystroke (`deferred`) it waits for the keystroke's
  *   task to end: the keyboard sets the cursor after the change listeners run, and would undo
  *   a write made inside them.
- * - [composing] is the keyboard's word in progress, from the text's composing spans.
+ * - [composing] is the keyboard's word in progress, from the text's composing spans. Reading it
+ *   also starts watching the spans: when the keyboard ends a word without changing the text
+ *   (`finishComposingText`: a tap elsewhere, the keyboard closing), no change event says so,
+ *   so the input gets a `topComposingEnd` event, and a controller that waited for the word
+ *   (`upperCase`) runs.
  * - A write that changes the text while a word is composing ends the composition first, and
  *   restarts the keyboard's input: RN's write replaces the whole text and drops the spans, and
  *   a keyboard that still thinks it's composing writes its word back over the result.
@@ -53,11 +62,57 @@ object SolidTextInputs {
   /** `[start, end]` of the composing word, or null (none, or no such input). */
   @JvmStatic
   fun composing(tag: Int): IntArray? {
-    val text = view(tag)?.text ?: return null
+    val view = view(tag) ?: return null
+    val text = view.text ?: return null
+    watch(view, text)
     val start = BaseInputConnection.getComposingSpanStart(text)
     val end = BaseInputConnection.getComposingSpanEnd(text)
     if (start < 0 || end < 0 || start == end) return null
     return intArrayOf(minOf(start, end), maxOf(start, end))
+  }
+
+  /** Tags whose composing word our own write is ending: no `topComposingEnd` for those. */
+  private val ending = HashSet<Int>()
+
+  /** Watches `text`'s composing spans (once per Editable: clearing the text makes a new one). */
+  private fun watch(view: ReactEditText, text: Spannable) {
+    if (text.getSpans(0, text.length, ComposingWatcher::class.java).isNotEmpty()) return
+    val composing = BaseInputConnection.getComposingSpanStart(text) >= 0
+    text.setSpan(ComposingWatcher(view.id, composing), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+  }
+
+  private class ComposingWatcher(private val tag: Int, private var was: Boolean) : SpanWatcher {
+    private fun check(text: Spannable) {
+      val now = BaseInputConnection.getComposingSpanStart(text) >= 0
+      if (was && !now && tag !in ending) {
+        // After the keyboard's edit (a batch may end the word and start another): if no
+        // word is composing then, it ended. A word committed with new text was already a
+        // change; the controller has nothing left to do then.
+        main.post { if (composing(tag) == null) dispatchComposingEnd(tag) }
+      }
+      was = now
+    }
+
+    override fun onSpanAdded(text: Spannable, what: Any, start: Int, end: Int) = check(text)
+
+    override fun onSpanRemoved(text: Spannable, what: Any, start: Int, end: Int) = check(text)
+
+    override fun onSpanChanged(text: Spannable, what: Any, ostart: Int, oend: Int, nstart: Int, nend: Int) = check(text)
+  }
+
+  private class ComposingEndEvent(surfaceId: Int, tag: Int) : Event<ComposingEndEvent>(surfaceId, tag) {
+    override fun getEventName(): String = "topComposingEnd"
+
+    override fun canCoalesce(): Boolean = false
+
+    override fun getEventData() = Arguments.createMap().apply { putInt("target", viewTag) }
+  }
+
+  private fun dispatchComposingEnd(tag: Int) {
+    val reactContext = context?.get() ?: return
+    val view = view(tag) ?: return
+    UIManagerHelper.getEventDispatcherForReactTag(reactContext, tag)
+        ?.dispatchEvent(ComposingEndEvent(UIManagerHelper.getSurfaceId(view), tag))
   }
 
   /** Whether a write to `tag` is posted or running. */
@@ -99,11 +154,17 @@ object SolidTextInputs {
     if (!view.canUpdateWithEventCount(eventCount)) return 0
     val editable = view.text
     val ending = endComposing && editable != null && BaseInputConnection.getComposingSpanStart(editable) >= 0
-    if (ending) BaseInputConnection.removeComposingSpans(editable!!)
-    manager.receiveCommand(view, "setTextAndSelection", JavaOnlyArray.of(eventCount, text, start, end))
-    if (ending) {
-      val keyboard = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-      keyboard?.restartInput(view)
+    // The controller has decided this word's text already: not a word the keyboard ended.
+    if (ending) this.ending.add(tag)
+    try {
+      if (ending) BaseInputConnection.removeComposingSpans(editable!!)
+      manager.receiveCommand(view, "setTextAndSelection", JavaOnlyArray.of(eventCount, text, start, end))
+      if (ending) {
+        val keyboard = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        keyboard?.restartInput(view)
+      }
+    } finally {
+      this.ending.remove(tag)
     }
     return 1
   }

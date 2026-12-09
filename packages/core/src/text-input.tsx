@@ -98,6 +98,14 @@ export interface TextInputProps extends Omit<ViewProps, "ref"> {
   returnKeyType?: "done" | "go" | "next" | "search" | "send";
   /** Android's autofill hint (`"sms-otp"`, `"email"`, `"password"`...). */
   autoComplete?: string;
+  /** Hides the cursor (an input drawn by the app, such as a one-time code's boxes). */
+  caretHidden?: boolean;
+  /** The selection's highlight (and handles') color. */
+  selectionColor?: string;
+  /** Hides the long-press menu (copy, paste). */
+  contextMenuHidden?: boolean;
+  /** Android's underline under the text; `"transparent"` hides it. */
+  underlineColorAndroid?: string;
   style?: StyleProp<TextStyle>;
   /**
    * The controller: a worklet run on the UI thread for every change before it's drawn (a
@@ -316,6 +324,19 @@ export function TextInput(props: TextInputProps): JSX.Element {
   if (ui) {
     host.onChangeUI = changeOnUI(control, grow, initial);
     host.onSelectionChangeUI = selectionOnUI(control, initial);
+    host.onComposingEndUI = composingEndOnUI(control, initial);
+    // The keyboard ended a word without changing the text (core's Android library sends it):
+    // the controller may have rewritten it, and JS hears that the word is done.
+    host.onComposingEnd = () => {
+      if (!onUIReady) return;
+      const before = state;
+      const read = ui.runSync(readOnUIInput, [node.tag, state, eventCount]);
+      eventCount = read.eventCount;
+      state = { text: read.text, selection: read.selection, composing: read.composing };
+      if (state.text !== before.text || (state.composing === null) !== (before.composing === null)) {
+        props.onChangeText?.(state.text, { composing: state.composing !== null, source: "keyboard" });
+      }
+    };
   }
   const jsSelection = untrack(() => "onSelectionChange" in props);
   if (jsSelection) {
@@ -488,6 +509,30 @@ function changeOnUI(control: TextControl | null, grow: boolean, initial: string)
     if (textChanged || !sameSelection(out.selection, next.selection)) {
       ui.writeText(info.tag, event.eventCount, textChanged ? out.text : null, out.selection.start, out.selection.end, endComposing, true);
     }
+  };
+}
+
+/**
+ * The keyboard ended its word without changing the text (`finishComposingText`: a tap
+ * elsewhere, the keyboard closing). No change event comes, so this runs the controller then: a
+ * controller that waited for the word (`upperCase`) gets it, finished.
+ */
+function composingEndOnUI(control: TextControl | null, initial: string) {
+  return (_event: unknown, info: { tag: number }) => {
+    "worklet";
+    const ui = uiText();
+    const input = uiInput(info.tag, initial);
+    if (input.composing === null) return;
+    const prev: TextState = { text: input.text, selection: input.selection, composing: input.composing };
+    input.composing = null;
+    if (!control) return;
+    const next: TextState = { text: input.text, selection: input.selection, composing: null };
+    const out = resolveControl(next, control(next, prev, { source: "keyboard" }));
+    const textChanged = out.text !== next.text;
+    if (!textChanged && sameSelection(out.selection, next.selection)) return;
+    input.text = out.text;
+    input.selection = out.selection;
+    ui.writeText(info.tag, input.eventCount, textChanged ? out.text : null, out.selection.start, out.selection.end, false, true);
   };
 }
 

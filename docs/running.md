@@ -43,8 +43,8 @@ adb shell am start -n com.solidexample/.MainActivity --es screen basics
    (`reactNativeDir`, `codegenDir`, `cliFile`, `hermesCommand`). A "cannot find
    gradle-plugin", codegen or hermesc error almost certainly comes from one of these paths.
 
-   The renderer's `SolidNative` and animated's `SolidUI` C++ modules are autolinked as pure C++
-   TurboModules (`react-native.config.js` in each package): Gradle runs codegen for the
+   The renderer's `SolidNative`, core's `SolidCore` and animated's `SolidUI` C++ modules are
+   autolinked as C++ TurboModules (`react-native.config.js` in each package): Gradle runs codegen for the
    package's `specs/`, builds its `cpp/CMakeLists.txt` into the app's `libappmodules.so`, and
    registers the module in the generated `autolinking.cpp`. The app's own `jni/` folder only adds
    the example's measurement modules (SolidBench, SolidUISpike). Gradle caches the autolinking

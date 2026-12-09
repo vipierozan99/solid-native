@@ -40,7 +40,14 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 if (args.build) {
   console.log("Building and installing the release APK…");
-  const gradleArgs = ["-q", "installRelease", ...(args.react ? ["-PreactBench"] : [])];
+  // Only the device's ABI: all four compile every C++ library four times.
+  const abi = adb("shell", "getprop", "ro.product.cpu.abi");
+  const gradleArgs = [
+    "-q",
+    "installRelease",
+    `-PreactNativeArchitectures=${abi}`,
+    ...(args.react ? ["-PreactBench"] : []),
+  ];
   execFileSync("./gradlew", gradleArgs, { cwd: join(appDir, "android"), stdio: "inherit" });
 }
 

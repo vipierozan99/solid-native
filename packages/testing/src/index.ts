@@ -869,6 +869,31 @@ export const fireEvent = Object.assign(
       inputTexts.set(element.tag, text);
       dispatch(element, "topChange", { text, eventCount: ++eventCount, selection: { start: text.length, end: text.length } });
     },
+    /**
+     * Typing `text` key by key, at the end of what's in the input, as RN Testing Library's
+     * `userEvent.type`: focus, then for each key `onKeyPress` and a change, each one going
+     * through the input's controller (a mask formats as the user types), then `onEndEditing`
+     * and blur unless `skipBlur`. `"\b"` is Backspace.
+     */
+    type(element: TestElement, text: string, options: { skipBlur?: boolean } = {}): void {
+      dispatch(element, "topFocus", { text: element.text });
+      for (const key of text) {
+        const now = element.text;
+        dispatch(element, "topKeyPress", { key: key === "\b" ? "Backspace" : key === "\n" ? "Enter" : key });
+        if (key === "\n" && element.props.multiline !== true) {
+          dispatch(element, "topSubmitEditing", { text: now });
+          continue;
+        }
+        fireEvent.changeText(element, key === "\b" ? now.slice(0, -1) : now + key);
+      }
+      if (options.skipBlur) return;
+      dispatch(element, "topEndEditing", { text: element.text });
+      dispatch(element, "topBlur", { text: element.text });
+    },
+    /** Selecting all and deleting it: one change to `""`. */
+    clear(element: TestElement): void {
+      fireEvent.changeText(element, "");
+    },
     /** The keyboard's submit key in a TextInput (`onSubmitEditing`). */
     submitEditing(element: TestElement): void {
       dispatch(element, "topSubmitEditing", { text: element.text });

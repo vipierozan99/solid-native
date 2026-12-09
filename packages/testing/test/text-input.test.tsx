@@ -78,4 +78,35 @@ describe("mistakes from React Native habits", () => {
     }
     expect(out.join("\n")).toContain("ScrollView's style has alignItems, which lays out its content view, not your children: put it in contentContainerStyle.");
   });
+
+  it("types key by key: each key goes through the controller, as on a keyboard", () => {
+    const keys: string[] = [];
+    const changes: string[] = [];
+    let blurred = false;
+    render(() => (
+      <TextInput
+        testID="phone"
+        onChangeUI={mask("(999) 999-9999")}
+        onKeyPress={(e) => keys.push(e.nativeEvent.key)}
+        onChangeText={(t) => changes.push(t)}
+        onBlur={() => (blurred = true)}
+      />
+    ));
+    const phone = screen.getByTestId("phone");
+    fireEvent.type(phone, "5551234\b5");
+    expect(phone.text).toBe("(555) 123-5");
+    expect(keys).toEqual(["5", "5", "5", "1", "2", "3", "4", "Backspace", "5"]);
+    expect(changes.at(-1)).toBe("(555) 123-5");
+    expect(blurred).toBe(true);
+    fireEvent.clear(phone);
+    expect(phone.text).toBe("");
+  });
+
+  it("types Enter as submit in a single-line input", () => {
+    const submitted: string[] = [];
+    render(() => <TextInput testID="q" onSubmitEditing={(e) => submitted.push(e.nativeEvent.text)} />);
+    fireEvent.type(screen.getByTestId("q"), "cats\n", { skipBlur: true });
+    expect(submitted).toEqual(["cats"]);
+    expect(screen.getByTestId("q").text).toBe("cats");
+  });
 });

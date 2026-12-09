@@ -97,6 +97,8 @@ const COMPONENT_NAMES: Record<string, string> = {
   AndroidProgressBar: "ActivityIndicator",
 };
 
+const componentName = (viewName: string): string => COMPONENT_NAMES[viewName] ?? viewName;
+
 /**
  * The tree as JSX-like text, as RN Testing Library prints it: what `debug()` and a failed query
  * show. A view's props on its tag, its children inside, and native's own names
@@ -109,7 +111,7 @@ export function formatTree(nodes: JSONNode[], indent = ""): string {
       if (typeof node === "string") return `${indent}${node}`;
       // A gesture's detector: a view the app didn't write, that lays out nothing.
       if (node.type === "RNGestureHandlerDetector") return formatTree(node.children, indent);
-      const name = COMPONENT_NAMES[node.type] ?? node.type;
+      const name = componentName(node.type);
       const props = Object.entries(node.props)
         .filter(([key, value]) => value !== undefined && key !== "collapsable")
         .map(([key, value]) => (value === true ? key : typeof value === "string" ? `${key}="${value}"` : `${key}={${JSON.stringify(value)}}`));
@@ -703,7 +705,7 @@ function pressable(element: TestElement): number[] {
       // No gesture on this one: try its parent.
     }
   }
-  throw new Error(`fireEvent.press: nothing pressable at or around the ${element.type} (tag ${element.tag}).`);
+  throw new Error(`fireEvent.press: nothing pressable at or around this ${componentName(element.type)} (tag ${element.tag}): no Pressable, Button or Text with onPress.\n\n${formatTree([element.toJSON()])}`);
 }
 
 const INSIDE = { x: 1, y: 1, absoluteX: 1, absoluteY: 1 };
@@ -766,7 +768,7 @@ function gestureAround(element: TestElement, name: string, what: string): number
     const found = tags.find((tag) => gestures.isLive(tag) && gestures.handler(tag).name === name);
     if (found !== undefined) return found;
   }
-  throw new Error(`fireEvent.${what}: no ${name} at or around the ${element.type} (tag ${element.tag}).`);
+  throw new Error(`fireEvent.${what}: no ${name} at or around this ${componentName(element.type)} (tag ${element.tag}).`);
 }
 
 function step(handler: number, state: State): void {

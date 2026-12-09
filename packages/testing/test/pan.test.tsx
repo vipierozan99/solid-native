@@ -56,6 +56,6 @@ describe("fireEvent.pan", () => {
 
   it("says when there's no pan to drag", () => {
     render(() => <View testID="plain" />);
-    expect(() => fireEvent.pan(screen.getByTestId("plain"), { y: 10 })).toThrow("fireEvent.pan: no PanGestureHandler at or around the RCTView");
+    expect(() => fireEvent.pan(screen.getByTestId("plain"), { y: 10 })).toThrow("fireEvent.pan: no PanGestureHandler at or around this View");
   });
 });

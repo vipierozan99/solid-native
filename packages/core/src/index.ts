@@ -365,6 +365,8 @@ export {
   maxLength,
   upperCase,
   type ChangeInfo,
+  type ChangeSource,
+  type Edit,
   type ControlResult,
   type MaskControl,
   type Selection as TextInputSelection,

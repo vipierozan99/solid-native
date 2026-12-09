@@ -9,17 +9,16 @@ import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import com.facebook.react.internal.featureflags.ReactNativeFeatureFlags
 import com.facebook.react.internal.featureflags.ReactNativeFeatureFlagsOverrides_RNOSS_Stable_Android
 import com.facebook.react.internal.featureflags.ReactNativeFeatureFlagsProvider
+import dev.solidnative.core.SolidCorePackage
 
 class MainApplication : Application(), ReactApplication {
 
   override val reactHost: ReactHost by lazy {
     getDefaultReactHost(
       context = applicationContext,
-      packageList =
-        PackageList(this).packages.apply {
-          // Packages that cannot be autolinked yet can be added manually here, for example:
-          // add(MyReactNativePackage())
-        },
+      // Solid Native's core first: its `AndroidTextInput` takes over from RN's (view managers
+      // are looked up in package order), so it owns the text input's edits.
+      packageList = listOf(SolidCorePackage()) + PackageList(this).packages.filterNot { it is SolidCorePackage },
     )
   }
 

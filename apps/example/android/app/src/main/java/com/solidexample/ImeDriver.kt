@@ -52,6 +52,7 @@ class ImeDriver(private val activity: Activity) : BroadcastReceiver() {
       Log.w(TAG, "no focused input")
       return
     }
+    Log.i(TAG, "input ${input.javaClass.simpleName}")
     val steps =
         (intent.getStringExtra("ops") ?: "").split(',').filter { it.isNotEmpty() }.map {
           val (op, text) = if ('=' in it) it.split('=', limit = 2) else listOf(it, "")

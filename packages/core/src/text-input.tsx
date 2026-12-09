@@ -19,7 +19,9 @@ import {
   clampSelection,
   resolveControl,
   type ChangeInfo,
+  type ChangeSource,
   type ControlResult,
+  type Edit,
   type Selection,
   type TextControl,
   type TextState,
@@ -71,7 +73,7 @@ export interface TextChangeInfo {
   source: "keyboard";
 }
 
-export type { ChangeInfo, ControlResult, Selection, TextControl, TextState };
+export type { ChangeInfo, ChangeSource, ControlResult, Edit, Selection, TextControl, TextState };
 
 /** A change event's `nativeEvent`. */
 export interface TextInputChangeEvent {
@@ -357,7 +359,7 @@ export function TextInput(props: TextInputProps): JSX.Element {
   if (ui) {
     afterCommit(() => {
       if (!node.shadow) return;
-      void ui.runAsync(initOnUI, [node.tag, state.text, state.selection]);
+      void ui.runAsync(initOnUI, [node.tag, state.text, state.selection, control]);
       onUIReady = true;
     });
     onCleanup(() => void ui.runAsync(disposeOnUI, [node.tag]));
@@ -398,6 +400,14 @@ interface UIInput {
   eventCount: number;
   /** The last keystroke's own selection, before the controller: its selection event is ignored. */
   typed: Selection | null;
+  /** The controller, for edits decided before they're applied (`__solidDecide`). */
+  control?: TextControl | null;
+  /**
+   * The last decision made before an edit was applied (`from`: the text the edit gave): its
+   * change event is that, not run again. A decision native applies after the edit (outside
+   * the edit's range) has two change events: `from`, then `text`.
+   */
+  decided?: { from: string; text: string; selection: Selection } | null;
 }
 
 /** What the UI graph (@vipierozan99/solid-native-animated) offers text inputs, by tag. */
@@ -424,11 +434,30 @@ function uiInput(tag: number, initial: string): UIInput {
   return input;
 }
 
-function initOnUI(tag: number, text: string, selection: Selection): void {
+/**
+ * An edit, before it's applied (core's Android SolidEditText, through animated's C++ module):
+ * the input's controller decides it. Null: apply it as is. Either way the change event that
+ * follows is this decision, not run again.
+ */
+function decideOnUI(tag: number, prev: TextState, next: TextState, edit: Edit | null, source: ChangeSource): { text: string; start: number; end: number } | null {
   "worklet";
-  const all = ((globalThis as unknown as { __solidTextInputs?: Map<number, UIInput> }).__solidTextInputs ??= new Map());
-  if (!all.has(tag)) all.set(tag, { text, selection, composing: null, eventCount: 0, typed: null });
+  const input = (globalThis as unknown as { __solidTextInputs?: Map<number, UIInput> }).__solidTextInputs?.get(tag);
+  if (!input?.control) return null;
+  const out = resolveControl(next, input.control(next, prev, { source, edit }));
+  input.decided = { from: next.text, text: out.text, selection: out.selection };
+  if (out.text === next.text && sameSelection(out.selection, next.selection)) return null;
+  return { text: out.text, start: out.selection.start, end: out.selection.end };
 }
+
+function initOnUI(tag: number, text: string, selection: Selection, control: TextControl | null): void {
+  "worklet";
+  const scope = globalThis as unknown as { __solidTextInputs?: Map<number, UIInput>; __solidDecide?: typeof decideOnUI };
+  const all = (scope.__solidTextInputs ??= new Map());
+  if (!all.has(tag)) all.set(tag, { text, selection, composing: null, eventCount: 0, typed: null });
+  all.get(tag)!.control = control;
+  scope.__solidDecide = decideOnUI;
+}
+
 
 function disposeOnUI(tag: number): void {
   "worklet";
@@ -509,6 +538,23 @@ function changeOnUI(control: TextControl | null, grow: boolean, initial: string)
     const prev: TextState = { text: input.text, selection: input.selection, composing: input.composing };
     input.eventCount = event.eventCount;
     input.typed = typed;
+    // Decided before it was applied (an owned edit): the decision, applied already.
+    const decided = input.decided;
+    input.decided = null;
+    if (decided && decided.text === event.text) {
+      input.text = decided.text;
+      input.selection = decided.selection;
+      input.composing = next.composing;
+      return;
+    }
+    if (decided && decided.from === event.text) {
+      // The edit, before native applies the decision (next event): nothing to do here.
+      input.decided = decided;
+      input.text = event.text;
+      input.selection = typed;
+      input.composing = next.composing;
+      return;
+    }
     const out = control ? resolveControl(next, control(next, prev, { source: "keyboard" })) : { text: next.text, selection: next.selection };
     const textChanged = out.text !== next.text;
     const endComposing = next.composing !== null && textChanged;

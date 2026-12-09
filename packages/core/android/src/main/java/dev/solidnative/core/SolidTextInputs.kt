@@ -49,7 +49,7 @@ object SolidTextInputs {
   /** Tags with a write posted or running: their selection events are the write's, not the user's. */
   private val busy = HashMap<Int, Int>()
 
-  internal fun attach(reactContext: ReactContext) {
+  fun attach(reactContext: ReactContext) {
     context = WeakReference(reactContext)
   }
 
@@ -172,6 +172,43 @@ object SolidTextInputs {
     val view = view(tag) ?: return
     UIManagerHelper.getEventDispatcherForReactTag(reactContext, tag)
         ?.dispatchEvent(ComposingEndEvent(UIManagerHelper.getSurfaceId(view), tag))
+  }
+
+  /** A controller's decision on an edit: the text and selection to apply. */
+  class Decision(val text: String, val start: Int, val end: Int)
+
+  private var decider = true
+
+  /** Registered by @vipierozan99/solid-native-animated's C++ module (cpp/SolidUIModule.cpp). */
+  @JvmStatic
+  private external fun decideNative(
+      tag: Int,
+      prevText: String,
+      prev: IntArray,
+      nextText: String,
+      next: IntArray,
+      edit: IntArray,
+      editText: String,
+      source: String,
+      out: IntArray,
+  ): String?
+
+  /**
+   * Runs input `tag`'s controller on an edit before it's applied (docs/textinput.md, "Proposed:
+   * owning the edit"), on the UI runtime, synchronously: this is the main thread, where it runs.
+   * `prev` and `next` are `[selectionStart, selectionEnd, composingStart, composingEnd]` (-1:
+   * none); `edit` is `[start, end]` of `prevText` replaced by `editText` ([-1, -1]: no text
+   * change). Null: apply the edit as is (or no UI runtime, or no controller).
+   */
+  fun decide(tag: Int, prevText: String, prev: IntArray, nextText: String, next: IntArray, edit: IntArray, editText: String, source: String): Decision? {
+    if (!decider) return null
+    val out = IntArray(2)
+    return try {
+      decideNative(tag, prevText, prev, nextText, next, edit, editText, source, out)?.let { Decision(it, out[0], out[1]) }
+    } catch (_: UnsatisfiedLinkError) {
+      // No UI runtime in this app (or not yet): the controller runs as today.
+      null
+    }
   }
 
   /** Whether a write to `tag` is posted or running, or a change to its text is running. */

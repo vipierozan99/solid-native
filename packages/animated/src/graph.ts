@@ -37,6 +37,10 @@ export interface UIApplier {
   unlisten(target: object, type: string): void;
   /** The next event native queued for `dispatchNative`, or undefined. */
   takeEvent(): UIEventRecord | undefined;
+  /** An edit to decide before it's applied (core's Android SolidEditText), or undefined. */
+  takeDecide?(): { tag: number; prev: unknown; next: unknown; edit: unknown; source: string } | undefined;
+  /** The decision on it: `{ text, start, end }`, or null to apply it as is. */
+  setDecision?(decision: { text: string; start: number; end: number } | null): void;
   /**
    * Sets a text input's text (null: keeps it) and selection from the UI thread, on the main
    * thread now (core's SolidTextInputs), or with `deferred` at the front of the main queue,
@@ -726,6 +730,12 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
 
   function dispatchNative(): void {
     for (let event = applier.takeEvent(); event !== undefined; event = applier.takeEvent()) dispatch(event);
+    // An edit before it's applied: the input's controller decides (core's __solidDecide).
+    const request = applier.takeDecide?.();
+    if (request !== undefined) {
+      const decide = (globalThis as unknown as { __solidDecide?: (...args: unknown[]) => { text: string; start: number; end: number } | null }).__solidDecide;
+      applier.setDecision?.(decide ? decide(request.tag, request.prev, request.next, request.edit, request.source) : null);
+    }
   }
 
   function writeText(tag: number, eventCount: number, text: string | null, start: number, end: number, endComposing: boolean, deferred: boolean): number {

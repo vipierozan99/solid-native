@@ -16,9 +16,23 @@ export interface TextState {
   composing: Selection | null;
 }
 
-/** Where a change came from: the keyboard (typing, a paste, autofill), or a JS write (`setText`). */
+/** An edit: the range `[start, end)` of the text before it, replaced by `text`. */
+export interface Edit {
+  start: number;
+  end: number;
+  text: string;
+}
+
+/**
+ * Where a change came from. Where the edit is owned (Android, docs/textinput.md, "Proposed:
+ * owning the edit"), each path says; elsewhere a change is `"keyboard"` or `"js"`.
+ */
+export type ChangeSource = "keyboard" | "paste" | "cut" | "drop" | "autofill" | "accessibility" | "undo" | "redo" | "js" | "native";
+
+/** About a change: where it came from, and the edit when it's known (null: a cursor move). */
 export interface ChangeInfo {
-  source: "keyboard" | "js";
+  source: ChangeSource;
+  edit?: Edit | null;
 }
 
 /**

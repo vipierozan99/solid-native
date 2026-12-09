@@ -3,10 +3,13 @@
 
 #include <algorithm>
 #include <deque>
+#include <functional>
 #include <iterator>
 #include <mutex>
 #include <optional>
+#include <tuple>
 #include <unordered_set>
+#include <vector>
 
 #if defined(__APPLE__)
 #include <pthread.h>
@@ -64,6 +67,49 @@ class Target : public jsi::HostObject {
  * `setTextAndSelection` command, applied at the next mount with an unknown result.
  */
 namespace TextInputs {
+/** An edit to decide: the state before, the state it would leave, the edit, its source. */
+struct DecideRequest {
+  int tag;
+  std::string prevText;
+  std::vector<int> prev; // selection start, end, composing start, end (-1: none)
+  std::string nextText;
+  std::vector<int> next;
+  std::vector<int> edit; // start, end of prevText replaced by editText (-1: no text change)
+  std::string editText;
+  std::string source;
+};
+
+/** The text and selection to apply. */
+struct Decision {
+  std::string text;
+  int start;
+  int end;
+};
+
+/** The live applier's decide, or empty. */
+std::function<std::optional<Decision>(DecideRequest)> &decideHook() {
+  static std::function<std::optional<Decision>(DecideRequest)> hook;
+  return hook;
+}
+
+jsi::Value stateObject(jsi::Runtime &rt, const std::string &text, const std::vector<int> &range) {
+  jsi::Object state(rt);
+  state.setProperty(rt, "text", jsi::String::createFromUtf8(rt, text));
+  jsi::Object selection(rt);
+  selection.setProperty(rt, "start", range[0]);
+  selection.setProperty(rt, "end", range[1]);
+  state.setProperty(rt, "selection", selection);
+  if (range[2] >= 0) {
+    jsi::Object composing(rt);
+    composing.setProperty(rt, "start", range[2]);
+    composing.setProperty(rt, "end", range[3]);
+    state.setProperty(rt, "composing", composing);
+  } else {
+    state.setProperty(rt, "composing", jsi::Value::null());
+  }
+  return state;
+}
+
 #if defined(__ANDROID__)
 struct JSolidTextInputs : jni::JavaClass<JSolidTextInputs> {
   static constexpr auto kJavaDescriptor = "Ldev/solidnative/core/SolidTextInputs;";
@@ -106,6 +152,67 @@ bool busy(Tag tag) {
   static const auto method = javaClass()->getStaticMethod<jboolean(jint)>("busy");
   return method(javaClass(), tag);
 }
+
+/**
+ * Deciding an edit before it's applied (docs/textinput.md, "Proposed: owning the edit"): core's
+ * SolidEditText calls `SolidTextInputs.decideNative` on the main thread with the state before,
+ * the state the edit would leave, the edit and its source. The applier's state runs the graph's
+ * dispatcher, which takes the request (`takeDecide`), runs the input's controller
+ * (`__solidDecide`, set by core's TextInput) and gives the decision back (`setDecision`). It
+ * returns the text to apply, or null to apply the edit as is; `out` gets the selection.
+ */
+std::vector<int> ints(jni::alias_ref<jni::JArrayInt> array) {
+  auto region = array->getRegion(0, array->size());
+  return std::vector<int>(region.get(), region.get() + array->size());
+}
+
+jni::local_ref<jni::JString> decideNative(
+    jni::alias_ref<jclass>,
+    jint tag,
+    jni::alias_ref<jni::JString> prevText,
+    jni::alias_ref<jni::JArrayInt> prev,
+    jni::alias_ref<jni::JString> nextText,
+    jni::alias_ref<jni::JArrayInt> next,
+    jni::alias_ref<jni::JArrayInt> edit,
+    jni::alias_ref<jni::JString> editText,
+    jni::alias_ref<jni::JString> source,
+    jni::alias_ref<jni::JArrayInt> out) {
+  auto &hook = decideHook();
+  if (!hook) {
+    return nullptr;
+  }
+  auto decided = hook(DecideRequest{
+      .tag = tag,
+      .prevText = prevText->toStdString(),
+      .prev = ints(prev),
+      .nextText = nextText->toStdString(),
+      .next = ints(next),
+      .edit = ints(edit),
+      .editText = editText->toStdString(),
+      .source = source->toStdString()});
+  if (!decided) {
+    return nullptr;
+  }
+  jint selection[2] = {decided->start, decided->end};
+  out->setRegion(0, 2, selection);
+  return jni::make_jstring(decided->text);
+}
+
+/** Gives core's SolidTextInputs `decideNative` (once; the hook follows the live applier). */
+void installDecider() {
+  static bool registered = false;
+  if (registered) {
+    return;
+  }
+  registered = true;
+  // On the JS thread: the app's class loader, to find core's class (javaClass() caches it).
+  jni::ThreadScope::WithClassLoader([] {
+    if (!available()) {
+      return;
+    }
+    javaClass()->registerNatives({makeNativeMethod("decideNative", decideNative)});
+  });
+}
 #else
 bool available() {
   return false;
@@ -119,6 +226,7 @@ std::optional<std::pair<int, int>> composing(Tag) {
 bool busy(Tag) {
   return false;
 }
+void installDecider() {}
 #endif
 } // namespace TextInputs
 
@@ -156,7 +264,13 @@ class Applier : public jsi::HostObject {
       UIManager *uiManager,
       std::shared_ptr<worklets::WorkletRuntime> uiRuntime,
       std::shared_ptr<worklets::Serializable> dispatcher)
-      : state_(std::make_shared<State>(std::move(backend), uiManager, std::move(uiRuntime), std::move(dispatcher))) {}
+      : state_(std::make_shared<State>(std::move(backend), uiManager, std::move(uiRuntime), std::move(dispatcher))) {
+    // The newest applier decides text input edits (a reload makes a new one).
+    TextInputs::decideHook() = [weak = std::weak_ptr<State>(state_)](TextInputs::DecideRequest request) {
+      auto state = weak.lock();
+      return state ? state->decide(std::move(request)) : std::optional<TextInputs::Decision>();
+    };
+  }
 
   jsi::Value get(jsi::Runtime &rt, const jsi::PropNameID &name) override {
     auto property = name.utf8(rt);
@@ -288,6 +402,23 @@ class Applier : public jsi::HostObject {
               throw jsi::JSError(rt, "relayout(target): expected one argument");
             }
             state->relayout(args[0].asObject(rt).getHostObject<Target>(rt));
+            return jsi::Value::undefined();
+          });
+    }
+    if (property == "takeDecide") {
+      return jsi::Function::createFromHostFunction(
+          rt, name, 0, [state = state_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *, size_t) {
+            return state->takeDecide(rt);
+          });
+    }
+    if (property == "setDecision") {
+      return jsi::Function::createFromHostFunction(
+          rt, name, 1, [state = state_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+            if (count > 0) {
+              state->setDecision(rt, args[0]);
+            } else {
+              state->setDecision(rt, jsi::Value::null());
+            }
             return jsi::Value::undefined();
           });
     }
@@ -542,6 +673,58 @@ class Applier : public jsi::HostObject {
       return consume && !event.type.starts_with("topTouch");
     }
 
+    // Edits decided before they're applied (TextInputs::DecideRequest), on the main thread:
+    // the request waits here while the dispatcher runs, which takes it and sets the decision.
+    std::optional<TextInputs::DecideRequest> decideRequest;
+    std::optional<TextInputs::Decision> decision;
+
+    std::optional<TextInputs::Decision> decide(TextInputs::DecideRequest request) {
+      decideRequest = std::move(request);
+      decision.reset();
+      worklets::runSyncOnRuntime(uiRuntime, dispatcher);
+      decideRequest.reset();
+      auto out = std::move(decision);
+      decision.reset();
+      return out;
+    }
+
+    /** On the UI runtime, from the dispatcher: the edit to decide, or undefined. */
+    jsi::Value takeDecide(jsi::Runtime &rt) {
+      if (!decideRequest) {
+        return jsi::Value::undefined();
+      }
+      auto request = std::move(*decideRequest);
+      decideRequest.reset();
+      jsi::Object out(rt);
+      out.setProperty(rt, "tag", request.tag);
+      out.setProperty(rt, "prev", TextInputs::stateObject(rt, request.prevText, request.prev));
+      out.setProperty(rt, "next", TextInputs::stateObject(rt, request.nextText, request.next));
+      if (request.edit[0] >= 0) {
+        jsi::Object edit(rt);
+        edit.setProperty(rt, "start", request.edit[0]);
+        edit.setProperty(rt, "end", request.edit[1]);
+        edit.setProperty(rt, "text", jsi::String::createFromUtf8(rt, request.editText));
+        out.setProperty(rt, "edit", edit);
+      } else {
+        out.setProperty(rt, "edit", jsi::Value::null());
+      }
+      out.setProperty(rt, "source", jsi::String::createFromUtf8(rt, request.source));
+      return out;
+    }
+
+    /** On the UI runtime, from the dispatcher: `{ text, start, end }`, or null to apply as is. */
+    void setDecision(jsi::Runtime &rt, const jsi::Value &value) {
+      if (!value.isObject()) {
+        decision.reset();
+        return;
+      }
+      auto object = value.asObject(rt);
+      decision = TextInputs::Decision{
+          .text = object.getProperty(rt, "text").asString(rt).utf8(rt),
+          .start = static_cast<int>(object.getProperty(rt, "start").asNumber()),
+          .end = static_cast<int>(object.getProperty(rt, "end").asNumber())};
+    }
+
     /** On the UI runtime, from the dispatcher: the next queued event, or undefined. */
     jsi::Value takeEvent(jsi::Runtime &rt) {
       Pending next;
@@ -657,6 +840,7 @@ jsi::Object SolidUIModule::createApplier(jsi::Runtime &rt, jsi::Object uiRuntime
         "useSharedAnimatedBackend and cxxNativeAnimatedEnabled (docs/animated.md).");
   }
   auto uiRuntime = worklets::getWorkletRuntimeFromHolder(rt, uiRuntimeHolder);
+  TextInputs::installDecider();
   auto serializableDispatcher = worklets::extractSerializable(
       rt,
       jsi::Value(rt, dispatcher),

@@ -32,7 +32,10 @@ function Message(props: { params: { id: number } }) {
 else pushes it: React Navigation's `navigate` before 7, and what a deep link does. `goBack()` is
 the header's arrow: it pops, or from a nested stack's first screen goes back in the stack around
 it. `setParams(params)` merges into the screen's params: `props.params` is reactive, and so
-are options made from them (`options: ({ id }) => …`). As any reactive prop, read them in JSX,
+are options made from them (`options: ({ id }) => …`). `isFocused()` is reactive, and as React Navigation's it
+counts the navigators around: a screen in an unselected tab, or under a screen a parent stack
+pushed, isn't focused. `createEffect(nav.isFocused, (focused) => …)` is React Navigation's
+`useFocusEffect`. As any reactive prop, read them in JSX,
 a memo or a handler; read once in the component's body (`const id = props.params.id`), Solid's
 dev build warns (`STRICT_READ_UNTRACKED`), and `untrack(() => props.params.id)` says it's
 meant.

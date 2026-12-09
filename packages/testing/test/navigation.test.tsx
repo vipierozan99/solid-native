@@ -212,3 +212,39 @@ describe("testing an app's navigation", () => {
     expect(screen.getByText("+")).toHaveStyle({ color: "red" });
   });
 });
+
+describe("isFocused", () => {
+  it("is false for a screen in an unselected tab, or under a screen its parent stack pushed", () => {
+    let inner!: ReturnType<typeof useNavigation>;
+    let outer!: ReturnType<typeof useNavigation>;
+    let tabs!: ReturnType<typeof useTabs>;
+    function List() {
+      inner = useNavigation();
+      return <Text>List</Text>;
+    }
+    function Feed() {
+      tabs = useTabs();
+      return <Stack initial="list" screens={{ list: { component: List } }} />;
+    }
+    function Root() {
+      outer = useNavigation();
+      return (
+        <Tabs
+          screens={{
+            feed: { component: Feed, options: { title: "Feed" } },
+            other: { component: () => <Text>Other</Text>, options: { title: "Other" } },
+          }}
+        />
+      );
+    }
+    render(() => <Stack initial="root" screens={{ root: { component: Root }, modal: { component: () => <Text>Modal</Text> } }} />);
+    expect(inner.isFocused()).toBe(true);
+    act(() => tabs.select("other"));
+    expect(inner.isFocused()).toBe(false);
+    act(() => tabs.select("feed"));
+    expect(inner.isFocused()).toBe(true);
+    act(() => outer.push("modal"));
+    expect(inner.isFocused()).toBe(false);
+    expect(tabs.isFocused()).toBe(false);
+  });
+});

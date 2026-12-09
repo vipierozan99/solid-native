@@ -4,7 +4,7 @@ import resolveAssetSource from "react-native/Libraries/Image/resolveAssetSource"
 import processColor from "react-native/Libraries/StyleSheet/processColor";
 import { nativeComponent, type Style } from "@vipierozan99/solid-native-core";
 import { devWarn, addIdleCheck, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
-import { TabReselectContext } from "./contexts";
+import { FocusContext, TabReselectContext } from "./contexts";
 import { LinkContext, matchPath, useLinks, type Link, type LinkingConfig } from "./linking";
 import { Freeze } from "./freeze";
 import { createSlot, restorable, routeState, StateSlotContext, useStateSlot, type NavigationState, type StateSlot } from "./state";
@@ -199,11 +199,13 @@ export function Tabs<R extends TabRoutes>(props: TabsProps<R>): JSX.Element {
     show(e.selectedScreenKey);
   };
 
+  const outerFocus = useContext(FocusContext);
+  const focused = (tab: Tab) => outerFocus() && selected() === tab.name;
   const navFor = (tab?: Tab): TabsNavigation => ({
     selected: () => selected(),
     select,
     setOptions: (options) => (tab ?? byName.get(untrack(selected))!).setOptions(options),
-    isFocused: () => !tab || selected() === tab.name,
+    isFocused: () => (tab ? focused(tab) : outerFocus()),
   });
 
   // Deep links: select the linked tab; the rest of the path goes to the navigators inside it.
@@ -262,6 +264,7 @@ export function Tabs<R extends TabRoutes>(props: TabsProps<R>): JSX.Element {
                       onCleanup(() => tab.reselected.delete(listener));
                     }}
                   >
+                    <FocusContext value={() => focused(tab)}>
                     <LinkContext value={tab.link}>
                       <StateSlotContext value={tab.child.slot}>
                         {untrack(() => options().freezeOnBlur) ? (
@@ -273,6 +276,7 @@ export function Tabs<R extends TabRoutes>(props: TabsProps<R>): JSX.Element {
                         )}
                       </StateSlotContext>
                     </LinkContext>
+                    </FocusContext>
                   </TabReselectContext>
                 </TabsContext>
               </Show>

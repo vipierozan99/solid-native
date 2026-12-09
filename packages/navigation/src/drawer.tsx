@@ -35,6 +35,7 @@ import {
   type Link,
   type LinkingConfig,
 } from "./linking";
+import { FocusContext } from "./contexts";
 import { Freeze } from "./freeze";
 import { createSlot, restorable, routeState, StateSlotContext, useStateSlot, type NavigationState, type StateSlot } from "./state";
 
@@ -321,6 +322,8 @@ export function Drawer<R extends DrawerRoutes>(
     setSelected(name);
     if (!untrack(visited).has(name)) setVisited((v) => new Set([...v, name]));
   };
+  const outerFocus = useContext(FocusContext);
+  const focused = (screen: DrawerScreen) => outerFocus() && selected() === screen.name;
   const navFor = (screen?: DrawerScreen): DrawerNavigation => ({
     open: () => setOpen(true),
     close: () => setOpen(false),
@@ -338,7 +341,7 @@ export function Drawer<R extends DrawerRoutes>(
       target.setParams({ ...(untrack(target.params) as object), ...params });
     },
     params: () => (screen ?? byName.get(selected())!).params(),
-    isFocused: () => !screen || selected() === screen.name,
+    isFocused: () => (screen ? focused(screen) : outerFocus()),
   });
   const nav = navFor();
 
@@ -450,6 +453,7 @@ export function Drawer<R extends DrawerRoutes>(
                 <DrawerContext
                   value={{ nav: navFor(screen), screen: screen.name }}
                 >
+                  <FocusContext value={() => focused(screen)}>
                   <LinkContext value={screen.link}>
                     <StateSlotContext value={screen.child.slot}>
                       {untrack(() => screen.options().freezeOnBlur) ? (
@@ -461,6 +465,7 @@ export function Drawer<R extends DrawerRoutes>(
                       )}
                     </StateSlotContext>
                   </LinkContext>
+                  </FocusContext>
                 </DrawerContext>
               </Show>
             </View>

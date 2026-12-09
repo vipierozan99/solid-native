@@ -2,7 +2,7 @@ import { createContext, createMemo, createRenderEffect, createSignal, For, onCle
 import BackHandler from "react-native/Libraries/Utilities/BackHandler";
 import { nativeComponent, SharedTransitionScopeContext, type SharedTransitionGroup, type Style } from "@vipierozan99/solid-native-core";
 import { devWarn, addIdleCheck, type HostNode, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
-import { TabReselectContext } from "./contexts";
+import { FocusContext, TabReselectContext } from "./contexts";
 import { LinkContext, matchPath, useLinks, type Link, type LinkingConfig } from "./linking";
 import { Freeze } from "./freeze";
 import { createSlot, restorable, routeState, StateSlotContext, useStateSlot, type NavigationState, type StateSlot } from "./state";
@@ -310,6 +310,8 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
       const index = list.findIndex((e) => e.key === key);
       return index > 0 ? list.slice(0, index) : list;
     });
+  const outerFocus = useContext(FocusContext);
+  const focused = (self: Entry) => outerFocus() && entries().at(-1) === self;
   const navFor = (self?: Entry): Navigation => ({
     push: (name: string, params?: unknown) => setEntries((list) => [...list, entry(name, params)]),
     navigate: (name: string, params?: unknown) =>
@@ -329,7 +331,7 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
     setOptions: (options) => (self ?? entries().at(-1)!).setOptions(options),
     setParams: (params) => (self ?? untrack(entries).at(-1)!).setParams(params),
     canGoBack: () => entries().length > 1,
-    isFocused: () => !self || entries().at(-1) === self,
+    isFocused: () => (self ? focused(self) : outerFocus()),
     routes: () => entries().map(({ key, name, params }) => ({ key, name, params })),
   });
 
@@ -415,6 +417,7 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
             >
               <ScreenContentWrapper style={[CONTENT, options().contentStyle]}>
                 <NavigationContext value={{ nav: navFor(e), entry: e }}>
+                  <FocusContext value={() => focused(e)}>
                   <LinkContext value={e.link}>
                     <TabReselectContext value={null}>
                       <SharedTransitionScopeContext value={{ group, key: e.key }}>
@@ -430,6 +433,7 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
                       </SharedTransitionScopeContext>
                     </TabReselectContext>
                   </LinkContext>
+                  </FocusContext>
                 </NavigationContext>
               </ScreenContentWrapper>
               <HeaderConfig style={HEADER_CONFIG} pointerEvents="box-none" {...headerConfig(options())}>

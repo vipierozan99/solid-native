@@ -394,3 +394,26 @@ describe("fireEvent's target", () => {
     expect(() => fireEvent(screen.getByTestId("t"), "refresh")).not.toThrow();
   });
 });
+
+describe("printing the screen", () => {
+  it("shows a failed query the tree as JSX, with the names apps write", () => {
+    render(() => (
+      <View>
+        <Text>Hello</Text>
+        <Switch value testID="sw" />
+      </View>
+    ));
+    expect(() => screen.getByText("Helo")).toThrow(
+      [
+        'No view found by text "Helo".',
+        "",
+        "<View>",
+        "  <Text>",
+        "    Hello",
+        "  </Text>",
+        '  <Switch accessibilityRole="switch" onChange testID="sw" enabled on />',
+        "</View>",
+      ].join("\n"),
+    );
+  });
+});

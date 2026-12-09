@@ -81,6 +81,45 @@ function textOf(node: FakeNode): string {
   return node.children.map(textOf).join("");
 }
 
+/** The names apps write for RN's host views; others print as native names them. */
+const COMPONENT_NAMES: Record<string, string> = {
+  RCTView: "View",
+  RCTText: "Text",
+  RCTScrollView: "ScrollView",
+  AndroidHorizontalScrollView: "ScrollView",
+  RCTScrollContentView: "ScrollContentView",
+  AndroidHorizontalScrollContentView: "ScrollContentView",
+  AndroidTextInput: "TextInput",
+  RCTImageView: "Image",
+  AndroidSwitch: "Switch",
+  RCTModalHostView: "Modal",
+  AndroidSwipeRefreshLayout: "RefreshControl",
+  AndroidProgressBar: "ActivityIndicator",
+};
+
+/**
+ * The tree as JSX-like text, as RN Testing Library prints it: what `debug()` and a failed query
+ * show. A view's props on its tag, its children inside, and native's own names
+ * (`RCTView`) as the components apps write (`View`). Gesture detectors are left out (their
+ * children print in their place).
+ */
+export function formatTree(nodes: JSONNode[], indent = ""): string {
+  return nodes
+    .map((node) => {
+      if (typeof node === "string") return `${indent}${node}`;
+      // A gesture's detector: a view the app didn't write, that lays out nothing.
+      if (node.type === "RNGestureHandlerDetector") return formatTree(node.children, indent);
+      const name = COMPONENT_NAMES[node.type] ?? node.type;
+      const props = Object.entries(node.props)
+        .filter(([key, value]) => value !== undefined && key !== "collapsable")
+        .map(([key, value]) => (value === true ? key : typeof value === "string" ? `${key}="${value}"` : `${key}={${JSON.stringify(value)}}`));
+      const open = props.length ? `${name} ${props.join(" ")}` : name;
+      if (node.children.length === 0) return `${indent}<${open} />`;
+      return `${indent}<${open}>\n${formatTree(node.children, indent + "  ")}\n${indent}</${name}>`;
+    })
+    .join("\n");
+}
+
 function toJSON(node: FakeNode): JSONNode {
   if (node.viewName === "RCTRawText") return String(node.props.text);
   return { type: node.viewName, props: { ...node.props }, children: node.children.map(toJSON) };
@@ -233,7 +272,7 @@ export function render(app: () => JSX.Element, options: RenderOptions = {}): Ren
     ...bind(() => state.all()),
     unmount: cleanup,
     toJSON: () => fabric.toJSON(ROOT),
-    debug: () => console.log(JSON.stringify(fabric.toJSON(ROOT), null, 2)),
+    debug: () => console.log(formatTree(fabric.toJSON(ROOT))),
   };
 }
 
@@ -520,7 +559,7 @@ function bind(nodes: () => FakeNode[]): Queries {
   };
   const get = (kind: string, find: Finder, match: TextMatch, options?: RoleOptions) => {
     const found = query(kind, find, match, options);
-    if (!found) throw new Error(`No view found by ${describeQuery(kind, match, options)}.${hiddenNote(find, options)}\n\n${JSON.stringify(current().fabric.toJSON(ROOT), null, 2)}`);
+    if (!found) throw new Error(`No view found by ${describeQuery(kind, match, options)}.${hiddenNote(find, options)}\n\n${formatTree(current().fabric.toJSON(ROOT))}`);
     return found;
   };
   const getAll = (kind: string, find: Finder, match: TextMatch, options?: RoleOptions) => {
@@ -561,7 +600,7 @@ function bind(nodes: () => FakeNode[]): Queries {
 export const screen: Queries & { toJSON(): JSONNode[]; debug(): void } = {
   ...bind(() => current().all()),
   toJSON: () => current().fabric.toJSON(ROOT),
-  debug: () => console.log(JSON.stringify(current().fabric.toJSON(ROOT), null, 2)),
+  debug: () => console.log(formatTree(current().fabric.toJSON(ROOT))),
 };
 
 // --- Waiting ----------------------------------------------------------------------------------

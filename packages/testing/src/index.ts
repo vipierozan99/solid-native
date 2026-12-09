@@ -44,9 +44,14 @@ export class TestElement {
     return this.node.viewName;
   }
 
-  /** The props native has: style flattened into them, colors as numbers, handlers as `true`. */
+  /**
+   * The props native has: style flattened into them, colors as numbers, handlers as `true`;
+   * what the UI thread set (a UI value, an animation's latest frame) over what JS committed.
+   */
   get props(): Readonly<Record<string, unknown>> {
-    return this.node.props;
+    const node = this.node;
+    const ui = uiPropsOf(node.tag);
+    return ui ? { ...node.props, ...ui } : node.props;
   }
 
   get children(): TestElement[] {
@@ -128,7 +133,26 @@ export interface RenderResult extends Queries {
 
 let uiThread: TestUIThread | null = null;
 // The UI runtime as this render's test has it: core's layer (TextInput's controller, `on<Event>UI`), with animated's graph when the app has it.
-let uiLayer: Pick<TestUILayer, "emit" | "texts"> | null = null;
+let uiLayer: Pick<TestUILayer, "emit" | "texts" | "applied" | "collected"> | null = null;
+
+/**
+ * What the UI thread set on each view, by tag (UI values, animations, transitions): on device
+ * it's on the screen over what JS committed, so `TestElement.props` shows it too.
+ */
+const uiProps = new Map<number, Record<string, unknown>>();
+let appliedSeen = 0;
+let collectedSeen = 0;
+
+function uiPropsOf(tag: number): Record<string, unknown> | undefined {
+  if (uiLayer) {
+    const take = (updates: { tag: number; props: Record<string, unknown> }[]) => {
+      for (const update of updates) uiProps.set(update.tag, { ...uiProps.get(update.tag), ...update.props });
+    };
+    for (; collectedSeen < uiLayer.collected.length; collectedSeen++) take(uiLayer.collected[collectedSeen]!.updates);
+    for (; appliedSeen < uiLayer.applied.length; appliedSeen++) take(uiLayer.applied[appliedSeen]!.updates);
+  }
+  return uiProps.get(tag);
+}
 
 /**
  * Each text input's text as native has it, by tag: what was typed (`changeText`), then what JS
@@ -251,6 +275,9 @@ export function cleanup(): void {
   muteDevWarnings([]);
   tabHosts.clear();
   inputTexts.clear();
+  uiProps.clear();
+  appliedSeen = 0;
+  collectedSeen = 0;
   if (keyboardShown) {
     keyboardShown = false;
     stubs.DeviceEventEmitter.emit("keyboardDidHide", null);

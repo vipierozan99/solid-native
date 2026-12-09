@@ -21,6 +21,11 @@ export interface TestUIThread extends Omit<TestUILayer, "host" | "setCrossing" |
   frame(ms?: number): void;
   /** Runs frames 16 ms apart until nothing requests one (at most `limit`); returns how many ran. */
   frames(limit?: number): number;
+  /**
+   * Lets `ms` pass on the UI thread, a frame every 16 ms: an animation started before is that far
+   * along (its first frame starts its clock, as on device).
+   */
+  advance(ms: number): void;
 }
 
 /**
@@ -98,9 +103,13 @@ export function installTestUIThread(): TestUIThread {
     return count;
   };
 
+  const advance = (ms: number) => {
+    for (let left = ms; left > 0; left -= 16) frame(Math.min(16, left));
+  };
+
   const endShared = (tag: number) => {
     for (const listener of sharedEndListeners) listener(tag);
   };
   const { host: _host, setCrossing: _setCrossing, onUIThread: _onUIThread, ...rest } = layer;
-  return { ...rest, progress, transitions, sharedStarts, sharedSources, endShared, graph, frame, frames };
+  return { ...rest, progress, transitions, sharedStarts, sharedSources, endShared, graph, frame, frames, advance };
 }

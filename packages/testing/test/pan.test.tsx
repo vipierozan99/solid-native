@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Text, View } from "@vipierozan99/solid-native-core";
 import { createPanGesture, GestureDetector } from "@vipierozan99/solid-native-gestures";
 import { createUIValue } from "@vipierozan99/solid-native-animated";
-import { fireEvent, getUIThread, render, screen } from "@vipierozan99/solid-native-testing";
+import { fireEvent, render, screen } from "@vipierozan99/solid-native-testing";
 
 describe("fireEvent.pan", () => {
   it("drags the pan around the element: JS callbacks, in order, with translation and velocity", () => {
@@ -51,9 +51,7 @@ describe("fireEvent.pan", () => {
     }
     render(() => <Card />);
     fireEvent.pan(screen.getByTestId("card"), { x: 80 });
-    const card = screen.getByTestId("card").tag;
-    const last = getUIThread()!.applied.flatMap((batch) => batch.updates).filter((u) => u.tag === card).at(-1);
-    expect(last?.props).toEqual({ transform: [{ translateX: 80 }] });
+    expect(screen.getByTestId("card")).toHaveStyle({ transform: [{ translateX: 80 }] });
   });
 
   it("says when there's no pan to drag", () => {

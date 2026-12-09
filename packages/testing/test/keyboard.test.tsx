@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Keyboard, KeyboardAvoidingView, Text, TextInput, View } from "@vipierozan99/solid-native-core";
 import { KeyboardProvider, keyboardHeight } from "@vipierozan99/solid-native-animated";
-import { fireEvent, getUIThread, native, render, screen } from "@vipierozan99/solid-native-testing";
+import { fireEvent, native, render, screen } from "@vipierozan99/solid-native-testing";
 
 describe("native.showKeyboard", () => {
   it("raises the keyboard for core's Keyboard and KeyboardAvoidingView", () => {
@@ -38,8 +38,6 @@ describe("native.showKeyboard", () => {
       </KeyboardProvider>
     ));
     native.showKeyboard(280 + run);
-    const footer = screen.getByTestId("footer").tag;
-    const applied = getUIThread()!.applied.flatMap((batch) => batch.updates).filter((u) => u.tag === footer);
-    expect(applied.at(-1)?.props).toEqual({ transform: [{ translateY: 280 + run }] });
+    expect(screen.getByTestId("footer")).toHaveStyle({ transform: [{ translateY: 280 + run }] });
   });
 });

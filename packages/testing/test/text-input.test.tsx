@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { List, Text, TextInput, mask, upperCase, type TextInputHandle } from "@vipierozan99/solid-native-core";
+import { allowDiagnostics, fireEvent, render, screen } from "@vipierozan99/solid-native-testing";
+
+describe("a TextInput's text in tests", () => {
+  it("is what it started with, then what's typed", () => {
+    render(() => <TextInput testID="name" defaultValue="Ada" />);
+    expect(screen.getByTestId("name").text).toBe("Ada");
+    fireEvent.changeText(screen.getByTestId("name"), "Ada L");
+    expect(screen.getByTestId("name").text).toBe("Ada L");
+    expect(screen.getByText("Ada L").type).toBe("AndroidTextInput");
+  });
+
+  it("is what a controller made of the keystroke", () => {
+    render(() => (
+      <>
+        <TextInput testID="code" onChangeUI={upperCase} />
+        <TextInput testID="phone" onChangeUI={mask("(999) 999-9999")} />
+      </>
+    ));
+    fireEvent.changeText(screen.getByTestId("code"), "abc");
+    expect(screen.getByTestId("code").text).toBe("ABC");
+    fireEvent.changeText(screen.getByTestId("phone"), "5551234");
+    expect(screen.getByTestId("phone").text).toBe("(555) 123-4");
+  });
+
+  it("is what JS set, before and after the input reached native", async () => {
+    let input!: TextInputHandle;
+    render(() => <TextInput testID="t" ref={(handle) => (input = handle)} />);
+    await input.setText("from JS");
+    expect(screen.getByTestId("t").text).toBe("from JS");
+    fireEvent.changeText(screen.getByTestId("t"), "from JS!");
+    await input.clear();
+    expect(screen.getByTestId("t").text).toBe("");
+  });
+});
+
+describe("mistakes from React Native habits", () => {
+  it("warns that TextInput has no value prop", () => {
+    allowDiagnostics("SN_TEXT_INPUT_VALUE");
+    const warn = console.warn;
+    const out: string[] = [];
+    console.warn = (...args: unknown[]) => void out.push(args.join(" "));
+    try {
+      render(() => <TextInput {...({ value: "fixed" } as object)} />);
+    } finally {
+      console.warn = warn;
+    }
+    expect(out.join("\n")).toContain("[SN_TEXT_INPUT_VALUE] TextInput has no `value` prop");
+  });
+
+  it("says List takes each and a child function, not FlatList's data and renderItem", () => {
+    allowDiagnostics();
+    const error = console.error;
+    console.error = () => {};
+    try {
+      expect(() => render(() => <List {...({ data: [1], renderItem: () => <Text>x</Text> } as unknown as Parameters<typeof List>[0])} />)).toThrow(
+        "List: `each`, not `data`, takes the items; the row is the child function, not `renderItem`.",
+      );
+    } finally {
+      console.error = error;
+    }
+  });
+});

@@ -3,6 +3,7 @@ import Platform from "react-native/Libraries/Utilities/Platform";
 import {
   afterCommit,
   createElement,
+  devWarn,
   enableNativeEvent,
   type HostNode,
   type JSX,
@@ -140,7 +141,7 @@ export interface TextInputProps extends Omit<ViewProps, "ref"> {
   ref?: HandleRef | HandleRef[];
 }
 
-const OWN = new Set(["children", "ref", "defaultValue", "onChangeText", "onChange", "onChangeUI", "onSelectionChange", "onFocus", "onBlur"]);
+const OWN = new Set(["children", "ref", "value", "defaultValue", "onChangeText", "onChange", "onChangeUI", "onSelectionChange", "onFocus", "onBlur"]);
 
 // The focused input, for `Keyboard.dismiss` (RN's TextInputState).
 let focused: HostNode | null = null;
@@ -197,6 +198,12 @@ export function TextInput(props: TextInputProps): JSX.Element {
   const ui = getUILayerBridge();
   // The initial text, as in RN: read once, so a later value doesn't write over what's typed.
   const initial = untrack(() => props.defaultValue) ?? "";
+  if (untrack(() => (props as { value?: unknown }).value) !== undefined) {
+    devWarn(
+      "SN_TEXT_INPUT_VALUE",
+      "TextInput has no `value` prop, so it's ignored: native owns the text. Start it with `defaultValue`, follow it with `onChangeText`, refuse or rewrite keystrokes with `onChangeUI`, and change it from JS with the ref's `setText` (docs/textinput.md).",
+    );
+  }
   // JS's copy: as of the last event or write it has seen.
   let state: TextState = { text: initial, selection: { start: initial.length, end: initial.length }, composing: null };
   let eventCount = 0;

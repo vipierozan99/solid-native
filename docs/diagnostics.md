@@ -39,7 +39,9 @@ Status: done. Each item was committed on its own.
    row because it isn't height-limited, typically inside a ScrollView that scrolls the same way.
 10. **Layout checks**: a pressable smaller than the platform's minimum touch target
     (`SN_SMALL_TOUCH_TARGET`, advisory), an `Image` from a URI with no size (`SN_IMAGE_NO_SIZE`).
-11. **Tests**: `@vipierozan99/solid-native-testing` collects diagnostics during a test; the repo's tests
+11. **A TextInput given `value`** (`SN_TEXT_INPUT_VALUE`): React Native's controlled input, which
+    this TextInput doesn't have (textinput.md, "No `value`").
+12. **Tests**: `@vipierozan99/solid-native-testing` collects diagnostics during a test; the repo's tests
     fail on unexpected ones.
 
 ## Reading one
@@ -196,6 +198,18 @@ doesn't size a view by a file it hasn't loaded: an image from a URI needs a widt
 (or a width and an `aspectRatio`) in its style, or `width` and `height` in its source. A
 bundled image (`require("./a.png")`) is sized by the file, and isn't reported. Dev listens to
 each Image's layout for this.
+
+### SN_TEXT_INPUT_VALUE
+
+A `TextInput` got a `value` prop. It has none: native owns the text, and JS writes to it only on
+purpose (docs/textinput.md, "No `value`, and JS writes as an explicit effect"), so the prop is
+ignored. In place of RN's `value={v} onChangeText={setV}`:
+
+- `defaultValue` for the text it starts with;
+- `onChangeText` to follow what's typed;
+- `onChangeUI` to refuse or rewrite a keystroke before it's drawn (`mask`, `filter`, `maxLength`);
+- the ref's `setText(text)` (or `clear()`) to change it from JS, in an effect if it follows a
+  signal.
 
 ### SN_SMALL_TOUCH_TARGET
 

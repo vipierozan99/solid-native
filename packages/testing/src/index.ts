@@ -4,7 +4,7 @@ import { FakeFabric, type FakeNode, type JSONNode, type Layout } from "@vipieroz
 import * as stubs from "@vipierozan99/solid-native-renderer/testing";
 import { FakeGestureHandler, State } from "@vipierozan99/solid-native-gestures/testing";
 import type { TestUIThread } from "@vipierozan99/solid-native-animated/testing";
-import { installTestUILayer } from "@vipierozan99/solid-native-core/ui/testing";
+import { installTestUILayer, type TestUILayer } from "@vipierozan99/solid-native-core/ui/testing";
 
 /**
  * A Testing Library for Solid Native (docs/testing.md, "Testing an app"): render a component on
@@ -72,7 +72,7 @@ export class TestElement {
 function textOf(node: FakeNode): string {
   if (node.viewName === "RCTRawText") return String(node.props.text ?? "");
   // A text input's text is its value, not its children.
-  if (node.viewName === "AndroidTextInput") return String(node.props.text ?? node.props.value ?? "");
+  if (node.viewName === "AndroidTextInput") return inputText(node);
   return node.children.map(textOf).join("");
 }
 
@@ -128,7 +128,37 @@ export interface RenderResult extends Queries {
 
 let uiThread: TestUIThread | null = null;
 // The UI runtime as this render's test has it: core's layer (TextInput's controller, `on<Event>UI`), with animated's graph when the app has it.
-let uiLayer: { emit(tag: number, type: string, payload: Record<string, unknown>): void } | null = null;
+let uiLayer: Pick<TestUILayer, "emit" | "texts"> | null = null;
+
+/**
+ * Each text input's text as native has it, by tag: what was typed (`changeText`), then what JS
+ * wrote over it (a controller's rewrite, `setText`), in order. Native owns the text, so it isn't
+ * a prop (docs/textinput.md).
+ */
+const inputTexts = new Map<number, string>();
+let textsSeen = 0;
+let commandsSeen = 0;
+
+function syncInputTexts(): void {
+  if (!rendered) return;
+  // Writes before the input reached the UI thread: a command to native.
+  const commands = rendered.fabric.commands;
+  for (; commandsSeen < commands.length; commandsSeen++) {
+    const [tag, name, args] = commands[commandsSeen]!;
+    if (name === "setTextAndSelection" && typeof args[1] === "string") inputTexts.set(tag, args[1]);
+  }
+  // Writes from the UI thread (null: the text kept, only the selection moved).
+  const texts = uiLayer?.texts ?? [];
+  for (; textsSeen < texts.length; textsSeen++) {
+    const [tag, , text] = texts[textsSeen]!;
+    if (text !== null) inputTexts.set(tag, text);
+  }
+}
+
+function inputText(node: FakeNode): string {
+  syncInputTexts();
+  return inputTexts.get(node.tag) ?? String(node.props.text ?? "");
+}
 let animated: { installTestUIThread(): TestUIThread } | null | undefined;
 
 /**
@@ -220,6 +250,9 @@ export function _unexpectedDiagnostics(events: readonly DiagnosticEvent[]): Diag
 export function cleanup(): void {
   muteDevWarnings([]);
   tabHosts.clear();
+  inputTexts.clear();
+  textsSeen = 0;
+  commandsSeen = 0;
   if (!rendered) return;
   const state = rendered;
   rendered = null;
@@ -638,6 +671,9 @@ export const fireEvent = Object.assign(
     },
     /** Typing in a TextInput: native reports its whole new text (`onChangeText`, `onChange`). */
     changeText(element: TestElement, text: string): void {
+      // Native shows what's typed, then tells JS (whose controller may write over it).
+      syncInputTexts();
+      inputTexts.set(element.tag, text);
       dispatch(element, "topChange", { text, eventCount: ++eventCount, selection: { start: text.length, end: text.length } });
     },
     /** The keyboard's submit key in a TextInput (`onSubmitEditing`). */

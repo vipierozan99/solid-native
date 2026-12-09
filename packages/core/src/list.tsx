@@ -127,7 +127,19 @@ interface Layout {
  * order, in the normal layout flow: a wrong size estimate only moves the spacers, it never
  * overlaps rows. With `numColumns`, a row is a line of items.
  */
+/** FlatList's props where List's go: say so, instead of failing on `each.length`. */
+function checkListProps(props: Record<string, unknown>): void {
+  if (props.each !== undefined && typeof props.children === "function") return;
+  const fixes: string[] = [];
+  if (props.each === undefined) fixes.push(props.data !== undefined ? "`each`, not `data`, takes the items" : "`each` takes the items, and is missing");
+  if (typeof props.children !== "function") {
+    fixes.push(props.renderItem !== undefined ? "the row is the child function, not `renderItem`" : "the row is a child function, and is missing");
+  }
+  throw new Error(`List: ${fixes.join("; ")}. <List each={items()}>{(item, index) => <Row item={item()} />}</List> (docs/list.md).`);
+}
+
 export function List<T>(props: ListProps<T>): JSX.Element {
+  untrack(() => checkListProps(props as unknown as Record<string, unknown>));
   const horizontal = untrack(() => props.horizontal === true);
   const cols = untrack(() => (horizontal ? 1 : Math.max(1, Math.floor(props.numColumns ?? 1))));
   const inverted = untrack(() => props.inverted === true);

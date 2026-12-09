@@ -174,9 +174,10 @@ let input!: TextInputHandle;
 <TextInput onChangeUI={mask("(999) 999-9999")} />; // ready-made controllers
 ```
 
-- **`onChangeUI(next, prev)`.** `next` and `prev` are `{ text, selection }`. It returns
-  `undefined` (accept), a string (the text; the cursor goes where `format`'s goes today), or
-  `{ text, selection }` (both). Returning `prev` refuses the change. The worklet reads UI
+- **`onChangeUI(next, prev, info)`.** `next` and `prev` are `{ text, selection, composing }`.
+  It returns nothing (accept), a string (the text), `{ text?, selection? }`, or `prev`
+  (refuse). Where the cursor goes, and what happens to the keyboard's word in progress, is in
+  the next section. The worklet reads UI
   values, never JS signals, and it can set UI values (a counter, a "valid" flag) in the same
   frame. It must give the same result when run again on its own output. Read once, when the
   input is created, as `format` is.
@@ -188,6 +189,78 @@ let input!: TextInputHandle;
 - **No UI runtime** (no @vipierozan99/solid-native-animated in the app): the worklet runs on JS, a frame
   late, as `format` does now. In that case control becomes correction, which the docs should
   say.
+
+### Cursor, selection and the composing word
+
+```ts
+interface TextState {
+  text: string;
+  /** start === end: a cursor. */
+  selection: { start: number; end: number };
+  /** The keyboard's word in progress (underlined), or null. */
+  composing: { start: number; end: number } | null;
+}
+
+type Control = (
+  next: TextState,
+  prev: TextState,
+  info: { source: "keyboard" | "js" }, // js: setText, setSelection, clear
+) => void | string | { text?: string; selection?: { start: number; end?: number } };
+```
+
+**The cursor.**
+
+- Nothing returned: the text and cursor stay as typed.
+- A string: the cursor is carried over from `next` to the result.
+  - If the result has the same length as `next.text` (a case change), the cursor keeps its
+    index.
+  - Otherwise the two are compared: the unchanged start and the unchanged end are found. A
+    cursor in the unchanged start keeps its index, one in the unchanged end keeps its distance
+    from the end, and one in the changed middle goes to the end of what replaced it.
+  - So a filter that drops a character typed mid-text leaves the cursor where the character
+    would have been. That covers what `format`'s rule did, without running the controller on a
+    prefix of the text (which means nothing for a controller that looks at `prev`).
+- `{ text, selection }`: placed exactly. `{ selection }` alone moves the cursor and keeps the
+  text.
+- `mask` places the cursor itself: it counts the slots filled before the cursor and puts the
+  cursor after that many slots. Typing in the middle of a phone number, or deleting a digit,
+  keeps it where it was. Backspace over a separator (`)`, `-`) deletes the digit before it
+  (the mask sees `prev` and knows only a separator went), so separators can't trap the cursor.
+
+**The selection.** Moves without a text change (a tap, a drag, the keyboard's arrow keys)
+reach the controller too, with `next.text === prev.text`. On the UI thread they cost nothing
+on JS, so it can keep the cursor out of a fixed prefix (`+1 `), or keep it at the end of an
+amount. JS gets them only with `onSelectionChange`, as now. `setSelection` from JS reaches the
+controller as well (`info.source === "js"`).
+
+**The composing word.** Android keyboards keep a composing range: the underlined word that
+suggestions and autocorrect may still replace, and the Latin letters of a pinyin or kana word
+before they're converted. Inside it, the text is the keyboard's draft, and the keyboard
+assumes it knows what's there.
+
+- The controller sees every composing step, and `next.composing` says where the word is.
+- If the controller's result changes the text inside the composing range (or refuses a change
+  to it), the input ends the composition first: the word is committed as it stands, and the
+  keyboard is told the text changed (`restartInput`). Otherwise the keyboard writes its word
+  back over the result: that's the doubled letters RN apps get on some Android keyboards when
+  `onChangeText` upper-cases the text. The cost is that the suggestions for that word reset.
+- So a controller that only cares about finished words returns early while one is composing:
+  `if (next.composing) return;`. The raw word shows underlined until it's done. A search
+  field, a tag list, a profanity filter can do this.
+- One that must never show some text doesn't wait: a filter drops a forbidden character at
+  once, which ends the composition. With `keyboardType="number-pad"` or `autoCorrect={false}`
+  there's usually no composition, and nothing to end.
+- The ready-made controllers choose for you: `filter`, `mask` and `maxLength` act at once;
+  `upperCase` waits for the word, and its docs say to pair it with
+  `autoCapitalize="characters"`, so the keyboard composes in capitals already.
+- **CJK input.** Pinyin and kana are typed as Latin letters and converted on commit. A
+  controller that rewrites on every step (a filter to `[A-Z]`) breaks them, so everything
+  written for text that may be Chinese or Japanese should check `next.composing`.
+- **JS writes end the composition.** `setText` from JS replaces the keyboard's draft, so it
+  always commits the word first. A JS write can't keep a composing range, since it doesn't
+  know the IME's state.
+- **JS sees it too.** `onChangeText(text, { composing })` and `handle.composing`, so a search
+  that queries a server skips the half-typed pinyin.
 
 ### `format` goes
 
@@ -218,8 +291,9 @@ createEffect(
 );
 ```
 
-- `setText` with the text the input already has does nothing. So the loop `onChangeText` →
-  `setDraft` → effect → `setText` stops after one turn, and doesn't move the cursor.
+- `setText` with the text and selection the input already has does nothing (without a
+  selection: with the text it has). So the loop `onChangeText` → `setDraft` → effect →
+  `setText` stops after one turn, and doesn't move the cursor.
 - A refused write isn't an error: the user's typing wins, and the next `onChangeText` brings
   JS up to date. `setText` could return whether it was applied (a promise, or an
   `onWriteRefused`), for the rare app that cares.
@@ -229,6 +303,186 @@ createEffect(
 Most forms need neither: `onChangeText` into a signal, and `clear()` or `setText` from the
 handlers that reset the form. The effect is for state that changes from outside the input
 (a draft loaded from storage, an undo button).
+
+### Examples, simplest first
+
+**1. A login form: no control.** Most inputs need none. JS only observes, as with RN's
+uncontrolled inputs.
+
+```tsx
+function Login() {
+  const [email, setEmail] = createSignal("");
+  const [password, setPassword] = createSignal("");
+  let passwordInput!: TextInputHandle;
+  return (
+    <View>
+      <TextInput
+        placeholder="Email"
+        keyboardType="email-address"
+        autoCapitalize="none"
+        returnKeyType="next"
+        onChangeText={setEmail}
+        onSubmitEditing={() => passwordInput.focus()}
+      />
+      <TextInput
+        ref={(h) => (passwordInput = h)}
+        placeholder="Password"
+        secureTextEntry
+        returnKeyType="go"
+        onChangeText={setPassword}
+        onSubmitEditing={() => signIn(email(), password())}
+      />
+    </View>
+  );
+}
+```
+
+**2. A coupon code: ready-made controllers.** What `format` did, chained. Never shows a
+lowercase or forbidden character; with autocorrect off there's no composing word to end.
+
+```tsx
+<TextInput
+  autoCapitalize="characters"
+  autoCorrect={false}
+  onChangeUI={chain(filter(/[A-Za-z0-9]/), upperCase, maxLength(12))}
+  onChangeText={setCode}
+/>
+```
+
+**3. A phone number: a mask.** The mask keeps the cursor among the digits and lets Backspace
+go through separators. JS gets the formatted text; the mask gives the digits back.
+
+```tsx
+const phone = mask("(999) 999-9999");
+
+<TextInput
+  keyboardType="phone-pad"
+  onChangeUI={phone}
+  onChangeText={(text) => setDigits(phone.unmask(text))} // "5551234567"
+/>
+```
+
+**4. A search field: the composing word on the JS side.** No control. The query waits for the
+keyboard to finish a word, so half-typed pinyin (`zhong`, before it's 中) isn't searched.
+
+```tsx
+<TextInput
+  placeholder="Search"
+  returnKeyType="search"
+  onChangeText={(text, { composing }) => {
+    if (!composing) setQuery(text); // a debounced resource reads query()
+  }}
+/>
+```
+
+**5. An amount: a custom controller, and state on the UI thread.** Digits fill in from the
+right (`$0.05`, `$0.56`, `$5.67`), the cursor stays at the end even when tapped elsewhere, and
+the Pay button dims in the same frame when the amount is over the balance, without JS.
+
+```tsx
+const balance = createUIValue(0);       // cents; JS sets it when the account loads
+const cents = createUIValue(0);
+const payable = createUIMemo(() => cents() > 0 && cents() <= balance());
+
+createEffect(() => account()?.balance, (b) => b !== undefined && balance.set(b));
+
+<TextInput
+  keyboardType="number-pad"
+  defaultValue="$0.00"
+  onChangeUI={(next, prev) => {
+    "worklet";
+    const end = { start: next.text.length };
+    if (next.text === prev.text) return { selection: end }; // a tap: back to the end
+    const digits = next.text.replace(/\D/g, "").replace(/^0+/, "");
+    if (digits.length > 9) return prev;                     // refuse
+    const value = Number(digits || "0");
+    cents.set(value);
+    const text = "$" + (value / 100).toFixed(2);
+    return { text, selection: { start: text.length } };
+  }}
+  onChangeText={(text) => setAmount(parseCents(text))}
+/>
+<Pressable style={{ opacity: createUIMemo(() => (payable() ? 1 : 0.4)) }} onPress={pay}>
+  <Text>Pay</Text>
+</Pressable>
+```
+
+**6. A chat composer: JS commands.** The draft is saved per channel and restored when the
+channel changes, which is state from outside the input, so it's an effect. Picking a mention
+rewrites the text around the cursor with `setText`: if the user typed in between, the write is
+refused, and the list shows for the new text instead.
+
+```tsx
+function Composer(props: { channel: string }) {
+  let input!: TextInputHandle;
+  const [text, setText] = createSignal("");
+  const [mention, setMention] = createSignal<string | null>(null);
+
+  // Outside state → the input: an explicit effect.
+  createEffect(
+    () => props.channel,
+    (channel) => input.setText(drafts.load(channel)),
+  );
+
+  const pick = (user: User) => {
+    const { text, selection } = input; // as last seen
+    const at = text.lastIndexOf("@", selection.start);
+    const insert = `@${user.handle} `;
+    input.setText(text.slice(0, at) + insert + text.slice(selection.start), {
+      start: at + insert.length,
+    });
+  };
+
+  return (
+    <View>
+      <Show when={mention()}>{(query) => <MentionList query={query()} onPick={pick} />}</Show>
+      <TextInput
+        ref={(h) => (input = h)}
+        multiline
+        onChangeText={(t) => {
+          setText(t);
+          setMention(mentionBefore(t, input.selection.start)); // "@vic|" → "vic"
+          drafts.save(props.channel, t);
+        }}
+      />
+      <Pressable
+        onPress={() => {
+          send(props.channel, text());
+          input.clear();
+        }}
+      >
+        <Text>Send</Text>
+      </Pressable>
+    </View>
+  );
+}
+```
+
+**7. A notes editor with undo: the text follows JS state.** The history is the source of
+truth for undo and redo, and the input follows it through one effect. Typing pushes what the
+input already shows, so the effect's `setText` does nothing; Undo changes `present`, so it
+writes, and puts the cursor back where it was.
+
+```tsx
+const history = createHistory<{ text: string; selection: Selection }>({ text: "", selection: { start: 0, end: 0 } });
+let input!: TextInputHandle;
+
+createEffect(
+  () => history.present(),
+  (s) => input.setText(s.text, s.selection),
+);
+
+<TextInput
+  ref={(h) => (input = h)}
+  multiline
+  onChangeText={(text, { composing }) => {
+    // One undo step per word, not per letter of the keyboard's draft.
+    if (!composing) history.push({ text, selection: input.selection });
+  }}
+/>
+<Pressable onPress={history.undo}><Text>Undo</Text></Pressable>
+<Pressable onPress={history.redo}><Text>Redo</Text></Pressable>
+```
 
 ### RN, mapped
 
@@ -246,13 +500,15 @@ handlers that reset the form. The effect is for state that changes from outside 
 - **Refusing a change: correct it, or never apply it?** Today `format` corrects: native applies
   the keystroke, and the worklet writes back in the same dispatch, before the draw. A refusal
   done the same way never shows on screen, but the keyboard sees the edit and then its undo:
-  check autocorrect, suggestions and Gboard's composing (underlined) word. Android's
-  `InputFilter` intercepts the edit before it's applied, which is closer to a veto, but it gets
-  a range edit rather than the whole text. Prototype both.
+  check autocorrect and suggestions (outside the composing word; inside it, the input ends the
+  composition first). Android's `InputFilter` intercepts the edit before it's applied, which is
+  closer to a veto, but it gets a range edit rather than the whole text. Prototype both.
+- **Reading the composing range.** RN's change event doesn't carry it. The UI side would read it
+  from the `Editable`'s composing spans (`BaseInputConnection.getComposingSpanStart`) in the
+  same dispatch. Check that it's already updated when the change listeners run, and that
+  `restartInput` after a rewrite doesn't make Gboard or Samsung's keyboard send the word again.
 - **The name.** `onChangeUI` fits the other `…UI` names, but it returns the text, which no
   `on…` handler does. `control` is the other candidate.
-- **Composition.** While the keyboard composes a word (CJK input, Gboard's underline), should
-  the controller run on each step, or only on the committed text?
 
 ### iOS
 
@@ -260,6 +516,7 @@ Not built. `textField:shouldChangeCharactersInRange:replacementString:` is a vet
 the edit, on the main thread, where the UI runtime also runs (as Reanimated's does on iOS). So
 the controller fits iOS at least as well as Android, maybe with a real veto rather than a
 correction. Unchecked: whether the worklet can be called from that delegate synchronously.
+The composing word is `markedTextRange` there, and ending it is `unmarkText`.
 
 ## Not built yet
 

@@ -10,20 +10,28 @@
     "directory": "packages/core"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./ui": "./src/ui/index.ts",
+    "./ui/native": "./src/ui/native.ts",
+    "./ui/testing": "./src/ui/testing.ts",
+    "./babel": "./babel.cjs"
   },
   "files": [
     "src",
+    "cpp",
+    "specs",
     "android/build.gradle",
     "android/src",
-    "react-native.config.js"
+    "react-native.config.js",
+    "babel.cjs"
   ],
   "peerDependencies": {
     "@vipierozan99/solid-native-gestures": "workspace:*",
     "@vipierozan99/solid-native-renderer": "workspace:*",
     "react-native-gesture-handler": "~3.5.1",
     "react-native-safe-area-context": "^5.11.1",
-    "solid-js": "^2.0.4"
+    "solid-js": "^2.0.4",
+    "react-native-worklets": "^0.14.1"
   },
   "devDependencies": {
     "@vipierozan99/solid-native-gestures": "workspace:*",
@@ -31,6 +39,14 @@
     "react-native-gesture-handler": "3.5.1",
     "react-native-safe-area-context": "5.11.1",
     "solid-js": "2.0.4"
+  },
+  "codegenConfig": {
+    "name": "SolidCoreSpec",
+    "type": "modules",
+    "jsSrcsDir": "specs",
+    "android": {
+      "javaPackageName": "dev.solidnative.core"
+    }
   },
   "publishConfig": {
     "access": "public"

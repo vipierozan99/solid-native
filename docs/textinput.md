@@ -78,9 +78,9 @@ const result = await input.setText("ABC"); // { applied, text, selection }
   with the finished word (`upperCase` capitalizes it) and `onChangeText` hears it's done.
 - **`ref` takes an array** (`ref={[mine, theirs]}`): a form library's field and the app can
   both hold the handle.
-- **No UI runtime** (no `@vipierozan99/solid-native-animated` in the app): the controller runs
-  on JS, a frame late, and corrects with a command; a dev warning
-  (`SN_TEXT_INPUT_CONTROL_ON_JS`) says so. `applied` is then a guess (`true`).
+- **The UI runtime is core's** (docs/ui-layer-plan.md): every app has it, so the controller
+  always runs on the UI thread. Before an input's first commit, a write is its starting text
+  (through the controller, on JS).
 - Other props go to native as RN's: `placeholder`, `placeholderTextColor`, `editable`,
   `multiline`, `maxLength`, `secureTextEntry`, `autoCapitalize`, `autoCorrect`,
   `autoComplete`, `autoFocus`, `keyboardType`, `returnKeyType`, `onFocus`, `onBlur`,
@@ -113,10 +113,10 @@ const result = await input.setText("ABC"); // { applied, text, selection }
 ### How it's wired
 
 - **Reads.** React Native's change event reaches the UI runtime synchronously, in the task of
-  the `TextWatcher` that saw the edit (the event listener the animated package installs). The
+  the `TextWatcher` that saw the edit (the event listener core's UI-thread layer installs). The
   UI side keeps each input's state there (`globalThis.__solidTextInputs`, by tag): text,
   selection, composing range, the last event count. `readText()` reads it with `runOnUISync`.
-- **Writes.** `__solidUI.writeText` (C++, `SolidUIModule.cpp`) calls core's Kotlin
+- **Writes.** `__solidUI.writeText` (C++, core's `SolidCoreModule.cpp`) calls core's Kotlin
   `SolidTextInputs.write` through JNI. That resolves the `ReactEditText`, checks
   `canUpdateWithEventCount`, ends the composing word if asked, and runs RN's own
   `setTextAndSelection` command on the view (no change event: RN disables diffing for it), so
@@ -343,7 +343,7 @@ let input!: TextInputHandle;
   JS doesn't run the controller again. Today `format` runs a second time on JS.
 - **No UI runtime** (no @vipierozan99/solid-native-animated in the app): the worklet runs on JS, a frame
   late, as `format` does now. In that case control becomes correction, which the docs should
-  say.
+  say. (Later gone: core has the UI runtime, docs/ui-layer-plan.md.)
 
 ### Cursor, selection and the composing word
 
@@ -1036,7 +1036,8 @@ The change event RN sends for the applied edit still reaches the UI side and JS 
 updates its state; JS gets `onChangeText`), but the controller doesn't run again for it.
 
 Without a UI runtime (no animated package), `decide` isn't there: edits apply as they come,
-and the controller runs on JS as today, correcting after the fact.
+and the controller runs on JS as today, correcting after the fact. (Since docs/ui-layer-plan.md
+every app has the UI runtime: core's.)
 
 ### Installing it
 
@@ -1048,11 +1049,13 @@ and its state are untouched. RN looks a view manager up in the packages in order
 `MainApplication`:
 
 ```kotlin
-packageList = listOf(SolidCorePackage()) + PackageList(this).packages
+packageList = SolidCorePackage.first(PackageList(this).packages)
 ```
 
-Without it, inputs are RN's `ReactEditText`, everything works as today, and a diagnostic
-says the edit isn't owned. Later, a component of core's own (its C++ descriptor, linked
+The app template has it, and the Expo plugin (`@vipierozan99/solid-native-expo`) adds it.
+Without it, inputs are RN's `ReactEditText`: the controller corrects edits after they're
+applied (as on iOS), and in dev the input's first change throws with the line above (the UI
+side asks native for the view's kind, `inputKind`). Later, a component of core's own (its C++ descriptor, linked
 through autolinking's `componentDescriptors`) would need no line in the app.
 
 ### What goes, if it holds
@@ -1094,13 +1097,13 @@ test changed.
 
 1. **The subclass.** `SolidCorePackage` first in `MainApplication`'s package list is enough;
    every `<TextInput>` is a `SolidEditText`.
-2. **`decide`.** animated's C++ module registers `SolidTextInputs.decideNative` (with the app's
+2. **`decide`.** core's C++ module registers `SolidTextInputs.decideNative` (with the app's
    class loader, from the JS thread). A call puts the request on the newest applier's state and
    runs the graph's dispatcher with `runSyncOnRuntime`, under the UI runtime's lock (so it
    can't race `runOnUISync` from JS). The dispatcher takes it (`takeDecide`), calls core's
    `__solidDecide`, which runs the input's controller, and gives the result back
-   (`setDecision`). With no UI runtime the native method isn't registered: `decide` catches
-   the `UnsatisfiedLinkError` and the edit goes the platform's way.
+   (`setDecision`). Until the UI runtime is set up (the native method registered, then
+   `decideReady`), `decide` lets the edit go the platform's way.
 3. **The keyboard's connection.** The mask types and edits mid-text with the cursor right, and
    no posted step: the decision is one `replace` over the part that differs, then the selection.
    Undo takes back an edit and its correction in one step. With real Gboard, autocorrect under

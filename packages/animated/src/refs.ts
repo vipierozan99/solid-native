@@ -4,9 +4,9 @@
  * node's own `measure` and `dispatchCommand` (`ref.node`).
  */
 import type { UIRef, UIRefTarget } from "./core";
-import type { MeasuredLayout, UIGraph } from "./graph";
+import type { MeasuredLayout, UIHost } from "@vipierozan99/solid-native-core/ui";
 
-export type { MeasuredLayout } from "./graph";
+export type { MeasuredLayout } from "@vipierozan99/solid-native-core/ui";
 
 /**
  * The node's layout now, in the shadow tree the UI thread last committed (so animated layout
@@ -17,14 +17,14 @@ export function measure(ref: UIRef): MeasuredLayout | null {
   "worklet";
   const current = (ref as unknown as () => UIRefTarget)();
   if (!current) return null;
-  return (globalThis as unknown as { __solidUI: UIGraph }).__solidUI.measure(current.target);
+  return (globalThis as unknown as { __solidUI: UIHost }).__solidUI.measure(current.target);
 }
 
 /** Sends a view command to the ref's view from the UI thread, as `HostNode.dispatchCommand` does from JS. */
 export function dispatchCommand(ref: UIRef, name: string, args: unknown[] = []): void {
   "worklet";
   const current = (ref as unknown as () => UIRefTarget)();
-  if (current) (globalThis as unknown as { __solidUI: UIGraph }).__solidUI.command(current.target, name, args);
+  if (current) (globalThis as unknown as { __solidUI: UIHost }).__solidUI.command(current.target, name, args);
 }
 
 // After dispatchCommand: the worklets plugin turns worklet declarations into constants, which

@@ -1,16 +1,8 @@
-import {
-  createSerializable,
-  getUIRuntimeHolder,
-  isWorkletFunction,
-  registerCustomSerializable,
-  runOnUIAsync,
-  runOnUISync,
-  scheduleOnRN,
-  setSerializableMapping,
-} from "react-native-worklets";
-import { addIdleCheck, addTestProbe, type HostNode } from "@vipierozan99/solid-native-renderer";
+import { registerCustomSerializable, runOnUISync, scheduleOnRN, setSerializableMapping } from "react-native-worklets";
+import { addIdleCheck, addTestProbe } from "@vipierozan99/solid-native-renderer";
 import { receiveFromUI, setUIBridge, type UIBridge } from "./core";
-import { installUIGraph, type UIApplier, type UIOp, type UIRefData } from "./graph";
+import { installUIGraph, type UIGraph, type UIRefData } from "./graph";
+import { ensureUILayer } from "@vipierozan99/solid-native-core/ui/native";
 // Registers the `layout`, `entering`, `exiting` and `sharedTransitionTag` prop handlers when the
 // app imports the package. Here, not in index.ts: Babel's lazy imports merge a side-effect import
 // there with index's re-exports from the module, and a screen can set the props without using
@@ -18,14 +10,12 @@ import { installUIGraph, type UIApplier, type UIOp, type UIRefData } from "./gra
 import "./transitions";
 
 /**
- * The app's UI bridge: the graph runs on the worklets UI runtime, and the SolidUI C++ module
- * (cpp/SolidUIModule.cpp) hands its updates to RN's AnimationBackend.
+ * The app's UI bridge: the graph runs on the worklets UI runtime, an extension of the UI-thread
+ * layer's host (ui/), and the SolidUI C++ module (cpp/SolidUIModule.cpp) runs layout transitions.
  */
 interface SolidUIModule {
-  /** A native handle for a committed node; it crosses to the UI runtime by reference. */
-  createTarget(shadowNode: object): object;
-  /** The object the graph applies updates and listens to events through. */
-  createApplier(uiRuntimeHolder: object, dispatcher: object): UIApplier;
+  /** A host object with `progress(id, value)`, for the UI runtime. */
+  createProgress(): { progress(id: number, value: number): void };
   installTransitions(): void;
   setTransition(shadowNode: object, config: object | null): void;
   setSharedStart(shadowNode: object, start: object, source: object | null): void;
@@ -51,19 +41,15 @@ let ready = false;
 
 function setUp(): void {
   if (ready) return;
+  // The layer's host first: the graph registers on it.
+  ensureUILayer();
   const proxy = (globalThis as { nativeModuleProxy?: Record<string, unknown> }).nativeModuleProxy;
   const module = proxy?.SolidUI as SolidUIModule | undefined;
   if (!module) throw new Error("@vipierozan99/solid-native-animated: the SolidUI native module isn't linked.");
-  // What native runs on the UI runtime when events arrive. Serialized, it's bound to no runtime:
-  // native can hold it across reloads.
-  const dispatcher = createSerializable(() => {
-    "worklet";
-    (globalThis as unknown as { __solidUI: { dispatchNative(): void } }).__solidUI.dispatchNative();
-  });
-  const applier = module.createApplier(getUIRuntimeHolder(), dispatcher);
+  const transitions = module.createProgress();
   runOnUISync(() => {
     "worklet";
-    installUIGraph(applier, {
+    installUIGraph({
       notify(values) {
         "worklet";
         scheduleOnRN(receiveFromUI, values);
@@ -71,6 +57,10 @@ function setUp(): void {
       requestFrame(callback) {
         "worklet";
         requestAnimationFrame(callback);
+      },
+      progress(id, value) {
+        "worklet";
+        transitions.progress(id, value);
       },
     });
   });
@@ -86,7 +76,7 @@ function setUp(): void {
     },
     unpack: (data: UIRefData) => {
       "worklet";
-      return (globalThis as unknown as { __solidUI: { reader(data: UIRefData): unknown } }).__solidUI.reader(data) as never;
+      return (globalThis as unknown as { __solidAnimated: UIGraph }).__solidAnimated.reader(data) as never;
     },
   });
   targetModule = module;
@@ -94,33 +84,11 @@ function setUp(): void {
 }
 
 let targetModule: SolidUIModule;
-const targets = new WeakMap<HostNode, object>();
 
 const nativeBridge: UIBridge = {
   register(handle, data) {
     setUp();
     setSerializableMapping(handle, new UIRef(data));
-  },
-  deliver(ops: UIOp[]) {
-    setUp();
-    runOnUISync((received: UIOp[]) => {
-      "worklet";
-      (globalThis as unknown as { __solidUI: { receive(ops: UIOp[]): void } }).__solidUI.receive(received);
-    }, ops);
-  },
-  runSync(fn, args) {
-    setUp();
-    return runOnUISync(fn, ...args);
-  },
-  runAsync(fn, args) {
-    setUp();
-    return runOnUIAsync(fn, ...args);
-  },
-  target(node) {
-    setUp();
-    let target = targets.get(node);
-    if (!target) targets.set(node, (target = targetModule.createTarget(node.shadow!)));
-    return target;
   },
   // Worklets run on the UI runtime with handles already swapped for readers, so JS-side
   // handles only ever run on the JS thread.
@@ -142,7 +110,6 @@ const nativeBridge: UIBridge = {
     setUp();
     targetModule.onSharedEnd(listener);
   },
-  isWorklet: (fn) => isWorkletFunction(fn),
 };
 
 setUIBridge(nativeBridge);
@@ -154,7 +121,7 @@ addIdleCheck("animations", () => {
   if (!ready) return false;
   return runOnUISync(() => {
     "worklet";
-    return (globalThis as unknown as { __solidUI: { size: { animating: number } } }).__solidUI.size.animating > 0;
+    return (globalThis as unknown as { __solidAnimated: UIGraph }).__solidAnimated.size.animating > 0;
   });
 });
 addIdleCheck("layout transitions", () => {

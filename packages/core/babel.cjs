@@ -1,14 +1,15 @@
-// @vipierozan99/solid-native-animated's Babel plugin (architecture §9.3). List it before
-// `react-native-worklets/plugin`:
+// @vipierozan99/solid-native-core's Babel plugin (architecture §9.3), for the UI-thread layer and
+// @vipierozan99/solid-native-animated's functions. The preset (@vipierozan99/solid-native-babel-preset)
+// lists it, before `react-native-worklets/plugin`; by hand:
 //
-//   plugins: ['@vipierozan99/solid-native-animated/babel', 'react-native-worklets/plugin']
+//   plugins: ['@vipierozan99/solid-native-core/babel', 'react-native-worklets/plugin']
 //
 // - Makes functions worklets (adds the 'worklet' directive) where they can only be worklets:
 //   passed to `createUIMemo`, `createUIEffect` or `runOnUISync`, or the value of an `on<Event>UI` JSX prop (core's
 //   `TextInput`'s controller, `onChangeUI`, among them). A literal there, or a function this file declares and
 //   names there (`const move = (e) => ...; <View onMoveUI={move} />`), also through `a ? f : g`
 //   and `a && f`. `createUIMemo` counts when imported from "@vipierozan99/solid-native-animated", or, in
-//   this package's own files, from its modules.
+//   animated's own files, from its modules.
 // - Fails the build when a worklet reads a JS signal: a binding made by one of Solid's reactive
 //   primitives (`createSignal`, `createMemo`, `createStore`, ...) in an enclosing scope. On the
 //   UI runtime it would be a call back to JS, which can't run there. Passing one to
@@ -20,8 +21,10 @@
 
 const path = require("node:path");
 
-// This package's sources: its own files import createUIMemo from them by relative path.
-const OWN_SOURCES = path.join(__dirname, "src") + path.sep;
+// @vipierozan99/solid-native-animated's sources: its own files import createUIMemo from them by
+// relative path. In the repo (packages/animated) or installed (solid-native-animated).
+const ANIMATED_SOURCES = /[\\/](?:packages[\\/]animated|@vipierozan99[\\/]solid-native-animated)[\\/]src[\\/]/;
+const isAnimatedSource = (file) => ANIMATED_SOURCES.test(file);
 
 const SOLID_PRIMITIVES = new Set([
   "createSignal",
@@ -35,7 +38,7 @@ const SOLID_PRIMITIVES = new Set([
 const TAKES_WORKLET = new Set(["createUIMemo", "createUIEffect", "runOnUISync"]);
 const CALLS_TO_JS = new Set(["scheduleOnRN", "runOnJS", "runOnRN", "runOnRNSync"]);
 
-module.exports = function solidNativeAnimated({ types: t }) {
+module.exports = function solidNativeWorklets({ types: t }) {
   /** The imported name if `callee` refers to an import from one of `sources`, else null. */
   function importedName(path, callee, sources) {
     if (!t.isIdentifier(callee)) return null;
@@ -53,14 +56,14 @@ module.exports = function solidNativeAnimated({ types: t }) {
    */
   function isCreateUIMemo(call, callee, filename) {
     if (TAKES_WORKLET.has(importedName(call, callee, ["@vipierozan99/solid-native-animated"]))) return true;
-    if (!filename || !filename.startsWith(OWN_SOURCES) || !t.isIdentifier(callee)) return false;
+    if (!filename || !isAnimatedSource(filename) || !t.isIdentifier(callee)) return false;
     const binding = call.scope.getBinding(callee.name);
     if (!binding || binding.kind !== "module" || !t.isImportSpecifier(binding.path.node)) return false;
     const source = binding.path.parent.source.value;
     if (!source.startsWith(".")) return false;
     const imported = binding.path.node.imported;
     const name = t.isIdentifier(imported) ? imported.name : imported.value;
-    return TAKES_WORKLET.has(name) && path.resolve(path.dirname(filename), source).startsWith(OWN_SOURCES);
+    return TAKES_WORKLET.has(name) && isAnimatedSource(path.resolve(path.dirname(filename), source));
   }
 
   function isWorklet(fn) {
@@ -142,7 +145,7 @@ module.exports = function solidNativeAnimated({ types: t }) {
   }
 
   return {
-    name: "@vipierozan99/solid-native-animated",
+    name: "@vipierozan99/solid-native-core",
     visitor: {
       Program: {
         // All in one traversal on entry, before the worklets plugin rewrites worklets.

@@ -22,8 +22,8 @@ import java.lang.ref.WeakReference
 
 /**
  * A text input's text, from the UI runtime (docs/textinput.md, "Proposed: control on the UI
- * thread"). Called through JNI by @vipierozan99/solid-native-animated's C++ module
- * (cpp/SolidUIModule.cpp, `TextInputs`), always on the main thread: the thread that owns the
+ * thread"). Called through JNI by core's C++ module
+ * (cpp/SolidCoreModule.cpp, `TextInputs`), always on the main thread: the thread that owns the
  * text, where keystrokes are ordered.
  *
  * - [decide] runs an input's controller on an edit before it's applied ([SolidEditText]): the
@@ -61,6 +61,16 @@ object SolidTextInputs {
     } catch (_: Exception) {
       null
     }
+  }
+
+  /**
+   * Whether input `tag` is core's own (SolidEditText, which decides each edit before it's
+   * applied): 1; RN's (`SolidCorePackage` isn't first in the app's packages): 0; not mounted: -1.
+   */
+  @JvmStatic
+  fun kind(tag: Int): Int {
+    val view = view(tag) ?: return -1
+    return if (view is SolidEditText) 1 else 0
   }
 
   /** `[start, end]` of the composing word, or null (none, or no such input). */
@@ -161,7 +171,7 @@ object SolidTextInputs {
   /** A controller's decision on an edit: the text and selection to apply. */
   class Decision(val text: String, val start: Int, val end: Int)
 
-  /** Registered by @vipierozan99/solid-native-animated's C++ module (cpp/SolidUIModule.cpp). */
+  /** Registered by core's C++ module (cpp/SolidCoreModule.cpp). */
   @JvmStatic
   private external fun decideNative(
       tag: Int,
@@ -180,16 +190,21 @@ object SolidTextInputs {
    * owning the edit"), on the UI runtime, synchronously: this is the main thread, where it runs.
    * `prev` and `next` are `[selectionStart, selectionEnd, composingStart, composingEnd]` (-1:
    * none); `edit` is `[start, end]` of `prevText` replaced by `editText` ([-1, -1]: no text
-   * change). Null: apply the edit as is (or no UI runtime, or no controller).
+   * change). Null: apply the edit as is (no controller, or the UI runtime isn't set up yet).
    */
   fun decide(tag: Int, prevText: String, prev: IntArray, nextText: String, next: IntArray, edit: IntArray, editText: String, source: String): Decision? {
+    // Before the UI runtime is set up (no input has a controller yet): as is.
+    if (!ready) return null
     val out = IntArray(2)
-    return try {
-      decideNative(tag, prevText, prev, nextText, next, edit, editText, source, out)?.let { Decision(it, out[0], out[1]) }
-    } catch (_: UnsatisfiedLinkError) {
-      // No UI runtime in this app (or not yet): the controller runs as today.
-      null
-    }
+    return decideNative(tag, prevText, prev, nextText, next, edit, editText, source, out)?.let { Decision(it, out[0], out[1]) }
+  }
+
+  /** `decideNative` is registered (core's C++ module, when the UI runtime's applier is made). */
+  @Volatile private var ready = false
+
+  @JvmStatic
+  fun decideReady() {
+    ready = true
   }
 
   /** Whether a write to `tag` is posted or running, or a change to its text is running. */

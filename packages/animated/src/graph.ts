@@ -1,120 +1,35 @@
 /**
  * The UI-thread reactive graph (architecture §6): UI values, UI memos and style bindings,
  * with Solid-style dynamic tracking. It lives on the worklets UI runtime as
- * `globalThis.__solidUI`, installed by {@link installUIGraph}.
+ * `globalThis.__solidAnimated`, installed by {@link installUIGraph}, an extension of the
+ * UI-thread layer's host (`__solidUI`, ui/host.ts): JS's ops reach it through the host, and its
+ * prop updates go to native through the host's `apply`.
  *
  * Every function here is defined inside one worklet, so the whole engine is copied to the UI
- * runtime in one piece and its internals are ordinary functions there. It only reaches the
- * outside world through the applier, which hands prop updates to RN's AnimationBackend
- * (cpp/SolidUIModule.cpp).
+ * runtime in one piece and its internals are ordinary functions there.
  */
 import type { DecayConfig, RepeatConfig, SpringConfig, TimingConfig, UIAnimation } from "./animations";
 import { COLOR_PROPS, interpolateColor, parseColor, processColorUI } from "./colors";
+import type { UIExtension, UIHost as UILayerHost, UIUpdate } from "@vipierozan99/solid-native-core/ui";
 
-/** What the UI graph hands native: a node and the props to apply to it, one per node. */
-export type UIUpdate = [target: object, props: Record<string, unknown>];
+export type { UIUpdate } from "@vipierozan99/solid-native-core/ui";
 
-export interface UIApplier {
-  /**
-   * Applies updates now, in one shadow-tree commit that's mounted at once, layout props or not
-   * (docs/animated.md: Android's bookkeeping for direct view writes cost more than the commit).
-   * JS's changes are delivered right after the JS commit they follow, so both mount together.
-   *
-   * Called on the UI runtime, which may be running on the JS thread (inside `runOnUISync`)
-   * (cpp/SolidUIModule.cpp, Applier).
-   */
-  apply(updates: UIUpdate[]): void;
-  /**
-   * Empties the backend's registry for these surfaces (it keeps every node it has seen, alive or
-   * not), then commits `updates`, the live bindings' current props, to put theirs back.
-   */
-  collect(surfaces: number[], updates: UIUpdate[]): void;
-  /**
-   * Starts (or updates) delivering a node's events of one type (`topScroll`, ...) to the
-   * graph's `dispatchNative`; with `consume`, they don't go on to JS.
-   */
-  listen(target: object, type: string, consume: boolean): void;
-  unlisten(target: object, type: string): void;
-  /** The next event native queued for `dispatchNative`, or undefined. */
-  takeEvent(): UIEventRecord | undefined;
-  /** An edit to decide before it's applied (core's Android SolidEditText), or undefined. */
-  takeDecide?(): { tag: number; prev: unknown; next: unknown; edit: unknown; source: string } | undefined;
-  /** The decision on it: `{ text, start, end }`, or null to apply it as is. */
-  setDecision?(decision: { text: string; start: number; end: number } | null): void;
-  /**
-   * Sets a text input's text (null: keeps it) and selection from the UI thread, on the main
-   * thread now (core's SolidTextInputs), or with `deferred` at the front of the main queue,
-   * after the keystroke whose change event is running. Refused if the user typed since
-   * `eventCount`. 1: applied (or posted), 0: refused, -1: no such input. Without core's
-   * Android library, sent as the `setTextAndSelection` command for the next mount: 1.
-   * `endComposing` ends the keyboard's word in progress first.
-   */
-  writeText(
-    target: object,
-    eventCount: number,
-    text: string | null,
-    start: number,
-    end: number,
-    endComposing: boolean,
-    deferred: boolean,
-  ): number;
-  /** `[start, end]` of a text input's composing word (the keyboard's word in progress), or null. */
-  composing(target: object): [number, number] | null;
-  /** Whether a write to the text input is posted or running: its selection events are the write's. */
-  textBusy(target: object): boolean;
-  /** Whether text inputs run their controller before an edit applies (core's Android SolidEditText). */
-  readonly editsOwned?: boolean;
-  /**
-   * Lays the node out again at the next frame, before it's drawn: for a node whose size comes
-   * from native content (a growing text input) that changed outside a commit.
-   */
-  relayout(target: object): void;
-  /**
-   * A node's layout in its surface's current tree, as RN's `measure` reports it, or null when
-   * it isn't mounted. Synchronous, on the UI runtime.
-   */
-  measure(target: object): MeasuredLayout | null;
-  /** Sends a view command (`scrollTo`, ...) from the UI thread, for the next frame. */
-  command(target: object, name: string, args: unknown[]): void;
-  /**
-   * A layout transition's progress (0..1) changed: transitions configured with `progress: id`
-   * (LayoutAnimator, `Config::progress`) follow it instead of their clock.
-   */
-  progress(id: number, value: number): void;
-}
-
-/** What `measure` returns: `x`, `y` relative to the parent, `pageX`, `pageY` to the surface. */
-export interface MeasuredLayout {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  pageX: number;
-  pageY: number;
-}
-
-/** A UI-thread event handler: the native payload, and which node's handler it is. */
-export type UIEventHandler = (payload: unknown, info: { tag: number; target: number }) => void;
-
-/** An event for a listened-to node: `target` is the view it hit (for touches, maybe a descendant). */
-export interface UIEventRecord {
-  tag: number;
-  target: number;
-  type: string;
-  payload: unknown;
-}
-
-/** What the graph reads from a target (cpp/SolidUIModule.cpp, Target). */
+/** What the graph reads from a target (core's cpp/SolidCoreModule.cpp, Target). */
 interface TargetInfo {
   surfaceId: number;
 }
 
-/** What the graph needs from its runtime besides native. */
+/** What the graph needs from its runtime besides the layer's host. */
 export interface UIHost {
   /** Sends `toJS` values back to JS: `[id, value]` pairs, at most one per watcher. */
   notify(values: [id: number, value: unknown][]): void;
   /** Calls `callback(timestamp)` before the next frame, on the UI thread. */
   requestFrame(callback: (timestamp: number) => void): void;
+  /**
+   * A layout transition's progress (0..1) changed: transitions configured with `progress: id`
+   * (LayoutAnimator, `Config::progress`) follow it instead of their clock.
+   */
+  progress(id: number, value: number): void;
 }
 
 /** How a UI value or memo crosses to the UI runtime (see index.ts). */
@@ -141,16 +56,10 @@ export interface UIReader<T = unknown> {
 export type UIOp =
   | [op: "set", reader: UIReader, value: unknown]
   | [op: "bind", tag: number, target: object, changes: Record<string, unknown>]
-  | [op: "unbind", tag: number]
   | [op: "dispose", id: number]
-  /**
-   * A node's UI-thread handler for an event type, or null to remove it. A node may have several
-   * per type, by `key` (its `on<Event>UI` prop, and helpers such as `createScrollOffset`).
-   */
-  | [op: "listen", tag: number, target: object, type: string, handler: UIEventHandler | null, consume: boolean, key: string]
   | [op: "watch", id: number, reader: UIReader]
   | [op: "unwatch", id: number]
-  /** Like watch, but the value goes to native's layout transitions (`UIApplier.progress`), not JS. */
+  /** Like watch, but the value goes to native's layout transitions (`UIHost.progress`), not JS. */
   | [op: "drive", id: number, reader: UIReader]
   /** Like watch, but nothing is sent: reading the memo is the point (`createUIEffect`). */
   | [op: "effect", id: number, reader: UIReader];
@@ -162,26 +71,8 @@ export interface UIGraph {
   receive(ops: UIOp[]): void;
   /** Runs dirty bindings and applies their updates. */
   flush(): void;
-  /** Runs a node's handler for an event. */
-  dispatch(event: UIEventRecord): void;
-  /** Runs the handlers of the events native queued; native calls it when events arrive. */
-  dispatchNative(): void;
-  /** `UIApplier.writeText` for node `tag` (a text input with UI event handlers); -1 if it has none. */
-  writeText(tag: number, eventCount: number, text: string | null, start: number, end: number, endComposing: boolean, deferred: boolean): number;
-  /** `UIApplier.composing` for node `tag`. */
-  composing(tag: number): [number, number] | null;
-  /** `UIApplier.textBusy` for node `tag`. */
-  textBusy(tag: number): boolean;
-  /** `UIApplier.editsOwned`. */
-  editsOwned(): boolean;
-  /** Lays out node `tag` (one with UI event handlers) again at the next frame; see `UIApplier.relayout`. */
-  relayout(tag: number): void;
-  /** `UIApplier.measure`, for worklets (`measure(ref)`). */
-  measure(target: object): MeasuredLayout | null;
-  /** `UIApplier.command`, for worklets (`scrollTo(ref, ...)`). */
-  command(target: object, name: string, args: unknown[]): void;
   /** Bindings and memos currently alive, for tests and leak checks. */
-  readonly size: { values: number; bindings: number; watchers: number; animating: number; listening: number };
+  readonly size: { values: number; bindings: number; watchers: number; animating: number };
 }
 
 /**
@@ -223,8 +114,9 @@ const RESET_VALUES: Record<string, unknown> = {
   paddingVertical: 0,
 };
 
-export function installUIGraph(applier: UIApplier, host: UIHost): void {
+export function installUIGraph(host: UIHost): void {
   "worklet";
+  const layer = (globalThis as unknown as { __solidUI: UILayerHost }).__solidUI;
   interface Source {
     value: unknown;
     observers: Set<Computation>;
@@ -249,7 +141,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     reader: UIReader;
     sent: boolean;
     last: unknown;
-    /** Sends to `UIApplier.progress` (a "drive" op) instead of JS. */
+    /** Sends to `UIHost.progress` (a "drive" op) instead of JS. */
     native: boolean;
     /** Sends nothing: its memo's side effects are the point (an "effect" op). */
     effect: boolean;
@@ -284,11 +176,6 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
   const bindings = new Map<number, Binding>();
   const dirty = new Set<Binding | Watcher>();
   const watchers = new Map<number, Watcher>();
-  // UI-thread event handlers, per node and event type, and the node's target.
-  const handlers = new Map<
-    number,
-    { target: object; byType: Map<string, { consume: boolean; byKey: Map<string, UIEventHandler> }> }
-  >();
   const animating = new Set<Cell>();
   let frameRequested = false;
   let current: Computation | null = null;
@@ -629,7 +516,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     if (watcher.sent && Object.is(value, watcher.last)) return;
     watcher.sent = true;
     watcher.last = value;
-    if (watcher.native) applier.progress(watcher.id, value as number);
+    if (watcher.native) host.progress(watcher.id, value as number);
     else out.push([watcher.id, value]);
   }
 
@@ -643,7 +530,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
       else runWatcher(item, values);
     }
     dirty.clear();
-    if (updates.length > 0) applier.apply(updates);
+    if (updates.length > 0) layer.apply(updates);
     if (values.length > 0) host.notify(values);
   }
 
@@ -700,78 +587,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     dirty.add(binding);
   }
 
-  function listen(
-    tag: number,
-    target: object,
-    type: string,
-    handler: UIEventHandler | null,
-    consume: boolean,
-    key: string,
-  ): void {
-    let entry = handlers.get(tag);
-    if (handler) {
-      if (!entry) handlers.set(tag, (entry = { target, byType: new Map() }));
-      let forType = entry.byType.get(type);
-      if (!forType) entry.byType.set(type, (forType = { consume: !consume, byKey: new Map() }));
-      if (forType.consume !== consume) applier.listen(target, type, consume);
-      forType.consume = consume;
-      forType.byKey.set(key, handler);
-      return;
-    }
-    const forType = entry?.byType.get(type);
-    if (!entry || !forType || !forType.byKey.delete(key)) return;
-    if (forType.byKey.size > 0) return;
-    entry.byType.delete(type);
-    applier.unlisten(entry.target, type);
-    if (entry.byType.size === 0) handlers.delete(tag);
-  }
-
-  function dispatch(event: UIEventRecord): void {
-    const forType = handlers.get(event.tag)?.byType.get(event.type);
-    if (!forType) return;
-    for (const handler of forType.byKey.values()) handler(event.payload, { tag: event.tag, target: event.target });
-  }
-
-  function dispatchNative(): void {
-    for (let event = applier.takeEvent(); event !== undefined; event = applier.takeEvent()) dispatch(event);
-    // An edit before it's applied: the input's controller decides (core's __solidDecide).
-    const request = applier.takeDecide?.();
-    if (request !== undefined) {
-      const decide = (globalThis as unknown as { __solidDecide?: (...args: unknown[]) => { text: string; start: number; end: number } | null }).__solidDecide;
-      applier.setDecision?.(decide ? decide(request.tag, request.prev, request.next, request.edit, request.source) : null);
-    }
-  }
-
-  function writeText(tag: number, eventCount: number, text: string | null, start: number, end: number, endComposing: boolean, deferred: boolean): number {
-    const entry = handlers.get(tag);
-    return entry ? applier.writeText(entry.target, eventCount, text, start, end, endComposing, deferred) : -1;
-  }
-
-  function composing(tag: number): [number, number] | null {
-    const entry = handlers.get(tag);
-    return entry ? applier.composing(entry.target) : null;
-  }
-
-  function editsOwned(): boolean {
-    return applier.editsOwned === true;
-  }
-
-  function textBusy(tag: number): boolean {
-    const entry = handlers.get(tag);
-    return entry ? applier.textBusy(entry.target) : false;
-  }
-
-  function relayout(tag: number): void {
-    const entry = handlers.get(tag);
-    if (entry) applier.relayout(entry.target);
-  }
-
   function unbind(tag: number): void {
-    const listening = handlers.get(tag);
-    if (listening) {
-      for (const type of listening.byType.keys()) applier.unlisten(listening.target, type);
-      handlers.delete(tag);
-    }
     const binding = bindings.get(tag);
     if (!binding) return;
     untrackAll(binding);
@@ -783,7 +599,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     const props: Record<string, unknown> = {};
     for (const key in binding.template) props[key] = null;
     for (const key of binding.removed) props[key] = null;
-    applier.apply([[binding.target, props]]);
+    layer.apply([[binding.target, props]]);
     unbound++;
     unboundSurfaces.add((binding.target as TargetInfo).surfaceId);
   }
@@ -807,7 +623,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
       }
       if (any) updates.push([binding.target, { ...binding.current }]);
     }
-    applier.collect([...unboundSurfaces], updates);
+    layer.collect([...unboundSurfaces], updates);
     unbound = 0;
     unboundSurfaces.clear();
   }
@@ -839,58 +655,56 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     }
   }
 
-  function receive(ops: UIOp[]): void {
-    for (const op of ops) {
-      if (op[0] === "set") {
-        const node = (op[1] as { __node?: Cell }).__node;
-        if (node && node.kind === "value") write(node, op[2]);
-      } else if (op[0] === "bind") {
-        bind(op[1], op[2], op[3]);
-      } else if (op[0] === "unbind") {
-        unbind(op[1]);
-      } else if (op[0] === "listen") {
-        listen(op[1], op[2], op[3], op[4], op[5], op[6]);
-      } else if (op[0] === "watch") {
-        watch(op[1], op[2]);
-      } else if (op[0] === "drive") {
-        watch(op[1], op[2], true);
-      } else if (op[0] === "effect") {
-        watch(op[1], op[2], false, true);
-      } else if (op[0] === "unwatch") {
-        unwatch(op[1]);
-      } else {
-        dispose(op[1]);
-      }
+  /** One of JS's ops, from the layer's host: true if it's the graph's. */
+  function take(op: readonly unknown[]): boolean {
+    const o = op as UIOp;
+    if (o[0] === "set") {
+      const node = (o[1] as { __node?: Cell }).__node;
+      if (node && node.kind === "value") write(node, o[2]);
+    } else if (o[0] === "bind") {
+      bind(o[1], o[2], o[3]);
+    } else if (o[0] === "watch") {
+      watch(o[1], o[2]);
+    } else if (o[0] === "drive") {
+      watch(o[1], o[2], true);
+    } else if (o[0] === "effect") {
+      watch(o[1], o[2], false, true);
+    } else if (o[0] === "unwatch") {
+      unwatch(o[1]);
+    } else if (o[0] === "dispose") {
+      dispose(o[1]);
+    } else {
+      return false;
     }
+    return true;
+  }
+
+  function received(): void {
     flush();
     collectIfNeeded();
   }
+
+  function receive(ops: UIOp[]): void {
+    for (const op of ops) take(op);
+    received();
+  }
+
+  const extension: UIExtension = { receive: take, received, unbind };
+  layer.extend("animated", extension);
 
   const graph: UIGraph = {
     inUI: true,
     reader,
     receive,
     flush,
-    dispatch,
-    // Native runs it on the UI runtime when events arrive; a handler's sets flush when the
-    // runtime drains its microtasks, right after.
-    dispatchNative,
-    writeText,
-    composing,
-    textBusy,
-    editsOwned,
-    relayout,
-    measure: (target) => applier.measure(target),
-    command: (target, name, args) => applier.command(target, name, args),
     get size() {
       return {
         values: nodes.size,
         bindings: bindings.size,
         watchers: watchers.size,
         animating: animating.size,
-        listening: handlers.size,
       };
     },
   };
-  (globalThis as { __solidUI?: UIGraph }).__solidUI = graph;
+  (globalThis as { __solidAnimated?: UIGraph }).__solidAnimated = graph;
 }

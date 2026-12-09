@@ -138,8 +138,8 @@ describe("babel plugin", () => {
     expect(out).not.toContain('"worklet"');
   });
 
-  it("in this package's own files, takes createUIMemo from its modules", () => {
-    const own = path.join(__dirname, "../src/keyboard.tsx");
+  it("in animated's own files, takes createUIMemo from its modules", () => {
+    const own = path.join(__dirname, "../../animated/src/keyboard.tsx");
     const out = compile(`import { createUIMemo } from "./core";\nconst h = createUIMemo(() => height());`, own);
     expect(out).toContain('"worklet"');
     // An app's file with a module of its own named `core` isn't this package.

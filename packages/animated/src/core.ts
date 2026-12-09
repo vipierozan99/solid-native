@@ -1,7 +1,18 @@
-import { afterCommit, cleanupWithOwner as ownerCleanup, setUIPropsHandler, uiEventType, type HostNode } from "@vipierozan99/solid-native-renderer";
-import { createRenderEffect, createSignal, getOwner, isDisposed, onCleanup, runWithOwner, untrack, type Accessor } from "solid-js";
+import type { HostNode } from "@vipierozan99/solid-native-renderer";
+import { createRenderEffect, createSignal, getOwner, onCleanup, untrack, type Accessor } from "solid-js";
 import type { UIAnimation } from "./animations";
 import type { UIGraph, UIOp, UIRefData } from "./graph";
+import {
+  assertWorklet as assertLayerWorklet,
+  bindNode,
+  cleanupUIWithOwner,
+  getUILayerBridge,
+  onUnbind,
+  queueForNode,
+  queueUI,
+  setUIListener,
+  setUIValueHandler,
+} from "@vipierozan99/solid-native-core/ui";
 
 /**
  * A value that lives on the UI thread (architecture §6, §10). Read it by calling it, inside
@@ -37,20 +48,13 @@ export interface UIRef {
 export type UIRefTarget = { readonly target: object } | null;
 
 /**
- * How UI values reach the UI runtime and native. `native.ts` provides the real one (worklets
- * and the SolidUI C++ module); tests install one that runs the graph in the same runtime.
+ * How UI values reach the UI runtime and native, beside the UI-thread layer's bridge (ui/layer.ts:
+ * running worklets, targets, the ops queue). `native.ts` provides the real one (worklets and the
+ * SolidUI C++ module); tests install one that runs the graph in the same runtime.
  */
 export interface UIBridge {
   /** Makes `handle` cross to the UI runtime as the graph's reader for `data`. */
   register(handle: object, data: UIRefData): void;
-  /** Runs `ops` on the UI runtime and waits for them: the JS thread blocks meanwhile. */
-  deliver(ops: UIOp[]): void;
-  /** Runs `fn`, a worklet, on the UI runtime with `args`, and returns its result: JS blocks meanwhile. */
-  runSync<A extends unknown[], R>(fn: (...args: A) => R, args: A): R;
-  /** Runs `fn`, a worklet, on the UI runtime later (on Android, a main-thread task); the promise has its result. */
-  runAsync<A extends unknown[], R>(fn: (...args: A) => R, args: A): Promise<R>;
-  /** The native handle the UI runtime updates a committed node through. */
-  target(node: HostNode): object;
   /**
    * The graph to read a handle from, when one is called. In the app, never: worklets reach the
    * UI runtime with handles already swapped for the graph's readers.
@@ -70,31 +74,22 @@ export interface UIBridge {
   setSharedStart(node: HostNode, shadow: object, start: object, source: { node: HostNode; shadow: object } | null): void;
   /** Calls `listener` with a view's tag when its shared transition ends (it landed, or went). */
   onSharedEnd(listener: (tag: number) => void): void;
-  /**
-   * Whether `fn` was compiled into a worklet. Only the app's bridge knows; elsewhere every
-   * function runs where it's called.
-   */
-  isWorklet?(fn: unknown): boolean;
 }
 
-
-/**
- * A clear error for a plain function where a worklet must go. Serialized for the UI runtime, a
- * plain function crashes the app with no message (a segfault in Hermes). In release builds too:
- * the check reads one property, and these calls aren't per frame.
- */
+/** A clear error for a plain function where a worklet must go (see the layer's `assertWorklet`). */
 export function assertWorklet(fn: unknown, where: string): void {
-  if (!bridge?.isWorklet || bridge.isWorklet(fn)) return;
-  throw new Error(
-    `@vipierozan99/solid-native-animated: ${where} takes a worklet. Make "worklet" the function's first statement, or pass it where ` +
-      `the Babel plugin (@vipierozan99/solid-native-animated/babel) sees it: straight to createUIMemo or an on<Event>UI prop, as a ` +
-      `literal or the name of a function declared in the same file, with createUIMemo imported from "@vipierozan99/solid-native-animated".`,
-  );
+  assertLayerWorklet(fn, `@vipierozan99/solid-native-animated: ${where}`);
 }
 
 export function setUIBridge(next: UIBridge): void {
   bridge = next;
-  setUIPropsHandler(handler);
+  setUIValueHandler({
+    isUIValue,
+    update(node: HostNode, changes: Record<string, unknown>): void {
+      queueForNode(node, (target): UIOp => ["bind", node.tag, target, changes]);
+      bindNode(node);
+    },
+  });
 }
 
 export function createUIValue<T>(initial: T): UIValue<T> {
@@ -191,7 +186,7 @@ export function createUIEffect(fn: () => void): () => void {
  */
 export function runOnUISync<A extends unknown[], R>(fn: (...args: A) => R, ...args: A): R {
   assertWorklet(fn, "runOnUISync");
-  return getBridge().runSync(fn, args);
+  return getUILayerBridge().runSync(fn, args);
 }
 
 // A worklet declaration: the worklets plugin makes it a constant, so it stays above its use.
@@ -208,7 +203,7 @@ function readSource<T>(source: UIMemo<T>): T {
  * returns the value from before it.
  */
 export function readOnUI<T>(source: UIMemo<T>): T {
-  return getBridge().runSync(readSource, [source as UIMemo<unknown>]) as T;
+  return getUILayerBridge().runSync(readSource, [source as UIMemo<unknown>]) as T;
 }
 
 /**
@@ -262,10 +257,7 @@ function disposeWithOwner(data: UIRefData, what: string): void {
  * lives on the UI thread and has no other way to stop goes with its owner.
  */
 function cleanupWithOwner(cleanup: () => void, what: string): void {
-  ownerCleanup(cleanup, "@vipierozan99/solid-native-animated", () =>
-    `@vipierozan99/solid-native-animated: ${what} was called with no owner (after an await, or in an event handler or timer), so ` +
-    `what it made is never disposed and stays on the UI thread. Call it while the component is created, or inside a root.`,
-  );
+  cleanupUIWithOwner(cleanup, what, "@vipierozan99/solid-native-animated");
 }
 
 export function getBridge(): UIBridge {
@@ -273,124 +265,8 @@ export function getBridge(): UIBridge {
   return bridge;
 }
 
-// JS's changes for the UI thread, delivered right after the commit of the task that made them.
-const pending: (UIOp | PendingBind)[] = [];
-/** `deliver` runs after the next commit... */
-let deliveryScheduled = false;
-/** ...and that commit has been asked for. */
-let commitRequested = false;
-const noop = () => {};
-
-interface PendingBind {
-  node: HostNode;
-  changes: Record<string, unknown>;
-  /** Instead of style changes: a UI-thread event handler (`on<Event>UI`), or null to remove it. */
-  event?: { type: string; handler: unknown; consume: boolean; key: string };
-  /** Instead of style changes: a ref to point at the node's native handle once it's committed. */
-  ref?: UIRef;
-}
-
-function queue(op: UIOp | PendingBind): void {
-  pending.push(op);
-  if (!deliveryScheduled) {
-    deliveryScheduled = commitRequested = true;
-    afterCommit(deliver);
-  } else if (!commitRequested) {
-    commitRequested = true;
-    afterCommit(noop);
-  }
-}
-
-function deliver(): void {
-  deliveryScheduled = commitRequested = false;
-  const ops: UIOp[] = [];
-  const waiting: PendingBind[] = [];
-  for (const op of pending.splice(0)) {
-    if (Array.isArray(op)) ops.push(op);
-    // A node that hasn't been committed yet has no native side to bind; it will next commit.
-    else if (op.node.shadow && op.event) {
-      ops.push([
-        "listen",
-        op.node.tag,
-        getBridge().target(op.node),
-        op.event.type,
-        op.event.handler as never,
-        op.event.consume,
-        op.event.key,
-      ]);
-    } else if (op.node.shadow && op.ref) {
-      // Unless it moved to another node meanwhile.
-      if (op.ref.node === op.node) ops.push(["set", op.ref as never, { target: getBridge().target(op.node) }]);
-    } else if (op.node.shadow) ops.push(["bind", op.node.tag, getBridge().target(op.node), op.changes]);
-    else waiting.push(op);
-  }
-  if (ops.length > 0) getBridge().deliver(ops);
-  // A node that isn't in the committed tree yet: its insertion asks for the commit that mounts
-  // it. Asking for one here would ask again after every commit for a node that never mounts
-  // (removed in the task that made it, or under a root whose render threw): an endless loop
-  // of commits in microtasks, with the JS thread stuck in it.
-  if (waiting.length > 0) {
-    pending.push(...waiting);
-    if (!deliveryScheduled) {
-      deliveryScheduled = true;
-      afterCommit(deliver, false);
-    }
-  }
-}
-
-const handler = {
-  isUIValue,
-  // For core's TextInput (docs/textinput.md): its UI-thread side, without core importing this package.
-  thread: {
-    runSync: <A extends unknown[], R>(fn: (...args: A) => R, args: A): R => getBridge().runSync(fn, args),
-    runAsync: <A extends unknown[], R>(fn: (...args: A) => R, args: A): Promise<R> => getBridge().runAsync(fn, args),
-  },
-  update(node: HostNode, changes: Record<string, unknown>): void {
-    queue({ node, changes });
-    unbindWithOwner(node);
-  },
-  event(node: HostNode, name: string, handler: unknown): void {
-    if (handler !== null && typeof handler !== "function") {
-      throw new Error(`${name} takes a worklet, got ${typeof handler}.`);
-    }
-    if (handler !== null) assertWorklet(handler, name);
-    setUIListener(node, name, name, handler);
-  },
-  jsHandlerChanged(node: HostNode, name: string): void {
-    for (const [key, listener] of uiEventHandlers(node)) if (listener.name === name) queueListen(node, key);
-  },
-};
-
-/**
- * Sets (or with null, removes) one of a node's UI-thread handlers: `key` is the prop's name for
- * an `on<Event>UI` prop, or a helper's own key; `name` is the prop it listens like.
- */
-function setUIListener(node: HostNode, key: string, name: string, handler: unknown, fromRef = false): void {
-  uiEventHandlers(node).set(key, { name, handler });
-  // The renderer tells us when the JS handler for the same event changes (see queueListen).
-  (node.uiEvents ??= new Set()).add(name);
-  queueListen(node, key);
-  if (handler === null) uiEventHandlers(node).delete(key);
-  unbindWithOwner(node, fromRef);
-}
-
-/**
- * Listens for one of a node's UI handlers (`onScrollUI`), or stops. Without a JS handler for the
- * same event (`onScroll`), native keeps the event from JS, so JS doesn't wake for every
- * scroll; touches always go on, for `onTouch*` handlers in JS.
- */
-function queueListen(node: HostNode, key: string): void {
-  const listener = uiEventHandlers(node).get(key);
-  if (!listener) return;
-  const type = uiEventType(listener.name)!;
-  const consume = !type.startsWith("topTouch") && typeof node.handlers[listener.name.slice(0, -2)] !== "function";
-  queue({ node, changes: {}, event: { type, handler: listener.handler, consume, key } });
-}
-
-function uiEventHandlers(node: HostNode): Map<string, { name: string; handler: unknown }> {
-  let map = eventHandlers.get(node);
-  if (!map) eventHandlers.set(node, (map = new Map()));
-  return map;
+function queue(op: UIOp): void {
+  queueUI(op);
 }
 
 interface RefState {
@@ -434,9 +310,10 @@ function attachRef(handle: UIRef, state: RefState, node: HostNode | null): void 
     return;
   }
   refsOn(node).add(handle);
-  queue({ node, changes: {}, ref: handle });
+  // Unless it moved to another node meanwhile.
+  queueForNode(node, (target): UIOp | null => (state.node === node ? ["set", handle as never, { target }] : null));
   for (const [key, listener] of state.listeners) setUIListener(node, key, listener.name, listener.handler, true);
-  unbindWithOwner(node, true);
+  bindNode(node, true);
 }
 
 function refsOn(node: HostNode): Set<UIRef> {
@@ -477,39 +354,18 @@ export function createScrollOffset(ref: UIRef, options?: { horizontal?: boolean 
   return offset;
 }
 
-/**
- * Unbinds the node with its owner. `deferred` from a ref callback, where Solid forbids
- * `onCleanup`: after the commit instead.
- */
-function unbindWithOwner(node: HostNode, deferred = false): void {
-  if (deferred) return afterCommit(() => unbindWithOwner(node), false);
-  if (boundNodes.has(node)) return;
-  // Removed in the batch that bound it: its owner is gone, and with it the cleanup below.
-  if (node.owner && isDisposed(node.owner)) return unbind(node);
-  boundNodes.add(node);
-  if (node.owner) runWithOwner(node.owner, () => onCleanup(() => unbind(node)));
-}
-
-function unbind(node: HostNode): void {
-  boundNodes.delete(node);
-  // Binds still waiting for the node's first commit: it won't have one now.
-  for (let i = pending.length - 1; i >= 0; i--) {
-    const op = pending[i]!;
-    if (!Array.isArray(op) && op.node === node) pending.splice(i, 1);
-  }
-  queue(["unbind", node.tag]);
-  // Refs on it read null again; a ref that moves to another node later attaches anew.
+// Refs on a node the UI thread forgets read null again; a ref that moves to another node later
+// attaches anew.
+onUnbind((node) => {
   const refs = nodeRefs.get(node);
-  if (refs) {
-    for (const ref of refs) {
-      const state = refStates.get(ref)!;
-      if (state.node === node) state.node = null;
-      queue(["set", ref as never, null]);
-    }
-    nodeRefs.delete(node);
+  if (!refs) return;
+  for (const ref of refs) {
+    const state = refStates.get(ref)!;
+    if (state.node === node) state.node = null;
+    queue(["set", ref as never, null]);
   }
-  eventHandlers.delete(node);
-}
+  nodeRefs.delete(node);
+});
 
 function isUIValue(value: unknown): boolean {
   if (typeof value === "function") return handles.has(value as UIValue<unknown>);
@@ -523,8 +379,6 @@ function isUIValue(value: unknown): boolean {
 let bridge: UIBridge | undefined;
 let nextId = 0;
 const handles = new WeakSet<UIValue<unknown>>();
-const boundNodes = new WeakSet<HostNode>();
 const sinks = new Map<number, (value: unknown) => void>();
-const eventHandlers = new WeakMap<HostNode, Map<string, { name: string; handler: unknown }>>();
 const refStates = new WeakMap<UIRef, RefState>();
 const nodeRefs = new WeakMap<HostNode, Set<UIRef>>();

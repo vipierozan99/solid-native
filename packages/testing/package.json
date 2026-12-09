@@ -28,11 +28,12 @@
     "flow-parser": "^0.327.0"
   },
   "peerDependencies": {
+    "@solidjs/babel-plugin": "2.0.3",
     "@vipierozan99/solid-native-animated": "workspace:*",
     "@vipierozan99/solid-native-babel-preset": "workspace:*",
+    "@vipierozan99/solid-native-core": "workspace:*",
     "@vipierozan99/solid-native-gestures": "workspace:*",
     "@vipierozan99/solid-native-renderer": "workspace:*",
-    "@solidjs/babel-plugin": "2.0.3",
     "solid-js": "^2.0.4",
     "vitest": "^5.1.2"
   },

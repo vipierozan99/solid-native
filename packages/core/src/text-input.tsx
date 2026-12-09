@@ -3,15 +3,14 @@ import Platform from "react-native/Libraries/Utilities/Platform";
 import {
   afterCommit,
   createElement,
-  devWarn,
   enableNativeEvent,
-  uiThread,
   type HostNode,
   type JSX,
   type NativeSyntheticEvent,
 } from "@vipierozan99/solid-native-renderer";
 import { applyProps, type Style, type ViewProps } from "./index";
 import { forward } from "./forward";
+import { getUILayerBridge } from "./ui/layer";
 import { Keyboard } from "./keyboard";
 import type { StyleProp, TextStyle } from "./style";
 import {
@@ -155,6 +154,17 @@ let focused: HostNode | null = null;
  */
 const FOCUS_RETRIES = [50, 150, 300, 500, 800];
 
+/** The app's setup error a TextInput reports in dev, once: React Native's own input where core's should be. */
+const NOT_SOLID_INPUT =
+  "TextInput: this input is React Native's own, so its controller corrects edits after they're applied. " +
+  "Solid Native's comes from SolidCorePackage, which must be first in the app's packages (Android looks " +
+  "view managers up in package order). In MainApplication.kt: " +
+  "packageList = SolidCorePackage.first(PackageList(this).packages) (import dev.solidnative.core.SolidCorePackage). " +
+  "Expo apps get it from @vipierozan99/solid-native-expo's config plugin.";
+let setupReported = false;
+declare const __DEV__: boolean | undefined;
+const dev = typeof __DEV__ !== "undefined" && __DEV__;
+
 /** The focused text input's node, or null. */
 export function focusedInput(): HostNode | null {
   return focused;
@@ -183,17 +193,18 @@ export function TextInput(props: TextInputProps): JSX.Element {
     Platform.OS === "android" ? "AndroidTextInput" : untrack(() => props.multiline) ? "RCTMultilineTextInputView" : "RCTSinglelineTextInputView",
   );
   const control = untrack(() => props.onChangeUI) ?? null;
-  const ui = uiThread();
+  // The UI runtime (core's UI-thread layer, docs/ui-layer-plan.md).
+  const ui = getUILayerBridge();
   // The initial text, as in RN: read once, so a later value doesn't write over what's typed.
   const initial = untrack(() => props.defaultValue) ?? "";
   // JS's copy: as of the last event or write it has seen.
   let state: TextState = { text: initial, selection: { start: initial.length, end: initial.length }, composing: null };
   let eventCount = 0;
   let focusedNow = false;
-  // Whether the UI side has this input (after its first commit, with a UI runtime).
+  // Whether the UI side has this input (after its first commit).
   let onUIReady = false;
 
-  /** JS's writes with no UI runtime, or before the input exists natively: a command, result guessed. */
+  /** JS's writes before the input exists natively: its starting text, through the controller. */
   const writeOnJS = (text: string | null, selection: { start: number; end?: number } | null): WriteResult => {
     const target = text ?? state.text;
     const next: TextState = {
@@ -223,7 +234,7 @@ export function TextInput(props: TextInputProps): JSX.Element {
   };
 
   const write = (text: string | null, selection: { start: number; end?: number } | null): Promise<WriteResult> => {
-    if (!ui || !onUIReady) return Promise.resolve(writeOnJS(text, selection));
+    if (!onUIReady) return Promise.resolve(writeOnJS(text, selection));
     return ui.runAsync(writeOnUI, [node.tag, control, initial, text, selection, focusedNow, eventCount]).then((result) => {
       if (result.applied) state = { text: result.text, selection: result.selection, composing: result.text === state.text ? state.composing : null };
       return { applied: result.applied, text: result.text, selection: result.selection };
@@ -244,7 +255,7 @@ export function TextInput(props: TextInputProps): JSX.Element {
       return focusedNow;
     },
     readText() {
-      if (!ui || !onUIReady) return state;
+      if (!onUIReady) return state;
       const read = ui.runSync(readOnUIInput, [node.tag, state, eventCount]);
       // JS has now seen these keystrokes: a write based on them isn't refused for them.
       eventCount = read.eventCount;
@@ -302,20 +313,19 @@ export function TextInput(props: TextInputProps): JSX.Element {
     const native = event.nativeEvent as unknown as TextInputChangeEvent;
     eventCount = native.eventCount;
     const before = state;
-    if (ui && onUIReady) {
+    if (onUIReady) {
       // What the controller left, on the UI side: read now, so it has this change (and any after it).
       const read = ui.runSync(readOnUIInput, [node.tag, state, eventCount]);
       eventCount = read.eventCount;
       state = { text: read.text, selection: read.selection, composing: read.composing };
-    } else {
-      // No UI thread: the controller runs here, and corrects the text after the raw keystroke is drawn.
-      const length = native.text.length;
-      const next: TextState = { text: native.text, selection: native.selection ?? { start: length, end: length }, composing: null };
-      const out = control ? resolveControl(next, control(next, before, { source: "keyboard" })) : next;
-      if (out.text !== next.text || !sameSelection(out.selection, next.selection)) {
-        node.dispatchCommand("setTextAndSelection", [eventCount, out.text === next.text ? null : out.text, out.selection.start, out.selection.end]);
+      if (dev && read.kind === 0 && !setupReported) {
+        setupReported = true;
+        throw new Error(NOT_SOLID_INPUT);
       }
-      state = { text: out.text, selection: out.selection, composing: null };
+    } else {
+      // Before the UI side has the input (an event can't come before its first commit).
+      const length = native.text.length;
+      state = { text: native.text, selection: native.selection ?? { start: length, end: length }, composing: null };
     }
     props.onChange?.(event);
     if (state.text !== before.text || (state.composing === null) !== (before.composing === null)) {
@@ -324,7 +334,7 @@ export function TextInput(props: TextInputProps): JSX.Element {
   };
   // Read once: whether the input grows with its text.
   const grow = !!untrack(() => props.multiline);
-  if (ui) {
+  {
     host.onChangeUI = changeOnUI(control, grow, initial);
     host.onSelectionChangeUI = selectionOnUI(control, initial);
     host.onComposingEndUI = composingEndOnUI(control, initial);
@@ -356,20 +366,13 @@ export function TextInput(props: TextInputProps): JSX.Element {
   applyProps(node, host as ViewProps);
   // The UI side follows cursor moves (for the controller, `readText` and writes that keep the
   // cursor): native sends them only when asked. Without a JS handler they stay on the UI thread.
-  if (ui && !jsSelection) enableNativeEvent(node, "onSelectionChange", true);
-  if (ui) {
-    afterCommit(() => {
-      if (!node.shadow) return;
-      void ui.runAsync(initOnUI, [node.tag, state.text, state.selection, control]);
-      onUIReady = true;
-    });
-    onCleanup(() => void ui.runAsync(disposeOnUI, [node.tag]));
-  } else if (control) {
-    devWarn(
-      "SN_TEXT_INPUT_CONTROL_ON_JS",
-      "TextInput: onChangeUI runs on JS, after the raw text is drawn. Import @vipierozan99/solid-native-animated in the app's entry to run it on the UI thread.",
-    );
-  }
+  if (!jsSelection) enableNativeEvent(node, "onSelectionChange", true);
+  afterCommit(() => {
+    if (!node.shadow) return;
+    void ui.runAsync(initOnUI, [node.tag, state.text, state.selection, control]);
+    onUIReady = true;
+  });
+  onCleanup(() => void ui.runAsync(disposeOnUI, [node.tag]));
   const ref = untrack(() => props.ref);
   const refs = Array.isArray(ref) ? ref : ref ? [ref] : [];
   for (const ref of refs) ref(handle);
@@ -408,6 +411,11 @@ interface UIInput {
    * its selection (the event's may be from before the selection was set).
    */
   decided?: { text: string; selection: Selection } | null;
+  /**
+   * Whether the view is core's own input (Android), asked at the first change: React Native's
+   * own, when core's package isn't first in the app's packages, can't decide edits.
+   */
+  kind?: number;
 }
 
 /** What the UI graph (@vipierozan99/solid-native-animated) offers text inputs, by tag. */
@@ -417,6 +425,8 @@ interface UIText {
   textBusy(tag: number): boolean;
   /** Whether native runs the controller before an edit applies (`__solidDecide`): Android. */
   editsOwned?(): boolean;
+  /** 1: core's own input; 0: React Native's (core's package isn't first); -1: unknown. */
+  inputKind?(tag: number): number;
   relayout(tag: number): void;
 }
 
@@ -437,7 +447,7 @@ function uiInput(tag: number, initial: string): UIInput {
 }
 
 /**
- * An edit, before it's applied (core's Android SolidEditText, through animated's C++ module):
+ * An edit, before it's applied (core's Android SolidEditText, through core's C++ module):
  * the input's controller decides it. Null: apply it as is. Either way the change event that
  * follows is this decision, not run again.
  */
@@ -466,11 +476,11 @@ function disposeOnUI(tag: number): void {
   (globalThis as unknown as { __solidTextInputs?: Map<number, UIInput> }).__solidTextInputs?.delete(tag);
 }
 
-function readOnUIInput(tag: number, fallback: TextState, eventCount: number): TextState & { eventCount: number } {
+function readOnUIInput(tag: number, fallback: TextState, eventCount: number): TextState & { eventCount: number; kind?: number } {
   "worklet";
   const input = (globalThis as unknown as { __solidTextInputs?: Map<number, UIInput> }).__solidTextInputs?.get(tag);
   if (!input) return { ...fallback, eventCount };
-  return { text: input.text, selection: input.selection, composing: input.composing, eventCount: Math.max(eventCount, input.eventCount) };
+  return { text: input.text, selection: input.selection, composing: input.composing, eventCount: Math.max(eventCount, input.eventCount), kind: input.kind };
 }
 
 function focusOnUI(_event: unknown, info: { tag: number }) {
@@ -541,7 +551,10 @@ function changeOnUI(control: TextControl | null, grow: boolean, initial: string)
     const prev: TextState = { text: input.text, selection: input.selection, composing: input.composing };
     input.eventCount = event.eventCount;
     input.typed = typed;
-    if (ui.editsOwned?.()) {
+    if (input.kind === undefined) input.kind = ui.inputKind?.(info.tag) ?? -1;
+    // React Native's own input (the app's setup: see NOT_SOLID_INPUT) applies edits as they come:
+    // the controller corrects them after, as on iOS.
+    if (ui.editsOwned?.() && input.kind !== 0) {
       // Decided already: what it gave. (A decision native applies after the edit, outside
       // its range, comes as two events: the edit's text, then the decision's.)
       const decided = input.decided;
@@ -578,7 +591,7 @@ function composingEndOnUI(control: TextControl | null, initial: string) {
     const prev: TextState = { text: input.text, selection: input.selection, composing: input.composing };
     input.composing = null;
     // Where native owns the edit, the word's end was decided (finishComposingText).
-    if (!control || ui.editsOwned?.()) return;
+    if (!control || (ui.editsOwned?.() && input.kind !== 0)) return;
     const next: TextState = { text: input.text, selection: input.selection, composing: null };
     const out = resolveControl(next, control(next, prev, { source: "keyboard" }));
     const textChanged = out.text !== next.text;

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { installTestUILayer } from "@vipierozan99/solid-native-core/ui/testing";
 import { createSignal, untrack } from "solid-js";
 import { render } from "@vipierozan99/solid-native-renderer";
 import { DeviceEventEmitter, FakeFabric, nextCommit, statusBarCalls } from "@vipierozan99/solid-native-renderer/testing";
@@ -28,6 +29,7 @@ let dispose: (() => void) | undefined;
 
 beforeEach(() => {
   fabric = new FakeFabric().install();
+  installTestUILayer();
 });
 
 afterEach(() => {

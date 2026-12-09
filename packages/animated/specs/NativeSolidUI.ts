@@ -8,18 +8,8 @@ import type { EventEmitter } from "react-native/Libraries/Types/CodegenTypes";
 import { TurboModuleRegistry } from "react-native";
 
 export interface Spec extends TurboModule {
-  /** A handle for a committed node (its ShadowNode), which the UI runtime updates it through. */
-  createTarget(shadowNode: Object): Object;
-  /**
-   * The object the UI graph applies updates through (`apply(updates, commit)`) and listens to
-   * events through, given worklets' UI runtime holder (`getUIRuntimeHolder()`) and the worklet
-   * native runs there when events arrive, serialized (`createSerializable`).
-   */
-  createApplier(uiRuntimeHolder: Object, dispatcher: Object): Object;
-  /**
-   * Layout transitions (cpp/LayoutAnimator.cpp, docs/transitions.md): makes the runtime's
-   * animator, a stage of the renderer's mount pipeline.
-   */
+  /** A host object with `progress(id, value)`, for the UI runtime: a UI value driving layout transitions. */
+  createProgress(): Object;
   installTransitions(): void;
   /**
    * A node's layout transition config (src/transitions.ts, `LayoutTransitionConfig`), or null

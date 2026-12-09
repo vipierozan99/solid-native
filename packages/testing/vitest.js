@@ -87,6 +87,8 @@ function rnFlow() {
       // in-process instead (render installs it). The skia package's installs Skia's native module,
       // which tests replace with a fake (@vipierozan99/solid-native-skia/testing).
       if (source === "./native" && importer && /(?:[/\\]@vipierozan99[/\\]solid-native-|[/\\]packages[/\\])(animated|skia)[/\\]src[/\\]index\.ts$/.test(importer)) return EMPTY;
+      // Core's UI-thread layer: the same, through its own bridge (installTestUILayer).
+      if (source === "./ui/native" && importer && /(?:[/\\]@vipierozan99[/\\]solid-native-|[/\\]packages[/\\])core[/\\]src[/\\]index\.ts$/.test(importer)) return EMPTY;
       // Platform-specific files (`Platform.android.js`): Node knows no platforms. Platform itself
       // is the stub the components use.
       if (!importer?.includes("node_modules/react-native/Libraries/") || !source.startsWith(".")) return null;

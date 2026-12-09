@@ -113,12 +113,6 @@ launch, and don't follow rotation or a resized window. Put a `SafeAreaProvider` 
 `keyboardHeight()` or `keyboardProgress()` was read with no `KeyboardProvider` mounted: they
 stay 0. Put one at the root.
 
-### SN_TEXT_INPUT_CONTROL_ON_JS
-
-A `TextInput` has a controller (`onChangeUI`), but `@vipierozan99/solid-native-animated` isn't loaded, so
-it runs on JS: the raw text shows for a frame before the controlled one, and a JS write's
-`applied` is a guess. Import `@vipierozan99/solid-native-animated` in the app's entry.
-
 ### SN_UNKNOWN_GESTURE_OPTION
 
 A gesture was given an option its kind doesn't have (a typo, or one from another kind). It's

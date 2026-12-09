@@ -85,12 +85,6 @@ struct Decision {
   int end;
 };
 
-/** Whether core's inputs decide their edits before applying them (`decideNative` registered). */
-bool &owned() {
-  static bool value = false;
-  return value;
-}
-
 /** The live applier's decide, or empty. */
 std::function<std::optional<Decision>(DecideRequest)> &decideHook() {
   static std::function<std::optional<Decision>(DecideRequest)> hook;
@@ -120,20 +114,18 @@ struct JSolidTextInputs : jni::JavaClass<JSolidTextInputs> {
   static constexpr auto kJavaDescriptor = "Ldev/solidnative/core/SolidTextInputs;";
 };
 
-/** The class, or null when core's Android library isn't in the app. Looked up once, on the main thread. */
+/**
+ * The class, core's own (android/). Looked up once, first from the JS thread inside
+ * `installDecider`, with the app's class loader.
+ */
 jni::alias_ref<jclass> javaClass() {
-  static jni::global_ref<jclass> found = []() -> jni::global_ref<jclass> {
-    try {
-      return jni::make_global(JSolidTextInputs::javaClassStatic());
-    } catch (const std::exception &) {
-      return jni::global_ref<jclass>();
-    }
-  }();
+  static jni::global_ref<jclass> found = jni::make_global(JSolidTextInputs::javaClassStatic());
   return found;
 }
 
-bool available() {
-  return static_cast<bool>(javaClass());
+/** Whether text inputs are written on the main thread (core's Android library): Android. */
+constexpr bool available() {
+  return true;
 }
 
 /** 1 applied (or posted), 0 refused, -1 no such input. */
@@ -155,6 +147,12 @@ std::optional<std::pair<int, int>> composing(Tag tag) {
 
 bool busy(Tag tag) {
   static const auto method = javaClass()->getStaticMethod<jboolean(jint)>("busy");
+  return method(javaClass(), tag);
+}
+
+/** 1: core's SolidEditText; 0: RN's own (core's package isn't first); -1: not mounted. */
+int kind(Tag tag) {
+  static const auto method = javaClass()->getStaticMethod<jint(jint)>("kind");
   return method(javaClass(), tag);
 }
 
@@ -212,15 +210,15 @@ void installDecider() {
   registered = true;
   // On the JS thread: the app's class loader, to find core's class (javaClass() caches it).
   jni::ThreadScope::WithClassLoader([] {
-    if (!available()) {
-      return;
-    }
     javaClass()->registerNatives({makeNativeMethod("decideNative", decideNative)});
-    owned() = true;
+    // From now on SolidEditText asks before each edit (until then it applies them as they come).
+    static const auto ready = javaClass()->getStaticMethod<void()>("decideReady");
+    ready(javaClass());
   });
 }
 #else
-bool available() {
+/** No main-thread writes on this platform yet: commands, applied at the next mount. */
+constexpr bool available() {
   return false;
 }
 int write(Tag, int, const std::optional<std::string> &, int, int, bool, bool) {
@@ -231,6 +229,9 @@ std::optional<std::pair<int, int>> composing(Tag) {
 }
 bool busy(Tag) {
   return false;
+}
+int kind(Tag) {
+  return -1;
 }
 void installDecider() {}
 #endif
@@ -358,12 +359,18 @@ class Applier : public jsi::HostObject {
             return jsi::Value(TextInputs::busy(args[0].asObject(rt).getHostObject<Target>(rt)->tag));
           });
     }
-    if (property == "editsOwned") {
-      // Whether text inputs run their controller before an edit applies (core's SolidEditText).
-      return jsi::Value(TextInputs::owned());
+    if (property == "inputKind") {
+      // (target) → 1: an input that decides its edits (core's SolidEditText); 0: RN's own; -1: unknown.
+      return jsi::Function::createFromHostFunction(
+          rt, name, 1, [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) -> jsi::Value {
+            if (count < 1 || !TextInputs::available()) {
+              return jsi::Value(-1);
+            }
+            return jsi::Value(TextInputs::kind(args[0].asObject(rt).getHostObject<Target>(rt)->tag));
+          });
     }
-    if (property == "textNative") {
-      // Whether writes apply on the main thread now, with a known result (core's Android library is linked).
+    if (property == "editsOwned") {
+      // Whether text inputs run their controller before an edit applies (SolidEditText): Android.
       return jsi::Value(TextInputs::available());
     }
     if (property == "measure") {

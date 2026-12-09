@@ -30,9 +30,10 @@ export interface TestUILayer {
   readonly texts: [tag: number, eventCount: number, text: string | null, start: number, end: number, endComposing: boolean, deferred: boolean][];
   /**
    * Native's side of each text input, by tag, as a test sets it: the event count it has seen
-   * (a write with an older one is refused) and the keyboard's composing word.
+   * (a write with an older one is refused), the keyboard's composing word, and its kind
+   * (`UIApplier.inputKind`; unset: -1).
    */
-  readonly textInputs: Map<number, { eventCount?: number; composing?: [number, number] | null; busy?: boolean }>;
+  readonly textInputs: Map<number, { eventCount?: number; composing?: [number, number] | null; busy?: boolean; kind?: number }>;
   /** Every relayout asked of native, by tag. */
   readonly relayouts: number[];
   /** Each node's layout as native's `measure` reports it, by tag: set it for `measure(ref)` (zeros if unset). */
@@ -81,6 +82,7 @@ export function installTestUILayer(): TestUILayer {
     },
     composing: (target) => textInputs.get(tagOf(target))?.composing ?? null,
     textBusy: (target) => textInputs.get(tagOf(target))?.busy ?? false,
+    inputKind: (target) => textInputs.get(tagOf(target))?.kind ?? -1,
     relayout: (target) => void relayouts.push(tagOf(target)),
     // Like FakeFabric: a node with no layout set measures as zeros.
     measure: (target) => layouts.get(tagOf(target)) ?? { x: 0, y: 0, width: 0, height: 0, pageX: 0, pageY: 0 },

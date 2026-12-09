@@ -3,6 +3,7 @@ import { muteDevWarnings, render as renderRoot, type JSX } from "@vipierozan99/s
 import { FakeFabric, type FakeNode, type JSONNode, type Layout } from "@vipierozan99/solid-native-renderer/testing";
 import { FakeGestureHandler, State } from "@vipierozan99/solid-native-gestures/testing";
 import type { TestUIThread } from "@vipierozan99/solid-native-animated/testing";
+import { installTestUILayer } from "@vipierozan99/solid-native-core/ui/testing";
 
 /**
  * A Testing Library for Solid Native (docs/testing.md, "Testing an app"): render a component on
@@ -125,6 +126,8 @@ export interface RenderResult extends Queries {
 }
 
 let uiThread: TestUIThread | null = null;
+// The UI runtime as this render's test has it: core's layer (TextInput's controller, `on<Event>UI`), with animated's graph when the app has it.
+let uiLayer: { emit(tag: number, type: string, payload: Record<string, unknown>): void } | null = null;
 let animated: { installTestUIThread(): TestUIThread } | null | undefined;
 
 /**
@@ -135,8 +138,10 @@ export function render(app: () => JSX.Element, options: RenderOptions = {}): Ren
   cleanup();
   const fabric = new FakeFabric().install();
   const gestures = new FakeGestureHandler(fabric).install();
-  // @vipierozan99/solid-native-animated, when the app uses it: its UI graph runs in the test.
-  if (animated) uiThread = animated.installTestUIThread();
+  // Core's UI-thread layer, always; with @vipierozan99/solid-native-animated, when the app uses
+  // it, its UI graph runs on it in the test.
+  uiThread = animated ? animated.installTestUIThread() : null;
+  uiLayer = uiThread ?? installTestUILayer();
   const size = options.layout ?? { width: 100, height: 40 };
   muteDevWarnings(options.layout ? [] : ["SN_SMALL_TOUCH_TARGET"]);
   // Unset when the render threw.
@@ -512,7 +517,7 @@ function dispatch(element: TestElement, type: string, payload: Record<string, un
   if (!node) throw new Error(`fireEvent: the view (tag ${element.tag}) is no longer on the screen.`);
   fabric.runTask(() => {
     // As native does: the UI thread's handlers (a TextInput's controller, `on<Event>UI`) first.
-    uiThread?.emit(node.tag, type, payload);
+    uiLayer?.emit(node.tag, type, payload);
     fabric.dispatchEvent(node, type, payload);
     flush();
   });

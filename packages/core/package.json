@@ -13,7 +13,8 @@
     ".": "./src/index.ts",
     "./ui": "./src/ui/index.ts",
     "./ui/native": "./src/ui/native.ts",
-    "./ui/testing": "./src/ui/testing.ts"
+    "./ui/testing": "./src/ui/testing.ts",
+    "./babel": "./babel.cjs"
   },
   "files": [
     "src",
@@ -21,7 +22,8 @@
     "specs",
     "android/build.gradle",
     "android/src",
-    "react-native.config.js"
+    "react-native.config.js",
+    "babel.cjs"
   ],
   "peerDependencies": {
     "@vipierozan99/solid-native-gestures": "workspace:*",

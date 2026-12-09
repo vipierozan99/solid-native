@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installTestUILayer } from "@vipierozan99/solid-native-core/ui/testing";
 import { createSignal } from "solid-js";
 import { render } from "@vipierozan99/solid-native-renderer";
 import { DeviceEventEmitter, FakeFabric, type FakeNode } from "@vipierozan99/solid-native-renderer/testing";
@@ -17,6 +18,7 @@ let dispose: (() => void) | undefined;
 beforeEach(() => {
   vi.useFakeTimers();
   fabric = new FakeFabric().install();
+  installTestUILayer();
   gh = new FakeGestureHandler(fabric).install();
 });
 

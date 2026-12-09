@@ -175,9 +175,9 @@ importers:
       '@solidjs/babel-plugin':
         specifier: 2.0.3
         version: 2.0.3(@babel/core@7.29.17)
-      '@vipierozan99/solid-native-animated':
+      '@vipierozan99/solid-native-core':
         specifier: workspace:*
-        version: link:../animated
+        version: link:../core
       react-native-worklets:
         specifier: 0.14.1
         version: 0.14.1(@babel/core@7.29.17)(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(react-native@0.88.1(@babel/core@7.29.17)(@react-native-community/cli@20.2.0(typescript@7.0.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)

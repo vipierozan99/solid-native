@@ -16,17 +16,9 @@
   ],
   "peerDependencies": {
     "@react-native/babel-preset": "0.88.1",
-    "@vipierozan99/solid-native-animated": "workspace:*",
     "@solidjs/babel-plugin": "2.0.3",
+    "@vipierozan99/solid-native-core": "workspace:*",
     "react-native-worklets": "0.14.1"
-  },
-  "peerDependenciesMeta": {
-    "@vipierozan99/solid-native-animated": {
-      "optional": true
-    },
-    "react-native-worklets": {
-      "optional": true
-    }
   },
   "publishConfig": {
     "access": "public"

@@ -83,6 +83,11 @@ export interface UIApplier {
   /** Whether text inputs run their controller before an edit applies (core's Android SolidEditText). */
   readonly editsOwned?: boolean;
   /**
+   * 1: the text input decides its edits (core's SolidEditText); 0: it's React Native's own, so
+   * core's package isn't first in the app's packages; -1: unknown (not mounted, or not Android).
+   */
+  inputKind?(target: object): number;
+  /**
    * Lays the node out again at the next frame, before it's drawn: for a node whose size comes
    * from native content (a growing text input) that changed outside a commit.
    */
@@ -138,6 +143,8 @@ export interface UIHost {
   textBusy(tag: number): boolean;
   /** `UIApplier.editsOwned`. */
   editsOwned(): boolean;
+  /** `UIApplier.inputKind` for node `tag`. */
+  inputKind(tag: number): number;
   /** Lays out node `tag` (one with UI event handlers) again at the next frame; see `UIApplier.relayout`. */
   relayout(tag: number): void;
   /** `UIApplier.measure`, for worklets (`measure(ref)`). */
@@ -247,6 +254,10 @@ export function installUIHost(applier: UIApplier): void {
       return target ? applier.textBusy(target) : false;
     },
     editsOwned: () => applier.editsOwned === true,
+    inputKind(tag) {
+      const target = targetOf(tag);
+      return target && applier.inputKind ? applier.inputKind(target) : -1;
+    },
     relayout(tag) {
       const target = targetOf(tag);
       if (target) applier.relayout(target);

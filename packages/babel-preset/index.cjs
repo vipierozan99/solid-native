@@ -18,14 +18,15 @@
  *   sources hold React JSX, never bundled).
  * - `process.env.EXPO_OS` inlined as the platform, for Expo's modules (babel-preset-expo does it
  *   in Expo apps).
- * - With @vipierozan99/solid-native-animated installed: its plugin (createUIMemo's functions become
- *   worklets; JS signals read inside worklets are rejected), then react-native-worklets'.
+ * - @vipierozan99/solid-native-core's plugin (functions for the UI thread, `on<Event>UI` and
+ *   animated's `createUIMemo` among them, become worklets; JS signals read inside worklets are
+ *   rejected), then react-native-worklets'.
  *
  * @param {{ caller<T>(fn: (caller: unknown) => T): T, env(name: string): boolean }} api
  * @param {{ worklets?: boolean }} [options] `worklets: false` leaves out the worklet plugins.
  */
 module.exports = function solidNativePreset(api, options = {}) {
-  const worklets = options.worklets ?? canResolve('@vipierozan99/solid-native-animated/babel');
+  const worklets = options.worklets ?? true;
   // The platform Metro is bundling for (and a cache key for this config).
   const platform = api.caller((caller) => /** @type {{ platform?: string } | undefined} */ (caller)?.platform);
   // Metro's babel transformer sets the env from the bundle's `dev`.
@@ -34,7 +35,7 @@ module.exports = function solidNativePreset(api, options = {}) {
     presets: [[require.resolve('@react-native/babel-preset'), { useTransformReactJSXExperimental: true }]],
     plugins: [
       ...(platform ? [[inlineExpoOs, { platform }]] : []),
-      ...(worklets ? [require.resolve('@vipierozan99/solid-native-animated/babel'), require.resolve('react-native-worklets/plugin')] : []),
+      ...(worklets ? [require.resolve('@vipierozan99/solid-native-core/babel'), require.resolve('react-native-worklets/plugin')] : []),
     ],
     overrides: [
       {
@@ -67,13 +68,4 @@ function inlineExpoOs({ types: t }, { platform }) {
       },
     },
   };
-}
-
-function canResolve(/** @type {string} */ id) {
-  try {
-    require.resolve(id);
-    return true;
-  } catch {
-    return false;
-  }
 }

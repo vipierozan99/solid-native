@@ -18,7 +18,7 @@ class MainApplication : Application(), ReactApplication {
       context = applicationContext,
       // Solid Native's core first: its `AndroidTextInput` takes over from RN's (view managers
       // are looked up in package order), so it owns the text input's edits.
-      packageList = listOf(SolidCorePackage()) + PackageList(this).packages.filterNot { it is SolidCorePackage },
+      packageList = SolidCorePackage.first(PackageList(this).packages),
     )
   }
 

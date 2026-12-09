@@ -615,43 +615,43 @@ export interface Queries {
   getAllByTestId(id: TextMatch, options?: QueryOptions): TestElement[];
   queryByTestId(id: TextMatch, options?: QueryOptions): TestElement | null;
   queryAllByTestId(id: TextMatch, options?: QueryOptions): TestElement[];
-  findByTestId(id: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
-  findAllByTestId(id: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  findByTestId(id: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement>;
+  findAllByTestId(id: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement[]>;
   /** Texts (and inputs) whose whole text matches, nested texts included. */
   getByText(text: TextMatch, options?: QueryOptions): TestElement;
   getAllByText(text: TextMatch, options?: QueryOptions): TestElement[];
   queryByText(text: TextMatch, options?: QueryOptions): TestElement | null;
   queryAllByText(text: TextMatch, options?: QueryOptions): TestElement[];
-  findByText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
-  findAllByText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  findByText(text: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement>;
+  findAllByText(text: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement[]>;
   /** Inputs by `placeholder`. */
   getByPlaceholderText(text: TextMatch, options?: QueryOptions): TestElement;
   getAllByPlaceholderText(text: TextMatch, options?: QueryOptions): TestElement[];
   queryByPlaceholderText(text: TextMatch, options?: QueryOptions): TestElement | null;
   queryAllByPlaceholderText(text: TextMatch, options?: QueryOptions): TestElement[];
-  findByPlaceholderText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
-  findAllByPlaceholderText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  findByPlaceholderText(text: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement>;
+  findAllByPlaceholderText(text: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement[]>;
   /** Inputs by the text in them (typed, or written by the app). */
   getByDisplayValue(value: TextMatch, options?: QueryOptions): TestElement;
   getAllByDisplayValue(value: TextMatch, options?: QueryOptions): TestElement[];
   queryByDisplayValue(value: TextMatch, options?: QueryOptions): TestElement | null;
   queryAllByDisplayValue(value: TextMatch, options?: QueryOptions): TestElement[];
-  findByDisplayValue(value: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
-  findAllByDisplayValue(value: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  findByDisplayValue(value: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement>;
+  findAllByDisplayValue(value: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement[]>;
   /** By `accessibilityLabel` (or `aria-label`). */
   getByLabelText(text: TextMatch, options?: QueryOptions): TestElement;
   getAllByLabelText(text: TextMatch, options?: QueryOptions): TestElement[];
   queryByLabelText(text: TextMatch, options?: QueryOptions): TestElement | null;
   queryAllByLabelText(text: TextMatch, options?: QueryOptions): TestElement[];
-  findByLabelText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
-  findAllByLabelText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  findByLabelText(text: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement>;
+  findAllByLabelText(text: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement[]>;
   /** By `accessibilityHint`. */
   getByHintText(text: TextMatch, options?: QueryOptions): TestElement;
   getAllByHintText(text: TextMatch, options?: QueryOptions): TestElement[];
   queryByHintText(text: TextMatch, options?: QueryOptions): TestElement | null;
   queryAllByHintText(text: TextMatch, options?: QueryOptions): TestElement[];
-  findByHintText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
-  findAllByHintText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  findByHintText(text: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement>;
+  findAllByHintText(text: TextMatch, options?: QueryOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement[]>;
   /** By role (`role` or `accessibilityRole`), among the views a screen reader reads: `accessible`
    * ones (a Pressable, a Button), texts, inputs and switches. `name` matches the label, else the
    * text inside: `getByRole("button", { name: "Save" })`. */
@@ -659,8 +659,8 @@ export interface Queries {
   getAllByRole(role: TextMatch, options?: RoleOptions): TestElement[];
   queryByRole(role: TextMatch, options?: RoleOptions): TestElement | null;
   queryAllByRole(role: TextMatch, options?: RoleOptions): TestElement[];
-  findByRole(role: TextMatch, options?: RoleOptions & WaitForOptions): Promise<TestElement>;
-  findAllByRole(role: TextMatch, options?: RoleOptions & WaitForOptions): Promise<TestElement[]>;
+  findByRole(role: TextMatch, options?: RoleOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement>;
+  findAllByRole(role: TextMatch, options?: RoleOptions & WaitForOptions, waitForOptions?: WaitForOptions): Promise<TestElement[]>;
 }
 
 function bind(nodes: () => FakeNode[]): Queries {
@@ -720,10 +720,11 @@ function bind(nodes: () => FakeNode[]): Queries {
     queries[`getAllBy${name}`] = (m: TextMatch, options?: RoleOptions) => getAll(label, finder(m, options), m, options);
     queries[`queryBy${name}`] = (m: TextMatch, options?: RoleOptions) => query(label, finder(m, options), m, options);
     queries[`queryAllBy${name}`] = (m: TextMatch, options?: RoleOptions) => all(finder(m, options), options);
-    queries[`findBy${name}`] = (m: TextMatch, { timeout, interval, ...options }: RoleOptions & WaitForOptions = {}) =>
-      waitFor(() => get(label, finder(m, options), m, options), { timeout, interval });
-    queries[`findAllBy${name}`] = (m: TextMatch, { timeout, interval, ...options }: RoleOptions & WaitForOptions = {}) =>
-      waitFor(() => getAll(label, finder(m, options), m, options), { timeout, interval });
+    // The wait's options in the second argument, or in a third as RN Testing Library's.
+    queries[`findBy${name}`] = (m: TextMatch, { timeout, interval, ...options }: RoleOptions & WaitForOptions = {}, wait: WaitForOptions = {}) =>
+      waitFor(() => get(label, finder(m, options), m, options), { timeout: wait.timeout ?? timeout, interval: wait.interval ?? interval });
+    queries[`findAllBy${name}`] = (m: TextMatch, { timeout, interval, ...options }: RoleOptions & WaitForOptions = {}, wait: WaitForOptions = {}) =>
+      waitFor(() => getAll(label, finder(m, options), m, options), { timeout: wait.timeout ?? timeout, interval: wait.interval ?? interval });
   }
   return queries as unknown as Queries;
 }

@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { describe, expect, it } from "vitest";
+import { createSignal, Show } from "solid-js";
+import { describe, expect, it, vi } from "vitest";
 import { Pressable, Text, TextInput, View } from "@vipierozan99/solid-native-core";
 import { act, fireEvent, render, screen, within } from "@vipierozan99/solid-native-testing";
 
@@ -91,5 +91,25 @@ describe("text matching, as RN Testing Library's", () => {
     expect(screen.getByText("hello", { exact: false })).toBeOnTheScreen();
     expect(screen.queryByText("hello")).toBeNull();
     expect(screen.getByText("  Hello   World  ", { normalizer: (text) => text })).toBeOnTheScreen();
+  });
+});
+
+describe("findBy's wait options", () => {
+  it("takes them in a third argument too, as RN Testing Library's", async () => {
+    vi.useFakeTimers();
+    try {
+      const [loaded, setLoaded] = createSignal(false);
+      setTimeout(() => setLoaded(true), 3000);
+      render(() => (
+        <View>
+          <Show when={loaded()}>
+            <Text>Loaded</Text>
+          </Show>
+        </View>
+      ));
+      expect(await screen.findByText("Loaded", {}, { timeout: 5000 })).toBeOnTheScreen();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

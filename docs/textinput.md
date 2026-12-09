@@ -1086,6 +1086,57 @@ In order, each with what it must show:
 
 If a step fails, it says what to keep of today's design.
 
+### What the spike showed (69a81e0)
+
+All five steps hold. Unit tests 450/450, e2e 88/88 (TextInput 18/18), on the emulator, with no
+test changed.
+
+1. **The subclass.** `SolidCorePackage` first in `MainApplication`'s package list is enough;
+   every `<TextInput>` is a `SolidEditText`.
+2. **`decide`.** animated's C++ module registers `SolidTextInputs.decideNative` (with the app's
+   class loader, from the JS thread). A call puts the request on the newest applier's state and
+   runs the graph's dispatcher with `runSyncOnRuntime`, under the UI runtime's lock (so it
+   can't race `runOnUISync` from JS). The dispatcher takes it (`takeDecide`), calls core's
+   `__solidDecide`, which runs the input's controller, and gives the result back
+   (`setDecision`). With no UI runtime the native method isn't registered: `decide` catches
+   the `UnsatisfiedLinkError` and the edit goes the platform's way.
+3. **The keyboard's connection.** The mask types and edits mid-text with the cursor right, and
+   no posted step: the decision is one `replace` over the part that differs, then the selection.
+   Undo takes back an edit and its correction in one step. With real Gboard, autocorrect under
+   `upperCase` is two decided edits (delete `TEH`, commit `the ` → `THE `), and a refused
+   suggestion (`hel` → `hello ` refused, `hel` kept, then `help` taken) stays in sync.
+4. **The other ways in.** Paste, autofill and accessibility set-text are decided whole, with
+   their source. Key events, cut, undo, redo, drag and drop and the spell checker go through an
+   `InputFilter` net, set first so RN's `maxLength` filter runs after it. A decision inside the
+   edit's range is the filter's return value (a real veto: a hardware key the one-time code
+   refuses never lands). A decision that changes text outside the range (a mask moving
+   separators) is applied in the change's `afterTextChanged`, so undo still merges it.
+5. **Cost.** About 0.15 ms per keystroke (median, 0.2 ms at worst, emulator), counting the trip
+   from the main thread to the UI runtime, the controller, and back. Today's path already
+   makes the same runtime hop in the change event, so the edit costs about the same.
+
+Found on the way:
+
+- The filter must read `dest`, never the view's `text`. While the view is being built,
+  `EditText.getText()` sets the text, which runs the filters again, until the stack overflows.
+- A worklet defined after the one that refers to it isn't captured (`decideOnUI` has to come
+  before `initOnUI` in the file).
+- A decided edit's change event still comes. The UI side remembers the decision, and the event
+  that matches it (or matches the edit's own text, when native applies the decision a step
+  later) isn't run through the controller again.
+
+Still to do, before it replaces today's design:
+
+- Remove what it makes unneeded: the in-watcher `Correction`s, `busy`, the posted writes for
+  keyboard edits, and the mask's country-code rule (an app can read `info.edit` and
+  `info.source === "paste"` instead).
+- The net's veto sets the selection with a posted step (`settle`). Setting it in
+  `afterTextChanged` would make it post-free like the rest.
+- A decision that rewrites a composing word ends the word and restarts the keyboard. That
+  needs checking with a phone keyboard that composes ("Not built yet").
+- `ChangeInfo.edit` is filled in for owned edits only. JS writes and the change events of
+  edits nobody decided still get `{ source: "keyboard" | "js" }`.
+
 ## Not built yet
 
 - iOS (above): the controller, the writes (`writeText` falls back to RN's command there, and

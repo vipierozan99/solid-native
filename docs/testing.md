@@ -115,6 +115,7 @@ The API, after React Native Testing Library:
 | `fireEvent.scroll(el, y)`, `layout(el, { width, height })` | `onScroll`, `onLayout`. |
 | `fireEvent(el, "focus", payload)` | Any native event, by name (`topFocus`). |
 | `waitFor(check, { timeout, interval })` | Retries until `check` stops throwing. With Vitest's fake timers on, it advances them instead of sleeping. Works without `render` too (a store's async load). |
+| Matchers | RN Testing Library's, on what queries return: `toBeOnTheScreen`, `toBeVisible` (not hidden, not `opacity: 0`, itself or around it), `toHaveTextContent(text, { exact })` (a TextInput's text too), `toBeDisabled`/`toBeEnabled` (its own or an ancestor's `disabled`: a Pressable's text), `toBeChecked` (a Switch that's on, `checked`), `toBeSelected`, `toHaveStyle` (colors compared after processing), `toHaveProp(name, value?)`, `toHaveAccessibleName`. The setup file adds them; with `setup: false`, `expect.extend(matchers)`. |
 | `cleanup()` | Unmounts every render; the plugin's setup runs it after each test. |
 | `allowDiagnostics(...codes)` | With `diagnostics: "fail"`: this test may raise these codes (none given: any). |
 | `act(work)` | Runs `work` and commits: for changes made from the test itself (setting a signal). Events already do it. Without `render`, runs it and flushes. |

@@ -231,7 +231,7 @@ docs/dx.md and docs/devtools.md have the details.
 | Feature | Status | Notes | Effort |
 |---|---|---|---|
 | Unit tests with a fake native side (Jest + RN's preset) | Different | Vitest, not Jest: `@vipierozan99/solid-native-testing/vitest` sets it up (testing.md, "Testing an app"). New apps have it, with a test. | |
-| Testing Library (`render`, `screen`, `fireEvent`) | Partial | `render`, `screen`, the `getBy`/`queryBy`/`findBy` queries by testID, text, placeholder and label, `fireEvent` (press, long press, text, scroll, layout, any event), `waitFor`, `act`, role queries (`getByRole` with name and state, as RN Testing Library's). Hidden views left out of every query, as RN Testing Library's (`includeHiddenElements`). No jest-native matchers. | S |
+| Testing Library (`render`, `screen`, `fireEvent`) | Same | `render`, `screen`, the `getBy`/`queryBy`/`findBy` queries by testID, text, placeholder and label, `fireEvent` (press, long press, pan, text, scroll, layout, any event), `waitFor`, `act`, role queries (`getByRole` with name and state, as RN Testing Library's). Hidden views left out of every query, as RN Testing Library's (`includeHiddenElements`). RN Testing Library's matchers (`toBeDisabled`, `toHaveTextContent`, …). `native` drives RN's imperative APIs (alerts, links, Back, tabs). | S |
 | E2E (Maestro, Detox) | Partial | The repo's emulator scenario tests (testing.md, L3) aren't packaged for apps. `testID` reaches the accessibility tree, so Maestro should work unchanged; not set up. | S |
 
 ## Shipping

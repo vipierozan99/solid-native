@@ -1,5 +1,5 @@
 import { flush, type DiagnosticEvent } from "solid-js";
-import { muteDevWarnings, render as renderRoot, type JSX } from "@vipierozan99/solid-native-renderer";
+import { flattenStyle, muteDevWarnings, processColor, render as renderRoot, type JSX } from "@vipierozan99/solid-native-renderer";
 import { FakeFabric, type FakeNode, type JSONNode, type Layout } from "@vipierozan99/solid-native-renderer/testing";
 import * as stubs from "@vipierozan99/solid-native-renderer/testing";
 import { FakeGestureHandler, State } from "@vipierozan99/solid-native-gestures/testing";
@@ -833,3 +833,139 @@ export const native = {
   /** Permissions `PermissionsAndroid.request` asked for. */
   requestedPermissions: stubs.requestedPermissions,
 };
+
+// --- Matchers ----------------------------------------------------------------------------------
+
+interface MatcherContext {
+  isNot: boolean;
+  equals(a: unknown, b: unknown): boolean;
+  utils: { printReceived(value: unknown): string; printExpected(value: unknown): string };
+}
+type MatcherResult = { pass: boolean; message: () => string };
+
+function element(received: unknown, matcher: string): TestElement {
+  if (received instanceof TestElement) return received;
+  throw new Error(`expect(…).${matcher}(): expected a TestElement from a query (getByText, getByTestId, …), got ${received === null ? "null" : typeof received}.`);
+}
+
+const describeElement = (el: TestElement): string => (el.mounted ? `the ${el.type}${el.props.testID ? ` "${el.props.testID}"` : ""}` : `a view no longer on the screen (tag ${el.tag})`);
+
+/** The element and its ancestors, nearest first. */
+function* lineage(el: TestElement): Generator<FakeNode> {
+  for (let node = current().find(el.tag); node; node = current().parentOf(node.tag)) yield node;
+}
+
+function stateOf(node: FakeNode): Record<string, unknown> {
+  return (node.props.accessibilityState ?? {}) as Record<string, unknown>;
+}
+
+const COLOR_KEY = /color$/i;
+
+function isDisabled(el: TestElement): boolean {
+  return [...lineage(el)].some(
+    (node) => stateOf(node).disabled === true || node.props.enabled === false || (node.viewName === "AndroidTextInput" && node.props.editable === false),
+  );
+}
+
+/**
+ * RN Testing Library's matchers, on the elements queries return: `expect(el).toBeDisabled()`.
+ * The setup file adds them to Vitest's `expect`.
+ */
+export const matchers = {
+  /** It's still on the screen (not unmounted). */
+  toBeOnTheScreen(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBeOnTheScreen");
+    const pass = el.mounted;
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be on the screen` };
+  },
+  /** A user sees it: on the screen, and neither it nor an ancestor hidden (`display: "none"`, `opacity: 0`, a covered screen, `aria-hidden`). */
+  toBeVisible(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBeVisible");
+    const pass = el.mounted && !hiddenTags().has(el.tag) && ![...lineage(el)].some((node) => node.props.opacity === 0);
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be visible` };
+  },
+  /** Its text (a TextInput's: its text as native has it): the whole of it, or part of it with `{ exact: false }`. */
+  toHaveTextContent(this: MatcherContext, received: unknown, expected: TextMatch, options: { exact?: boolean } = {}): MatcherResult {
+    const el = element(received, "toHaveTextContent");
+    const text = el.text;
+    const pass = typeof expected === "string" ? (options.exact === false ? text.includes(expected) : text === expected) : expected.test(text);
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to have text ${this.utils.printExpected(expected)}, it has ${this.utils.printReceived(text)}` };
+  },
+  /** Disabled: `disabled` in its or an ancestor's `accessibilityState` (a Pressable's text), or a TextInput with `editable={false}`. */
+  toBeDisabled(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBeDisabled");
+    const pass = isDisabled(el);
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be disabled` };
+  },
+  /** Not disabled (`toBeDisabled`'s opposite). */
+  toBeEnabled(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBeEnabled");
+    const pass = !isDisabled(el);
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be enabled` };
+  },
+  /** Checked: a Switch that's on, or `checked: true` in `accessibilityState` (a checkbox). */
+  toBeChecked(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBeChecked");
+    const node = current().find(el.tag);
+    const pass = !!node && (stateOf(node).checked === true || (node.viewName === "AndroidSwitch" && node.props.on === true));
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be checked` };
+  },
+  /** `selected: true` in `accessibilityState` (a tab, an option). */
+  toBeSelected(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBeSelected");
+    const pass = el.mounted && stateOf(current().find(el.tag)!).selected === true;
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be selected` };
+  },
+  /** These style values, as native has them: colors are compared after processing (`"red"` matches red's number). */
+  toHaveStyle(this: MatcherContext, received: unknown, expected: Record<string, unknown>): MatcherResult {
+    const el = element(received, "toHaveStyle");
+    const props = el.props;
+    const wrong = Object.entries(flattenStyle(expected)).filter(([key, value]) => {
+      const want = COLOR_KEY.test(key) && typeof value === "string" ? processColor(value) : value;
+      return !this.equals(props[key], want);
+    });
+    const pass = wrong.length === 0;
+    return {
+      pass,
+      message: () =>
+        pass
+          ? `expected ${describeElement(el)} not to have style ${this.utils.printExpected(expected)}`
+          : `expected ${describeElement(el)} to have style ${this.utils.printExpected(expected)}; ${wrong.map(([key]) => `${key} is ${this.utils.printReceived(props[key])}`).join(", ")}`,
+    };
+  },
+  /** A prop native has, with this value when one is given (handlers are `true`). */
+  toHaveProp(this: MatcherContext, received: unknown, name: string, ...value: [unknown?]): MatcherResult {
+    const el = element(received, "toHaveProp");
+    const has = el.props[name] !== undefined;
+    const pass = value.length === 0 ? has : has && this.equals(el.props[name], value[0]);
+    return {
+      pass,
+      message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to have prop ${name}${value.length ? ` = ${this.utils.printExpected(value[0])}` : ""}, it has ${this.utils.printReceived(el.props[name])}`,
+    };
+  },
+  /** The name a screen reader reads: its label, the views it's labelled by, else its text. */
+  toHaveAccessibleName(this: MatcherContext, received: unknown, expected: TextMatch): MatcherResult {
+    const el = element(received, "toHaveAccessibleName");
+    const name = el.mounted ? nameOf(current().find(el.tag)!) : "";
+    const pass = matches(name, expected);
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to have accessible name ${this.utils.printExpected(expected)}, it has ${this.utils.printReceived(name)}` };
+  },
+};
+
+export type SolidNativeMatchers<R = unknown> = {
+  toBeOnTheScreen(): R;
+  toBeVisible(): R;
+  toHaveTextContent(text: TextMatch, options?: { exact?: boolean }): R;
+  toBeDisabled(): R;
+  toBeEnabled(): R;
+  toBeChecked(): R;
+  toBeSelected(): R;
+  toHaveStyle(style: Record<string, unknown>): R;
+  toHaveProp(name: string, value?: unknown): R;
+  toHaveAccessibleName(name: TextMatch): R;
+};
+
+declare module "vitest" {
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unused-vars
+  interface Matchers<R extends void | Promise<void> = void | Promise<void>, T = unknown> extends SolidNativeMatchers<R> {}
+}

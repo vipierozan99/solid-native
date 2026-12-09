@@ -1,13 +1,16 @@
 // The setup file @vipierozan99/solid-native-testing/vitest adds: a fake gesture handler module (core's
 // ScrollView, Text and Pressable make gestures), and cleanup after each test.
 import { OBSERVE, resetErrorHalt, type DiagnosticCapture } from "solid-js";
-import { afterEach, beforeEach, vi } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 import { resetDevWarnings } from "@vipierozan99/solid-native-renderer";
 import { resetNativeStubs } from "@vipierozan99/solid-native-renderer/testing";
 import { FakeGestureHandler } from "@vipierozan99/solid-native-gestures/testing";
-import { _setAnimated, _unexpectedDiagnostics, cleanup } from "./index";
+import { _setAnimated, _unexpectedDiagnostics, cleanup, matchers } from "./index";
 
 new FakeGestureHandler().install();
+
+// toBeDisabled, toHaveTextContent and the rest (RN Testing Library's matchers).
+expect.extend(matchers);
 
 // waitFor and longPress advance Vitest's fake timers when a test uses them.
 (globalThis as { __solidNativeVi?: unknown }).__solidNativeVi = vi;

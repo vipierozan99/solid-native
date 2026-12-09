@@ -58,7 +58,11 @@ export class FakeFabric implements FabricUIManager {
       this.inTask = false;
     }
     for (; this.pendingRenderingUpdates > 0; this.pendingRenderingUpdates--) this.renderingCallback?.();
+    this.onTaskEnd?.();
   }
+
+  /** Called after each task and its commits: what native does once it has mounted them. */
+  onTaskEnd?: () => void;
 
   /** Committed children of a surface, or `undefined` if it never committed: what `render` put there. */
   surface(rootTag: number): FakeNode[] | undefined {

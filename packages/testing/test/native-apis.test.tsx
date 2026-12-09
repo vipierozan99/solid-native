@@ -7,6 +7,7 @@ import {
   colorScheme,
   Image,
   Linking,
+  Modal,
   PermissionsAndroid,
   Platform,
   Pressable,
@@ -243,5 +244,23 @@ describe("Image's functions", () => {
   it("starts each test with no sizes and nothing prefetched", async () => {
     expect(native.prefetchedImages).toEqual([]);
     await expect(Image.getSize("https://x/cat.png")).rejects.toThrow();
+  });
+});
+
+describe("Modal", () => {
+  it("calls onShow once it's shown, as native does when its window comes up", () => {
+    const onShow = vi.fn();
+    const [visible, setVisible] = createSignal(false);
+    render(() => (
+      <Modal visible={visible()} onShow={onShow}>
+        <Text>Sheet</Text>
+      </Modal>
+    ));
+    expect(onShow).not.toHaveBeenCalled();
+    act(() => setVisible(true));
+    expect(onShow).toHaveBeenCalledTimes(1);
+    act(() => setVisible(false));
+    act(() => setVisible(true));
+    expect(onShow).toHaveBeenCalledTimes(2);
   });
 });

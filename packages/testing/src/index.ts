@@ -268,6 +268,18 @@ export function render(app: () => JSX.Element, options: RenderOptions = {}): Ren
     },
   };
   rendered = state;
+  // Native shows a mounted modal's window, then sends `topShow` (`onShow`).
+  const shownModals = new Set<number>();
+  fabric.onTaskEnd = () => {
+    if (rendered !== state) return;
+    const modals = state.all().filter((n) => n.viewName === "RCTModalHostView");
+    for (const tag of shownModals) if (!modals.some((n) => n.tag === tag)) shownModals.delete(tag);
+    for (const modal of modals) {
+      if (shownModals.has(modal.tag)) continue;
+      shownModals.add(modal.tag);
+      fabric.dispatchEvent(modal, "topShow", {});
+    }
+  };
   fabric.runTask(() => {
     const wrapper = options.wrapper;
     dispose = renderRoot(

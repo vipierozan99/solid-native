@@ -660,15 +660,21 @@ function bind(nodes: () => FakeNode[]): Queries {
   };
   const get = (kind: string, find: Finder, match: TextMatch, options?: RoleOptions) => {
     const found = query(kind, find, match, options);
-    if (!found) throw new Error(`No view found by ${describeQuery(kind, match, options)}.${hiddenNote(find, options)}${nativeTextNote(kind, match)}\n\n${formatTree(rootJSON())}`);
+    if (!found) throw new Error(`No view found by ${describeQuery(kind, match, options)}.${hiddenNote(find, options)}${nativeTextNote(kind, match)}${roleNote(kind, match, options)}\n\n${formatTree(rootJSON())}`);
     return found;
   };
   const getAll = (kind: string, find: Finder, match: TextMatch, options?: RoleOptions) => {
     const found = all(find, options);
-    if (found.length === 0) throw new Error(`No view found by ${describeQuery(kind, match, options)}.${hiddenNote(find, options)}${nativeTextNote(kind, match)}`);
+    if (found.length === 0) throw new Error(`No view found by ${describeQuery(kind, match, options)}.${hiddenNote(find, options)}${nativeTextNote(kind, match)}${roleNote(kind, match, options)}`);
     return found;
   };
   /** When a query found nothing visible: how many hidden views it would have matched. */
+  // A role query by name that found nothing, where that text is on the screen: what it lacks is
+  // the role (a Pressable has none unless given one), which screen readers need too.
+  const roleNote = (kind: string, match: TextMatch, options?: RoleOptions) => {
+    if (kind !== "role" || options?.name === undefined || all(byText(options.name)).length === 0) return "";
+    return ` Text matching ${typeof options.name === "string" ? JSON.stringify(options.name) : String(options.name)} is on the screen, in no view with role ${JSON.stringify(match)}: give its Pressable role="${String(match)}" (screen readers announce it by its role too).`;
+  };
   const hiddenNote = (find: Finder, options?: QueryOptions) => {
     if (options?.includeHiddenElements) return "";
     const hidden = all(find, { includeHiddenElements: true }).length;

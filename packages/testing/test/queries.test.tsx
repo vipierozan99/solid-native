@@ -72,3 +72,14 @@ describe("queries", () => {
     expect(row.getByRole("button", { name: "Delete" })).toBeOnTheScreen();
   });
 });
+
+describe("a role query that finds nothing", () => {
+  it("says when the name's text is there, without the role", () => {
+    render(() => (
+      <Pressable onPress={() => {}}>
+        <Text>Save</Text>
+      </Pressable>
+    ));
+    expect(() => screen.getByRole("button", { name: "Save" })).toThrow('give its Pressable role="button"');
+  });
+});

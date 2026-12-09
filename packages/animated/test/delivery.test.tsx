@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "@vipierozan99/solid-native-renderer";
 import { FakeFabric, nextCommit } from "@vipierozan99/solid-native-renderer/testing";
 import { View } from "@vipierozan99/solid-native-core";
-import { createUIMemo, createUIValue, getBridge, setUIBridge, type UIBridge } from "../src/core";
+import { createUIMemo, createUIValue } from "../src/core";
+import { getUILayerBridge, setUILayerBridge } from "../src/ui/layer";
 import { installTestUIThread, type TestUIThread } from "../src/testing";
 import { allowDiagnostics } from "@vipierozan99/solid-native-testing";
 
@@ -78,14 +79,14 @@ describe("delivery to the UI thread", () => {
 
 describe("worklet check", () => {
   it("throws for a plain function where a worklet must go, when the bridge can tell", () => {
-    const test = getBridge();
-    setUIBridge({ ...test, isWorklet: (fn: unknown) => typeof fn === "function" && "__workletHash" in fn } as UIBridge);
+    const test = getUILayerBridge();
+    setUILayerBridge({ ...test, isWorklet: (fn: unknown) => typeof fn === "function" && "__workletHash" in fn });
     try {
       expect(() => createRoot(() => createUIMemo(() => 1))).toThrow(/createUIMemo takes a worklet/);
       const worklet = Object.assign(() => 1, { __workletHash: 1 });
       expect(() => createRoot(() => createUIMemo(worklet))).not.toThrow();
     } finally {
-      setUIBridge(test);
+      setUILayerBridge(test);
     }
   });
 });

@@ -1,5 +1,5 @@
 import { flush, type DiagnosticEvent } from "solid-js";
-import { flattenStyle, muteDevWarnings, processColor, render as renderRoot, type JSX } from "@vipierozan99/solid-native-renderer";
+import { directHandlerName, flattenStyle, muteDevWarnings, processColor, render as renderRoot, type HostNode, type JSX } from "@vipierozan99/solid-native-renderer";
 import { FakeFabric, type FakeNode, type JSONNode, type Layout } from "@vipierozan99/solid-native-renderer/testing";
 import * as stubs from "@vipierozan99/solid-native-renderer/testing";
 import { FakeGestureHandler, State } from "@vipierozan99/solid-native-gestures/testing";
@@ -133,7 +133,7 @@ export interface RenderResult extends Queries {
 
 let uiThread: TestUIThread | null = null;
 // The UI runtime as this render's test has it: core's layer (TextInput's controller, `on<Event>UI`), with animated's graph when the app has it.
-let uiLayer: Pick<TestUILayer, "emit" | "texts" | "applied" | "collected"> | null = null;
+let uiLayer: Pick<TestUILayer, "emit" | "texts" | "applied" | "collected" | "listening"> | null = null;
 
 /**
  * What the UI thread set on each view, by tag (UI values, animations, transitions): on device
@@ -623,8 +623,36 @@ function pressable(element: TestElement): number[] {
 
 const INSIDE = { x: 1, y: 1, absoluteX: 1, absoluteY: 1 };
 
+/** Whether the UI thread listens for `type` on `tag` (a TextInput's controller, `on<Event>UI`). */
+function listensOnUI(tag: number, type: string): boolean {
+  const log = uiLayer?.listening ?? [];
+  for (let i = log.length - 1; i >= 0; i--) {
+    const [op, at, what] = log[i]!;
+    if (at === tag && what === type) return op === "listen";
+  }
+  return false;
+}
+
+/**
+ * As RN Testing Library: a direct event on a view without its handler goes to the nearest view
+ * around it with one (`fireEvent(scrollView, "refresh")` reaches the RefreshControl around it;
+ * `fireEvent(text, "layout")` stays on the text, which has no one to pass it to).
+ */
+function handlerTarget(element: TestElement, type: string): TestElement {
+  const name = directHandlerName(type);
+  if (!name) return element;
+  const handles = (at: TestElement) => {
+    const node = current().find(at.tag);
+    return !!node && (name in (node.instanceHandle as HostNode).handlers || listensOnUI(at.tag, type));
+  };
+  if (handles(element)) return element;
+  for (let at = element.parent; at; at = at.parent) if (handles(at)) return at;
+  return element;
+}
+
 function dispatch(element: TestElement, type: string, payload: Record<string, unknown>): void {
   const { fabric } = current();
+  element = handlerTarget(element, type);
   const node = current().find(element.tag);
   if (!node) throw new Error(`fireEvent: the view (tag ${element.tag}) is no longer on the screen.`);
   fabric.runTask(() => {

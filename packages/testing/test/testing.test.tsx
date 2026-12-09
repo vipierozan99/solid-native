@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
-import { Button, List, Pressable, ScrollView, Switch, Text, TextInput, View } from "@vipierozan99/solid-native-core";
+import { Button, List, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, View } from "@vipierozan99/solid-native-core";
 import { createUIValue, withTiming } from "@vipierozan99/solid-native-animated";
 import { act, fireEvent, getUIThread, render, screen, waitFor } from "@vipierozan99/solid-native-testing";
 
@@ -374,5 +374,23 @@ describe("animated", () => {
     fireEvent.press(screen.getByTestId("move"));
     ui.frames();
     expect(translateX()).toBe(100);
+  });
+});
+
+describe("fireEvent's target", () => {
+  it("passes an event its view has no handler for to the nearest view around it with one", () => {
+    const onRefresh = vi.fn();
+    render(() => (
+      <ScrollView testID="feed" refreshControl={<RefreshControl refreshing={false} onRefresh={onRefresh} />}>
+        <Text>Post</Text>
+      </ScrollView>
+    ));
+    fireEvent(screen.getByTestId("feed"), "refresh");
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps it on the view when nothing around it handles it either", () => {
+    render(() => <Text testID="t">x</Text>);
+    expect(() => fireEvent(screen.getByTestId("t"), "refresh")).not.toThrow();
   });
 });

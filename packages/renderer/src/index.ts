@@ -10,7 +10,7 @@ export * from "./renderer";
 // Built-ins the compiler auto-imports from `moduleName`. TODO: Portal, Dynamic.
 export { For, Show, Switch, Match, Loading, Reveal, Repeat, Errored } from "solid-js";
 
-export { flushSync, registerEventTypes, type GestureResponderEvent, type NativeSyntheticEvent, type PhasedEventType, type TouchEventPayload, type TouchPoint } from "./events";
+export { directHandlerName, flushSync, registerEventTypes, type GestureResponderEvent, type NativeSyntheticEvent, type PhasedEventType, type TouchEventPayload, type TouchPoint } from "./events";
 export {
   afterCommit,
   beforeCommit,

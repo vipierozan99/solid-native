@@ -195,4 +195,20 @@ describe("testing an app's navigation", () => {
     fireEvent.press(screen.getByText("Settings"));
     await waitFor(() => expect(screen.getByText("Settings body")).toBeVisible());
   });
+
+  it("a header view's tintColor follows the options, read as props.tintColor", () => {
+    let nav!: ReturnType<typeof useNavigation>;
+    function Home() {
+      nav = useNavigation();
+      nav.setOptions({
+        headerTintColor: "white",
+        headerRight: (header) => <Text style={{ color: header.tintColor }}>+</Text>,
+      });
+      return <Text>Home</Text>;
+    }
+    render(() => <Stack initial="home" screens={{ home: { component: Home } }} />);
+    expect(screen.getByText("+")).toHaveStyle({ color: "white" });
+    act(() => nav.setOptions({ headerTintColor: "red" }));
+    expect(screen.getByText("+")).toHaveStyle({ color: "red" });
+  });
 });

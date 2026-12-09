@@ -94,7 +94,7 @@ function Inbox() {
   const [query, setQuery] = createSignal("");
   // Header views: a compose button, and a search bar that filters the inbox.
   nav.setOptions({
-    headerRight: ({ tintColor }) => <HeaderButton testID="header-compose" label="+" color={tintColor} onPress={() => nav.push("compose")} />,
+    headerRight: (header) => <HeaderButton testID="header-compose" label="+" color={header.tintColor} onPress={() => nav.push("compose")} />,
     headerSearchBarOptions: {
       placeholder: "Search messages",
       textColor: "white",
@@ -134,8 +134,8 @@ function Message(props: { params: { id: number } }) {
   const nav = useNavigation<Routes>();
   const [starred, setStarred] = createSignal(false);
   nav.setOptions({
-    headerRight: ({ tintColor }) => (
-      <HeaderButton testID="header-star" label={starred() ? "★" : "☆"} color={tintColor} onPress={() => setStarred(!starred())} />
+    headerRight: (header) => (
+      <HeaderButton testID="header-star" label={starred() ? "★" : "☆"} color={header.tintColor} onPress={() => setStarred(!starred())} />
     ),
   });
   return (

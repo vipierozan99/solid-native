@@ -67,9 +67,9 @@ out by the native toolbar, as in React Navigation's native stack:
 
 ```tsx
 nav.setOptions({
-  headerRight: ({ tintColor }) => (
+  headerRight: (props) => (
     <Pressable onPress={() => nav.push("compose")} hitSlop={8}>
-      <Text style={{ color: tintColor, fontSize: 18 }}>+</Text>
+      <Text style={{ color: props.tintColor, fontSize: 18 }}>+</Text>
     </Pressable>
   ),
   headerSearchBarOptions: {
@@ -81,7 +81,9 @@ nav.setOptions({
 ```
 
 A header view is made again only when its function changes (another option changing leaves it
-alone); it can read signals for its state. `setOptions` can be called in the screen's body. A
+alone); it can read signals for its state. Its props (`tintColor`, a title function's
+`children`) follow the options: read them as `props.tintColor`, not destructured, which reads
+them once (eslint-plugin-solid's `no-destructure` says so). `setOptions` can be called in the screen's body. A
 string `headerTitle` is the title. On Android a `headerLeft` hides the toolbar's title (RN
 Screens: the left view takes the navigation icon's place and the title's); give a
 `headerTitle` function to show one beside it. On Android the search bar is an icon in the toolbar that

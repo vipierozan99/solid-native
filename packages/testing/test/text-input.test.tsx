@@ -166,4 +166,18 @@ describe("mistakes from React Native habits", () => {
     expect(screen.getByTestId("notes")).toHaveDisplayValue("a\nb");
     expect(log).toEqual(["single submit", "single blur", "next submit"]);
   });
+
+  it("takes a press as a tap on the field: it gets focus, once", () => {
+    const log: string[] = [];
+    render(() => (
+      <>
+        <TextInput testID="name" onFocus={() => log.push("name")} />
+        <TextInput testID="fixed" editable={false} onFocus={() => log.push("fixed")} />
+      </>
+    ));
+    fireEvent.press(screen.getByTestId("name"));
+    fireEvent.press(screen.getByTestId("name"));
+    fireEvent.press(screen.getByTestId("fixed"));
+    expect(log).toEqual(["name"]);
+  });
 });

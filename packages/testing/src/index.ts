@@ -896,6 +896,13 @@ export const fireEvent = Object.assign(
         if (element.props.enabled !== false) dispatch(element, "topChange", { value: element.props.on !== true });
         return;
       }
+      // A text input takes the tap itself: it gets focus (an editable one), as on device.
+      if (element.type === "AndroidTextInput") {
+        if (element.props.editable !== false && focusedInput !== element.tag && touchable(element.tag)) {
+          dispatch(element, "topFocus", { text: element.text });
+        }
+        return;
+      }
       const { fabric } = current();
       const [viewTag, handler] = pressable(element);
       // As native's hit test (and RN Testing Library): a touch doesn't reach a view under

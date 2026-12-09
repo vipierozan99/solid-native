@@ -23,6 +23,7 @@ export { vibrations } from "./react-native/Vibration";
 export { shared } from "./react-native/Share";
 export { toasts } from "./react-native/ToastAndroid";
 export { permissions, requested as requestedPermissions } from "./react-native/PermissionsAndroid";
+export { setImageSize, prefetched as prefetchedImages } from "./react-native/ImageLoader";
 
 import { resetAlerts } from "./react-native/Alert";
 import { resetLinking } from "./react-native/Linking";
@@ -34,6 +35,7 @@ import { permissions, requested } from "./react-native/PermissionsAndroid";
 import { resetDimensions } from "./react-native/Dimensions";
 import { resetColorScheme } from "./react-native/AppearanceModule";
 import { resetClipboard } from "./react-native/Clipboard";
+import { resetImageLoader } from "./react-native/ImageLoader";
 import { announcements } from "./react-native/AccessibilityInfoModule";
 
 /** Puts every RN API stub back as a fresh app has it: between tests (the testing package's setup). */
@@ -44,6 +46,7 @@ export function resetNativeStubs(): void {
   resetDimensions();
   resetColorScheme();
   resetClipboard();
+  resetImageLoader();
   vibrations.length = 0;
   shared.length = 0;
   toasts.length = 0;

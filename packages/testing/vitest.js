@@ -52,6 +52,7 @@ const STUBS = {
   "react-native/Libraries/Share/Share": "Share",
   "react-native/Libraries/Components/ToastAndroid/ToastAndroid": "ToastAndroid",
   "react-native/Libraries/PermissionsAndroid/PermissionsAndroid": "PermissionsAndroid",
+  "react-native/Libraries/Image/NativeImageLoaderAndroid": "ImageLoader",
 };
 
 // Without "browser", Node resolves solid-js to its server build, which has no reactivity.
@@ -111,9 +112,9 @@ function rnFlow() {
       return id === EMPTY ? "export {};" : null;
     },
     async transform(code, id) {
-      // Core's imperative APIs (apis.ts) load RN's modules with `require` on first use, which
-      // Vitest doesn't resolve through the stubs: imports of them instead.
-      if (/(?:[/\\]@vipierozan99[/\\]solid-native-|[/\\]packages[/\\])core[/\\]src[/\\]apis\.ts$/.test(id)) {
+      // Core's imperative APIs (apis.ts, Image's functions) load RN's modules with `require` on
+      // first use, which Vitest doesn't resolve through the stubs: imports of them instead.
+      if (/(?:[/\\]@vipierozan99[/\\]solid-native-|[/\\]packages[/\\])core[/\\]src[/\\](?:apis\.ts|image\.tsx)$/.test(id)) {
         const imports = [];
         const out = code.replace(/\brequire\("(react-native\/Libraries\/[^"]+)"\)/g, (_, source) => {
           imports.push(source);

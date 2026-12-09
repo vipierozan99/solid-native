@@ -5,6 +5,7 @@ import {
   AppState,
   BackHandler,
   colorScheme,
+  Image,
   Linking,
   PermissionsAndroid,
   Platform,
@@ -223,5 +224,24 @@ describe("without a screen", () => {
     })).toEqual(["a", "b"]);
     act(() => store.clear());
     expect(store.items()).toEqual([]);
+  });
+});
+
+describe("Image's functions", () => {
+  it("sizes an image the test gave a size, and fails one it didn't", async () => {
+    native.setImageSize("https://x/cat.png", 640, 480);
+    await expect(Image.getSize("https://x/cat.png")).resolves.toEqual({ width: 640, height: 480 });
+    await expect(Image.getSize("https://x/dog.png")).rejects.toThrow(/native\.setImageSize/);
+  });
+
+  it("records prefetches, which are then cached", async () => {
+    await expect(Image.prefetch("https://x/a.png")).resolves.toBe(true);
+    expect(native.prefetchedImages).toEqual(["https://x/a.png"]);
+    await expect(Image.queryCache(["https://x/a.png", "https://x/b.png"])).resolves.toEqual({ "https://x/a.png": "disk/memory" });
+  });
+
+  it("starts each test with no sizes and nothing prefetched", async () => {
+    expect(native.prefetchedImages).toEqual([]);
+    await expect(Image.getSize("https://x/cat.png")).rejects.toThrow();
   });
 });

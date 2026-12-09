@@ -899,6 +899,10 @@ export const native = {
   permissions: stubs.permissions,
   /** Permissions `PermissionsAndroid.request` asked for. */
   requestedPermissions: stubs.requestedPermissions,
+  /** Gives an image a size, for `Image.getSize` (an image without one fails, as one that won't load). */
+  setImageSize: stubs.setImageSize,
+  /** URIs `Image.prefetch` fetched; they're cached for `Image.queryCache`. */
+  prefetchedImages: stubs.prefetchedImages,
 };
 
 // --- Matchers ----------------------------------------------------------------------------------

@@ -4,6 +4,9 @@ M4 (architecture §7). `TextInput` is in `@vipierozan99/solid-native-core` (`src
 runs on the UI thread that `@vipierozan99/solid-native-animated` provides. Built and checked on Android;
 iOS isn't built.
 
+A redesign is proposed below ("Proposed: control on the UI thread, commands from JS"): it
+replaces `format` and the `selection` prop. What follows first is the API as built.
+
 ## API
 
 ```tsx
@@ -91,6 +94,172 @@ input.setText("ABC"); // cursor at the end; setText(text, { start, end? }) place
   shrinks it the same way. With JS blocked, three new lines grew it at once while the JS
   readout still showed the old content height. The `selection` prop's "Select
   all" selected 0–33 and "Cursor to start" put the cursor at 0, both shown on screen.
+
+## Proposed: control on the UI thread, commands from JS
+
+Not built. The props above are named by feature (`format`, `onChangeText`, `setText`,
+`selection`), but what divides them is where they run, and so whether they can keep up with
+the keyboard:
+
+```
+ ┌──────────────── in step with the keystroke ────────────────┐       ┌──── a frame or more late ────┐
+ │  Android main thread                                       │       │  JS thread                   │
+ │  ┌──────────────────┐  change event  ┌──────────────────┐  │ queue │  ┌────────────────────────┐  │
+ │  │ EditText         │ ─────────────▶ │ UI runtime       │──┼──────▶│  │ Solid: signals, app    │  │
+ │  │ (owns the text)  │ ◀───────────── │ (worklets)       │  │       │  │                        │  │
+ │  └──────────────────┘  before draw   └──────────────────┘  │ ◀─────┼──│                        │  │
+ └────────────────────────────────────────────────────────────┘ queue │  └────────────────────────┘  │
+                                                                      └──────────────────────────────┘
+```
+
+| Today | Runs on | Can change the text? | Is really |
+|---|---|---|---|
+| `format` | UI, before the draw | Yes | A controller, but a narrow one: no previous text, no cursor |
+| `onChangeText` | JS, later | No | An observer |
+| `setText`, `clear` | JS, later | Yes, unless the user typed since | A command |
+| `selection` prop | JS, later | The cursor, same rule | A command that looks like a prop |
+| `defaultValue` | JS, once | At creation | The initial state |
+
+Something that decides the text has to run in step with the keystroke. On the JS side it can
+only be eventually consistent, which is RN's controlled `value`: it re-sends the text after
+each keystroke, and native's event counter drops the answers that arrive after the user typed
+again (dropped characters, cursor jumps, the raw text flashing before a mask). So the proposal
+gives each side one role:
+
+- **UI thread: control.** One worklet sees each change before it's drawn, and decides the text.
+- **JS thread: observe and command.** JS hears what happened, and asks for writes, which can be
+  refused. It never decides the text.
+
+```
+                 ┌─────────────────────── UI thread: control ───────────────────────┐
+  keystroke ────▶│  onChangeUI(next, prev)  ─▶ undefined     accept                 │
+  JS command ───▶│      (worklet)           ─▶ "text"        rewrite                │
+                 │                          ─▶ { text, selection }  and place cursor│
+                 │                          ─▶ prev          refuse                 │
+                 │      │                                                           │
+                 │      ▼ drawn this frame                                          │
+                 └──────┬────────────────────────────────────────────────▲──────────┘
+                        │ the result (async)                             │ a command (async,
+                        ▼                                                │ guarded by eventCount)
+                 ┌──────────────────── JS thread: observe, command ──────┴──────────┐
+                 │  onChangeText(text)   handle.text   handle.setText / setSelection│
+                 └──────────────────────────────────────────────────────────────────┘
+```
+
+### The proposed API
+
+```tsx
+import { TextInput, mask, type TextInputHandle } from "@vipierozan99/solid-native-core";
+import { createUIValue } from "@vipierozan99/solid-native-animated";
+
+const limit = createUIValue(12);
+const length = createUIValue(0);
+let input!: TextInputHandle;
+
+<TextInput
+  defaultValue=""
+  // Control, on the UI thread, before the change is drawn.
+  onChangeUI={(next, prev) => {
+    "worklet";
+    if (next.text.length > limit()) return prev; // refuse the keystroke
+    length.set(next.text.length);                // a UI-thread counter, this frame
+    return next.text.toUpperCase();              // rewrite; the cursor is kept
+  }}
+  // Observe, on JS: the text as control left it.
+  onChangeText={setDraft}
+  // Command, from JS.
+  ref={(h) => (input = h)}
+/>;
+
+<TextInput onChangeUI={mask("(999) 999-9999")} />; // ready-made controllers
+```
+
+- **`onChangeUI(next, prev)`.** `next` and `prev` are `{ text, selection }`. It returns
+  `undefined` (accept), a string (the text; the cursor goes where `format`'s goes today), or
+  `{ text, selection }` (both). Returning `prev` refuses the change. The worklet reads UI
+  values, never JS signals, and it can set UI values (a counter, a "valid" flag) in the same
+  frame. It must give the same result when run again on its own output. Read once, when the
+  input is created, as `format` is.
+- **JS writes go through control too.** `setText("abc")` reaches the worklet as a `next`, so
+  whatever the controller enforces also holds for writes from JS (as `setText` goes through
+  `format` today).
+- **`onChangeText` gets what control left.** The UI side sends the result with the event, so
+  JS doesn't run the controller again. Today `format` runs a second time on JS.
+- **No UI runtime** (no @vipierozan99/solid-native-animated in the app): the worklet runs on JS, a frame
+  late, as `format` does now. In that case control becomes correction, which the docs should
+  say.
+
+### `format` goes
+
+Everything `format` did is `onChangeUI` returning a string:
+`format={(t) => t.toUpperCase()}` becomes `onChangeUI={(n) => n.text.toUpperCase()}`. What
+it gave on its own, a short way to write the common cases, comes back as ready-made
+controllers that also place the cursor right: `mask("(999) 999-9999")`, `filter(/[0-9]/)`,
+`upperCase`, `maxLength(n)`, and a way to chain them. A mask's separator can then be deleted,
+which `format` can't allow. Two props that both decide the text would need an order between
+them, so it's one prop.
+
+### No `value`, and JS writes as an explicit effect
+
+There's no `value` prop: not `value={signal()}`, which would be RN's race, and not
+`value={uiValue}` either. A UI value can be set from JS (`x.set`), and that write would
+bypass the event-count guard. Every write from JS is a command through the handle, and
+keeping the text in step with JS state is an effect the app writes:
+
+```tsx
+const [draft, setDraft] = createSignal("");
+
+<TextInput ref={(h) => (input = h)} onChangeText={setDraft} />;
+
+// JS → native, visibly a command: asynchronous, and refused if the user typed since.
+createEffect(
+  () => draft(),
+  (text) => input.setText(text),
+);
+```
+
+- `setText` with the text the input already has does nothing. So the loop `onChangeText` →
+  `setDraft` → effect → `setText` stops after one turn, and doesn't move the cursor.
+- A refused write isn't an error: the user's typing wins, and the next `onChangeText` brings
+  JS up to date. `setText` could return whether it was applied (a promise, or an
+  `onWriteRefused`), for the rare app that cares.
+- The `selection` prop goes the same way: `createEffect(() => sel(), (s) => input.setSelection(s.start, s.end))`.
+- `defaultValue` stays: the text at creation, before there's anything to race with.
+
+Most forms need neither: `onChangeText` into a signal, and `clear()` or `setText` from the
+handlers that reset the form. The effect is for state that changes from outside the input
+(a draft loaded from storage, an undo button).
+
+### RN, mapped
+
+| RN | Proposed |
+|---|---|
+| `value={v} onChangeText={setV}` | `onChangeText={setV}`, and an effect if JS changes `v` too |
+| `value` that refuses a keystroke (not calling `setV`) | `onChangeUI` returning `prev` |
+| Mask in `onChangeText` (flashes the raw text) | `onChangeUI={mask(…)}`, never flashes |
+| `maxLength` | Stays a native prop; `maxLength(n)` for a limit that changes (a UI value) |
+| `selection` prop | `setSelection` (in an effect, if it follows state) |
+| `defaultValue` | Same |
+
+### Open questions
+
+- **Refusing a change: correct it, or never apply it?** Today `format` corrects: native applies
+  the keystroke, and the worklet writes back in the same dispatch, before the draw. A refusal
+  done the same way never shows on screen, but the keyboard sees the edit and then its undo:
+  check autocorrect, suggestions and Gboard's composing (underlined) word. Android's
+  `InputFilter` intercepts the edit before it's applied, which is closer to a veto, but it gets
+  a range edit rather than the whole text. Prototype both.
+- **The name.** `onChangeUI` fits the other `…UI` names, but it returns the text, which no
+  `on…` handler does. `control` is the other candidate.
+- **Composition.** While the keyboard composes a word (CJK input, Gboard's underline), should
+  the controller run on each step, or only on the committed text?
+
+### iOS
+
+Not built. `textField:shouldChangeCharactersInRange:replacementString:` is a veto taken before
+the edit, on the main thread, where the UI runtime also runs (as Reanimated's does on iOS). So
+the controller fits iOS at least as well as Android, maybe with a real veto rather than a
+correction. Unchecked: whether the worklet can be called from that delegate synchronously.
 
 ## Not built yet
 

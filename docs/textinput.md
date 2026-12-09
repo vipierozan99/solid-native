@@ -68,7 +68,10 @@ const result = await input.setText("ABC"); // { applied, text, selection }
 - **The composing word.** `next.composing` is read from the `Editable`'s composing spans in
   the change's own task. When the controller's result changes the text while a word is
   composing, the input ends the word (`removeComposingSpans`, then `restartInput`), so the
-  keyboard doesn't write its word back over the result.
+  keyboard doesn't write its word back over the result. When the keyboard ends a word without
+  changing it (`finishComposingText`: a tap elsewhere), no change event comes; core's Android
+  library watches the spans and sends the input a `topComposingEnd`, so the controller runs
+  with the finished word (`upperCase` capitalizes it) and `onChangeText` hears it's done.
 - **`ref` takes an array** (`ref={[mine, theirs]}`): a form library's field and the app can
   both hold the handle.
 - **No UI runtime** (no `@vipierozan99/solid-native-animated` in the app): the controller runs
@@ -157,7 +160,11 @@ text is read with `uiautomator`. All 14 pass:
   stays; "take the server's" writes it; a save with a trailing space comes back trimmed from
   the server and goes in.
 - **Showing a password** keeps the text and the cursor (`"secret" 6–6` before and after).
-- **One-time code:** `12a345678` gives `123456`.
+- **One-time code, six boxes over one hidden input:** a tap on the third box focuses the
+  input; `12a3` fills `1 2 3`; a tap on the first box doesn't move the cursor, and `45678`
+  fills the rest (`123456`, the 7th and 8th dropped); "Clear" empties it.
+- **A word the keyboard ends without a change:** composing `de` after `ABC`, then
+  `finishComposingText`, gives `ABCDE`, and JS sees it.
 - **Multiline:** `setSelection(0, 7)` and `setSelection(0)` reach native (`0–7`, `cursor at
   0`).
 
@@ -166,9 +173,22 @@ the frame of the keystroke (with RN's relayout only, each new line was first dra
 height, `h=181 lines=3 scrollY=54`, then grown a frame later); with JS blocked, it grew at
 once.
 
-**Found while checking.** A real keyboard ends a composing word it didn't start, within about
-100 ms (Gboard, and the voice keyboard too), so the `ImeDriver` plays a whole sequence in one
-broadcast. The test agent counts text-input events (`topChange`, `topFocus`, ...) as inputs
+**Gboard's suggestions**, tapped on its keys (not adb key events). On this emulator Gboard
+doesn't compose: the emulator has a hardware keyboard (`hw.keyboard=yes`), and Gboard then
+commits each letter and keeps the word in its own state; a stock Contacts field shows the same
+(no underline). Within that:
+
+- `upperCase` rewrote `helo` to `HELO` while Gboard's strip offered `helo` / `hello`; picking
+  `hello` gave `HELLO ` (Gboard replaced the word it knew, no doubled letters), and typing on
+  gave `HELLO F`.
+- The 5-character limit refused the suggestion `hello ` (6 characters): the field stayed
+  `hel`, and typing `p` gave `help`, with `help` in the strip: Gboard took the refusal.
+- Unchecked: the same with Gboard composing (an emulator without a hardware keyboard, or a
+  phone), where a refusal or rewrite under the underlined word is the risky case.
+
+**Found while checking.** A real keyboard ends a composing word it didn't start: Gboard's
+own connection calls `finishComposingText` about 6 ms after another one composes (the voice
+keyboard does too), so the `ImeDriver` plays a whole sequence in one broadcast. The test agent counts text-input events (`topChange`, `topFocus`, ...) as inputs
 for `idle()`. And with Android 15's edge-to-edge, `adjustResize` doesn't move the page for the
 keyboard: a focused input low on the page stays under it (`KeyboardAvoidingView` is the app's
 tool for that); the e2e driver's `reveal` scrolls above the keyboard (a `keyboard` test
@@ -734,14 +754,20 @@ What the primitives cover, in this example:
 
 ### Other common cases
 
-- **A one-time code.** `autoComplete="sms-otp"` (Android's SMS autofill) and `textContentType`
-  are native props. A code drawn as six boxes is one input, transparent, over six `Text`s that
-  read a UI value set by its controller: the boxes update in the frame of the keystroke.
+- **A one-time code.** Drawn as six boxes, it's still one input: laid over the boxes,
+  invisible (`color: "transparent"`, `caretHidden`, `selectionColor` and
+  `underlineColorAndroid` transparent), so a tap on any box focuses it, and the keyboard,
+  paste and Android's SMS autofill (`autoComplete="sms-otp"`) work as on any input. Its
+  controller keeps digits, 6 at most, and the cursor after the last, so the boxes fill in
+  order whatever was tapped. The marker of the next box moves in the keystroke's frame (a UI
+  memo off a UI value the controller sets); the digits are `Text`s from JS, a frame later.
+  The example's `textinput` screen has it.
 - **Show or hide a password.** Changing `secureTextEntry` keeps the text and the cursor
   (checked: `"secret" 6–6` before and after).
 - **Autofill and paste.** A password manager's fill or a paste is one change with many
-  characters, from neither the keyboard nor JS: `info.source` would be `"native"`. A mask
-  given a pasted `+1 (555) 123-4567` keeps the digits that fit.
+  characters. A controller handles it as text, which is what it needs: a mask given a pasted
+  `+1 (555) 123-4567` keeps the digits that fit. Telling it apart from typing isn't possible
+  in general (next section).
 - **Validation.** On blur or on submit, in JS, from `text()`. A check that must hold on every
   keystroke (a length, allowed characters) is a controller; one that only colors something can
   be a UI memo off a UI value the controller sets (example 5).
@@ -806,23 +832,29 @@ runs in the keystroke's own task.
 Where the build differs from the design above, and what the open questions came to:
 
 - **`info.source` is `"keyboard"` or `"js"`; no `"native"`.** A paste or an autofill arrives
-  as an ordinary change event; Android doesn't say where it came from. A controller sees it as
-  `"keyboard"`, one change with many characters (a mask given `+1 (555) 123-4567` keeps the
-  digits that fit).
+  as an ordinary change event; Android doesn't say where it came from. Seldom matters: a
+  controller decides on the text, and `next` against `prev` shows a change of many characters
+  at once. Where it would (blocking paste into a "confirm password"), it can't be done
+  reliably on Android anyway: Gboard's clipboard chip pastes with `commitText`, as typing
+  does. The menu's Paste could be caught in an `EditText` subclass (`onTextContextMenuItem`),
+  and autofill in its `autofill()`, but RN's `ReactEditText` is RN's; `contextMenuHidden`
+  hides the menu.
 - **The write guard is the count JS has seen**, not the UI side's latest. A write decided on
   the UI side with the UI side's count could never be refused, and would overwrite typing JS
   hadn't seen. `readText()` counts as seeing it: a write after it is checked against it.
 - **Refusing is a correction**, not a veto: native applies the keystroke, and the controller's
-  write undoes it before the frame is drawn. It never shows. Unchecked: what a keyboard's
-  suggestions do after seeing the edit and its undo (the checks typed key events, and played
-  composing words through the `ImeDriver`). `InputFilter`, a real veto, wasn't needed so far.
+  write undoes it before the frame is drawn. It never shows. Gboard took it (a refused
+  suggestion, above), checked only with Gboard not composing. `InputFilter`, a real veto,
+  wasn't needed so far.
 - **The composing range is readable in the change's task** (the spans are already updated
   when RN's `TextWatcher` runs), and `restartInput` after ending a word doesn't make Gboard
   send it again (the `filter` check above).
-- **A word the keyboard finishes without changing the text sends no change event**, so a
-  controller that waits for the word (`upperCase`) doesn't run when it's finished that way (a
-  tap elsewhere, Gboard ending it). It runs at the next keystroke. Pair `upperCase` with
-  `autoCapitalize="characters"`, so the word is in capitals already.
+- **A word the keyboard finishes without changing the text sends no change event.** Core's
+  Android library puts a `SpanWatcher` on the input's text (when the UI side first reads the
+  composing range), and when the composing span goes without a change, it posts a check and
+  dispatches `topComposingEnd` to the input. The UI side's handler runs the controller with
+  `composing: null` (`upperCase` gets the finished word); JS's reads the UI side and calls
+  `onChangeText`. Not sent for a word our own write ends.
 - **The name** stayed `onChangeUI`.
 
 ### iOS
@@ -837,7 +869,9 @@ The composing word is `markedTextRange` there, and ending it is `unmarkText`.
 
 - iOS (above): the controller, the writes (`writeText` falls back to RN's command there, and
   `applied` is a guess), the composing word.
-- A `"native"` source for paste and autofill.
+- A `"native"` source for paste and autofill (above: not possible in general on Android).
+- A check of suggestions and autocorrect with Gboard composing (an emulator without a hardware
+  keyboard, or a phone).
 - The first growth of an input whose state doesn't point at the cached spannable yet (only
   the first change, before RN's state update has been applied) is RN's.
 - `relayout` adds the input to the backend's registry with no props; like other bound nodes,

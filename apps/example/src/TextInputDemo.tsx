@@ -41,6 +41,8 @@ function describeWrite(result: WriteResult): string {
   return `${result.applied ? "applied" : "refused"} "${result.text}" ${result.selection.start}-${result.selection.end}`;
 }
 
+const OTP_SLOTS = [0, 1, 2, 3, 4, 5];
+
 /** Blocks the JS thread for `ms`: what the UI thread does meanwhile doesn't wait for it. */
 function blockJS(ms: number): void {
   const end = performance.now() + ms;
@@ -116,8 +118,12 @@ export function TextInputDemo() {
   let passwordInput!: TextInputHandle;
   const [passwordRead, setPasswordRead] = createSignal("—");
 
-  // One-time code.
+  // One-time code: boxes drawn by the app, over one invisible input.
   const [otp, setOtp] = createSignal("");
+  let otpInput!: TextInputHandle;
+  const otpLength = createUIValue(0);
+  const otpFocused = createUIValue(false);
+  const otpCaret = OTP_SLOTS.map((i) => createUIMemo(() => (otpFocused() && otpLength() === i ? 1 : 0)));
 
   // Notes.
   let notes!: TextInputHandle;
@@ -319,23 +325,67 @@ export function TextInputDemo() {
         <Label testID="password-read-out">{passwordRead()}</Label>
       </Section>
 
-      <Section title="One-time code: digits only, 6 at most, SMS autofill">
-        <TextInput
-          testID="otp"
-          style={input}
-          keyboardType="number-pad"
-          autoComplete="sms-otp"
-          onChangeUI={chain(filter(/[0-9]/), maxLength(6))}
-          onChangeText={setOtp}
-        />
-        <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <View style={{ width: 36, height: 44, borderRadius: 6, borderWidth: 1, borderColor: otp().length === i ? "#2b6cb0" : "#cbd5e0", alignItems: "center", justifyContent: "center", backgroundColor: "white" }}>
-              <Text style={{ fontSize: 20 }}>{otp()[i] ?? ""}</Text>
-            </View>
-          ))}
+      <Section title="One-time code: six boxes, one hidden input (keyboard, paste and SMS autofill still work)">
+        <View style={{ height: 52 }}>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {OTP_SLOTS.map((i) => (
+              <View
+                testID={`otp-box-${i}`}
+                style={{
+                  width: 44,
+                  height: 52,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: otp().length > i ? "#2b6cb0" : "#cbd5e0",
+                  backgroundColor: "white",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Text testID={`otp-digit-${i}`} style={{ fontSize: 22, fontWeight: "600", color: "#111" }}>
+                  {otp()[i] ?? ""}
+                </Text>
+                {/* Where the next digit goes: moved on the UI thread, in the keystroke's frame. */}
+                <View style={{ position: "absolute", bottom: 8, width: 18, height: 2, backgroundColor: "#2b6cb0", opacity: otpCaret[i] }} />
+              </View>
+            ))}
+          </View>
+          {/* The real input, over the boxes and invisible: a tap on any box focuses it, a long
+              press pastes, and the keyboard's SMS suggestion fills it. */}
+          <TextInput
+            testID="otp"
+            style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, color: "transparent", backgroundColor: "transparent", fontSize: 1 }}
+            keyboardType="number-pad"
+            autoComplete="sms-otp"
+            caretHidden
+            selectionColor="transparent"
+            underlineColorAndroid="transparent"
+            ref={(h) => (otpInput = h)}
+            onFocus={() => otpFocused.set(true)}
+            onBlur={() => otpFocused.set(false)}
+            onChangeUI={(next) => {
+              // Digits only, 6 at most, and the cursor always after the last: the boxes fill
+              // in order, whatever was tapped or pasted.
+              const text = next.text.replace(/[^0-9]/g, "").slice(0, 6);
+              otpLength.set(text.length);
+              return { text, selection: { start: text.length } };
+            }}
+            onChangeText={(text) => {
+              setOtp(text);
+              if (text.length === 6) otpInput.blur();
+            }}
+          />
         </View>
-        <Label testID="otp-js">JS sees: {otp() || "—"}</Label>
+        <Label testID="otp-js">{otp().length === 6 ? `Verifying ${otp()}…` : `Enter the code (${otp().length}/6)`}</Label>
+        <Row>
+          <Button testID="otp-clear" label="Clear" onPress={() =>
+              // A JS write doesn't call onChangeText: its result says what's there.
+              void otpInput.clear().then((result) => {
+                setOtp(result.text);
+                otpInput.focus();
+              })
+            } />
+        </Row>
       </Section>
 
       <Section title="Notes: multiline, grows from 1 to 5 lines; key presses; setSelection">

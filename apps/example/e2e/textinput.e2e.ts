@@ -107,8 +107,13 @@ test("upperCase waits for the keyboard's composing word, and JS hears it's compo
     { text: "ABC", selection: { start: 3, end: 3 }, composing: null },
   ]);
   expect(await label("compose-upper-js", "JS sees: ABC")).toBe("JS sees: ABC");
-  await app.ime([["compose", "de"]]);
-  expect(await label("compose-upper-js", "JS sees: ABCde (composing)")).toBe("JS sees: ABCde (composing)");
+  // A word the keyboard ends without changing it (a tap elsewhere): no change event, but core's
+  // Android library says so, and upperCase gets the finished word.
+  expect(await app.ime([["compose", "de"], ["finish"]])).toEqual([
+    { text: "ABCde", selection: { start: 5, end: 5 }, composing: { start: 3, end: 5 } },
+    { text: "ABCDE", selection: { start: 5, end: 5 }, composing: null },
+  ]);
+  expect(await label("compose-upper-js", "JS sees: ABCDE")).toBe("JS sees: ABCDE");
 });
 
 test("a rewrite under the composing word ends it, and the keyboard's next word starts after it", async () => {
@@ -119,13 +124,15 @@ test("a rewrite under the composing word ends it, and the keyboard's next word s
     ["compose", "ab1"],
     // The keyboard's next composing text is a new word, not "ab" again.
     ["compose", "c"],
+    ["finish"],
   ]);
   expect(states).toEqual([
     { text: "ab", selection: { start: 2, end: 2 }, composing: { start: 0, end: 2 } },
     { text: "ab", selection: { start: 2, end: 2 }, composing: null },
     { text: "abc", selection: { start: 3, end: 3 }, composing: { start: 2, end: 3 } },
+    { text: "abc", selection: { start: 3, end: 3 }, composing: null },
   ]);
-  expect(await label("compose-filter-js", "JS sees: abc (composing)")).toBe("JS sees: abc (composing)");
+  expect(await label("compose-filter-js", "JS sees: abc")).toBe("JS sees: abc");
 });
 
 test("JS writes go through and report what they did", async () => {
@@ -194,11 +201,23 @@ test("showing a password keeps its text and cursor", async () => {
   expect(await app.nativeText("password")).toBe("secret");
 });
 
-test("a one-time code: digits only, 6 at most", async () => {
-  await focus("otp");
-  await app.typeText("12a345678");
-  expect(await label("otp-js", "JS sees: 123456")).toBe("JS sees: 123456");
+test("a one-time code: six boxes over one hidden input", async () => {
+  // A tap on the third box lands on the input over the boxes.
+  await focus("otp-box-2");
+  await app.typeText("12a3");
+  expect(await label("otp-js", "Enter the code (3/6)")).toBe("Enter the code (3/6)");
+  for (const [i, digit] of ["1", "2", "3", ""].entries()) expect((await app.query(`otp-digit-${i}`)).text ?? "").toBe(digit);
+  // A tap on the first box doesn't move the cursor: the next digit goes in the fourth.
+  const [x, y, , height] = (await app.reveal("otp-box-0")).rect!;
+  await app.tapAt(x + 8, y + height / 2, { wait: false });
+  await app.idle();
+  await app.typeText("45678");
+  expect(await label("otp-js", "Verifying 123456…")).toBe("Verifying 123456…");
   expect(await app.nativeText("otp")).toBe("123456");
+  for (const [i, digit] of ["1", "2", "3", "4", "5", "6"].entries()) expect((await app.query(`otp-digit-${i}`)).text).toBe(digit);
+  await press("otp-clear");
+  expect(await label("otp-js", "Enter the code (0/6)")).toBe("Enter the code (0/6)");
+  expect(await app.nativeText("otp")).toBe("");
 });
 
 test("setSelection moves the cursor in a multiline input", async () => {

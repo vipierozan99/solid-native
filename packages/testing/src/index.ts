@@ -951,6 +951,32 @@ export const fireEvent = Object.assign(
   },
 );
 
+/** What RN Testing Library's `userEvent` methods do, here. */
+export interface UserEvent {
+  press(element: TestElement): Promise<void>;
+  longPress(element: TestElement, options?: { duration?: number }): Promise<void>;
+  type(element: TestElement, text: string, options?: { skipBlur?: boolean }): Promise<void>;
+  clear(element: TestElement): Promise<void>;
+  /** Pastes `text` at the end of the input: one change, as a paste is. */
+  paste(element: TestElement, text: string): Promise<void>;
+  scrollTo(element: TestElement, options: { y?: number; x?: number }): Promise<void>;
+}
+
+/**
+ * RN Testing Library's `userEvent`, for tests written against it: `const user =
+ * userEvent.setup(); await user.press(button)`. The same as `fireEvent`'s helpers, which are
+ * synchronous here (a press is down and up at once, `type` is a key at a time).
+ */
+export const userEvent: UserEvent & { setup(options?: unknown): UserEvent } = {
+  setup: () => userEvent,
+  press: async (element) => fireEvent.press(element),
+  longPress: (element, options = {}) => fireEvent.longPress(element, options.duration),
+  type: async (element, text, options) => fireEvent.type(element, text, options),
+  clear: async (element) => fireEvent.clear(element),
+  paste: async (element, text) => fireEvent.changeText(element, element.text + text),
+  scrollTo: async (element, { x = 0, y = 0 }) => fireEvent.scroll(element, { x, y }),
+};
+
 export type { JSONNode, TestUIThread };
 
 // --- React Native's imperative APIs -------------------------------------------------------------

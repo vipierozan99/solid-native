@@ -2,7 +2,7 @@ import { createContext, createSignal, For, Show, useContext } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { Button, List, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, View } from "@vipierozan99/solid-native-core";
 import { createUIValue, withTiming } from "@vipierozan99/solid-native-animated";
-import { act, fireEvent, getUIThread, render, screen, waitFor } from "@vipierozan99/solid-native-testing";
+import { act, fireEvent, getUIThread, render, screen, userEvent, waitFor } from "@vipierozan99/solid-native-testing";
 
 function Counter() {
   const [count, setCount] = createSignal(0);
@@ -456,5 +456,28 @@ describe("List's FlatList props", () => {
     ));
     fireEvent.scroll(screen.getByTestId("feed"), 120);
     expect(offsets).toEqual([120]);
+  });
+});
+
+describe("userEvent", () => {
+  it("runs RN Testing Library's userEvent calls", async () => {
+    const user = userEvent.setup();
+    const pressed: string[] = [];
+    render(() => (
+      <View>
+        <TextInput testID="q" />
+        <Pressable onPress={() => pressed.push("press")} onLongPress={() => pressed.push("long")}>
+          <Text>Go</Text>
+        </Pressable>
+      </View>
+    ));
+    await user.type(screen.getByTestId("q"), "ca");
+    await user.paste(screen.getByTestId("q"), "ts");
+    expect(screen.getByTestId("q")).toHaveDisplayValue("cats");
+    await user.clear(screen.getByTestId("q"));
+    expect(screen.getByTestId("q")).toHaveDisplayValue("");
+    await user.press(screen.getByText("Go"));
+    await user.longPress(screen.getByText("Go"));
+    expect(pressed).toEqual(["press", "long"]);
   });
 });

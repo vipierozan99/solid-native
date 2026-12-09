@@ -19,6 +19,10 @@ pnpm --filter solid-native-example start     # Metro first; keep it running
 pnpm --filter solid-native-example android   # second terminal: build, install, open
 ```
 
+`android` passes `--active-arch-only`: Gradle builds the C++ libraries for the device's ABI only.
+C++ is almost all of a clean build (455 of 490 s of task time, about 95 s per ABI; Skia 181 s,
+the app's own modules 131 s, measured Dec 2026), so building all four takes about four times as long.
+
 Start Metro before `android`: the script passes `--no-packager`, so it never starts Metro itself.
 Without that flag and with no Metro on 8081, the CLI tries to open Metro in a new terminal; on
 Linux it usually finds none, runs Metro inside its own process and blocks on it, so Gradle never

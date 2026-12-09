@@ -109,4 +109,13 @@ describe("mistakes from React Native habits", () => {
     expect(submitted).toEqual(["cats"]);
     expect(screen.getByTestId("q").text).toBe("cats");
   });
+
+  it("takes no typing in a read-only input, as on device", () => {
+    const changes: string[] = [];
+    render(() => <TextInput testID="ro" editable={false} defaultValue="fixed" onChangeText={(t) => changes.push(t)} />);
+    fireEvent.changeText(screen.getByTestId("ro"), "x");
+    fireEvent.type(screen.getByTestId("ro"), "y");
+    expect(changes).toEqual([]);
+    expect(screen.getByTestId("ro")).toHaveDisplayValue("fixed");
+  });
 });

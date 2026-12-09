@@ -923,6 +923,8 @@ export const fireEvent = Object.assign(
     },
     /** Typing in a TextInput: native reports its whole new text (`onChangeText`, `onChange`). */
     changeText(element: TestElement, text: string): void {
+      // A read-only input takes no typing, as on device (and as RN Testing Library skips it).
+      if (element.props.editable === false) return;
       // Native shows what's typed, then tells JS (whose controller may write over it).
       syncInputTexts();
       inputTexts.set(element.tag, text);
@@ -935,6 +937,7 @@ export const fireEvent = Object.assign(
      * and blur unless `skipBlur`. `"\b"` is Backspace.
      */
     type(element: TestElement, text: string, options: { skipBlur?: boolean } = {}): void {
+      if (element.props.editable === false) return;
       dispatch(element, "topFocus", { text: element.text });
       for (const key of text) {
         const now = element.text;

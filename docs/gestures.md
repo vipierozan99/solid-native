@@ -90,7 +90,7 @@ animated styles) are compared in docs/animated.md, "Compared with Reanimated".
 | `onTouchStart` / `Move` / `End` / `Cancel` | The same, observe-only. They can't claim a touch; a gesture activating cancels them |
 | `Pressable`'s `focusable`, `onFocus`, `onBlur` | The same: focusable by default, Enter or the D-pad presses the focused one |
 | `keyboardShouldPersistTaps`, `keyboardDismissMode` | The same props and modes |
-| RNGH's jest utilities (`fireGestureHandler`) | `fireEvent.press(el)` from `@vipierozan99/solid-native-testing` (docs/testing.md); below that, `render()`'s `gestures`, the `FakeGestureHandler` from `@vipierozan99/solid-native-gestures/testing` |
+| RNGH's jest utilities (`fireGestureHandler`) | `fireEvent.press(el)` and `fireEvent.pan(el, { x, y })` from `@vipierozan99/solid-native-testing` (docs/testing.md); below that, `render()`'s `gestures`, the `FakeGestureHandler` from `@vipierozan99/solid-native-gestures/testing` |
 
 ### How it behaves differently
 

@@ -152,7 +152,7 @@ type Routes = { inbox: undefined; starred: undefined; settings: undefined };
 
 function Inbox() {
   const drawer = useDrawer<Routes>();
-  return <Button label="Settings" onPress={() => drawer.navigate("settings")} />;
+  return <Button title="Settings" onPress={() => drawer.navigate("settings")} />;
 }
 ```
 
@@ -299,6 +299,14 @@ a live store); a change on a user's action costs once. With `freezeOnBlur` (`<hi
 The Fabric half is gone; the effects still run (about 1 ms a screen here). Checked on the
 emulator (`apps/example/e2e/freeze.e2e.ts`): the covered screens show the last value once
 they're on top again, read from native's accessibility tree.
+
+## Testing
+
+With `@vipierozan99/solid-native-testing` (testing.md, "Testing an app"), a test drives the
+navigators as a user does: `fireEvent.press` on what pushes, `native.pressBack()` for Android's
+Back (header back arrow included), `native.pressTab("Inbox")` for a tab bar item (by
+`tabBarItemTestID` or `title`; native draws the bar). Deep links: set `native.linking.initialURL` before `render` for the URL the app opens with, `native.openURL(url)` for one sent while it runs. Queries leave out what the user can't see:
+a stack's covered screens and unselected tabs.
 
 ## iOS
 

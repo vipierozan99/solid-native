@@ -1,8 +1,10 @@
 import { onCleanup, untrack } from "solid-js";
+import type { TextInputBlurEvent, TextInputChangeEvent, TextInputContentSizeChangeEvent, TextInputEndEditingEvent, TextInputFocusEvent, TextInputKeyPressEvent, TextInputSelectionChangeEvent, TextInputSubmitEditingEvent } from "./events";
 import Platform from "react-native/Libraries/Utilities/Platform";
 import {
   afterCommit,
   createElement,
+  devWarn,
   enableNativeEvent,
   type HostNode,
   type JSX,
@@ -38,6 +40,8 @@ export interface TextInputHandle {
   readonly composing: Selection | null;
   /** Whether the input has focus. */
   readonly focused: boolean;
+  /** `focused`, as RN's TextInput ref has it. */
+  isFocused(): boolean;
   /**
    * The state now, synchronously: read on the UI runtime, under its lock (as `readOnUI`), so
    * it has every keystroke that has finished. For code no event started (a server response,
@@ -75,14 +79,15 @@ export interface TextChangeInfo {
 
 export type { ChangeInfo, ChangeSource, ControlResult, Edit, Selection, TextControl, TextState };
 
-/** A change event's `nativeEvent`. */
-export interface TextInputChangeEvent {
+/** A change event's `nativeEvent` (RN's name). */
+export interface TextInputChangeEventData {
   text: string;
   eventCount: number;
   selection?: { start: number; end: number };
 }
 
-type HandleRef = (handle: TextInputHandle) => void;
+/** A TextInput's `ref`: called with its handle. */
+export type TextInputRef = (handle: TextInputHandle) => void;
 
 export interface TextInputProps extends Omit<ViewProps, "ref"> {
   /** The initial text, read once. There's no `value`: native owns the text (see `setText`). */
@@ -98,6 +103,13 @@ export interface TextInputProps extends Omit<ViewProps, "ref"> {
   autoFocus?: boolean;
   keyboardType?: "default" | "number-pad" | "decimal-pad" | "numeric" | "email-address" | "phone-pad" | "url";
   returnKeyType?: "done" | "go" | "next" | "search" | "send";
+  /**
+   * What the return key does. `"blurAndSubmit"` (single-line's default): `onSubmitEditing`, then
+   * the input loses focus and the keyboard goes down. `"submit"`: `onSubmitEditing` and it
+   * keeps focus (a form that moves to the next field: `returnKeyType="next"`). `"newline"`
+   * (multiline's default): a new line, no submit.
+   */
+  submitBehavior?: "submit" | "blurAndSubmit" | "newline";
   /** Android's autofill hint (`"sms-otp"`, `"email"`, `"password"`...). */
   autoComplete?: string;
   /** Hides the cursor (an input drawn by the app, such as a one-time code's boxes). */
@@ -118,29 +130,29 @@ export interface TextInputProps extends Omit<ViewProps, "ref"> {
   onChangeUI?: TextControl;
   /** The text after each change, as the controller left it. */
   onChangeText?: (text: string, info: TextChangeInfo) => void;
-  onChange?: (event: NativeSyntheticEvent) => void;
-  onFocus?: (event: NativeSyntheticEvent) => void;
-  onBlur?: (event: NativeSyntheticEvent) => void;
-  onSubmitEditing?: (event: NativeSyntheticEvent) => void;
-  onEndEditing?: (event: NativeSyntheticEvent) => void;
+  onChange?: (event: TextInputChangeEvent) => void;
+  onFocus?: (event: TextInputFocusEvent) => void;
+  onBlur?: (event: TextInputBlurEvent) => void;
+  onSubmitEditing?: (event: TextInputSubmitEditingEvent) => void;
+  onEndEditing?: (event: TextInputEndEditingEvent) => void;
   /** `nativeEvent.selection` is `{ start, end }`. A JS event per cursor move. */
-  onSelectionChange?: (event: NativeSyntheticEvent) => void;
+  onSelectionChange?: (event: TextInputSelectionChangeEvent) => void;
   /**
    * A key typed on the soft keyboard (`nativeEvent.key`: the character, `Backspace` or
    * `Enter`), before the text changes. Android sends it only for soft keyboards.
    */
-  onKeyPress?: (event: NativeSyntheticEvent) => void;
+  onKeyPress?: (event: TextInputKeyPressEvent) => void;
   /**
    * The content's size (`nativeEvent.contentSize`: `{ width, height }`, dp), when it changes.
    * A `multiline` input without a fixed `height` grows with its text by itself (natively,
    * between `minHeight` and `maxHeight`); this is for following it from JS.
    */
-  onContentSizeChange?: (event: NativeSyntheticEvent) => void;
+  onContentSizeChange?: (event: TextInputContentSizeChangeEvent) => void;
   /** Gets the handle; several can (a form library's and the app's). */
-  ref?: HandleRef | HandleRef[];
+  ref?: TextInputRef | TextInputRef[];
 }
 
-const OWN = new Set(["children", "ref", "defaultValue", "onChangeText", "onChange", "onChangeUI", "onSelectionChange", "onFocus", "onBlur"]);
+const OWN = new Set(["children", "ref", "value", "defaultValue", "onChangeText", "onChange", "onChangeUI", "onSelectionChange", "onFocus", "onBlur"]);
 
 // The focused input, for `Keyboard.dismiss` (RN's TextInputState).
 let focused: HostNode | null = null;
@@ -197,6 +209,12 @@ export function TextInput(props: TextInputProps): JSX.Element {
   const ui = getUILayerBridge();
   // The initial text, as in RN: read once, so a later value doesn't write over what's typed.
   const initial = untrack(() => props.defaultValue) ?? "";
+  if (untrack(() => (props as { value?: unknown }).value) !== undefined) {
+    devWarn(
+      "SN_TEXT_INPUT_VALUE",
+      "TextInput has no `value` prop, so it's ignored: native owns the text. Start it with `defaultValue`, follow it with `onChangeText`, refuse or rewrite keystrokes with `onChangeUI`, and change it from JS with the ref's `setText` (docs/textinput.md).",
+    );
+  }
   // JS's copy: as of the last event or write it has seen.
   let state: TextState = { text: initial, selection: { start: initial.length, end: initial.length }, composing: null };
   let eventCount = 0;
@@ -254,6 +272,7 @@ export function TextInput(props: TextInputProps): JSX.Element {
     get focused() {
       return focusedNow;
     },
+    isFocused: () => focusedNow,
     readText() {
       if (!onUIReady) return state;
       const read = ui.runSync(readOnUIInput, [node.tag, state, eventCount]);
@@ -298,19 +317,19 @@ export function TextInput(props: TextInputProps): JSX.Element {
   host.onFocus = (event: NativeSyntheticEvent) => {
     focused = node;
     focusedNow = true;
-    props.onFocus?.(event);
+    props.onFocus?.(event as TextInputFocusEvent);
   };
   host.onBlur = (event: NativeSyntheticEvent) => {
     blurs++;
     focusedNow = false;
     if (focused === node) focused = null;
-    props.onBlur?.(event);
+    props.onBlur?.(event as TextInputBlurEvent);
   };
   onCleanup(() => {
     if (focused === node) focused = null;
   });
   host.onChange = (event: NativeSyntheticEvent) => {
-    const native = event.nativeEvent as unknown as TextInputChangeEvent;
+    const native = event.nativeEvent as unknown as TextInputChangeEventData;
     eventCount = native.eventCount;
     const before = state;
     if (onUIReady) {
@@ -327,7 +346,7 @@ export function TextInput(props: TextInputProps): JSX.Element {
       const length = native.text.length;
       state = { text: native.text, selection: native.selection ?? { start: length, end: length }, composing: null };
     }
-    props.onChange?.(event);
+    props.onChange?.(event as TextInputChangeEvent);
     if (state.text !== before.text || (state.composing === null) !== (before.composing === null)) {
       props.onChangeText?.(state.text, { composing: state.composing !== null, source: "keyboard" });
     }
@@ -360,7 +379,7 @@ export function TextInput(props: TextInputProps): JSX.Element {
     host.onSelectionChange = (event: NativeSyntheticEvent) => {
       const next = (event.nativeEvent as unknown as { selection?: Selection }).selection;
       if (next) state = { ...state, selection: { start: next.start, end: next.end } };
-      props.onSelectionChange?.(event);
+      props.onSelectionChange?.(event as TextInputSelectionChangeEvent);
     };
   }
   applyProps(node, host as ViewProps);
@@ -540,7 +559,7 @@ function writeOnUI(
  * before the next frame, so a new line doesn't show at the old height first.
  */
 function changeOnUI(control: TextControl | null, grow: boolean, initial: string) {
-  return (event: TextInputChangeEvent, info: { tag: number }) => {
+  return (event: TextInputChangeEventData, info: { tag: number }) => {
     "worklet";
     const ui = uiText();
     if (grow) ui.relayout(info.tag);

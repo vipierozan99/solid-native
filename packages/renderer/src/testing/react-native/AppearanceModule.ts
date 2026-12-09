@@ -13,6 +13,11 @@ export function setColorScheme(next: Scheme | "auto" | "unspecified"): void {
   for (const listener of listeners) listener({ colorScheme: scheme });
 }
 
+/** Back to light, between tests: a change event if that's a change. */
+export function resetColorScheme(): void {
+  if (scheme !== "light") setColorScheme("light");
+}
+
 export function addChangeListener(listener: (preferences: { colorScheme: Scheme }) => void) {
   listeners.add(listener);
   return { remove: () => listeners.delete(listener) };

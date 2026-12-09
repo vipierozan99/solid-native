@@ -2,7 +2,7 @@ import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { registerEventTypes, render, type HostNode, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
 import { FakeFabric, nextCommit, type FakeNode } from "@vipierozan99/solid-native-renderer/testing";
-import { Text, View } from "@vipierozan99/solid-native-core";
+import { ScrollView, Text, View, type ScrollViewNode } from "@vipierozan99/solid-native-core";
 import { allowDiagnostics } from "@vipierozan99/solid-native-testing";
 
 const ROOT = 11;
@@ -219,6 +219,57 @@ describe("updates", () => {
     setShown(false);
     host.measure((...args) => calls.push(args));
     expect(calls).toHaveLength(1);
+  });
+
+  it("measures in the window and relative to an ancestor, as RN's refs do", async () => {
+    const [shown, setShown] = createSignal(true);
+    let list!: HostNode;
+    let row!: HostNode;
+    let other!: HostNode;
+    await mount(() => (
+      <View>
+        <View testID="list" ref={(node: HostNode) => (list = node)}>
+          <Show when={shown()}>
+            <View testID="row" ref={(node: HostNode) => (row = node)} />
+          </Show>
+        </View>
+        <View testID="other" ref={(node: HostNode) => (other = node)} />
+      </View>
+    ));
+    fabric.setLayout(fabric.findByTestID(ROOT, "list"), { x: 0, y: 100, width: 400, height: 600, pageX: 0, pageY: 100 });
+    fabric.setLayout(fabric.findByTestID(ROOT, "row"), { x: 10, y: 250, width: 380, height: 50, pageX: 10, pageY: 350 });
+    const calls: unknown[][] = [];
+    row.measureInWindow((...args) => calls.push(["window", ...args]));
+    row.measureLayout(list, (...args) => calls.push(["layout", ...args]), () => calls.push(["fail"]));
+    // Not an ancestor: Fabric can't tell.
+    row.measureLayout(other, () => calls.push(["layout?"]), () => calls.push(["fail"]));
+    expect(calls).toEqual([["window", 10, 350, 380, 50], ["layout", 10, 250, 380, 50], ["fail"]]);
+
+    calls.length = 0;
+    setShown(false);
+    row.measureInWindow(() => calls.push(["window"]));
+    row.measureLayout(list, () => calls.push(["layout"]), () => calls.push(["fail"]));
+    expect(calls).toEqual([["fail"]]);
+  });
+
+  it("gives a ScrollView's ref RN's scrollTo, scrollToEnd and flashScrollIndicators", async () => {
+    let scroller!: ScrollViewNode;
+    await mount(() => (
+      <ScrollView testID="scroll" ref={scroller}>
+        <View />
+      </ScrollView>
+    ));
+    scroller.scrollTo({ y: 300 });
+    scroller.scrollTo({ x: 20, animated: false });
+    scroller.scrollToEnd();
+    scroller.flashScrollIndicators();
+    const tag = fabric.findByTestID(ROOT, "scroll").tag;
+    expect(fabric.commands.filter(([t]) => t === tag).map(([, name, args]) => [name, args])).toEqual([
+      ["scrollTo", [0, 300, true]],
+      ["scrollTo", [20, 0, false]],
+      ["scrollToEnd", [true]],
+      ["flashScrollIndicators", []],
+    ]);
   });
 
   it("updates mixed static/dynamic text in place, keeping the static text node", async () => {

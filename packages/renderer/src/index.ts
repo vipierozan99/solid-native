@@ -10,7 +10,7 @@ export * from "./renderer";
 // Built-ins the compiler auto-imports from `moduleName`. TODO: Portal, Dynamic.
 export { For, Show, Switch, Match, Loading, Reveal, Repeat, Errored } from "solid-js";
 
-export { flushSync, registerEventTypes, type GestureResponderEvent, type NativeSyntheticEvent, type PhasedEventType, type TouchEventPayload, type TouchPoint } from "./events";
+export { directHandlerName, flushSync, registerEventTypes, type GestureResponderEvent, type NativeSyntheticEvent, type PhasedEventType, type TouchEventPayload, type TouchPoint } from "./events";
 export {
   afterCommit,
   beforeCommit,
@@ -38,7 +38,7 @@ export {
   type UIThread,
 } from "./host";
 export { flattenStyle, processColor, registerViewProps, type ViewPropsConfig } from "./props";
-export type { MeasureCallback } from "./binding";
+export type { MeasureCallback, MeasureInWindowCallback, MeasureLayoutCallback } from "./binding";
 export type { JSX } from "./jsx-runtime";
 export { setStyleProcessor } from "./style";
 export { cleanupWithOwner, evaluatingModule } from "./module-scope";

@@ -200,6 +200,32 @@ describe("List", () => {
       [tag, "scrollTo", [0, 7, false]],
     ]);
   });
+
+  it("takes RN's object forms, animated by default, with viewPosition and viewOffset", async () => {
+    let handle!: ListHandle;
+    await mount(() => (
+      <List testID="list" each={items(100)} itemHeight={30} ref={(h) => (handle = h)}>
+        {(item) => <Row item={item} />}
+      </List>
+    ));
+    const list = fabric.findByTestID(ROOT, "list");
+    fabric.dispatchEvent(list, "topLayout", { layout: { x: 0, y: 0, width: 300, height: 600 } });
+    await nextCommit();
+    handle.scrollToIndex({ index: 10 });
+    handle.scrollToIndex({ index: 10, viewPosition: 0.5, animated: false }); // centered: 300 - (600 - 30) / 2
+    handle.scrollToIndex({ index: 10, viewOffset: 20 });
+    handle.scrollToIndex({ index: 0, viewPosition: 1 }); // never above the top
+    handle.scrollToOffset({ offset: 7 });
+    handle.scrollToEnd({});
+    expect(fabric.commands).toEqual([
+      [list.tag, "scrollTo", [0, 300, true]],
+      [list.tag, "scrollTo", [0, 15, false]],
+      [list.tag, "scrollTo", [0, 280, true]],
+      [list.tag, "scrollTo", [0, 0, true]],
+      [list.tag, "scrollTo", [0, 7, true]],
+      [list.tag, "scrollToEnd", [true]],
+    ]);
+  });
 });
 
 async function scrollX(x: number) {
@@ -496,3 +522,32 @@ describe("List diagnostics", () => {
   });
 });
 
+
+describe("React Native's prop names", () => {
+  it("warns of a FlatList name, naming List's", async () => {
+    allowDiagnostics("SN_RN_PROP_NAME");
+    resetDevWarnings();
+    const capture = OBSERVE!.diagnostics.capture();
+    const rnProps = { keyExtractor: (item: string) => item, ListEmptyComponent: <Text>none</Text> } as Record<string, unknown>;
+    await mount(() => (
+      <List each={[] as string[]} {...rnProps}>
+        {(item) => <Text>{item()}</Text>}
+      </List>
+    ));
+    const events = capture.stop().filter((e) => (e.code as string) === "SN_RN_PROP_NAME");
+    expect(events.map((e) => e.message)).toEqual([expect.stringContaining("`key={(item, index) => …}`"), expect.stringContaining("`empty`")]);
+  });
+
+  it("warns of a SectionList name", async () => {
+    allowDiagnostics("SN_RN_PROP_NAME");
+    resetDevWarnings();
+    const capture = OBSERVE!.diagnostics.capture();
+    const rnProps = { renderSectionHeader: () => null } as Record<string, unknown>;
+    await mount(() => (
+      <SectionList sections={[{ title: "A", data: ["a"] }]} {...rnProps}>
+        {(item) => <Text>{item()}</Text>}
+      </SectionList>
+    ));
+    expect(capture.stop().filter((e) => (e.code as string) === "SN_RN_PROP_NAME")[0]!.message).toContain("`sectionHeader={(section) => …}`");
+  });
+});

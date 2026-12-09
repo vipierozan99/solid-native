@@ -29,6 +29,10 @@ export interface FabricUIManager {
   registerEventHandler(handler: FabricEventHandler): void;
   /** Synchronous; reads the last committed layout (all zeros if the surface has none). */
   measure(node: ShadowNode, callback: MeasureCallback): void;
+  /** Synchronous: where the node is in its window (the last committed layout), in dp. */
+  measureInWindow(node: ShadowNode, callback: MeasureInWindowCallback): void;
+  /** Synchronous: where the node is relative to `relativeTo`, an ancestor; `onFail` when it can't tell. */
+  measureLayout(node: ShadowNode, relativeTo: ShadowNode, onFail: () => void, onSuccess: MeasureLayoutCallback): void;
   /** A view command (`focus`, `setTextAndSelection`, ...); native runs it at its next mount. */
   dispatchCommand(node: ShadowNode, commandName: string, args: unknown[]): void;
   /** Sends an accessibility event (`focus`, `click`, `viewHoverEnter`, `windowStateChange`) from the node's view. */
@@ -43,6 +47,9 @@ export type MeasureCallback = (
   pageX: number,
   pageY: number,
 ) => void;
+
+export type MeasureInWindowCallback = (x: number, y: number, width: number, height: number) => void;
+export type MeasureLayoutCallback = (left: number, top: number, width: number, height: number) => void;
 
 export type FabricEventHandler = (
   instanceHandle: object | null,
@@ -65,6 +72,8 @@ const METHODS = [
   "completeRoot",
   "registerEventHandler",
   "measure",
+  "measureInWindow",
+  "measureLayout",
   "dispatchCommand",
   "sendAccessibilityEvent",
 ] as const satisfies readonly (keyof FabricUIManager)[];

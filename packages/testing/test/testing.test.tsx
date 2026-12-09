@@ -1,8 +1,8 @@
-import { createSignal, For, Show } from "solid-js";
+import { createContext, createSignal, For, Show, useContext } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
-import { Button, List, Pressable, ScrollView, Switch, Text, TextInput, View } from "@vipierozan99/solid-native-core";
+import { Button, List, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, View } from "@vipierozan99/solid-native-core";
 import { createUIValue, withTiming } from "@vipierozan99/solid-native-animated";
-import { act, fireEvent, getUIThread, render, screen, waitFor } from "@vipierozan99/solid-native-testing";
+import { act, fireEvent, getUIThread, render, renderHook, screen, userEvent, waitFor } from "@vipierozan99/solid-native-testing";
 
 function Counter() {
   const [count, setCount] = createSignal(0);
@@ -86,7 +86,7 @@ describe("role queries", () => {
     ));
     expect(screen.getByRole("button", { name: "Save" }).text).toBe("Save");
     expect(screen.getByRole("button", { name: "Close dialog" }).text).toBe("×");
-    expect(screen.getByRole("button", { name: /send/i }).text).toBe("SEND");
+    expect(screen.getByRole("button", { name: /send/i }).text).toBe("Send");
     expect(screen.getAllByRole("button")).toHaveLength(3);
     expect(screen.getByRole("heading").text).toBe("Settings");
     // A Switch is read without `accessible`; its name is the view it's labelled by.
@@ -281,8 +281,8 @@ describe("fireEvent", () => {
   it("scrolls, sends layouts, and sends any event by name", () => {
     const seen: unknown[] = [];
     render(() => (
-      <ScrollView testID="list" onScroll={(e) => seen.push((e.nativeEvent as { contentOffset: { y: number } }).contentOffset.y)}
-        onLayout={(e) => seen.push((e.nativeEvent as { layout: { width: number } }).layout.width)}>
+      <ScrollView testID="list" onScroll={(e) => seen.push(e.nativeEvent.contentOffset.y)}
+        onLayout={(e) => seen.push(e.nativeEvent.layout.width)}>
         <TextInput testID="input" onFocus={() => seen.push("focus")} />
       </ScrollView>
     ));
@@ -374,5 +374,178 @@ describe("animated", () => {
     fireEvent.press(screen.getByTestId("move"));
     ui.frames();
     expect(translateX()).toBe(100);
+  });
+});
+
+describe("fireEvent's target", () => {
+  it("passes an event its view has no handler for to the nearest view around it with one", () => {
+    const onRefresh = vi.fn();
+    render(() => (
+      <ScrollView testID="feed" refreshControl={<RefreshControl refreshing={false} onRefresh={onRefresh} />}>
+        <Text>Post</Text>
+      </ScrollView>
+    ));
+    fireEvent(screen.getByTestId("feed"), "refresh");
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps it on the view when nothing around it handles it either", () => {
+    render(() => <Text testID="t">x</Text>);
+    expect(() => fireEvent(screen.getByTestId("t"), "refresh")).not.toThrow();
+  });
+});
+
+describe("printing the screen", () => {
+  it("shows a failed query the tree as JSX, with the names apps write", () => {
+    render(() => (
+      <View>
+        <Text>Hello</Text>
+        <Switch value testID="sw" />
+      </View>
+    ));
+    expect(() => screen.getByText("Helo")).toThrow(
+      [
+        'No view found by text "Helo".',
+        "",
+        "<View>",
+        "  <Text>",
+        "    Hello",
+        "  </Text>",
+        '  <Switch accessibilityRole="switch" onChange testID="sw" enabled on />',
+        "</View>",
+      ].join("\n"),
+    );
+  });
+});
+
+describe("render's wrapper", () => {
+  it("puts the app inside it: the providers the app's root has", () => {
+    const Theme = createContext("light");
+    const Label = () => <Text>{`theme: ${useContext(Theme)}`}</Text>;
+    render(() => <Label />, { wrapper: (props) => <Theme value="dark">{props.children}</Theme> });
+    expect(screen.getByText("theme: dark")).toBeOnTheScreen();
+  });
+});
+
+describe("List's FlatList props", () => {
+  it("pulls to refresh with onRefresh and refreshing, and passes the scroll events on", () => {
+    const onRefresh = vi.fn();
+    const ended = vi.fn();
+    const [refreshing, setRefreshing] = createSignal(false);
+    render(() => (
+      <List testID="feed" each={["a", "b"]} onRefresh={onRefresh} refreshing={refreshing()} onMomentumScrollEnd={ended}>
+        {(item) => <Text>{item()}</Text>}
+      </List>
+    ));
+    fireEvent(screen.getByTestId("feed"), "refresh");
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    act(() => setRefreshing(true));
+    let layout = screen.getByTestId("feed").parent;
+    while (layout && layout.type !== "AndroidSwipeRefreshLayout") layout = layout.parent;
+    expect(layout?.props.refreshing).toBe(true);
+    fireEvent(screen.getByTestId("feed"), "momentumScrollEnd", { contentOffset: { x: 0, y: 40 } });
+    expect(ended.mock.calls[0]![0].nativeEvent.contentOffset.y).toBe(40);
+  });
+
+  it("runs onScrollUI on the UI thread", () => {
+    const offsets: number[] = [];
+    render(() => (
+      <List testID="feed" each={["a"]} onScrollUI={(event) => void offsets.push(event.contentOffset.y)}>
+        {(item) => <Text>{item()}</Text>}
+      </List>
+    ));
+    fireEvent.scroll(screen.getByTestId("feed"), 120);
+    expect(offsets).toEqual([120]);
+  });
+});
+
+describe("userEvent", () => {
+  it("runs RN Testing Library's userEvent calls", async () => {
+    const user = userEvent.setup();
+    const pressed: string[] = [];
+    render(() => (
+      <View>
+        <TextInput testID="q" />
+        <Pressable onPress={() => pressed.push("press")} onLongPress={() => pressed.push("long")}>
+          <Text>Go</Text>
+        </Pressable>
+      </View>
+    ));
+    await user.type(screen.getByTestId("q"), "ca");
+    await user.paste(screen.getByTestId("q"), "ts");
+    expect(screen.getByTestId("q")).toHaveDisplayValue("cats");
+    await user.clear(screen.getByTestId("q"));
+    expect(screen.getByTestId("q")).toHaveDisplayValue("");
+    await user.press(screen.getByText("Go"));
+    await user.longPress(screen.getByText("Go"));
+    expect(pressed).toEqual(["press", "long"]);
+  });
+});
+
+describe("renderHook", () => {
+  it("runs a primitive in a rendered tree, with the wrapper's contexts", () => {
+    const Count = createContext(10);
+    function createCounter() {
+      const [count, setCount] = createSignal(useContext(Count));
+      return { count, increment: () => setCount((c) => c + 1) };
+    }
+    const { result } = renderHook(createCounter, { wrapper: (props) => <Count value={5}>{props.children}</Count> });
+    expect(result.current.count()).toBe(5);
+    act(() => result.current.increment());
+    expect(result.current.count()).toBe(6);
+  });
+});
+
+describe("pointerEvents", () => {
+  it("blocks a press as native's hit test does", () => {
+    const pressed: string[] = [];
+    const Button = (props: { name: string }) => (
+      <Pressable onPress={() => pressed.push(props.name)}>
+        <Text>{props.name}</Text>
+      </Pressable>
+    );
+    render(() => (
+      <View>
+        <View pointerEvents="none">
+          <Button name="under none" />
+        </View>
+        <View style={{ pointerEvents: "none" }}>
+          <Button name="under style none" />
+        </View>
+        <View pointerEvents="box-only">
+          <Button name="in box-only" />
+        </View>
+        <View pointerEvents="box-none">
+          <Button name="in box-none" />
+        </View>
+      </View>
+    ));
+    for (const name of ["under none", "under style none", "in box-only", "in box-none"]) fireEvent.press(screen.getByText(name));
+    expect(pressed).toEqual(["in box-none"]);
+  });
+});
+
+describe("fireEvent(element, name) with RN Testing Library's names", () => {
+  it("presses, types, toggles and scrolls as the helpers do", async () => {
+    const log: string[] = [];
+    render(() => (
+      <View>
+        <Pressable onPress={() => log.push("press")} onLongPress={() => log.push("long")}>
+          <Text>Go</Text>
+        </Pressable>
+        <TextInput testID="name" onChangeText={(text) => log.push(`text ${text}`)} />
+        <Switch testID="wifi" value={false} onValueChange={(on) => log.push(`switch ${on}`)} />
+        <ScrollView testID="feed" onScroll={(e) => log.push(`scroll ${e.nativeEvent.contentOffset.y}`)}>
+          <Text>Item</Text>
+        </ScrollView>
+      </View>
+    ));
+    fireEvent(screen.getByText("Go"), "press");
+    await fireEvent(screen.getByText("Go"), "longPress");
+    fireEvent(screen.getByTestId("name"), "changeText", "Ada");
+    fireEvent(screen.getByTestId("wifi"), "valueChange", false); // already off: nothing
+    fireEvent(screen.getByTestId("wifi"), "valueChange", true);
+    fireEvent(screen.getByTestId("feed"), "scroll", { nativeEvent: { contentOffset: { x: 0, y: 50 } } });
+    expect(log).toEqual(["press", "long", "text Ada", "switch true", "scroll 50"]);
   });
 });

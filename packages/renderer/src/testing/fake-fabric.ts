@@ -1,4 +1,4 @@
-import type { FabricEventHandler, FabricUIManager, MeasureCallback, RawProps, ShadowNode, SolidNativeModule } from "../binding";
+import type { FabricEventHandler, FabricUIManager, MeasureCallback, MeasureInWindowCallback, MeasureLayoutCallback, RawProps, ShadowNode, SolidNativeModule } from "../binding";
 
 /**
  * In-memory stand-in for `nativeFabricUIManager` that enforces the semantics the renderer
@@ -58,7 +58,11 @@ export class FakeFabric implements FabricUIManager {
       this.inTask = false;
     }
     for (; this.pendingRenderingUpdates > 0; this.pendingRenderingUpdates--) this.renderingCallback?.();
+    this.onTaskEnd?.();
   }
+
+  /** Called after each task and its commits: what native does once it has mounted them. */
+  onTaskEnd?: () => void;
 
   /** Committed children of a surface, or `undefined` if it never committed: what `render` put there. */
   surface(rootTag: number): FakeNode[] | undefined {
@@ -186,8 +190,33 @@ export class FakeFabric implements FabricUIManager {
     callback(x, y, width, height, pageX, pageY);
   }
 
+  /** From the layout `setLayout` gave: its page position (the window's, on device). */
+  measureInWindow(node: ShadowNode, callback: MeasureInWindowCallback): void {
+    this.measure(node, (_x, _y, width, height, pageX, pageY) => callback(pageX, pageY, width, height));
+  }
+
+  /** Page positions' difference; fails unless both are committed and `relativeTo` is an ancestor, as Fabric's. */
+  measureLayout(node: ShadowNode, relativeTo: ShadowNode, onFail: () => void, onSuccess: MeasureLayoutCallback): void {
+    const tag = unwrap(node).tag;
+    const ancestor = unwrap(relativeTo).tag;
+    const inside = [...this.surfaces.keys()].some((root) => this.findAll(root, (n) => n.tag === ancestor && contains(n, tag)).length > 0);
+    if (!inside) return onFail();
+    const at = this.layouts.get(tag) ?? ZERO_LAYOUT;
+    const base = this.layouts.get(ancestor) ?? ZERO_LAYOUT;
+    onSuccess(at.pageX - base.pageX, at.pageY - base.pageY, at.width, at.height);
+  }
+
   dispatchCommand(node: ShadowNode, commandName: string, args: unknown[]): void {
     this.commands.push([unwrap(node).tag, commandName, args]);
+    this.onCommand?.(unwrap(node), commandName, args);
+  }
+
+  /** Called with each command: what native does about it (a TextInput's `blur` sends `topBlur`). */
+  onCommand?: (node: FakeNode, commandName: string, args: unknown[]) => void;
+
+  /** Whether a task (`runTask`) is running: native's answer to a command comes after it. */
+  get busy(): boolean {
+    return this.inTask;
   }
 
   sendAccessibilityEvent(node: ShadowNode, eventType: string): void {
@@ -246,7 +275,7 @@ function mergeProps(base: Readonly<RawProps>, update: RawProps): RawProps {
 const wrap = (node: FakeNode) => node as unknown as ShadowNode;
 const unwrap = (node: ShadowNode) => node as unknown as FakeNode;
 
-type CallName = Exclude<keyof FabricUIManager, "registerEventHandler" | "measure" | "dispatchCommand" | "sendAccessibilityEvent">;
+type CallName = Exclude<keyof FabricUIManager, "registerEventHandler" | "measure" | "measureInWindow" | "measureLayout" | "dispatchCommand" | "sendAccessibilityEvent">;
 
 function emptyCalls(): Record<CallName, number> {
   return {
@@ -257,4 +286,9 @@ function emptyCalls(): Record<CallName, number> {
     appendChild: 0,
     completeRoot: 0,
   };
+}
+
+/** Whether `tag` is `node` or below it. */
+function contains(node: FakeNode, tag: number): boolean {
+  return node.tag === tag || node.children.some((child) => contains(child, tag));
 }

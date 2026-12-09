@@ -159,6 +159,7 @@ describe("TextInput", () => {
     expect(handle.focused).toBe(false);
     fabric.dispatchEvent(input, "topFocus", {});
     expect(handle.focused).toBe(true);
+    expect(handle.isFocused()).toBe(true);
     fabric.dispatchEvent(input, "topBlur", {});
     expect(handle.focused).toBe(false);
   });

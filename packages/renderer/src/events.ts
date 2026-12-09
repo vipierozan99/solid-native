@@ -111,6 +111,14 @@ export function createEvent<T>(
   return event;
 }
 
+/**
+ * @internal Tests: the handler a direct event calls (`topRefresh` → `onRefresh`), or undefined
+ * for a bubbling one, which reaches its ancestors by itself.
+ */
+export function directHandlerName(type: string): string | undefined {
+  return bubblingEventTypes.has(type) ? undefined : (directEventTypes.get(type) ?? "on" + type.slice(3));
+}
+
 /** Calls `node`'s handler `name` with `event` retargeted to it; returns the handler's result. */
 export function callHandler(node: HostNode, name: string, event: NativeSyntheticEvent<unknown>): unknown {
   const handler = node.handlers[name] as ((event: NativeSyntheticEvent<unknown>) => unknown) | undefined;

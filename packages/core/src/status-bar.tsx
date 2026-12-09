@@ -50,11 +50,23 @@ function merge(): Resolved {
   return merged;
 }
 
+/** @internal Tests: what `setBarStyle` and `setHidden` set goes, as in a fresh app. */
+export function resetStatusBar(): void {
+  Object.assign(defaults, { barStyle: "auto", hidden: false, animated: false, transition: "fade" });
+  current = null;
+  // A send already queued (the last test's StatusBars unmounting) is dropped.
+  scheduled = false;
+  generation++;
+}
+let generation = 0;
+
 /** Sends the merged values to native once, after the current task's changes. */
 function schedule(): void {
   if (scheduled) return;
   scheduled = true;
+  const queued = generation;
   queueMicrotask(() => {
+    if (queued !== generation) return;
     scheduled = false;
     const next = merge();
     const old = current;

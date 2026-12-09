@@ -58,7 +58,7 @@ never been built.
   with the "instance handle" the renderer gave at node creation.
 - **`nativeFabricUIManager`** is React's contact surface, persistent-tree shaped: `createNode`,
   `cloneNodeWithNewProps`, `cloneNodeWithNewChildren`, `completeRoot`, `registerEventHandler`,
-  `measure`, `dispatchCommand`.
+  `measure`, `measureInWindow`, `measureLayout`, `dispatchCommand`.
 - **JS.** `ReactFabric` is a React reconciler host config in persistent mode. Everything in
   `Libraries/` sits on top. Solid Native replaces this layer and keeps everything below it.
 
@@ -213,7 +213,7 @@ Built on Android: docs/textinput.md.
 - **Discrete events** (taps, key presses) run Solid's pending work synchronously
   (`events.ts`), so the next event in a batch sees the previous one's writes. The commit still
   waits for the end of the task (§9.2).
-- **Layout reads** (`measure`) commit pending changes first, like forcing layout in a browser.
+- **Layout reads** (`measure`, `measureInWindow`, `measureLayout`, on a view's `ref`, as RN's) commit pending changes first, like forcing layout in a browser.
   `flushSync()` commits at once, for code that must hand native a committed tree.
 
 ---

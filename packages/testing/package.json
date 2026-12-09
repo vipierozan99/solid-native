@@ -47,6 +47,7 @@
     "@vipierozan99/solid-native-babel-preset": "workspace:*",
     "@vipierozan99/solid-native-core": "workspace:*",
     "@vipierozan99/solid-native-gestures": "workspace:*",
+    "@vipierozan99/solid-native-navigation": "workspace:*",
     "@vipierozan99/solid-native-renderer": "workspace:*",
     "solid-js": "2.0.4"
   },

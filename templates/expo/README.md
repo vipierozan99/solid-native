@@ -9,6 +9,7 @@ pnpm install
 pnpm prebuild     # expo prebuild -p android: makes android/
 pnpm android      # expo run:android: builds, installs and starts Metro
 pnpm test         # unit tests (Vitest)
+pnpm lint         # ESLint, with eslint-plugin-solid's rules for what fails silently in Solid
 ```
 
 Expo's modules with an imperative API work as they are (`expo-constants`, `expo-file-system`);

@@ -25,7 +25,10 @@ export type SolidNativeCode =
   | "SN_PROP_EVERY_FRAME"
   | "SN_LIST_NOT_VIRTUALIZED"
   | "SN_SMALL_TOUCH_TARGET"
-  | "SN_IMAGE_NO_SIZE";
+  | "SN_IMAGE_NO_SIZE"
+  | "SN_TEXT_INPUT_VALUE"
+  | "SN_SCROLL_VIEW_CHILD_LAYOUT"
+  | "SN_RN_PROP_NAME";
 
 export interface DevWarnOptions {
   /**

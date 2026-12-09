@@ -1,4 +1,6 @@
 import { createEffect, createMemo, createSignal, For, getOwner, onCleanup, Show, untrack, type Accessor } from "solid-js";
+import type { NativeScrollEvent, ScrollEvent } from "./events";
+import { RefreshControl } from "./refresh-control";
 import { afterCommit, devWarn, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
 import Dimensions from "react-native/Libraries/Utilities/Dimensions";
 import type { NativeGesture } from "@vipierozan99/solid-native-gestures";
@@ -85,7 +87,20 @@ export interface ListProps<T> {
   onEndReached?: () => void;
   /** Default 400. */
   onEndReachedThreshold?: number;
-  onScroll?: (event: NativeSyntheticEvent) => void;
+  onScroll?: (event: ScrollEvent) => void;
+  onScrollBeginDrag?: (event: ScrollEvent) => void;
+  onScrollEndDrag?: (event: ScrollEvent) => void;
+  onMomentumScrollBegin?: (event: ScrollEvent) => void;
+  onMomentumScrollEnd?: (event: ScrollEvent) => void;
+  /** `onScroll` on the UI thread (a worklet, with @vipierozan99/solid-native-animated): the payload. */
+  onScrollUI?: (event: NativeScrollEvent) => void;
+  /** Pull to refresh: a `<RefreshControl refreshing={…} onRefresh={…} />`. */
+  refreshControl?: JSX.Element;
+  /** FlatList's shorthand for a default `refreshControl`: called on a pull; `refreshing` shows the spinner. */
+  onRefresh?: () => void;
+  refreshing?: boolean;
+  /** `false`: the user can't scroll it (it still scrolls from code). */
+  scrollEnabled?: boolean;
   /** The scroll view's gesture, for your gestures to relate to (`ScrollView`'s `gesture`). */
   gesture?: NativeGesture;
   /** As `ScrollView`'s. */
@@ -99,10 +114,30 @@ export interface ListProps<T> {
   ref?: (handle: ListHandle) => void;
 }
 
+/**
+ * RN's `FlatList.scrollToIndex` argument. `viewPosition` places the row in the viewport: 0 at its
+ * top (the default), 0.5 in the middle, 1 at its bottom; `viewOffset` moves it that many dp
+ * further down (up for a negative one).
+ */
+export interface ScrollToIndexParams {
+  index: number;
+  /** Default true, as RN's. */
+  animated?: boolean;
+  viewOffset?: number;
+  viewPosition?: number;
+}
+
+/**
+ * Each takes its arguments positionally (`scrollToIndex(5, true)`, not animated by default) or
+ * as RN's `FlatList` methods take them (`scrollToIndex({ index: 5 })`, animated by default).
+ */
 export interface ListHandle {
   scrollToIndex(index: number, animated?: boolean): void;
+  scrollToIndex(params: ScrollToIndexParams): void;
   scrollToOffset(offset: number, animated?: boolean): void;
+  scrollToOffset(params: { offset: number; animated?: boolean }): void;
   scrollToEnd(animated?: boolean): void;
+  scrollToEnd(params?: { animated?: boolean }): void;
 }
 
 /** A row's views, reused across rows of its type. `i` and `off` mirror the signals for the bookkeeping, which mustn't track them. */
@@ -127,7 +162,44 @@ interface Layout {
  * order, in the normal layout flow: a wrong size estimate only moves the spacers, it never
  * overlaps rows. With `numColumns`, a row is a line of items.
  */
+/** FlatList's (and FlashList's) names for props List has under another name. */
+const RN_LIST_PROPS: Record<string, string> = {
+  keyExtractor: "key={(item, index) => …}",
+  ListHeaderComponent: "header",
+  ListFooterComponent: "footer",
+  ListEmptyComponent: "empty",
+  ItemSeparatorComponent: "separator={(index) => …}",
+  getItemType: "itemType",
+  getItemLayout: "itemHeight (every row's height)",
+  estimatedItemSize: "estimatedItemHeight",
+};
+
+/**
+ * Warns, in dev, of each prop given under React Native's name (`keyExtractor`) where the
+ * component takes it under another (`key`): it would be ignored.
+ */
+export function checkRNPropNames(component: string, props: Record<string, unknown>, names: Record<string, string>): void {
+  if (!dev) return;
+  for (const name in names) {
+    if (props[name] === undefined) continue;
+    devWarn("SN_RN_PROP_NAME", `${component}: \`${name}\` is React Native's name; here it's \`${names[name]}\`. As \`${name}\` it's ignored.`, { key: `${component}.${name}` });
+  }
+}
+
+/** FlatList's props where List's go: say so, instead of failing on `each.length`. */
+function checkListProps(props: Record<string, unknown>): void {
+  checkRNPropNames("List", props, RN_LIST_PROPS);
+  if (props.each !== undefined && typeof props.children === "function") return;
+  const fixes: string[] = [];
+  if (props.each === undefined) fixes.push(props.data !== undefined ? "`each`, not `data`, takes the items" : "`each` takes the items, and is missing");
+  if (typeof props.children !== "function") {
+    fixes.push(props.renderItem !== undefined ? "the row is the child function, not `renderItem`" : "the row is a child function, and is missing");
+  }
+  throw new Error(`List: ${fixes.join("; ")}. <List each={items()}>{(item, index) => <Row item={item()} />}</List> (docs/list.md).`);
+}
+
 export function List<T>(props: ListProps<T>): JSX.Element {
+  untrack(() => checkListProps(props as unknown as Record<string, unknown>));
   const horizontal = untrack(() => props.horizontal === true);
   const cols = untrack(() => (horizontal ? 1 : Math.max(1, Math.floor(props.numColumns ?? 1))));
   const inverted = untrack(() => props.inverted === true);
@@ -314,7 +386,7 @@ export function List<T>(props: ListProps<T>): JSX.Element {
       t.queued = true;
       queueMicrotask(() => {
         t.queued = false;
-        const offset = base() + (offsets()[t.unit] ?? 0);
+        const offset = t.at();
         if (t !== target || offset === t.offset) return;
         t.offset = offset;
         scrollTo(offset, false);
@@ -382,28 +454,40 @@ export function List<T>(props: ListProps<T>): JSX.Element {
       endReachedAt = n;
       props.onEndReached();
     }
-    props.onScroll?.(event);
+    props.onScroll?.(event as ScrollEvent);
   };
 
   // A row scrolled to without animation, for a second: its offset is estimated until the rows
   // around it are measured, so measure() follows it.
-  let target: { unit: number; offset: number; until: number; queued?: boolean } | undefined;
+  let target: { unit: number; at: () => number; offset: number; until: number; queued?: boolean } | undefined;
+  /** Where to scroll for row `unit` at `viewPosition` of the viewport, moved by `viewOffset`. */
+  const offsetOf = (unit: number, viewOffset: number, viewPosition: number): number => {
+    const o = offsets();
+    const top = base() + (o[unit] ?? 0);
+    if (!viewOffset && !viewPosition) return top;
+    const row = (o[unit + 1] ?? o[unit] ?? 0) - (o[unit] ?? 0);
+    return Math.max(0, top - viewPosition * (viewport() - row) - viewOffset);
+  };
   props.ref?.({
-    scrollToOffset: (offset, animated = false) => {
+    scrollToOffset: (arg: number | { offset: number; animated?: boolean }, positional: boolean = false) => {
+      const { offset, animated = true }: { offset: number; animated?: boolean } = typeof arg === "number" ? { offset: arg, animated: positional } : arg;
       target = undefined;
       scrollTo(offset, animated);
     },
-    scrollToIndex: (index, animated = false) => {
+    scrollToIndex: (arg: number | ScrollToIndexParams, positional: boolean = false) => {
+      const { index, animated = true, viewOffset = 0, viewPosition = 0 }: ScrollToIndexParams = typeof arg === "number" ? { index: arg, animated: positional } : arg;
       const unit = Math.floor(index / cols);
-      const offset = base() + (offsets()[unit] ?? 0);
-      target = animated ? undefined : { unit, offset, until: performance.now() + 1000 };
+      const at = () => offsetOf(unit, viewOffset, viewPosition);
+      const offset = at();
+      target = animated ? undefined : { unit, at, offset, until: performance.now() + 1000 };
       scrollTo(offset, animated);
     },
-    scrollToEnd: (animated = false) => {
+    scrollToEnd: (arg?: boolean | { animated?: boolean }) => {
+      const animated = typeof arg === "object" ? (arg.animated ?? true) : (arg ?? false);
       target = undefined;
       scroller?.dispatchCommand("scrollToEnd", [animated]);
     },
-  });
+  } as ListHandle);
 
   createViewability(props, {
     cols,
@@ -463,6 +547,16 @@ export function List<T>(props: ListProps<T>): JSX.Element {
         if (dev) checkVirtualized(size(event));
       }}
       onScroll={onScroll}
+      onScrollBeginDrag={props.onScrollBeginDrag}
+      onScrollEndDrag={props.onScrollEndDrag}
+      onMomentumScrollBegin={props.onMomentumScrollBegin}
+      onMomentumScrollEnd={props.onMomentumScrollEnd}
+      onScrollUI={props.onScrollUI}
+      scrollEnabled={props.scrollEnabled}
+      refreshControl={
+        props.refreshControl ??
+        (props.onRefresh ? <RefreshControl refreshing={props.refreshing ?? false} onRefresh={props.onRefresh} /> : undefined)
+      }
     >
       <Show when={props.header}>
         {(() => {

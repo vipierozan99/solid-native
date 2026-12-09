@@ -1,9 +1,10 @@
 import { flush, type DiagnosticEvent } from "solid-js";
-import { muteDevWarnings, render as renderRoot, type JSX } from "@vipierozan99/solid-native-renderer";
+import { createComponent, directHandlerName, flattenStyle, muteDevWarnings, processColor, render as renderRoot, type HostNode, type JSX } from "@vipierozan99/solid-native-renderer";
 import { FakeFabric, type FakeNode, type JSONNode, type Layout } from "@vipierozan99/solid-native-renderer/testing";
+import * as stubs from "@vipierozan99/solid-native-renderer/testing";
 import { FakeGestureHandler, State } from "@vipierozan99/solid-native-gestures/testing";
 import type { TestUIThread } from "@vipierozan99/solid-native-animated/testing";
-import { installTestUILayer } from "@vipierozan99/solid-native-core/ui/testing";
+import { installTestUILayer, type TestUILayer } from "@vipierozan99/solid-native-core/ui/testing";
 
 /**
  * A Testing Library for Solid Native (docs/testing.md, "Testing an app"): render a component on
@@ -43,9 +44,14 @@ export class TestElement {
     return this.node.viewName;
   }
 
-  /** The props native has: style flattened into them, colors as numbers, handlers as `true`. */
+  /**
+   * The props native has: style flattened into them, colors as numbers, handlers as `true`;
+   * what the UI thread set (a UI value, an animation's latest frame) over what JS committed.
+   */
   get props(): Readonly<Record<string, unknown>> {
-    return this.node.props;
+    const node = this.node;
+    const ui = uiPropsOf(node.tag);
+    return ui ? { ...node.props, ...ui } : node.props;
   }
 
   get children(): TestElement[] {
@@ -71,13 +77,67 @@ export class TestElement {
 function textOf(node: FakeNode): string {
   if (node.viewName === "RCTRawText") return String(node.props.text ?? "");
   // A text input's text is its value, not its children.
-  if (node.viewName === "AndroidTextInput") return String(node.props.text ?? node.props.value ?? "");
+  if (node.viewName === "AndroidTextInput") return inputText(node);
   return node.children.map(textOf).join("");
+}
+
+/** The names apps write for RN's host views; others print as native names them. */
+const COMPONENT_NAMES: Record<string, string> = {
+  RCTView: "View",
+  RCTText: "Text",
+  RCTScrollView: "ScrollView",
+  AndroidHorizontalScrollView: "ScrollView",
+  RCTScrollContentView: "ScrollContentView",
+  AndroidHorizontalScrollContentView: "ScrollContentView",
+  AndroidTextInput: "TextInput",
+  RCTImageView: "Image",
+  AndroidSwitch: "Switch",
+  RCTModalHostView: "Modal",
+  AndroidSwipeRefreshLayout: "RefreshControl",
+  AndroidProgressBar: "ActivityIndicator",
+};
+
+const componentName = (viewName: string): string => COMPONENT_NAMES[viewName] ?? viewName;
+
+/**
+ * The tree as JSX-like text, as RN Testing Library prints it: what `debug()` and a failed query
+ * show. A view's props on its tag, its children inside, and native's own names
+ * (`RCTView`) as the components apps write (`View`). Gesture detectors are left out (their
+ * children print in their place).
+ */
+export function formatTree(nodes: JSONNode[], indent = ""): string {
+  return nodes
+    .map((node) => {
+      if (typeof node === "string") return `${indent}${node}`;
+      // A gesture's detector: a view the app didn't write, that lays out nothing.
+      if (node.type === "RNGestureHandlerDetector") return formatTree(node.children, indent);
+      const name = componentName(node.type);
+      const props = Object.entries(node.props)
+        .filter(([key, value]) => value !== undefined && key !== "collapsable")
+        .map(([key, value]) => (value === true ? key : typeof value === "string" ? `${key}="${value}"` : `${key}={${JSON.stringify(value)}}`));
+      const open = props.length ? `${name} ${props.join(" ")}` : name;
+      if (node.children.length === 0) return `${indent}<${open} />`;
+      return `${indent}<${open}>\n${formatTree(node.children, indent + "  ")}\n${indent}</${name}>`;
+    })
+    .join("\n");
+}
+
+/** The whole rendered tree, as `toJSON` gives each view. */
+function rootJSON(): JSONNode[] {
+  return (current().fabric.root(ROOT) ?? []).map(toJSON);
 }
 
 function toJSON(node: FakeNode): JSONNode {
   if (node.viewName === "RCTRawText") return String(node.props.text);
-  return { type: node.viewName, props: { ...node.props }, children: node.children.map(toJSON) };
+  const props = { ...node.props };
+  if (node.viewName === "AndroidTextInput") {
+    // What's in the field, as RN's tree shows it: not the bridge's text and event count.
+    delete props.text;
+    delete props.mostRecentEventCount;
+    const value = inputText(node);
+    if (value !== "") props.value = value;
+  }
+  return { type: node.viewName, props, children: node.children.map(toJSON) };
 }
 
 // --- The rendered app -------------------------------------------------------------------------
@@ -114,6 +174,11 @@ export interface RenderOptions {
    * (`SN_SMALL_TOUCH_TARGET`) is off until then.
    */
   layout?: { width: number; height: number };
+  /**
+   * A component around the app, as RN Testing Library's: the providers the app's root has
+   * (`SafeAreaProvider`, a store's context), for a test that renders one screen.
+   */
+  wrapper?: (props: { children: JSX.Element }) => JSX.Element;
 }
 
 export interface RenderResult extends Queries {
@@ -127,7 +192,56 @@ export interface RenderResult extends Queries {
 
 let uiThread: TestUIThread | null = null;
 // The UI runtime as this render's test has it: core's layer (TextInput's controller, `on<Event>UI`), with animated's graph when the app has it.
-let uiLayer: { emit(tag: number, type: string, payload: Record<string, unknown>): void } | null = null;
+let uiLayer: Pick<TestUILayer, "emit" | "texts" | "applied" | "collected" | "listening"> | null = null;
+
+/**
+ * What the UI thread set on each view, by tag (UI values, animations, transitions): on device
+ * it's on the screen over what JS committed, so `TestElement.props` shows it too.
+ */
+const uiProps = new Map<number, Record<string, unknown>>();
+let appliedSeen = 0;
+let collectedSeen = 0;
+
+function uiPropsOf(tag: number): Record<string, unknown> | undefined {
+  if (uiLayer) {
+    const take = (updates: { tag: number; props: Record<string, unknown> }[]) => {
+      for (const update of updates) uiProps.set(update.tag, { ...uiProps.get(update.tag), ...update.props });
+    };
+    for (; collectedSeen < uiLayer.collected.length; collectedSeen++) take(uiLayer.collected[collectedSeen]!.updates);
+    for (; appliedSeen < uiLayer.applied.length; appliedSeen++) take(uiLayer.applied[appliedSeen]!.updates);
+  }
+  return uiProps.get(tag);
+}
+
+/**
+ * Each text input's text as native has it, by tag: what was typed (`changeText`), then what JS
+ * wrote over it (a controller's rewrite, `setText`), in order. Native owns the text, so it isn't
+ * a prop (docs/textinput.md).
+ */
+const inputTexts = new Map<number, string>();
+let textsSeen = 0;
+let commandsSeen = 0;
+
+function syncInputTexts(): void {
+  if (!rendered) return;
+  // Writes before the input reached the UI thread: a command to native.
+  const commands = rendered.fabric.commands;
+  for (; commandsSeen < commands.length; commandsSeen++) {
+    const [tag, name, args] = commands[commandsSeen]!;
+    if (name === "setTextAndSelection" && typeof args[1] === "string") inputTexts.set(tag, args[1]);
+  }
+  // Writes from the UI thread (null: the text kept, only the selection moved).
+  const texts = uiLayer?.texts ?? [];
+  for (; textsSeen < texts.length; textsSeen++) {
+    const [tag, , text] = texts[textsSeen]!;
+    if (text !== null) inputTexts.set(tag, text);
+  }
+}
+
+function inputText(node: FakeNode): string {
+  syncInputTexts();
+  return inputTexts.get(node.tag) ?? String(node.props.text ?? "");
+}
 let animated: { installTestUIThread(): TestUIThread } | null | undefined;
 
 /**
@@ -167,8 +281,55 @@ export function render(app: () => JSX.Element, options: RenderOptions = {}): Ren
     },
   };
   rendered = state;
+  // A TextInput's focus and blur commands, answered as native does, after the task that sent them.
+  const answers: (() => void)[] = [];
+  fabric.onCommand = (node, name) => {
+    if (node.viewName !== "AndroidTextInput" || (name !== "focus" && name !== "blur")) return;
+    answers.push(() => {
+      if (current().find(node.tag) !== node) return;
+      const text = inputText(node);
+      if (name === "focus" && focusedInput !== node.tag) {
+        focusedInput = node.tag;
+        fabric.dispatchEvent(node, "topFocus", { text });
+      } else if (name === "blur" && focusedInput === node.tag) {
+        focusedInput = null;
+        fabric.dispatchEvent(node, "topEndEditing", { text });
+        fabric.dispatchEvent(node, "topBlur", { text });
+        if (keyboardShown) moveKeyboard(0);
+      }
+    });
+    if (!fabric.busy) fabric.runTask(() => {});
+  };
+  // Native shows a mounted modal's window, then sends `topShow` (`onShow`); a safe-area
+  // provider reports the window's insets once mounted, when they aren't zero.
+  const shownModals = new Set<number>();
+  const insetProviders = new Set<number>();
+  fabric.onTaskEnd = () => {
+    if (rendered !== state) return;
+    const nodes = state.all();
+    const newly = (set: Set<number>, viewName: string) => {
+      const found = nodes.filter((n) => n.viewName === viewName);
+      for (const tag of set) if (!found.some((n) => n.tag === tag)) set.delete(tag);
+      return found.filter((n) => !set.has(n.tag) && set.add(n.tag));
+    };
+    for (const modal of newly(shownModals, "RCTModalHostView")) fabric.dispatchEvent(modal, "topShow", {});
+    for (const answer of answers.splice(0)) answer();
+    const mounted = newly(insetProviders, "RNCSafeAreaProvider");
+    if (safeArea.changed) for (const provider of mounted) fabric.dispatchEvent(provider, "topInsetsChange", safeAreaMetrics());
+  };
   fabric.runTask(() => {
-    dispose = renderRoot(app, ROOT);
+    const wrapper = options.wrapper;
+    dispose = renderRoot(
+      wrapper
+        ? () =>
+            createComponent(wrapper as unknown as (props: { children: JSX.Element }) => HostNode, {
+              get children() {
+                return app();
+              },
+            })
+        : app,
+      ROOT,
+    );
   });
   settle();
   for (const node of state.all()) {
@@ -177,8 +338,8 @@ export function render(app: () => JSX.Element, options: RenderOptions = {}): Ren
   return {
     ...bind(() => state.all()),
     unmount: cleanup,
-    toJSON: () => fabric.toJSON(ROOT),
-    debug: () => console.log(JSON.stringify(fabric.toJSON(ROOT), null, 2)),
+    toJSON: () => rootJSON(),
+    debug: () => console.log(formatTree(rootJSON())),
   };
 }
 
@@ -218,6 +379,20 @@ export function _unexpectedDiagnostics(events: readonly DiagnosticEvent[]): Diag
 /** Unmounts what `render` rendered. The setup file calls it after each test. */
 export function cleanup(): void {
   muteDevWarnings([]);
+  safeArea.insets = { top: 0, right: 0, bottom: 0, left: 0 };
+  safeArea.changed = false;
+  focusedInput = null;
+  tabHosts.clear();
+  inputTexts.clear();
+  uiProps.clear();
+  appliedSeen = 0;
+  collectedSeen = 0;
+  if (keyboardShown) {
+    keyboardShown = false;
+    stubs.DeviceEventEmitter.emit("keyboardDidHide", null);
+  }
+  textsSeen = 0;
+  commandsSeen = 0;
   if (!rendered) return;
   const state = rendered;
   rendered = null;
@@ -226,7 +401,8 @@ export function cleanup(): void {
 
 /** Runs pending Solid updates and the commit they schedule. */
 function settle(): void {
-  current().fabric.runTask(() => flush());
+  if (rendered) rendered.fabric.runTask(() => flush());
+  else flush();
 }
 
 /**
@@ -235,7 +411,13 @@ function settle(): void {
  */
 export function act<T>(work: () => T): T {
   let result!: T;
-  current().fabric.runTask(() => {
+  // Logic tested without a screen (a store) has nothing to commit: run and flush.
+  if (!rendered) {
+    result = work();
+    flush();
+    return result;
+  }
+  rendered.fabric.runTask(() => {
     result = work();
     flush();
   });
@@ -256,6 +438,8 @@ type Finder = (nodes: FakeNode[]) => FakeNode[];
 const byTestId = (id: TextMatch): Finder => (nodes) => nodes.filter((n) => matches(n.props.testID, id));
 const byPlaceholder = (text: TextMatch): Finder => (nodes) => nodes.filter((n) => matches(n.props.placeholder, text));
 const byLabel = (text: TextMatch): Finder => (nodes) => nodes.filter((n) => matches(n.props.accessibilityLabel ?? n.props["aria-label"], text));
+const byHint = (text: TextMatch): Finder => (nodes) => nodes.filter((n) => matches(n.props.accessibilityHint, text));
+const byDisplayValue = (value: TextMatch): Finder => (nodes) => nodes.filter((n) => n.viewName === "AndroidTextInput" && matches(inputText(n), value));
 /** Text views whose whole text matches, outermost only (a nested Text is part of its parent's). */
 const byText = (text: TextMatch): Finder => (nodes) => {
   const found = nodes.filter((n) => (n.viewName === "RCTText" || n.viewName === "RCTVirtualText" || n.viewName === "AndroidTextInput") && matches(textOf(n), text));
@@ -304,6 +488,7 @@ function hiddenTags(): Set<number> {
     const p = node.props;
     if (
       (parent && hidden.has(parent.tag)) ||
+      offScreen(node, parent) ||
       p.display === "none" ||
       p.importantForAccessibility === "no-hide-descendants" ||
       p.accessibilityElementsHidden === true
@@ -313,6 +498,42 @@ function hiddenTags(): Set<number> {
   });
   return hidden;
 }
+
+/** Screens see-through modals leave visible under them. */
+const SEE_THROUGH = new Set(["transparentModal", "containedTransparentModal"]);
+
+/**
+ * A navigator's screen the user can't see: in a native stack, one covered by a later screen
+ * (react-native-screens detaches it from the window, so TalkBack doesn't read it either); in
+ * native tabs, one not selected.
+ */
+function offScreen(node: FakeNode, parent: FakeNode | undefined): boolean {
+  if (!parent) return false;
+  if (parent.viewName === "RNSScreenStack" && node.viewName === "RNSScreen") {
+    const above = parent.children.slice(parent.children.indexOf(node) + 1);
+    return above.some((screen) => !SEE_THROUGH.has(screen.props.stackPresentation as string));
+  }
+  if (parent.viewName === "RNSTabsHostAndroid" && node.viewName === "RNSTabsScreenAndroid") {
+    const selected = selectedTab(parent);
+    return selected !== undefined && node.props.screenKey !== selected;
+  }
+  return false;
+}
+
+/** What each native tabs host shows, by tag: the tab JS last asked for, or the one a test tapped since. */
+const tabHosts = new Map<number, { request: unknown; selected: string | undefined; provenance: number }>();
+
+function tabHost(host: FakeNode) {
+  const request = host.props.navStateRequest as { selectedScreenKey?: string } | undefined;
+  let state = tabHosts.get(host.tag);
+  if (!state || state.request !== request) {
+    state = { request, selected: request?.selectedScreenKey, provenance: state?.provenance ?? 0 };
+    tabHosts.set(host.tag, state);
+  }
+  return state;
+}
+
+const selectedTab = (host: FakeNode): string | undefined => tabHost(host).selected;
 
 /** The accessible name: the label, else the views it's labelled by, else its text. */
 function nameOf(node: FakeNode): string {
@@ -366,32 +587,61 @@ function describeQuery(kind: string, match: TextMatch, options?: RoleOptions): s
 /**
  * Queries leave out hidden views (`display: "none"` and the like, `QueryOptions`) unless asked:
  * a `List` keeps recycled rows mounted and hidden, still bound to items, with their testIDs.
+ * Each kind has RN Testing Library's six: `getBy` (throws on none or several), `getAllBy` (on
+ * none), `queryBy` (null on none), `queryAllBy`, `findBy` and `findAllBy` (wait for them).
  */
 export interface Queries {
+  /** By `testID`. */
   getByTestId(id: TextMatch, options?: QueryOptions): TestElement;
   getAllByTestId(id: TextMatch, options?: QueryOptions): TestElement[];
   queryByTestId(id: TextMatch, options?: QueryOptions): TestElement | null;
   queryAllByTestId(id: TextMatch, options?: QueryOptions): TestElement[];
   findByTestId(id: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
+  findAllByTestId(id: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  /** Texts (and inputs) whose whole text matches, nested texts included. */
   getByText(text: TextMatch, options?: QueryOptions): TestElement;
   getAllByText(text: TextMatch, options?: QueryOptions): TestElement[];
   queryByText(text: TextMatch, options?: QueryOptions): TestElement | null;
   queryAllByText(text: TextMatch, options?: QueryOptions): TestElement[];
   findByText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
+  findAllByText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  /** Inputs by `placeholder`. */
   getByPlaceholderText(text: TextMatch, options?: QueryOptions): TestElement;
+  getAllByPlaceholderText(text: TextMatch, options?: QueryOptions): TestElement[];
   queryByPlaceholderText(text: TextMatch, options?: QueryOptions): TestElement | null;
+  queryAllByPlaceholderText(text: TextMatch, options?: QueryOptions): TestElement[];
+  findByPlaceholderText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
+  findAllByPlaceholderText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  /** Inputs by the text in them (typed, or written by the app). */
+  getByDisplayValue(value: TextMatch, options?: QueryOptions): TestElement;
+  getAllByDisplayValue(value: TextMatch, options?: QueryOptions): TestElement[];
+  queryByDisplayValue(value: TextMatch, options?: QueryOptions): TestElement | null;
+  queryAllByDisplayValue(value: TextMatch, options?: QueryOptions): TestElement[];
+  findByDisplayValue(value: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
+  findAllByDisplayValue(value: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  /** By `accessibilityLabel` (or `aria-label`). */
   getByLabelText(text: TextMatch, options?: QueryOptions): TestElement;
+  getAllByLabelText(text: TextMatch, options?: QueryOptions): TestElement[];
   queryByLabelText(text: TextMatch, options?: QueryOptions): TestElement | null;
-  /**
-   * By role (`role` or `accessibilityRole`), among the views a screen reader reads: `accessible`
+  queryAllByLabelText(text: TextMatch, options?: QueryOptions): TestElement[];
+  findByLabelText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
+  findAllByLabelText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  /** By `accessibilityHint`. */
+  getByHintText(text: TextMatch, options?: QueryOptions): TestElement;
+  getAllByHintText(text: TextMatch, options?: QueryOptions): TestElement[];
+  queryByHintText(text: TextMatch, options?: QueryOptions): TestElement | null;
+  queryAllByHintText(text: TextMatch, options?: QueryOptions): TestElement[];
+  findByHintText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement>;
+  findAllByHintText(text: TextMatch, options?: QueryOptions & WaitForOptions): Promise<TestElement[]>;
+  /** By role (`role` or `accessibilityRole`), among the views a screen reader reads: `accessible`
    * ones (a Pressable, a Button), texts, inputs and switches. `name` matches the label, else the
-   * text inside: `getByRole("button", { name: "Save" })`. Hidden ones are left out.
-   */
+   * text inside: `getByRole("button", { name: "Save" })`. */
   getByRole(role: TextMatch, options?: RoleOptions): TestElement;
   getAllByRole(role: TextMatch, options?: RoleOptions): TestElement[];
   queryByRole(role: TextMatch, options?: RoleOptions): TestElement | null;
   queryAllByRole(role: TextMatch, options?: RoleOptions): TestElement[];
   findByRole(role: TextMatch, options?: RoleOptions & WaitForOptions): Promise<TestElement>;
+  findAllByRole(role: TextMatch, options?: RoleOptions & WaitForOptions): Promise<TestElement[]>;
 }
 
 function bind(nodes: () => FakeNode[]): Queries {
@@ -410,7 +660,7 @@ function bind(nodes: () => FakeNode[]): Queries {
   };
   const get = (kind: string, find: Finder, match: TextMatch, options?: RoleOptions) => {
     const found = query(kind, find, match, options);
-    if (!found) throw new Error(`No view found by ${describeQuery(kind, match, options)}.${hiddenNote(find, options)}\n\n${JSON.stringify(current().fabric.toJSON(ROOT), null, 2)}`);
+    if (!found) throw new Error(`No view found by ${describeQuery(kind, match, options)}.${hiddenNote(find, options)}\n\n${formatTree(rootJSON())}`);
     return found;
   };
   const getAll = (kind: string, find: Finder, match: TextMatch, options?: RoleOptions) => {
@@ -424,34 +674,49 @@ function bind(nodes: () => FakeNode[]): Queries {
     const hidden = all(find, { includeHiddenElements: true }).length;
     return hidden ? ` ${hidden} hidden view${hidden > 1 ? "s" : ""} match (display: "none" or the like); pass { includeHiddenElements: true } to include them.` : "";
   };
-  return {
-    getByTestId: (id, options) => get("testID", byTestId(id), id, options),
-    getAllByTestId: (id, options) => getAll("testID", byTestId(id), id, options),
-    queryByTestId: (id, options) => query("testID", byTestId(id), id, options),
-    queryAllByTestId: (id, options) => all(byTestId(id), options),
-    findByTestId: (id, { timeout, interval, ...options } = {}) => waitFor(() => get("testID", byTestId(id), id, options), { timeout, interval }),
-    getByText: (text, options) => get("text", byText(text), text, options),
-    getAllByText: (text, options) => getAll("text", byText(text), text, options),
-    queryByText: (text, options) => query("text", byText(text), text, options),
-    queryAllByText: (text, options) => all(byText(text), options),
-    findByText: (text, { timeout, interval, ...options } = {}) => waitFor(() => get("text", byText(text), text, options), { timeout, interval }),
-    getByPlaceholderText: (text, options) => get("placeholder", byPlaceholder(text), text, options),
-    queryByPlaceholderText: (text, options) => query("placeholder", byPlaceholder(text), text, options),
-    getByLabelText: (text, options) => get("label", byLabel(text), text, options),
-    queryByLabelText: (text, options) => query("label", byLabel(text), text, options),
-    getByRole: (role, options) => get("role", byRole(role, options), role, options),
-    getAllByRole: (role, options) => getAll("role", byRole(role, options), role, options),
-    queryByRole: (role, options) => query("role", byRole(role, options), role, options),
-    queryAllByRole: (role, options) => all(byRole(role, options), options),
-    findByRole: (role, { timeout, interval, ...options } = {}) => waitFor(() => get("role", byRole(role, options), role, options), { timeout, interval }),
-  };
+  const kinds = {
+    TestId: ["testID", (m) => byTestId(m)],
+    Text: ["text", (m) => byText(m)],
+    PlaceholderText: ["placeholder", (m) => byPlaceholder(m)],
+    DisplayValue: ["display value", (m) => byDisplayValue(m)],
+    LabelText: ["label", (m) => byLabel(m)],
+    HintText: ["hint", (m) => byHint(m)],
+    Role: ["role", (m, options) => byRole(m, options)],
+  } satisfies Record<string, [string, (match: TextMatch, options?: RoleOptions) => Finder]>;
+  const queries: Record<string, unknown> = {};
+  for (const [name, [label, finder]] of Object.entries(kinds)) {
+    queries[`getBy${name}`] = (m: TextMatch, options?: RoleOptions) => get(label, finder(m, options), m, options);
+    queries[`getAllBy${name}`] = (m: TextMatch, options?: RoleOptions) => getAll(label, finder(m, options), m, options);
+    queries[`queryBy${name}`] = (m: TextMatch, options?: RoleOptions) => query(label, finder(m, options), m, options);
+    queries[`queryAllBy${name}`] = (m: TextMatch, options?: RoleOptions) => all(finder(m, options), options);
+    queries[`findBy${name}`] = (m: TextMatch, { timeout, interval, ...options }: RoleOptions & WaitForOptions = {}) =>
+      waitFor(() => get(label, finder(m, options), m, options), { timeout, interval });
+    queries[`findAllBy${name}`] = (m: TextMatch, { timeout, interval, ...options }: RoleOptions & WaitForOptions = {}) =>
+      waitFor(() => getAll(label, finder(m, options), m, options), { timeout, interval });
+  }
+  return queries as unknown as Queries;
+}
+
+
+/**
+ * The queries, over `element` and the views inside it, as RN Testing Library's: a row of a list,
+ * a dialog. `within(screen.getByTestId("row-2")).getByRole("button", { name: "Delete" })`.
+ */
+export function within(element: TestElement): Queries {
+  return bind(() => {
+    const node = current().find(element.tag);
+    if (!node) throw new Error(`within: the view (tag ${element.tag}) is no longer on the screen.`);
+    const out: FakeNode[] = [node];
+    walk(node.children, (child) => void out.push(child));
+    return out;
+  });
 }
 
 /** The queries, over what the last `render` rendered. */
 export const screen: Queries & { toJSON(): JSONNode[]; debug(): void } = {
   ...bind(() => current().all()),
-  toJSON: () => current().fabric.toJSON(ROOT),
-  debug: () => console.log(JSON.stringify(current().fabric.toJSON(ROOT), null, 2)),
+  toJSON: () => rootJSON(),
+  debug: () => console.log(formatTree(rootJSON())),
 };
 
 // --- Waiting ----------------------------------------------------------------------------------
@@ -490,11 +755,28 @@ export async function waitFor<T>(check: () => T, { timeout = 1000, interval = 50
     const clock = fakeClock();
     if (clock) await clock.advanceTimersByTimeAsync(interval);
     else await new Promise((resolve) => setTimeout(resolve, interval));
+    // The UI thread's time passes too: animations and exits run their frames, as on device.
+    if (rendered) uiThread?.advance(interval);
     waited += interval;
   }
 }
 
 // --- Events -----------------------------------------------------------------------------------
+
+/** A one-finger touch event's payload on the view `tag`, down (`touches` has it) or lifted. */
+function touchPayload(tag: number, down: boolean): Record<string, unknown> {
+  const touch = { identifier: 0, target: tag, pageX: 0, pageY: 0, locationX: 0, locationY: 0, timestamp: Date.now() };
+  return { ...touch, touches: down ? [touch] : [], changedTouches: [touch] };
+}
+
+/** Whether a touch can reach the view `tag`: no `pointerEvents: "none"` on it or around it, no `"box-only"` around it. */
+function touchable(tag: number): boolean {
+  for (let node = current().find(tag), self = true; node; node = current().parentOf(node.tag), self = false) {
+    const mode = node.props.pointerEvents; // the prop and `style.pointerEvents` both arrive as this
+    if (mode === "none" || (!self && mode === "box-only")) return false;
+  }
+  return true;
+}
 
 /** The element, or the nearest one around it, that a gesture is attached to (a Pressable's view). */
 function pressable(element: TestElement): number[] {
@@ -506,27 +788,74 @@ function pressable(element: TestElement): number[] {
       // No gesture on this one: try its parent.
     }
   }
-  throw new Error(`fireEvent.press: nothing pressable at or around the ${element.type} (tag ${element.tag}).`);
+  throw new Error(`fireEvent.press: nothing pressable at or around this ${componentName(element.type)} (tag ${element.tag}): no Pressable, Button or Text with onPress.\n\n${formatTree([element.toJSON()])}`);
 }
 
 const INSIDE = { x: 1, y: 1, absoluteX: 1, absoluteY: 1 };
 
+/** Whether the UI thread listens for `type` on `tag` (a TextInput's controller, `on<Event>UI`). */
+function listensOnUI(tag: number, type: string): boolean {
+  const log = uiLayer?.listening ?? [];
+  for (let i = log.length - 1; i >= 0; i--) {
+    const [op, at, what] = log[i]!;
+    if (at === tag && what === type) return op === "listen";
+  }
+  return false;
+}
+
+/**
+ * As RN Testing Library: a direct event on a view without its handler goes to the nearest view
+ * around it with one (`fireEvent(scrollView, "refresh")` reaches the RefreshControl around it;
+ * `fireEvent(text, "layout")` stays on the text, which has no one to pass it to).
+ */
+function handlerTarget(element: TestElement, type: string): TestElement {
+  const name = directHandlerName(type);
+  if (!name) return element;
+  const handles = (at: TestElement) => {
+    const node = current().find(at.tag);
+    return !!node && (name in (node.instanceHandle as HostNode).handlers || listensOnUI(at.tag, type));
+  };
+  if (handles(element)) return element;
+  for (let at = element.parent; at; at = at.parent) if (handles(at)) return at;
+  return element;
+}
+
 function dispatch(element: TestElement, type: string, payload: Record<string, unknown>): void {
   const { fabric } = current();
+  element = handlerTarget(element, type);
   const node = current().find(element.tag);
   if (!node) throw new Error(`fireEvent: the view (tag ${element.tag}) is no longer on the screen.`);
   fabric.runTask(() => {
     // As native does: the UI thread's handlers (a TextInput's controller, `on<Event>UI`) first.
     uiLayer?.emit(node.tag, type, payload);
+    flushUI();
     fabric.dispatchEvent(node, type, payload);
     flush();
   });
+  if (node.viewName === "AndroidTextInput" && type === "topFocus") focusedInput = node.tag;
+  if (node.viewName === "AndroidTextInput" && type === "topBlur" && focusedInput === node.tag) focusedInput = null;
 }
 
 /**
  * Moves a press's handler on, as native would: a handler whose view went (an `onPress` that
  * unmounted its own Pressable: Dismiss, Clear, Close) gets nothing more.
  */
+/** The handler of this kind (`PanGestureHandler`) on the element or the nearest view around it. */
+function gestureAround(element: TestElement, name: string, what: string): number {
+  const { gestures } = current();
+  for (let at: TestElement | null = element; at; at = at.parent) {
+    let tags: number[] = [];
+    try {
+      tags = gestures.tagsOn(current().find(at.tag)!);
+    } catch {
+      // No gesture on this one: try its parent.
+    }
+    const found = tags.find((tag) => gestures.isLive(tag) && gestures.handler(tag).name === name);
+    if (found !== undefined) return found;
+  }
+  throw new Error(`fireEvent.${what}: no ${name} at or around this ${componentName(element.type)} (tag ${element.tag}).`);
+}
+
 function step(handler: number, state: State): void {
   const { gestures } = current();
   if (gestures.isLive(handler)) gestures.setState(handler, state, INSIDE);
@@ -539,9 +868,21 @@ let eventCount = 0;
  * `topSubmitEditing`, which reaches `onSubmitEditing`. The helpers below cover the usual ones.
  */
 export const fireEvent = Object.assign(
-  (element: TestElement, event: string, payload: Record<string, unknown> = {}): void => {
-    const name = event.replace(/^on/, "").replace(/^top/, "");
-    dispatch(element, `top${name[0]!.toUpperCase()}${name.slice(1)}`, payload);
+  (element: TestElement, event: string, payload: unknown = {}): void | Promise<void> => {
+    const raw = event.replace(/^on/, "").replace(/^top/, "");
+    const name = raw[0]!.toLowerCase() + raw.slice(1);
+    // RN Testing Library's names, for what goes through native here (a gesture, the input's
+    // text): the helper does it as the device would, where a bare event would do nothing.
+    if (name === "press") return fireEvent.press(element);
+    if (name === "longPress") return fireEvent.longPress(element);
+    if (name === "changeText" && typeof payload === "string") return fireEvent.changeText(element, payload);
+    if (name === "valueChange" && element.type === "AndroidSwitch") {
+      if (payload !== (element.props.on === true)) fireEvent.press(element);
+      return;
+    }
+    // RN Testing Library's handler argument, `{ nativeEvent: … }`: native sends what's inside.
+    const body = payload !== null && typeof payload === "object" && "nativeEvent" in payload ? (payload as { nativeEvent: unknown }).nativeEvent : payload;
+    dispatch(element, `top${raw[0]!.toUpperCase()}${raw.slice(1)}`, body as Record<string, unknown>);
   },
   {
     /**
@@ -550,13 +891,63 @@ export const fireEvent = Object.assign(
      * duration has passed.
      */
     press(element: TestElement): void {
+      // A Switch toggles itself on device (Android's SwitchCompat): it sends its new value.
+      if (element.type === "AndroidSwitch") {
+        if (element.props.enabled !== false) dispatch(element, "topChange", { value: element.props.on !== true });
+        return;
+      }
+      // A text input takes the tap itself: it gets focus (an editable one), as on device.
+      if (element.type === "AndroidTextInput") {
+        if (element.props.editable !== false && focusedInput !== element.tag && touchable(element.tag)) {
+          dispatch(element, "topFocus", { text: element.text });
+        }
+        return;
+      }
       const { fabric } = current();
-      const [, handler] = pressable(element);
+      const [viewTag, handler] = pressable(element);
+      // As native's hit test (and RN Testing Library): a touch doesn't reach a view under
+      // `pointerEvents: "none"`, or inside a `"box-only"` one.
+      if (!touchable(viewTag!)) return;
+      // The finger's touch events too, around the gesture's, as a view's touches bubble on
+      // device: a scroll view hears its taps by them (keyboardShouldPersistTaps).
+      const target = new TestElement(viewTag!);
+      dispatch(target, "topTouchStart", touchPayload(viewTag!, true));
       fabric.runTask(() => {
         try {
           step(handler!, State.BEGAN);
           step(handler!, State.ACTIVE);
           step(handler!, State.END);
+        } finally {
+          flush();
+        }
+      });
+      if (current().find(viewTag!)) dispatch(target, "topTouchEnd", touchPayload(viewTag!, false));
+    },
+    /**
+     * A drag by `{ x, y }` dp on the element's pan gesture (or the nearest one around it): down,
+     * active, `steps` moves, then up with `velocity` (dp/s; default: the distance over 100 ms,
+     * a quick swipe). `onBegin`, `onActivate`, `onUpdate`, then `onDeactivate` and `onFinalize`,
+     * through the gesture handler as on device.
+     */
+    pan(element: TestElement, by: { x?: number; y?: number }, { steps = 5, velocity }: { steps?: number; velocity?: { x?: number; y?: number } } = {}): void {
+      const { fabric, gestures } = current();
+      const tag = gestureAround(element, "PanGestureHandler", "pan");
+      const dx = by.x ?? 0;
+      const dy = by.y ?? 0;
+      const vx = velocity?.x ?? dx * 10;
+      const vy = velocity?.y ?? dy * 10;
+      const at = (t: number) => {
+        const x = INSIDE.x + dx * t;
+        const y = INSIDE.y + dy * t;
+        return { x, y, absoluteX: x, absoluteY: y, translationX: dx * t, translationY: dy * t, velocityX: t === 0 ? 0 : vx, velocityY: t === 0 ? 0 : vy, numberOfPointers: 1 };
+      };
+      fabric.runTask(() => {
+        try {
+          if (!gestures.isLive(tag)) return;
+          gestures.setState(tag, State.BEGAN, at(0));
+          gestures.setState(tag, State.ACTIVE, at(0));
+          for (let i = 1; i <= steps && gestures.isLive(tag); i++) gestures.update(tag, at(i / steps));
+          if (gestures.isLive(tag)) gestures.setState(tag, State.END, at(1));
         } finally {
           flush();
         }
@@ -587,7 +978,57 @@ export const fireEvent = Object.assign(
     },
     /** Typing in a TextInput: native reports its whole new text (`onChangeText`, `onChange`). */
     changeText(element: TestElement, text: string): void {
+      // A read-only input takes no typing, as on device (and as RN Testing Library skips it).
+      if (element.props.editable === false) return;
+      // Native shows what's typed, then tells JS (whose controller may write over it).
+      syncInputTexts();
+      // `maxLength` is Android's length filter: it keeps what fits, and a key past the limit
+      // changes nothing, so no change is sent.
+      const limit = element.props.maxLength;
+      if (typeof limit === "number" && text.length > limit) {
+        text = text.slice(0, limit);
+        if (text === inputText(current().find(element.tag)!)) return;
+      }
+      inputTexts.set(element.tag, text);
       dispatch(element, "topChange", { text, eventCount: ++eventCount, selection: { start: text.length, end: text.length } });
+    },
+    /**
+     * Typing `text` key by key, at the end of what's in the input, as RN Testing Library's
+     * `userEvent.type`: focus, then for each key `onKeyPress` and a change, each one going
+     * through the input's controller (a mask formats as the user types), then `onEndEditing`
+     * and blur unless `skipBlur`. `"\b"` is Backspace.
+     */
+    type(element: TestElement, text: string, options: { skipBlur?: boolean } = {}): void {
+      if (element.props.editable === false) return;
+      dispatch(element, "topFocus", { text: element.text });
+      for (const key of text) {
+        const now = element.text;
+        dispatch(element, "topKeyPress", { key: key === "\b" ? "Backspace" : key === "\n" ? "Enter" : key });
+        if (key === "\n") {
+          // As Android's ReactEditText: by submitBehavior, else single-line submits and blurs.
+          const multiline = element.props.multiline === true;
+          const behavior = element.props.submitBehavior as string | undefined;
+          const submit = behavior === undefined ? !multiline : behavior === "submit" || behavior === "blurAndSubmit";
+          const blur = behavior === undefined ? !multiline : behavior === "blurAndSubmit";
+          if (submit) dispatch(element, "topSubmitEditing", { text: now });
+          if (blur) {
+            // Focus has left: the rest of the keys don't reach it.
+            dispatch(element, "topEndEditing", { text: now });
+            dispatch(element, "topBlur", { text: now });
+            if (keyboardShown) moveKeyboard(0);
+            return;
+          }
+          if (submit || !multiline) continue;
+        }
+        fireEvent.changeText(element, key === "\b" ? now.slice(0, -1) : now + key);
+      }
+      if (options.skipBlur) return;
+      dispatch(element, "topEndEditing", { text: element.text });
+      dispatch(element, "topBlur", { text: element.text });
+    },
+    /** Selecting all and deleting it: one change to `""`. */
+    clear(element: TestElement): void {
+      fireEvent.changeText(element, "");
     },
     /** The keyboard's submit key in a TextInput (`onSubmitEditing`). */
     submitEditing(element: TestElement): void {
@@ -616,4 +1057,383 @@ export const fireEvent = Object.assign(
   },
 );
 
+/**
+ * RN Testing Library's `renderHook`: runs `primitive` inside a rendered component, so it has
+ * what the app's tree gives (its owner, `wrapper`'s contexts), and returns what it returned. A
+ * Solid primitive runs once: `result.current` is its return value, accessors and all, read
+ * after `act`. `createTodos(storage)` needs none of this: `createRoot` (above) does.
+ */
+export function renderHook<T>(primitive: () => T, options: Pick<RenderOptions, "wrapper"> = {}): { result: { readonly current: T }; unmount(): void } {
+  let value: { current: T } | undefined;
+  const { unmount } = render(() => {
+    value = { current: primitive() };
+    return null as unknown as JSX.Element;
+  }, options);
+  if (!value) throw new Error("renderHook: the primitive didn't run.");
+  return { result: value, unmount };
+}
+
+/** The window's safe-area insets in this test (`native.setSafeAreaInsets`): zero until set. */
+const safeArea = { insets: { top: 0, right: 0, bottom: 0, left: 0 }, changed: false };
+const safeAreaMetrics = () => ({ insets: { ...safeArea.insets }, frame: { x: 0, y: 0, ...stubs.Dimensions.get("window") } });
+
+/** What RN Testing Library's `userEvent` methods do, here. */
+export interface UserEvent {
+  press(element: TestElement): Promise<void>;
+  longPress(element: TestElement, options?: { duration?: number }): Promise<void>;
+  type(element: TestElement, text: string, options?: { skipBlur?: boolean }): Promise<void>;
+  clear(element: TestElement): Promise<void>;
+  /** Pastes `text` at the end of the input: one change, as a paste is. */
+  paste(element: TestElement, text: string): Promise<void>;
+  scrollTo(element: TestElement, options: { y?: number; x?: number }): Promise<void>;
+}
+
+/**
+ * RN Testing Library's `userEvent`, for tests written against it: `const user =
+ * userEvent.setup(); await user.press(button)`. The same as `fireEvent`'s helpers, which are
+ * synchronous here (a press is down and up at once, `type` is a key at a time).
+ */
+export const userEvent: UserEvent & { setup(options?: unknown): UserEvent } = {
+  setup: () => userEvent,
+  press: async (element) => fireEvent.press(element),
+  longPress: (element, options = {}) => fireEvent.longPress(element, options.duration),
+  type: async (element, text, options) => fireEvent.type(element, text, options),
+  clear: async (element) => fireEvent.clear(element),
+  paste: async (element, text) => fireEvent.changeText(element, element.text + text),
+  scrollTo: async (element, { x = 0, y = 0 }) => fireEvent.scroll(element, { x, y }),
+};
+
 export type { JSONNode, TestUIThread };
+
+// --- React Native's imperative APIs -------------------------------------------------------------
+
+let keyboardShown = false;
+/** The TextInput with focus, as native has it: what its `blur` command blurs. */
+let focusedInput: number | null = null;
+
+/** What UI handlers just set reaches native now, not a microtask later: as one frame on device. */
+function flushUI(): void {
+  uiThread?.graph.flush();
+}
+
+function moveKeyboard(height: number): void {
+  const window = stubs.Dimensions.get("window");
+  fromNative(() => {
+    keyboardShown = height > 0;
+    if (height > 0) stubs.DeviceEventEmitter.emit("keyboardDidShow", { endCoordinates: { screenX: 0, screenY: window.height - height, width: window.width, height } });
+    else stubs.DeviceEventEmitter.emit("keyboardDidHide", null);
+    // Animated's keyboard values: react-native-keyboard-controller's frames, on the UI thread.
+    for (const provider of rendered?.all().filter((node) => node.viewName === "KeyboardControllerView") ?? []) {
+      const frame = { height, progress: height > 0 ? 1 : 0, duration: 250, target: -1 };
+      for (const type of ["topKeyboardMoveStart", "topKeyboardMove", "topKeyboardMoveEnd"]) {
+        uiLayer?.emit(provider.tag, type, frame);
+        rendered!.fabric.dispatchEvent(provider, type, frame);
+      }
+    }
+    flushUI();
+  });
+}
+
+/** Runs what native would send (a back press, an app-state change), committing it when something is rendered. */
+function fromNative<T>(work: () => T): T {
+  return act(work);
+}
+
+/**
+ * The fakes of RN's imperative APIs (core's `Alert`, `Linking`, `AppState`, …): what the app
+ * asked of them, and what native would send. Put back as a fresh app has them after each test.
+ */
+export const native = {
+  /** Alerts shown and not yet answered, oldest first: `{ title, message, buttons }`. */
+  alerts: stubs.alerts,
+  /** Presses the button labelled `text` in the latest alert ("OK" when it gave none). */
+  pressAlertButton: (text: string): void => fromNative(() => stubs.pressAlertButton(text)),
+  /** Dismisses the latest alert by tapping outside it. */
+  dismissAlert: (): void => fromNative(() => stubs.dismissAlert()),
+  /** URLs `Linking.openURL` opened. */
+  openedURLs: stubs.openedURLs,
+  /** Another app opens `url` in this one: `Linking`'s `url` event. */
+  openURL: (url: string): void => fromNative(() => stubs.openURLFromOutside(url)),
+  /** `initialURL` (what `getInitialURL` gives), `canOpen(url)` (what `canOpenURL` answers; false makes `openURL` reject). */
+  linking: stubs.linking,
+  /** Android's system Back: the top open `Modal`'s `onRequestClose`, else the latest `BackHandler` listener first. Returns whether one handled it. */
+  pressBack: (): boolean => {
+    // An open Modal's window takes Back first on Android: its `onRequestClose`, whether or not it has one.
+    const modal = rendered?.all().filter((node) => node.viewName === "RCTModalHostView").at(-1);
+    if (modal) {
+      const { fabric } = current();
+      fabric.runTask(() => {
+        fabric.dispatchEvent(modal, "topRequestClose", {});
+        flush();
+      });
+      return true;
+    }
+    return fromNative(() => stubs.BackHandler.press());
+  },
+  /**
+   * A tap on a native bottom tab's item (`Tabs`), found by its `tabBarItemTestID` or `title`: the
+   * bar is drawn by native, so it isn't on the screen queries search.
+   */
+  pressTab: (item: string): void => {
+    const { fabric } = current();
+    const items = current()
+      .all()
+      .filter((n) => n.viewName === "RNSTabsScreenAndroid" && (n.props.tabBarItemTestID === item || n.props.title === item));
+    if (items.length !== 1) {
+      const all = current().all().filter((n) => n.viewName === "RNSTabsScreenAndroid").map((n) => `"${n.props.tabBarItemTestID ?? n.props.title}"`);
+      throw new Error(`native.pressTab("${item}"): ${items.length === 0 ? "no tab item" : "several tab items"} with that testID or title. Tab items: ${all.join(", ") || "none"}.`);
+    }
+    const screen = items[0]!;
+    const host = current().all().find((n) => n.children.includes(screen))!;
+    const state = tabHost(host);
+    const key = screen.props.screenKey as string;
+    const isRepeated = state.selected === key;
+    state.selected = key;
+    state.provenance++;
+    const payload = { selectedScreenKey: key, provenance: state.provenance, isRepeated, hasTriggeredSpecialEffect: false, actionOrigin: "user" };
+    fabric.runTask(() => {
+      uiLayer?.emit(host.tag, "topTabSelected", payload);
+      fabric.dispatchEvent(host, "topTabSelected", payload);
+      flush();
+    });
+  },
+  /**
+   * The soft keyboard comes up, `height` dp tall (default 300): core's `Keyboard` events
+   * (`KeyboardAvoidingView`, `Keyboard.isVisible()`), and animated's `keyboardHeight()` and
+   * `keyboardProgress()` under a `KeyboardProvider`. Hidden again after each test.
+   */
+  showKeyboard: (height = 300): void => moveKeyboard(height),
+  /** The soft keyboard goes away. */
+  hideKeyboard: (): void => moveKeyboard(0),
+  /** The app goes to `background`, comes back `active`: `AppState`'s `change`. */
+  setAppState: (state: "active" | "background" | "inactive"): void => fromNative(() => stubs.setAppState(state)),
+  /** A rotation or resize: `Dimensions`' `change` and `windowDimensions()`. */
+  setDimensions: (dims: Parameters<typeof stubs.setDimensions>[0]): void => fromNative(() => stubs.setDimensions(dims)),
+  /** The system switches to dark or light mode: `colorScheme()`. */
+  setColorScheme: (scheme: "light" | "dark"): void => fromNative(() => stubs.setColorScheme(scheme)),
+  /** `Vibration.vibrate` calls' patterns. */
+  vibrations: stubs.vibrations,
+  /** `Share.share` calls. */
+  shared: stubs.shared,
+  /** `ToastAndroid` messages. */
+  toasts: stubs.toasts,
+  /** Every permission is granted unless set here: `permissions["android.permission.CAMERA"] = "denied"`. */
+  permissions: stubs.permissions,
+  /** Permissions `PermissionsAndroid.request` asked for. */
+  requestedPermissions: stubs.requestedPermissions,
+  /**
+   * The window's safe-area insets change (a notch, a rotation): every `SafeAreaProvider` gets
+   * them, as native reports them, and those mounted later start with them. Zero again after
+   * each test.
+   */
+  setSafeAreaInsets(insets: Partial<{ top: number; right: number; bottom: number; left: number }>): void {
+    Object.assign(safeArea.insets, insets);
+    safeArea.changed = true;
+    if (!rendered) return;
+    const providers = rendered.all().filter((n) => n.viewName === "RNCSafeAreaProvider");
+    fromNative(() => {
+      for (const provider of providers) current().fabric.dispatchEvent(provider, "topInsetsChange", safeAreaMetrics());
+    });
+  },
+  /** The system status bar as the app last set it (`<StatusBar>`, `StatusBar.setBarStyle`): `barStyle` null until set. */
+  statusBar: stubs.statusBar as Readonly<{ barStyle: string | null; hidden: boolean }>,
+  /** Gives an image a size, for `Image.getSize` (an image without one fails, as one that won't load). */
+  setImageSize: stubs.setImageSize,
+  /** URIs `Image.prefetch` fetched; they're cached for `Image.queryCache`. */
+  prefetchedImages: stubs.prefetchedImages,
+};
+
+// --- Matchers ----------------------------------------------------------------------------------
+
+/** What Vitest gives a matcher as `this`. */
+export interface MatcherContext {
+  isNot: boolean;
+  equals(a: unknown, b: unknown): boolean;
+  utils: { printReceived(value: unknown): string; printExpected(value: unknown): string };
+}
+export type MatcherResult = { pass: boolean; message: () => string };
+
+function element(received: unknown, matcher: string): TestElement {
+  if (received instanceof TestElement) return received;
+  throw new Error(`expect(…).${matcher}(): expected a TestElement from a query (getByText, getByTestId, …), got ${received === null ? "null" : typeof received}.`);
+}
+
+const describeElement = (el: TestElement): string => (el.mounted ? `the ${componentName(el.type)}${el.props.testID ? ` "${el.props.testID}"` : ""}` : `a view no longer on the screen (tag ${el.tag})`);
+
+/** The element and its ancestors, nearest first. */
+function* lineage(el: TestElement): Generator<FakeNode> {
+  for (let node = current().find(el.tag); node; node = current().parentOf(node.tag)) yield node;
+}
+
+function stateOf(node: FakeNode): Record<string, unknown> {
+  return (node.props.accessibilityState ?? {}) as Record<string, unknown>;
+}
+
+const COLOR_KEY = /color$/i;
+
+function isDisabled(el: TestElement): boolean {
+  return [...lineage(el)].some(
+    (node) => stateOf(node).disabled === true || node.props.enabled === false || (node.viewName === "AndroidTextInput" && node.props.editable === false),
+  );
+}
+
+/**
+ * RN Testing Library's matchers, on the elements queries return: `expect(el).toBeDisabled()`.
+ * The setup file adds them to Vitest's `expect`.
+ */
+export const matchers = {
+  /** It's still on the screen (not unmounted). */
+  toBeOnTheScreen(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBeOnTheScreen");
+    const pass = el.mounted;
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be on the screen` };
+  },
+  /** A user sees it: on the screen, and neither it nor an ancestor hidden (`display: "none"`, `opacity: 0`, a covered screen, `aria-hidden`). */
+  toBeVisible(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBeVisible");
+    const pass = el.mounted && !hiddenTags().has(el.tag) && ![...lineage(el)].some((node) => node.props.opacity === 0);
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be visible` };
+  },
+  /** Its text (a TextInput's: its text as native has it): the whole of it, or part of it with `{ exact: false }`. */
+  toHaveTextContent(this: MatcherContext, received: unknown, expected: TextMatch, options: { exact?: boolean } = {}): MatcherResult {
+    const el = element(received, "toHaveTextContent");
+    const text = el.text;
+    const pass = typeof expected === "string" ? (options.exact === false ? text.includes(expected) : text === expected) : expected.test(text);
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to have text ${this.utils.printExpected(expected)}, it has ${this.utils.printReceived(text)}` };
+  },
+  /** Disabled: `disabled` in its or an ancestor's `accessibilityState` (a Pressable's text), or a TextInput with `editable={false}`. */
+  toBeDisabled(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBeDisabled");
+    const pass = isDisabled(el);
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be disabled` };
+  },
+  /** Not disabled (`toBeDisabled`'s opposite). */
+  toBeEnabled(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBeEnabled");
+    const pass = !isDisabled(el);
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be enabled` };
+  },
+  /** Checked: a Switch that's on, or `checked: true` in `accessibilityState` (a checkbox). */
+  toBeChecked(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBeChecked");
+    const node = current().find(el.tag);
+    const pass = !!node && (stateOf(node).checked === true || (node.viewName === "AndroidSwitch" && node.props.on === true));
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be checked` };
+  },
+  /** `selected: true` in `accessibilityState` (a tab, an option). */
+  toBeSelected(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBeSelected");
+    const pass = el.mounted && stateOf(current().find(el.tag)!).selected === true;
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be selected` };
+  },
+  /** These style values, as native has them: colors are compared after processing (`"red"` matches red's number). */
+  toHaveStyle(this: MatcherContext, received: unknown, expected: Record<string, unknown>): MatcherResult {
+    const el = element(received, "toHaveStyle");
+    const props = el.props;
+    const wrong = Object.entries(flattenStyle(expected)).filter(([key, value]) => {
+      const want = COLOR_KEY.test(key) && typeof value === "string" ? processColor(value) : value;
+      return !this.equals(props[key], want);
+    });
+    const pass = wrong.length === 0;
+    return {
+      pass,
+      message: () =>
+        pass
+          ? `expected ${describeElement(el)} not to have style ${this.utils.printExpected(expected)}`
+          : `expected ${describeElement(el)} to have style ${this.utils.printExpected(expected)}; ${wrong.map(([key]) => `${key} is ${this.utils.printReceived(props[key])}`).join(", ")}`,
+    };
+  },
+  /** A prop native has, with this value when one is given (handlers are `true`). */
+  toHaveProp(this: MatcherContext, received: unknown, name: string, ...value: [unknown?]): MatcherResult {
+    const el = element(received, "toHaveProp");
+    const has = el.props[name] !== undefined;
+    const pass = value.length === 0 ? has : has && this.equals(el.props[name], value[0]);
+    return {
+      pass,
+      message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to have prop ${name}${value.length ? ` = ${this.utils.printExpected(value[0])}` : ""}, it has ${this.utils.printReceived(el.props[name])}`,
+    };
+  },
+  /** The name a screen reader reads: its label, the views it's labelled by, else its text. */
+  toHaveAccessibleName(this: MatcherContext, received: unknown, expected: TextMatch): MatcherResult {
+    const el = element(received, "toHaveAccessibleName");
+    const name = el.mounted ? nameOf(current().find(el.tag)!) : "";
+    const pass = matches(name, expected);
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to have accessible name ${this.utils.printExpected(expected)}, it has ${this.utils.printReceived(name)}` };
+  },
+  /** A TextInput whose text (as native has it) is this. */
+  toHaveDisplayValue(this: MatcherContext, received: unknown, expected: TextMatch): MatcherResult {
+    const el = element(received, "toHaveDisplayValue");
+    if (el.type !== "AndroidTextInput") throw new Error(`expect(…).toHaveDisplayValue(): ${describeElement(el)} isn't a TextInput.`);
+    const pass = matches(el.text, expected);
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to have display value ${this.utils.printExpected(expected)}, it has ${this.utils.printReceived(el.text)}` };
+  },
+  /** `other` is it or inside it. */
+  toContainElement(this: MatcherContext, received: unknown, other: TestElement | null): MatcherResult {
+    const el = element(received, "toContainElement");
+    const pass = !!other && other.mounted && [...lineage(other)].some((node) => node.tag === el.tag);
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to contain ${other ? describeElement(other) : "null"}` };
+  },
+  /** No children (texts included). */
+  toBeEmptyElement(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBeEmptyElement");
+    const pass = el.mounted && current().find(el.tag)!.children.length === 0;
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be empty` };
+  },
+  /** `expanded: true` in `accessibilityState` (`aria-expanded`). */
+  toBeExpanded(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBeExpanded");
+    const pass = el.mounted && stateOf(current().find(el.tag)!).expanded === true;
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be expanded` };
+  },
+  /** `expanded: false` in `accessibilityState` (unset is neither expanded nor collapsed). */
+  toBeCollapsed(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBeCollapsed");
+    const pass = el.mounted && stateOf(current().find(el.tag)!).expanded === false;
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be collapsed` };
+  },
+  /** `busy: true` in `accessibilityState` (`aria-busy`): loading. */
+  toBeBusy(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBeBusy");
+    const pass = el.mounted && stateOf(current().find(el.tag)!).busy === true;
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be busy` };
+  },
+  /** `checked: "mixed"` in `accessibilityState` (a checkbox for some of a list). */
+  toBePartiallyChecked(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBePartiallyChecked");
+    const pass = el.mounted && stateOf(current().find(el.tag)!).checked === "mixed";
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be partially checked` };
+  },
+  /** These keys of its `accessibilityValue` (`aria-valuenow`, …): `{ now: 3 }`, `{ text: /of 5/ }`. */
+  toHaveAccessibilityValue(this: MatcherContext, received: unknown, expected: { min?: number; max?: number; now?: number; text?: TextMatch }): MatcherResult {
+    const el = element(received, "toHaveAccessibilityValue");
+    const value = (el.props.accessibilityValue ?? {}) as Record<string, unknown>;
+    const pass = Object.entries(expected).every(([key, want]) => (key === "text" ? matches(value.text, want as TextMatch) : value[key] === want));
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to have accessibility value ${this.utils.printExpected(expected)}, it has ${this.utils.printReceived(value)}` };
+  },
+};
+
+export type SolidNativeMatchers<R = unknown> = {
+  toBeOnTheScreen(): R;
+  toBeVisible(): R;
+  toHaveTextContent(text: TextMatch, options?: { exact?: boolean }): R;
+  toBeDisabled(): R;
+  toBeEnabled(): R;
+  toBeChecked(): R;
+  toBeSelected(): R;
+  toHaveStyle(style: Record<string, unknown>): R;
+  toHaveProp(name: string, value?: unknown): R;
+  toHaveAccessibleName(name: TextMatch): R;
+  toHaveDisplayValue(value: TextMatch): R;
+  toContainElement(element: TestElement | null): R;
+  toBeEmptyElement(): R;
+  toBeExpanded(): R;
+  toBeCollapsed(): R;
+  toBeBusy(): R;
+  toBePartiallyChecked(): R;
+  toHaveAccessibilityValue(value: { min?: number; max?: number; now?: number; text?: TextMatch }): R;
+};
+
+declare module "vitest" {
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unused-vars
+  interface Matchers<R extends void | Promise<void> = void | Promise<void>, T = unknown> extends SolidNativeMatchers<R> {}
+}

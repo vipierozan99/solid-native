@@ -9,6 +9,7 @@ import { Keyboard, trackKeyboard } from "./keyboard";
 import {
   createComponent,
   createElement,
+  devWarn,
   effect,
   flattenStyle,
   insert,
@@ -20,12 +21,15 @@ import {
   type HostNode,
   type JSX,
   type NativeSyntheticEvent,
+  type TouchEventPayload,
 } from "@vipierozan99/solid-native-renderer";
 
 declare const __DEV__: boolean | undefined;
 const dev = typeof __DEV__ !== "undefined" && __DEV__;
 
 export type { NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
+import type { LayoutChangeEvent, NativeScrollEvent, ScrollEvent } from "./events";
+export type * from "./events";
 
 import type { StyleProp, ViewStyle } from "./style";
 
@@ -33,15 +37,31 @@ import type { StyleProp, ViewStyle } from "./style";
 import type { AccessibilityProps } from "./accessibility-props";
 export type Style = StyleProp<ViewStyle>;
 
+/**
+ * A ref callback. Bivariant, as React's ref types are: a component whose ref is a more specific
+ * node (a ScrollView's) still takes a callback written for any node.
+ */
+export type RefCallback<T> = { bivarianceHack(node: T): void }["bivarianceHack"];
+
 export interface ViewProps extends AccessibilityProps {
   style?: Style;
   testID?: string;
   children?: JSX.Element;
-  onLayout?: (event: NativeSyntheticEvent) => void;
+  onLayout?: (event: LayoutChangeEvent) => void;
   onTouchStart?: (event: NativeSyntheticEvent) => void;
   onTouchMove?: (event: NativeSyntheticEvent) => void;
   onTouchEnd?: (event: NativeSyntheticEvent) => void;
   onTouchCancel?: (event: NativeSyntheticEvent) => void;
+  /**
+   * UI-thread forms of the touch events (worklets, with @vipierozan99/solid-native-animated;
+   * docs/animated.md): the payload, RN's `nativeEvent`.
+   */
+  onTouchStartUI?: (event: TouchEventPayload) => void;
+  onTouchMoveUI?: (event: TouchEventPayload) => void;
+  onTouchEndUI?: (event: TouchEventPayload) => void;
+  onTouchCancelUI?: (event: TouchEventPayload) => void;
+  /** `onLayout` on the UI thread: the payload, `{ layout }`. */
+  onLayoutUI?: (event: LayoutChangeEvent["nativeEvent"]) => void;
   /** Animates the view in when it's inserted (`FadeIn`, ... from @vipierozan99/solid-native-animated; docs/transitions.md). */
   entering?: EnterHandler;
   /** Animates the view out when it's removed; it stays mounted until the animation ends (`FadeOut`, ...). */
@@ -76,7 +96,7 @@ export interface ViewProps extends AccessibilityProps {
   nextFocusRight?: number;
   nextFocusUp?: number;
   /** The host node: a variable to assign, a callback, or a UI ref (`createUIRef`). */
-  ref?: HostNode | ((node: HostNode) => void);
+  ref?: HostNode | RefCallback<HostNode>;
   /**
    * Any native event the view sends (`onScroll`, a library view's `onTabSelected`), and its
    * UI-thread form (`onScrollUI`, with @vipierozan99/solid-native-animated). Other unknown
@@ -91,7 +111,22 @@ export function View(props: ViewProps): JSX.Element {
   return node;
 }
 
+/** What a ScrollView's ref has beyond the host node's: RN's ScrollView methods. */
+export interface ScrollViewMethods {
+  /** Scrolls to an offset, in dp; animated unless `animated: false`. */
+  scrollTo(options?: { x?: number; y?: number; animated?: boolean }): void;
+  /** Scrolls to the end: the bottom, or the right when horizontal. */
+  scrollToEnd(options?: { animated?: boolean }): void;
+  /** Shows the scroll indicators for a moment. */
+  flashScrollIndicators(): void;
+}
+
+/** A ScrollView's ref: its host node, with `scrollTo`, `scrollToEnd` and `flashScrollIndicators`. */
+export type ScrollViewNode = HostNode & ScrollViewMethods;
+
 export interface ScrollViewProps extends ViewProps {
+  /** The scroll view's node, with RN's `scrollTo`, `scrollToEnd` and `flashScrollIndicators`; or a UI ref (`createUIRef`). */
+  ref?: ScrollViewNode | RefCallback<ScrollViewNode>;
   horizontal?: boolean;
   /**
    * The scroll view's gesture (docs/gestures.md), for your gestures to relate to: a pan
@@ -101,7 +136,7 @@ export interface ScrollViewProps extends ViewProps {
   gesture?: NativeGesture;
   /** Style of the content view, which holds the children. */
   contentContainerStyle?: Style;
-  onScroll?: (event: NativeSyntheticEvent) => void;
+  onScroll?: (event: ScrollEvent) => void;
   /** Pull to refresh: a `<RefreshControl refreshing={…} onRefresh={…} />`. */
   refreshControl?: JSX.Element;
   /**
@@ -114,7 +149,19 @@ export interface ScrollViewProps extends ViewProps {
    * pull it down. Default `none`. As RN's.
    */
   keyboardDismissMode?: "none" | "on-drag" | "interactive";
-  onScrollBeginDrag?: (event: NativeSyntheticEvent) => void;
+  onScrollBeginDrag?: (event: ScrollEvent) => void;
+  onScrollEndDrag?: (event: ScrollEvent) => void;
+  onMomentumScrollBegin?: (event: ScrollEvent) => void;
+  onMomentumScrollEnd?: (event: ScrollEvent) => void;
+  /**
+   * UI-thread forms of the scroll events (worklets, with @vipierozan99/solid-native-animated;
+   * docs/animated.md): the payload, RN's `nativeEvent` (`contentOffset`, ...).
+   */
+  onScrollUI?: (event: NativeScrollEvent) => void;
+  onScrollBeginDragUI?: (event: NativeScrollEvent) => void;
+  onScrollEndDragUI?: (event: NativeScrollEvent) => void;
+  onMomentumScrollBeginUI?: (event: NativeScrollEvent) => void;
+  onMomentumScrollEndUI?: (event: NativeScrollEvent) => void;
   // RN's ScrollView props, passed to native as they are.
   scrollEnabled?: boolean;
   showsVerticalScrollIndicator?: boolean;
@@ -144,10 +191,20 @@ const SCROLL_OWN = new Set(["children", "contentContainerStyle", "style", "horiz
 /**
  * RN's `ScrollView` host structure: a scroll view (`RCTScrollView`, or on Android
  * `AndroidHorizontalScrollView` when horizontal) holding one content view, with RN's base styles.
- * Other props go to the scroll view as they are; `refreshControl` takes a `RefreshControl`. No
- * JS-side features yet (sticky headers, `scrollTo`) beyond `keyboardShouldPersistTaps` and
- * `keyboardDismissMode`.
+ * Other props go to the scroll view as they are; `refreshControl` takes a `RefreshControl`. Its
+ * ref has RN's `scrollTo`, `scrollToEnd` and `flashScrollIndicators`.
  */
+/** RN's invariant, as a warning: these lay out the content view, which holds the children. */
+function checkScrollStyle(style: unknown): void {
+  const flat = flattenStyle(style);
+  const keys = ["alignItems", "justifyContent"].filter((key) => flat[key] !== undefined);
+  if (keys.length === 0) return;
+  devWarn(
+    "SN_SCROLL_VIEW_CHILD_LAYOUT",
+    `ScrollView's style has ${keys.join(" and ")}, which lays out its content view, not your children: put ${keys.length > 1 ? "them" : "it"} in contentContainerStyle.`,
+  );
+}
+
 export function ScrollView(props: ScrollViewProps): JSX.Element {
   const horizontal = !!props.horizontal;
   const android = Platform.OS === "android";
@@ -177,17 +234,26 @@ export function ScrollView(props: ScrollViewProps): JSX.Element {
   // iOS's scroll view does `keyboardDismissMode` natively; on Android RN does `on-drag` in JS.
   outer.onScrollBeginDrag = (event: NativeSyntheticEvent) => {
     if (android && props.keyboardDismissMode === "on-drag") Keyboard.dismiss();
-    props.onScrollBeginDrag?.(event);
+    props.onScrollBeginDrag?.(event as ScrollEvent);
   };
   const base = horizontal ? BASE_HORIZONTAL : BASE_VERTICAL;
   Object.defineProperty(outer, "style", {
     enumerable: true,
     // Wrapped in Android's refresh layout, which takes the layout styles (RN's splitLayoutProps).
-    get: () => (wrapped ? [base, splitLayout(props.style).inner] : [base, props.style]),
+    get: () => {
+      if (dev) checkScrollStyle(props.style);
+      return wrapped ? [base, splitLayout(props.style).inner] : [base, props.style];
+    },
   });
   // A child scroll view handles the drag before the refresh layout around it.
   if (wrapped && !("nestedScrollEnabled" in props)) outer.nestedScrollEnabled = true;
   if (horizontal) outer.horizontal = true;
+  const methods: ScrollViewMethods = {
+    scrollTo: ({ x = 0, y = 0, animated = true } = {}) => scroll.dispatchCommand("scrollTo", [x, y, animated]),
+    scrollToEnd: ({ animated = true } = {}) => scroll.dispatchCommand("scrollToEnd", [animated]),
+    flashScrollIndicators: () => scroll.dispatchCommand("flashScrollIndicators", []),
+  };
+  Object.assign(scroll, methods);
   applyProps(scroll, outer);
   applyProps(content, {
     collapsable: false,
@@ -346,7 +412,7 @@ export {
   type DisplayMetrics,
 } from "./environment";
 export { nativeComponent, type NativeComponentConfig } from "./native-component";
-export { List, type ListHandle, type ListProps, type ViewabilityConfig, type ViewToken } from "./list";
+export { List, type ListHandle, type ListProps, type ScrollToIndexParams, type ViewabilityConfig, type ViewToken } from "./list";
 export { SectionList, type Section, type SectionListHandle, type SectionListProps } from "./section-list";
 export type { AccessibilityProps, AccessibilityState, AccessibilityValue, Role } from "./accessibility-props";
 export { Pressable, type PressableProps, type PressableState } from "./pressable";
@@ -355,8 +421,9 @@ export { Text, type TextProps } from "./text";
 export {
   TextInput,
   type TextChangeInfo,
-  type TextInputChangeEvent,
+  type TextInputChangeEventData,
   type TextInputHandle,
+  type TextInputRef,
   type TextInputProps,
   type WriteResult,
 } from "./text-input";

@@ -39,7 +39,14 @@ Status: done. Each item was committed on its own.
    row because it isn't height-limited, typically inside a ScrollView that scrolls the same way.
 10. **Layout checks**: a pressable smaller than the platform's minimum touch target
     (`SN_SMALL_TOUCH_TARGET`, advisory), an `Image` from a URI with no size (`SN_IMAGE_NO_SIZE`).
-11. **Tests**: `@vipierozan99/solid-native-testing` collects diagnostics during a test; the repo's tests
+11. **A TextInput given `value`** (`SN_TEXT_INPUT_VALUE`): React Native's controlled input, which
+    this TextInput doesn't have (textinput.md, "No `value`").
+12. **A ScrollView laid out by `style`** (`SN_SCROLL_VIEW_CHILD_LAYOUT`): `alignItems` or
+    `justifyContent` in `style`, which RN refuses with an invariant.
+13. **A list prop under React Native's name** (`SN_RN_PROP_NAME`): `keyExtractor`,
+    `ListHeaderComponent`, `renderSectionHeader`… on `List` or `SectionList`, which take them
+    under other names and would ignore these.
+14. **Tests**: `@vipierozan99/solid-native-testing` collects diagnostics during a test; the repo's tests
     fail on unexpected ones.
 
 ## Reading one
@@ -196,6 +203,35 @@ doesn't size a view by a file it hasn't loaded: an image from a URI needs a widt
 (or a width and an `aspectRatio`) in its style, or `width` and `height` in its source. A
 bundled image (`require("./a.png")`) is sized by the file, and isn't reported. Dev listens to
 each Image's layout for this.
+
+### SN_TEXT_INPUT_VALUE
+
+A `TextInput` got a `value` prop. It has none: native owns the text, and JS writes to it only on
+purpose (docs/textinput.md, "No `value`, and JS writes as an explicit effect"), so the prop is
+ignored. In place of RN's `value={v} onChangeText={setV}`:
+
+- `defaultValue` for the text it starts with;
+- `onChangeText` to follow what's typed;
+- `onChangeUI` to refuse or rewrite a keystroke before it's drawn (`mask`, `filter`, `maxLength`);
+- the ref's `setText(text)` (or `clear()`) to change it from JS, in an effect if it follows a
+  signal.
+
+### SN_SCROLL_VIEW_CHILD_LAYOUT
+
+A `ScrollView`'s `style` has `alignItems` or `justifyContent`. A scroll view has one child, its
+content view, which holds yours: these lay out that content view, so `alignItems: "center"`
+shrinks it to its content's width and the children aren't laid out as meant. Put them in
+`contentContainerStyle`, which styles the content view. React Native throws an invariant here;
+Solid Native warns.
+
+### SN_RN_PROP_NAME
+
+A `List` or `SectionList` got a prop under FlatList's (or FlashList's, or SectionList's) name,
+which it takes under another: `keyExtractor` is `key`, `ListHeaderComponent` is `header`,
+`ListEmptyComponent` is `empty`, `ItemSeparatorComponent` is `separator`, `renderSectionHeader`
+is `sectionHeader`, `getItemLayout` is `itemHeight`. Under React Native's name it's ignored; the
+warning names the one to use (list.md has the whole table). TypeScript flags these too, as
+props the component doesn't have; the warning is for JavaScript and spread props.
 
 ### SN_SMALL_TOUCH_TARGET
 

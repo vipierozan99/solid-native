@@ -5,6 +5,11 @@ What `@vipierozan99/solid-native-core` has beyond `View`, `Text`, `Pressable`, `
 native code of their own. Each takes RN's props and behaves as RN's does, with the differences
 below. The playground's "Component kit" screen (`--es screen kit`) shows all of them.
 
+Events have RN's types and payloads: `LayoutChangeEvent` (`onLayout`), `ScrollEvent`
+(`nativeEvent` is RN's `NativeScrollEvent`), `TextInputChangeEvent`, `TextInputSubmitEditingEvent`
+and the rest of TextInput's, `GestureResponderEvent` (touches, presses), all from core. Their
+`target` and `currentTarget` are host nodes, not components.
+
 | Component | Native view (Android / iOS) | Notes |
 | --- | --- | --- |
 | `Switch` | `AndroidSwitch` / `Switch` | Controlled: a toggle the app doesn't take flips back. A gesture that keeps its drag from a scroll or swipe around it. |
@@ -16,7 +21,7 @@ below. The playground's "Component kit" screen (`--es screen kit`) shows all of 
 | `SafeAreaProvider` | `RNCSafeAreaProvider` (react-native-safe-area-context) | Reports its insets: `safeAreaInsets()` and `safeAreaFrame()` read the nearest one as signals (docs/styling.md, "Safe areas"). |
 | `KeyboardAvoidingView` | `RCTView` | `padding`, `height` or `position` by what the keyboard covers. Below @vipierozan99/solid-native-animated's `KeyboardProvider`, it moves with the keyboard frame by frame (docs/animated.md, "Keyboard"). |
 | `RefreshControl` | `AndroidSwipeRefreshLayout` / `PullToRefreshView` | For `ScrollView`'s `refreshControl`. |
-| `Button` | `Pressable` over `RCTView` and `Text` | Android's look: an uppercase title on `color`, gray when `disabled`. Dims while pressed where RN's ripples. |
+| `Button` | `Pressable` over `RCTView` and `Text` | Android's look: an uppercase title on `color`, gray when `disabled`. Uppercase by `textTransform`, so `getByText` and screen readers get the title as written (RN uppercases the string). Dims while pressed where RN's ripples. |
 | `Keyboard` | keyboard events | `addListener`, `dismiss`, `isVisible`, `metrics`. A `ScrollView`'s `keyboardShouldPersistTaps` decides what a tap does while it's up (docs/gestures.md, "Keyboard taps"). |
 
 ## Controlled values

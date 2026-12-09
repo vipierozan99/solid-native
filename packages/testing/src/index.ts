@@ -986,9 +986,21 @@ export const fireEvent = Object.assign(
       for (const key of text) {
         const now = element.text;
         dispatch(element, "topKeyPress", { key: key === "\b" ? "Backspace" : key === "\n" ? "Enter" : key });
-        if (key === "\n" && element.props.multiline !== true) {
-          dispatch(element, "topSubmitEditing", { text: now });
-          continue;
+        if (key === "\n") {
+          // As Android's ReactEditText: by submitBehavior, else single-line submits and blurs.
+          const multiline = element.props.multiline === true;
+          const behavior = element.props.submitBehavior as string | undefined;
+          const submit = behavior === undefined ? !multiline : behavior === "submit" || behavior === "blurAndSubmit";
+          const blur = behavior === undefined ? !multiline : behavior === "blurAndSubmit";
+          if (submit) dispatch(element, "topSubmitEditing", { text: now });
+          if (blur) {
+            // Focus has left: the rest of the keys don't reach it.
+            dispatch(element, "topEndEditing", { text: now });
+            dispatch(element, "topBlur", { text: now });
+            if (keyboardShown) moveKeyboard(0);
+            return;
+          }
+          if (submit || !multiline) continue;
         }
         fireEvent.changeText(element, key === "\b" ? now.slice(0, -1) : now + key);
       }

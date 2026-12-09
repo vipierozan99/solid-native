@@ -136,4 +136,34 @@ describe("mistakes from React Native habits", () => {
     await userEvent.setup().paste(screen.getByTestId("pin"), "987654");
     expect(screen.getByTestId("pin")).toHaveDisplayValue("9876");
   });
+
+  it("takes the return key as native does, by submitBehavior", () => {
+    const log: string[] = [];
+    const Field = (props: { id: string; submitBehavior?: "submit" | "blurAndSubmit" | "newline"; multiline?: boolean }) => (
+      <TextInput
+        testID={props.id}
+        multiline={props.multiline}
+        submitBehavior={props.submitBehavior}
+        onSubmitEditing={() => log.push(`${props.id} submit`)}
+        onBlur={() => log.push(`${props.id} blur`)}
+      />
+    );
+    render(() => (
+      <>
+        <Field id="single" />
+        <Field id="next" submitBehavior="submit" />
+        <Field id="notes" multiline />
+      </>
+    ));
+    // Single-line: submits, then focus leaves (the rest of the keys go nowhere).
+    fireEvent.type(screen.getByTestId("single"), "a\nb", { skipBlur: true });
+    expect(screen.getByTestId("single")).toHaveDisplayValue("a");
+    // "submit": submits and keeps focus, as a form moving to the next field wants.
+    fireEvent.type(screen.getByTestId("next"), "a\nb", { skipBlur: true });
+    expect(screen.getByTestId("next")).toHaveDisplayValue("ab");
+    // Multiline: a new line.
+    fireEvent.type(screen.getByTestId("notes"), "a\nb", { skipBlur: true });
+    expect(screen.getByTestId("notes")).toHaveDisplayValue("a\nb");
+    expect(log).toEqual(["single submit", "single blur", "next submit"]);
+  });
 });

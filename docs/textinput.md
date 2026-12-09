@@ -83,7 +83,7 @@ const result = await input.setText("ABC"); // { applied, text, selection }
   (through the controller, on JS).
 - Other props go to native as RN's: `placeholder`, `placeholderTextColor`, `editable`,
   `multiline`, `maxLength`, `secureTextEntry`, `autoCapitalize`, `autoCorrect`,
-  `autoComplete`, `autoFocus`, `keyboardType`, `returnKeyType`, `onFocus`, `onBlur`,
+  `autoComplete`, `autoFocus`, `keyboardType`, `returnKeyType`, `submitBehavior`, `onFocus`, `onBlur`,
   `onSubmitEditing`, `onEndEditing`, `onSelectionChange`, `onKeyPress`,
   `onContentSizeChange`, `style`.
 - **`autoFocus` and `focus()` bring the keyboard up, in a Modal too.** Android shows the
@@ -476,6 +476,8 @@ function Login() {
         keyboardType="email-address"
         autoCapitalize="none"
         returnKeyType="next"
+        // Submit without losing focus: the keyboard stays up as focus moves on.
+        submitBehavior="submit"
         onChangeText={setEmail}
         onSubmitEditing={() => passwordInput.focus()}
       />

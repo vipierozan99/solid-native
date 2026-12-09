@@ -103,6 +103,13 @@ export interface TextInputProps extends Omit<ViewProps, "ref"> {
   autoFocus?: boolean;
   keyboardType?: "default" | "number-pad" | "decimal-pad" | "numeric" | "email-address" | "phone-pad" | "url";
   returnKeyType?: "done" | "go" | "next" | "search" | "send";
+  /**
+   * What the return key does. `"blurAndSubmit"` (single-line's default): `onSubmitEditing`, then
+   * the input loses focus and the keyboard goes down. `"submit"`: `onSubmitEditing` and it
+   * keeps focus (a form that moves to the next field: `returnKeyType="next"`). `"newline"`
+   * (multiline's default): a new line, no submit.
+   */
+  submitBehavior?: "submit" | "blurAndSubmit" | "newline";
   /** Android's autofill hint (`"sms-otp"`, `"email"`, `"password"`...). */
   autoComplete?: string;
   /** Hides the cursor (an input drawn by the app, such as a one-time code's boxes). */

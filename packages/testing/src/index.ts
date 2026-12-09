@@ -1088,7 +1088,7 @@ function element(received: unknown, matcher: string): TestElement {
   throw new Error(`expect(…).${matcher}(): expected a TestElement from a query (getByText, getByTestId, …), got ${received === null ? "null" : typeof received}.`);
 }
 
-const describeElement = (el: TestElement): string => (el.mounted ? `the ${el.type}${el.props.testID ? ` "${el.props.testID}"` : ""}` : `a view no longer on the screen (tag ${el.tag})`);
+const describeElement = (el: TestElement): string => (el.mounted ? `the ${componentName(el.type)}${el.props.testID ? ` "${el.props.testID}"` : ""}` : `a view no longer on the screen (tag ${el.tag})`);
 
 /** The element and its ancestors, nearest first. */
 function* lineage(el: TestElement): Generator<FakeNode> {
@@ -1190,6 +1190,56 @@ export const matchers = {
     const pass = matches(name, expected);
     return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to have accessible name ${this.utils.printExpected(expected)}, it has ${this.utils.printReceived(name)}` };
   },
+  /** A TextInput whose text (as native has it) is this. */
+  toHaveDisplayValue(this: MatcherContext, received: unknown, expected: TextMatch): MatcherResult {
+    const el = element(received, "toHaveDisplayValue");
+    if (el.type !== "AndroidTextInput") throw new Error(`expect(…).toHaveDisplayValue(): ${describeElement(el)} isn't a TextInput.`);
+    const pass = matches(el.text, expected);
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to have display value ${this.utils.printExpected(expected)}, it has ${this.utils.printReceived(el.text)}` };
+  },
+  /** `other` is it or inside it. */
+  toContainElement(this: MatcherContext, received: unknown, other: TestElement | null): MatcherResult {
+    const el = element(received, "toContainElement");
+    const pass = !!other && other.mounted && [...lineage(other)].some((node) => node.tag === el.tag);
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to contain ${other ? describeElement(other) : "null"}` };
+  },
+  /** No children (texts included). */
+  toBeEmptyElement(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBeEmptyElement");
+    const pass = el.mounted && current().find(el.tag)!.children.length === 0;
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be empty` };
+  },
+  /** `expanded: true` in `accessibilityState` (`aria-expanded`). */
+  toBeExpanded(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBeExpanded");
+    const pass = el.mounted && stateOf(current().find(el.tag)!).expanded === true;
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be expanded` };
+  },
+  /** `expanded: false` in `accessibilityState` (unset is neither expanded nor collapsed). */
+  toBeCollapsed(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBeCollapsed");
+    const pass = el.mounted && stateOf(current().find(el.tag)!).expanded === false;
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be collapsed` };
+  },
+  /** `busy: true` in `accessibilityState` (`aria-busy`): loading. */
+  toBeBusy(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBeBusy");
+    const pass = el.mounted && stateOf(current().find(el.tag)!).busy === true;
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be busy` };
+  },
+  /** `checked: "mixed"` in `accessibilityState` (a checkbox for some of a list). */
+  toBePartiallyChecked(this: MatcherContext, received: unknown): MatcherResult {
+    const el = element(received, "toBePartiallyChecked");
+    const pass = el.mounted && stateOf(current().find(el.tag)!).checked === "mixed";
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to be partially checked` };
+  },
+  /** These keys of its `accessibilityValue` (`aria-valuenow`, …): `{ now: 3 }`, `{ text: /of 5/ }`. */
+  toHaveAccessibilityValue(this: MatcherContext, received: unknown, expected: { min?: number; max?: number; now?: number; text?: TextMatch }): MatcherResult {
+    const el = element(received, "toHaveAccessibilityValue");
+    const value = (el.props.accessibilityValue ?? {}) as Record<string, unknown>;
+    const pass = Object.entries(expected).every(([key, want]) => (key === "text" ? matches(value.text, want as TextMatch) : value[key] === want));
+    return { pass, message: () => `expected ${describeElement(el)} ${pass ? "not " : ""}to have accessibility value ${this.utils.printExpected(expected)}, it has ${this.utils.printReceived(value)}` };
+  },
 };
 
 export type SolidNativeMatchers<R = unknown> = {
@@ -1203,6 +1253,14 @@ export type SolidNativeMatchers<R = unknown> = {
   toHaveStyle(style: Record<string, unknown>): R;
   toHaveProp(name: string, value?: unknown): R;
   toHaveAccessibleName(name: TextMatch): R;
+  toHaveDisplayValue(value: TextMatch): R;
+  toContainElement(element: TestElement | null): R;
+  toBeEmptyElement(): R;
+  toBeExpanded(): R;
+  toBeCollapsed(): R;
+  toBeBusy(): R;
+  toBePartiallyChecked(): R;
+  toHaveAccessibilityValue(value: { min?: number; max?: number; now?: number; text?: TextMatch }): R;
 };
 
 declare module "vitest" {

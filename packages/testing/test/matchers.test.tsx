@@ -106,3 +106,42 @@ describe("matchers", () => {
     expect(() => expect(screen.queryByText("Missing")).toBeOnTheScreen()).toThrow("expected a TestElement from a query (getByText, getByTestId, …), got null");
   });
 });
+
+describe("more of RN Testing Library's matchers", () => {
+  it("toHaveDisplayValue, toContainElement, toBeEmptyElement", () => {
+    render(() => (
+      <View testID="form">
+        <TextInput testID="name" defaultValue="Ada" />
+        <View testID="spacer" />
+      </View>
+    ));
+    expect(screen.getByTestId("name")).toHaveDisplayValue("Ada");
+    fireEvent.changeText(screen.getByTestId("name"), "Grace");
+    expect(screen.getByTestId("name")).toHaveDisplayValue(/^Gr/);
+    expect(screen.getByTestId("form")).toContainElement(screen.getByTestId("name"));
+    expect(screen.getByTestId("spacer")).not.toContainElement(screen.getByTestId("name"));
+    expect(screen.getByTestId("spacer")).toBeEmptyElement();
+    expect(screen.getByTestId("form")).not.toBeEmptyElement();
+    expect(() => expect(screen.getByTestId("spacer")).toHaveDisplayValue("x")).toThrow("isn't a TextInput");
+  });
+
+  it("toBeExpanded, toBeCollapsed, toBeBusy, toBePartiallyChecked, toHaveAccessibilityValue", () => {
+    const [open, setOpen] = createSignal(false);
+    render(() => (
+      <View>
+        <Pressable testID="section" aria-expanded={open()} onPress={() => setOpen(!open())} />
+        <View testID="list" aria-busy />
+        <View testID="all" role="checkbox" aria-checked="mixed" />
+        <View testID="rating" role="slider" aria-valuemin={0} aria-valuemax={5} aria-valuenow={3} aria-valuetext="3 of 5" />
+      </View>
+    ));
+    expect(screen.getByTestId("section")).toBeCollapsed();
+    fireEvent.press(screen.getByTestId("section"));
+    expect(screen.getByTestId("section")).toBeExpanded();
+    expect(screen.getByTestId("list")).toBeBusy();
+    expect(screen.getByTestId("all")).toBePartiallyChecked();
+    expect(screen.getByTestId("all")).not.toBeChecked();
+    expect(screen.getByTestId("rating")).toHaveAccessibilityValue({ now: 3, max: 5, text: /of 5/ });
+    expect(screen.getByTestId("rating")).not.toHaveAccessibilityValue({ now: 4 });
+  });
+});

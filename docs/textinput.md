@@ -926,6 +926,166 @@ the controller fits iOS at least as well as Android, maybe with a real veto rath
 correction. Unchecked: whether the worklet can be called from that delegate synchronously.
 The composing word is `markedTextRange` there, and ending it is `unmarkText`.
 
+## Proposed: owning the edit (Android)
+
+Status: designed, being spiked. The API above stays; `info` gains the edit and a real source.
+
+### Why
+
+Today's controller doesn't take part in an edit: Android applies it, RN's `TextWatcher`
+reports it, the controller decides, and a write corrects the text after the fact. Every bug
+the device checks found came from that, and every fix was about the timing of callbacks we
+don't own (RN's `ReactEditText`, Android's `Editor`, the keyboard's connection):
+
+- a correction set after the change was an undo step of its own, and undo never got past it;
+  now its text is set inside `afterTextChanged`, so Android merges it;
+- the keyboard sets its cursor after the watchers return, so a correction's cursor is posted
+  as a second step;
+- a `setText` (autofill, accessibility) makes a new Editable whose cursor is at 0 before the
+  change is reported, so the input is marked busy while a change runs;
+- the keyboard re-adds its composing span after the watchers too, so a correction that ends
+  a word is posted whole, with `restartInput`;
+- core's watchers have to be on the text before the first keystroke: attached on focus.
+
+Each fix works and is tested, and each depends on an ordering that a keyboard, an Android
+version or an RN upgrade can change. The model has two more limits:
+
+- **The controller sees results, not the edit.** `next` and `prev` don't say what was
+  inserted where, so `mask` guesses: one character shorter with a separator at the cursor is
+  Backspace; more than the slots hold is a paste; `+` and digits at the start is a country
+  code. Domain rules end up inside generic helpers.
+- **The source is unknowable.** A paste, an autofill and typing arrive the same way, after
+  the fact.
+
+### The idea
+
+Every edit comes in through a method of the text view. In a subclass of `ReactEditText`, each
+entry point builds the edit (the range of the current text it replaces, and the text it puts
+there), knows where it came from, asks the controller **before** anything is applied, and
+applies the decision once: the text, the selection and the composing range, set by us.
+
+```ts
+interface Edit {
+  start: number; // the range of prev.text replaced…
+  end: number;
+  text: string;  // …by this
+}
+type Source = "keyboard" | "paste" | "cut" | "drop" | "autofill" | "accessibility" | "undo" | "redo" | "js" | "native";
+
+onChangeUI(next, prev, { source, edit }) // edit is null for a cursor move
+```
+
+`next` is still the text as the edit would leave it, so every controller written so far keeps
+working. A paste-only rule becomes the app's line, not a helper's guess:
+
+```ts
+const phone = mask("(999) 999-9999");
+const pastedPhone: TextControl = (next, prev, { source, edit }) => {
+  "worklet";
+  if (!edit || (source !== "paste" && source !== "autofill") || !edit.text.startsWith("+1")) return;
+  const inserted = edit.text.replace(/^\+1\D*/, "");
+  return prev.text.slice(0, edit.start) + inserted + prev.text.slice(edit.end);
+};
+<TextInput onChangeUI={chain(pastedPhone, phone)} />
+```
+
+`mask` reads `edit` too: Backspace over a separator is an edit that deletes one separator,
+known, not inferred.
+
+### Where edits come in
+
+| Entry point | Overridden | Source |
+| --- | --- | --- |
+| The keyboard: `commitText`, `setComposingText`, `setComposingRegion`, `finishComposingText`, `deleteSurroundingText(InCodePoints)`, `replaceText`, batch edits | the `InputConnection` from `onCreateInputConnection`, wrapped (RN's own wrapper, for `onKeyPress`, stays under it) | `keyboard` |
+| The menu and shortcuts: paste, paste as plain text, cut, undo, redo | `onTextContextMenuItem` | `paste`, `cut`, `undo`, `redo` |
+| Autofill | `autofill(AutofillValue)` | `autofill` |
+| An accessibility service's set text | `performAccessibilityAction(ACTION_SET_TEXT)` | `accessibility` |
+| Key events (a hardware keyboard, adb) | `onKeyDown` / `onKeyMultiple`, marking the source; the key listener's edit is caught below | `keyboard` |
+| Anything else (drag and drop, the spell checker's suggestion popup, "process text", a later Android's path) | an `InputFilter` on the text: it sees every replace before it applies | `drop` if known, else `native` |
+| JS (`setText`, `clear`, ...) | core's write, as now | `js` |
+
+The keyboard is most edits, and the one that matters for the cursor and the composing word,
+so its connection does the edit itself: it builds the edit as `BaseInputConnection` would,
+asks the controller, applies the result with one `replace` over the part that differs
+(inside the keyboard's batch edit), then sets the selection and the composing span. The
+keyboard's own cursor rule never runs, so nothing has to be corrected after it. Android
+reports the final selection to the keyboard at the batch's end, as for any edit.
+
+Undo needs nothing: the applied result is one edit, inside the keyboard's batch, which
+Android's undo history records as the user's. An undo goes back to a state the controller
+had decided.
+
+The `InputFilter` is the net for the paths that aren't overridden. A decision that only
+changes the replaced range (accept, refuse, filter the inserted characters, upper-case them,
+cut them to a length) is the filter's return: a real veto, nothing applied twice. A decision
+that changes the text outside the range (a mask moving separators) can't be a filter's
+return; there the edit goes in and the result follows inside `afterTextChanged` (today's
+mechanism, merged into the same undo step), the selection after. These paths are rare.
+
+### Running the controller first
+
+The controller is a worklet on the UI runtime, which runs on the main thread: the thread the
+edit is on. Animated's C++ already runs it synchronously from there (the event listener). It
+registers a native `decide` on core's `SolidTextInputs`: the view calls it with the input's
+tag, the edit, its source, and the state before; it runs the input's controller and returns
+the text and selection to apply (or "as is"). Each input's controller is kept by tag on the
+UI runtime, registered when the input mounts.
+
+The change event RN sends for the applied edit still reaches the UI side and JS (the UI side
+updates its state; JS gets `onChangeText`), but the controller doesn't run again for it.
+
+Without a UI runtime (no animated package), `decide` isn't there: edits apply as they come,
+and the controller runs on JS as today, correcting after the fact.
+
+### Installing it
+
+The subclass needs RN to create it for `<TextInput>`. `ReactTextInputManager` and
+`ReactEditText` are `open` (RN 0.88.1): core's `SolidTextInputManager` extends RN's, keeps its
+name (`AndroidTextInput`), and creates a `SolidEditText`. RN's C++ component, its measurement
+and its state are untouched. RN looks a view manager up in the packages in order, and its
+`MainReactPackage` comes before autolinked ones, so core's package goes first in
+`MainApplication`:
+
+```kotlin
+packageList = listOf(SolidCorePackage()) + PackageList(this).packages
+```
+
+Without it, inputs are RN's `ReactEditText`, everything works as today, and a diagnostic
+says the edit isn't owned. Later, a component of core's own (its C++ descriptor, linked
+through autolinking's `componentDescriptors`) would need no line in the app.
+
+### What goes, if it holds
+
+The in-watcher corrections for the keyboard, the busy flag during a change, the attach on
+focus, the `topComposingEnd` span watcher for the keyboard's own `finishComposingText` (it
+comes through our connection), the backspace and overflow guesses in `mask`, and its
+country-code rule.
+
+### iOS
+
+`textField(_:shouldChangeCharactersIn:replacementString:)` is this model: the edit before
+it's applied, on the main thread, where the UI runtime runs. Returning `false` and setting
+the decided text is how iOS formatters work. Paste is `paste(_:)` on a subclass, so `source`
+is knowable there too. Owning the edit on Android brings the two platforms to the same model.
+
+### The spike
+
+In order, each with what it must show:
+
+1. **The subclass is what `<TextInput>` makes.** `SolidTextInputManager` registered first; no
+   behavior changed yet: every e2e test passes as is.
+2. **`decide`, from Kotlin to the controller and back,** synchronously on the main thread.
+3. **The keyboard's connection owns its edits:** with `mask`, `upperCase`, `filter`, the
+   limit and the one-time code, the e2e tests pass; the cursor is right with no posted step;
+   a composing word stays composing under a controller that keeps it, and ends under one
+   that rewrites it; undo takes back keystroke and correction in one step; Gboard's real
+   keys (autocorrect, a refused suggestion) still behave.
+4. **The other entry points** (paste, cut, undo, autofill, accessibility, key events) with
+   their `source`, and the `InputFilter` net.
+5. **What it cost:** the time per keystroke, against today's.
+
+If a step fails, it says what to keep of today's design.
+
 ## Not built yet
 
 - iOS (above): the controller, the writes (`writeText` falls back to RN's command there, and

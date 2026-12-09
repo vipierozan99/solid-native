@@ -84,7 +84,8 @@ export interface TextInputChangeEventData {
   selection?: { start: number; end: number };
 }
 
-type HandleRef = (handle: TextInputHandle) => void;
+/** A TextInput's `ref`: called with its handle. */
+export type TextInputRef = (handle: TextInputHandle) => void;
 
 export interface TextInputProps extends Omit<ViewProps, "ref"> {
   /** The initial text, read once. There's no `value`: native owns the text (see `setText`). */
@@ -139,7 +140,7 @@ export interface TextInputProps extends Omit<ViewProps, "ref"> {
    */
   onContentSizeChange?: (event: TextInputContentSizeChangeEvent) => void;
   /** Gets the handle; several can (a form library's and the app's). */
-  ref?: HandleRef | HandleRef[];
+  ref?: TextInputRef | TextInputRef[];
 }
 
 const OWN = new Set(["children", "ref", "value", "defaultValue", "onChangeText", "onChange", "onChangeUI", "onSelectionChange", "onFocus", "onBlur"]);

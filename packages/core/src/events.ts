@@ -3,19 +3,17 @@
 import type * as RN from "react-native";
 import type { NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
 
-type Payload<E> = E extends { nativeEvent: infer P } ? P : never;
-
 export type LayoutRectangle = RN.LayoutRectangle;
 /** `onLayout`: `nativeEvent.layout` is `{ x, y, width, height }`, in dp. */
 export type LayoutChangeEvent = NativeSyntheticEvent<{ layout: LayoutRectangle }>;
 export type NativeScrollEvent = RN.NativeScrollEvent;
 /** `onScroll` and the other scroll events: `contentOffset`, `contentSize`, `layoutMeasurement`, … */
 export type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
-export type TextInputChangeEvent = NativeSyntheticEvent<Payload<RN.TextInputChangeEvent>>;
-export type TextInputFocusEvent = NativeSyntheticEvent<Payload<RN.TextInputFocusEvent>>;
-export type TextInputBlurEvent = NativeSyntheticEvent<Payload<RN.TextInputBlurEvent>>;
-export type TextInputSubmitEditingEvent = NativeSyntheticEvent<Payload<RN.TextInputSubmitEditingEvent>>;
-export type TextInputEndEditingEvent = NativeSyntheticEvent<Payload<RN.TextInputEndEditingEvent>>;
-export type TextInputSelectionChangeEvent = NativeSyntheticEvent<Payload<RN.TextInputSelectionChangeEvent>>;
-export type TextInputKeyPressEvent = NativeSyntheticEvent<Payload<RN.TextInputKeyPressEvent>>;
-export type TextInputContentSizeChangeEvent = NativeSyntheticEvent<Payload<RN.TextInputContentSizeChangeEvent>>;
+export type TextInputChangeEvent = NativeSyntheticEvent<RN.TextInputChangeEvent["nativeEvent"]>;
+export type TextInputFocusEvent = NativeSyntheticEvent<RN.TextInputFocusEvent["nativeEvent"]>;
+export type TextInputBlurEvent = NativeSyntheticEvent<RN.TextInputBlurEvent["nativeEvent"]>;
+export type TextInputSubmitEditingEvent = NativeSyntheticEvent<RN.TextInputSubmitEditingEvent["nativeEvent"]>;
+export type TextInputEndEditingEvent = NativeSyntheticEvent<RN.TextInputEndEditingEvent["nativeEvent"]>;
+export type TextInputSelectionChangeEvent = NativeSyntheticEvent<RN.TextInputSelectionChangeEvent["nativeEvent"]>;
+export type TextInputKeyPressEvent = NativeSyntheticEvent<RN.TextInputKeyPressEvent["nativeEvent"]>;
+export type TextInputContentSizeChangeEvent = NativeSyntheticEvent<RN.TextInputContentSizeChangeEvent["nativeEvent"]>;

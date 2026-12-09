@@ -400,6 +400,7 @@ export {
   type TextChangeInfo,
   type TextInputChangeEventData,
   type TextInputHandle,
+  type TextInputRef,
   type TextInputProps,
   type WriteResult,
 } from "./text-input";

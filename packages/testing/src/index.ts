@@ -903,12 +903,13 @@ export const native = {
 
 // --- Matchers ----------------------------------------------------------------------------------
 
-interface MatcherContext {
+/** What Vitest gives a matcher as `this`. */
+export interface MatcherContext {
   isNot: boolean;
   equals(a: unknown, b: unknown): boolean;
   utils: { printReceived(value: unknown): string; printExpected(value: unknown): string };
 }
-type MatcherResult = { pass: boolean; message: () => string };
+export type MatcherResult = { pass: boolean; message: () => string };
 
 function element(received: unknown, matcher: string): TestElement {
   if (received instanceof TestElement) return received;

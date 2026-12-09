@@ -1,8 +1,0 @@
-// @ts-nocheck-free
-import "@vipierozan99/solid-native-core";
-import { View, Text, TextInput, Pressable, Button, ScrollView, List, Image, Switch, Modal, StyleSheet } from "@vipierozan99/solid-native-core";
-import { createSignal, createMemo, createEffect, Show, For } from "solid-js";
-<SvgXml xml={`<svg viewBox="0 0 24 24"><path d="M12 2l3 7h7…"/></svg>`} width={48} height={48} fill="#805ad5" />
-<SvgUri uri="https://example.com/logo.svg" width={120} height={40} onError={console.warn} fallback={<Text>…</Text>} />
-
-export {};

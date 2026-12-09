@@ -62,6 +62,8 @@ export interface UIApplier {
   composing(target: object): [number, number] | null;
   /** Whether a write to the text input is posted or running: its selection events are the write's. */
   textBusy(target: object): boolean;
+  /** Whether text inputs run their controller before an edit applies (core's Android SolidEditText). */
+  readonly editsOwned?: boolean;
   /**
    * Lays the node out again at the next frame, before it's drawn: for a node whose size comes
    * from native content (a growing text input) that changed outside a commit.
@@ -170,6 +172,8 @@ export interface UIGraph {
   composing(tag: number): [number, number] | null;
   /** `UIApplier.textBusy` for node `tag`. */
   textBusy(tag: number): boolean;
+  /** `UIApplier.editsOwned`. */
+  editsOwned(): boolean;
   /** Lays out node `tag` (one with UI event handlers) again at the next frame; see `UIApplier.relayout`. */
   relayout(tag: number): void;
   /** `UIApplier.measure`, for worklets (`measure(ref)`). */
@@ -748,6 +752,10 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     return entry ? applier.composing(entry.target) : null;
   }
 
+  function editsOwned(): boolean {
+    return applier.editsOwned === true;
+  }
+
   function textBusy(tag: number): boolean {
     const entry = handlers.get(tag);
     return entry ? applier.textBusy(entry.target) : false;
@@ -870,6 +878,7 @@ export function installUIGraph(applier: UIApplier, host: UIHost): void {
     writeText,
     composing,
     textBusy,
+    editsOwned,
     relayout,
     measure: (target) => applier.measure(target),
     command: (target, name, args) => applier.command(target, name, args),

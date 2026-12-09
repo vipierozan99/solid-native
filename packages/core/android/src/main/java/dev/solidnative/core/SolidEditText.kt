@@ -3,8 +3,6 @@ package dev.solidnative.core
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.text.Editable
 import android.text.InputFilter
 import android.text.Selection
@@ -22,7 +20,7 @@ import android.view.inputmethod.InputMethodManager
 import com.facebook.react.views.textinput.ReactEditText
 
 /**
- * RN's text input, with the edit owned (docs/textinput.md, "Proposed: owning the edit"): each
+ * RN's text input, with the edit owned (docs/textinput.md, "Owning the edit"): each
  * way text comes in builds the edit, asks the input's controller before applying it, and
  * applies the decision once. Created for `<TextInput>` by [SolidTextInputManager].
  *
@@ -31,8 +29,6 @@ import com.facebook.react.views.textinput.ReactEditText
  * then the selection, and the composing span if the text is what the keyboard composed.
  */
 class SolidEditText(context: Context) : ReactEditText(context) {
-  private val main = Handler(Looper.getMainLooper())
-
   /** Where the edit running now came from, for the [Net] (null: unknown, "native"). */
   private var source: String? = null
 
@@ -45,6 +41,9 @@ class SolidEditText(context: Context) : ReactEditText(context) {
   /** A decision the [Net] couldn't return (it changes text outside the edit): applied at the change's end. */
   private var correction: SolidTextInputs.Decision? = null
 
+  /** The selection of a decision the [Net] returned: set at the change's end. */
+  private var selecting: SolidTextInputs.Decision? = null
+
   init {
     filters = arrayOf()
     addTextChangedListener(
@@ -54,11 +53,15 @@ class SolidEditText(context: Context) : ReactEditText(context) {
           override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) = Unit
 
           override fun afterTextChanged(s: Editable) {
+            selecting?.let {
+              selecting = null
+              select(s, it)
+            }
             val pending = correction ?: return
             correction = null
-            // Inside the change: Android's undo merges it into the edit.
+            // Inside the change: Android's undo merges it into the edit (Editor's
+            // UndoInputFilter, made for formatters), so an undo takes back both at once.
             apply(pending, composing = null, wasComposing = false, keyboard = null)
-            settle(pending)
           }
         })
   }
@@ -90,14 +93,10 @@ class SolidEditText(context: Context) : ReactEditText(context) {
     }
   }
 
-  /** The selection, once the platform's code that made the edit has set its own. */
-  private fun settle(decision: SolidTextInputs.Decision) {
-    main.postAtFrontOfQueue {
-      val editable = text ?: return@postAtFrontOfQueue
-      if (editable.toString() != decision.text) return@postAtFrontOfQueue
-      val length = editable.length
-      Selection.setSelection(editable, decision.start.coerceIn(0, length), decision.end.coerceIn(0, length))
-    }
+  private fun select(editable: Editable, decision: SolidTextInputs.Decision) {
+    if (editable.toString() != decision.text) return
+    val length = editable.length
+    Selection.setSelection(editable, decision.start.coerceIn(0, length), decision.end.coerceIn(0, length))
   }
 
   /** A replace of the whole text (autofill, an accessibility service), the cursor at its end. */
@@ -170,8 +169,11 @@ class SolidEditText(context: Context) : ReactEditText(context) {
       if (decision == null || (decision.text == nextText && decision.start == cursor && decision.end == cursor)) return null
       val target = decision.text
       if (target.length >= head.length + tail.length && target.startsWith(head) && target.endsWith(tail)) {
-        settle(decision)
-        return target.substring(head.length, target.length - tail.length)
+        val replacement = target.substring(head.length, target.length - tail.length)
+        // Its selection at the change's end. A refused edit with nothing to replace makes no
+        // change: then the selection is set now (the platform leaves it where it was).
+        if (replacement.isEmpty() && dstart == dend) select(dest, decision) else selecting = decision
+        return replacement
       }
       correction = decision
       return null

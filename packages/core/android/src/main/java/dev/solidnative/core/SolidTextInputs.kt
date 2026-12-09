@@ -26,12 +26,13 @@ import java.lang.ref.WeakReference
  * (cpp/SolidUIModule.cpp, `TextInputs`), always on the main thread: the thread that owns the
  * text, where keystrokes are ordered.
  *
+ * - [decide] runs an input's controller on an edit before it's applied ([SolidEditText]): the
+ *   keyboard's, a paste, autofill, everything. The controller's result is applied once.
  * - [write] sets text and selection with RN's own `setTextAndSelection` command, applied now
  *   instead of at the next mount, so the result is known: refused if the user typed since
- *   `eventCount` (RN's guard). During a keystroke (`deferred`) it waits for the keystroke's
- *   task to end: the keyboard sets the cursor after the change listeners run, and would undo
- *   a write made inside them. Its text, though, is set inside the change, from our
- *   `afterTextChanged` (see [Changes]); only the selection waits.
+ *   `eventCount` (RN's guard). A JS write, or a controller's answer to a cursor move. During a
+ *   keystroke (`deferred`) it waits for the keystroke's task to end: the keyboard sets the
+ *   cursor after the change listeners run, and would undo a write made inside them.
  * - [composing] is the keyboard's word in progress, from the text's composing spans. Reading it
  *   also starts watching the spans: when the keyboard ends a word without changing the text
  *   (`finishComposingText`: a tap elsewhere, the keyboard closing), no change event says so,
@@ -101,11 +102,6 @@ object SolidTextInputs {
   /** Tags with a text change running (between `beforeTextChanged` and `afterTextChanged`). */
   private val changing = HashMap<Int, Int>()
 
-  /** A controller's text, waiting for the end of the change it corrects. */
-  private class Correction(val eventCount: Int, val text: String, val start: Int, val end: Int)
-
-  private val corrections = HashMap<Int, Correction>()
-
   /**
    * A text change on the view, start to end (its listeners carry over to a new Editable).
    *
@@ -113,14 +109,6 @@ object SolidTextInputs {
    * `setText` (an autofill, an accessibility service) makes a new Editable whose cursor is at 0
    * before the change event comes; taken as a cursor move, a controller refusing the text
    * would put the cursor there.
-   *
-   * At its end, sets a controller's text, inside the change it corrects (the
-   * controller runs in RN's `onTextChanged`). Android's undo history merges an edit made inside
-   * a text watcher into the change (Editor's UndoInputFilter, for formatters), so an undo takes
-   * back the keystroke and its correction together, and gives the text as it was before them,
-   * which the controller has already decided. Set after the change instead, the correction
-   * would be an edit of its own: an undo would bring back what the controller rewrote, the
-   * controller would rewrite it again, and undo would never get past it.
    */
   private class Changes(private val tag: Int) : TextWatcher {
     override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {
@@ -133,10 +121,6 @@ object SolidTextInputs {
       // Added during a change, the listener sees its end and not its start.
       val left = (changing[tag] ?: 1) - 1
       if (left <= 0) changing.remove(tag) else changing[tag] = left
-      val correction = corrections.remove(tag) ?: return
-      val view = view(tag) ?: return
-      if (view.text !== s || !view.canUpdateWithEventCount(correction.eventCount)) return
-      manager.receiveCommand(view, "setTextAndSelection", JavaOnlyArray.of(correction.eventCount, correction.text, correction.start, correction.end))
     }
   }
 
@@ -177,8 +161,6 @@ object SolidTextInputs {
   /** A controller's decision on an edit: the text and selection to apply. */
   class Decision(val text: String, val start: Int, val end: Int)
 
-  private var decider = true
-
   /** Registered by @vipierozan99/solid-native-animated's C++ module (cpp/SolidUIModule.cpp). */
   @JvmStatic
   private external fun decideNative(
@@ -201,7 +183,6 @@ object SolidTextInputs {
    * change). Null: apply the edit as is (or no UI runtime, or no controller).
    */
   fun decide(tag: Int, prevText: String, prev: IntArray, nextText: String, next: IntArray, edit: IntArray, editText: String, source: String): Decision? {
-    if (!decider) return null
     val out = IntArray(2)
     return try {
       decideNative(tag, prevText, prev, nextText, next, edit, editText, source, out)?.let { Decision(it, out[0], out[1]) }
@@ -230,16 +211,9 @@ object SolidTextInputs {
         release(tag)
       }
     }
-    // A correction of the text, with no word to end and some text left (RN replaces the
-    // Editable for an empty one): its text inside the change, if a change is running.
-    val inside = text?.isNotEmpty() == true && !endComposing
-    if (inside) corrections[tag] = Correction(eventCount, text!!, start, end)
     main.postAtFrontOfQueue {
       try {
-        // The text went in inside the change: now the selection, which the keyboard set
-        // after the change, from where its edit was.
-        val textNow = if (inside && corrections.remove(tag) == null) null else text
-        apply(tag, eventCount, textNow, start, end, endComposing)
+        apply(tag, eventCount, text, start, end, endComposing)
       } finally {
         release(tag)
       }

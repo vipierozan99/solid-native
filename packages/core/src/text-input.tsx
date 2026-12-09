@@ -17,6 +17,7 @@ import type { StyleProp, TextStyle } from "./style";
 import {
   carryCursor,
   clampSelection,
+  diffEdit,
   resolveControl,
   type ChangeInfo,
   type ChangeSource,
@@ -403,11 +404,10 @@ interface UIInput {
   /** The controller, for edits decided before they're applied (`__solidDecide`). */
   control?: TextControl | null;
   /**
-   * The last decision made before an edit was applied (`from`: the text the edit gave): its
-   * change event is that, not run again. A decision native applies after the edit (outside
-   * the edit's range) has two change events: `from`, then `text`.
+   * The last decision made before an edit was applied: the change event with its text gets
+   * its selection (the event's may be from before the selection was set).
    */
-  decided?: { from: string; text: string; selection: Selection } | null;
+  decided?: { text: string; selection: Selection } | null;
 }
 
 /** What the UI graph (@vipierozan99/solid-native-animated) offers text inputs, by tag. */
@@ -415,6 +415,8 @@ interface UIText {
   writeText(tag: number, eventCount: number, text: string | null, start: number, end: number, endComposing: boolean, deferred: boolean): number;
   composing(tag: number): [number, number] | null;
   textBusy(tag: number): boolean;
+  /** Whether native runs the controller before an edit applies (`__solidDecide`): Android. */
+  editsOwned?(): boolean;
   relayout(tag: number): void;
 }
 
@@ -444,7 +446,7 @@ function decideOnUI(tag: number, prev: TextState, next: TextState, edit: Edit | 
   const input = (globalThis as unknown as { __solidTextInputs?: Map<number, UIInput> }).__solidTextInputs?.get(tag);
   if (!input?.control) return null;
   const out = resolveControl(next, input.control(next, prev, { source, edit }));
-  input.decided = { from: next.text, text: out.text, selection: out.selection };
+  input.decided = { text: out.text, selection: out.selection };
   if (out.text === next.text && sameSelection(out.selection, next.selection)) return null;
   return { text: out.text, start: out.selection.start, end: out.selection.end };
 }
@@ -508,7 +510,7 @@ function writeOnUI(
     composing: composingOf(ui, tag),
   };
   if (seen < input.eventCount) return { applied: false, text: now.text, selection: now.selection };
-  const out = control ? resolveControl(next, control(next, now, { source: "js" })) : { text: next.text, selection: next.selection };
+  const out = control ? resolveControl(next, control(next, now, { source: "js", edit: diffEdit(now.text, target) })) : { text: next.text, selection: next.selection };
   if (out.text === now.text && sameSelection(out.selection, now.selection)) return { applied: true, text: now.text, selection: now.selection };
   const textChanged = out.text !== now.text;
   const result = ui.writeText(tag, seen, textChanged ? out.text : null, out.selection.start, out.selection.end, next.composing !== null && textChanged, false);
@@ -520,11 +522,12 @@ function writeOnUI(
 }
 
 /**
- * The change handler on the UI thread, in the keystroke's task: runs the controller and writes
- * its result back natively, right after the keystroke (before the frame is drawn). A result
- * that changes the text while the keyboard composes a word ends the word first. For a growing
- * (multiline) input, lays it out again before the next frame, so a new line doesn't show at the
- * old height first.
+ * The change handler on the UI thread, in the keystroke's task. Where native owns the edit
+ * (Android: the controller decided it before it applied, `decideOnUI`), it keeps the UI side's
+ * state. Elsewhere it runs the controller and writes its result back natively, right after the
+ * keystroke (before the frame is drawn); a result that changes the text while the keyboard
+ * composes a word ends the word first. For a growing (multiline) input, lays it out again
+ * before the next frame, so a new line doesn't show at the old height first.
  */
 function changeOnUI(control: TextControl | null, grow: boolean, initial: string) {
   return (event: TextInputChangeEvent, info: { tag: number }) => {
@@ -538,24 +541,18 @@ function changeOnUI(control: TextControl | null, grow: boolean, initial: string)
     const prev: TextState = { text: input.text, selection: input.selection, composing: input.composing };
     input.eventCount = event.eventCount;
     input.typed = typed;
-    // Decided before it was applied (an owned edit): the decision, applied already.
-    const decided = input.decided;
-    input.decided = null;
-    if (decided && decided.text === event.text) {
-      input.text = decided.text;
-      input.selection = decided.selection;
-      input.composing = next.composing;
-      return;
-    }
-    if (decided && decided.from === event.text) {
-      // The edit, before native applies the decision (next event): nothing to do here.
-      input.decided = decided;
+    if (ui.editsOwned?.()) {
+      // Decided already: what it gave. (A decision native applies after the edit, outside
+      // its range, comes as two events: the edit's text, then the decision's.)
+      const decided = input.decided;
+      const isDecided = decided?.text === event.text;
+      if (isDecided) input.decided = null;
       input.text = event.text;
-      input.selection = typed;
+      input.selection = isDecided ? decided!.selection : typed;
       input.composing = next.composing;
       return;
     }
-    const out = control ? resolveControl(next, control(next, prev, { source: "keyboard" })) : { text: next.text, selection: next.selection };
+    const out = control ? resolveControl(next, control(next, prev, { source: "keyboard", edit: diffEdit(prev.text, next.text) })) : { text: next.text, selection: next.selection };
     const textChanged = out.text !== next.text;
     const endComposing = next.composing !== null && textChanged;
     input.text = out.text;
@@ -580,7 +577,8 @@ function composingEndOnUI(control: TextControl | null, initial: string) {
     if (input.composing === null) return;
     const prev: TextState = { text: input.text, selection: input.selection, composing: input.composing };
     input.composing = null;
-    if (!control) return;
+    // Where native owns the edit, the word's end was decided (finishComposingText).
+    if (!control || ui.editsOwned?.()) return;
     const next: TextState = { text: input.text, selection: input.selection, composing: null };
     const out = resolveControl(next, control(next, prev, { source: "keyboard" }));
     const textChanged = out.text !== next.text;
@@ -616,7 +614,7 @@ function selectionOnUI(control: TextControl | null, initial: string) {
     input.selection = selection;
     input.composing = next.composing;
     if (!control) return;
-    const out = resolveControl(next, control(next, prev, { source: "keyboard" }));
+    const out = resolveControl(next, control(next, prev, { source: "keyboard", edit: null }));
     const textChanged = out.text !== next.text;
     if (!textChanged && sameSelection(out.selection, selection)) return;
     const endComposing = next.composing !== null && textChanged;

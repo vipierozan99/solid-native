@@ -24,8 +24,28 @@ export interface Edit {
 }
 
 /**
- * Where a change came from. Where the edit is owned (Android, docs/textinput.md, "Proposed:
- * owning the edit"), each path says; elsewhere a change is `"keyboard"` or `"js"`.
+ * The edit from `prev` to `next`, as one replace: the part that differs, between the longest
+ * common start and end (null: the same text). Where the edit isn't known (a JS write, a change
+ * nobody decided), this is it, the smallest one that explains the change.
+ */
+export function diffEdit(prev: string, next: string): Edit | null {
+  "worklet";
+  if (prev === next) return null;
+  const shorter = Math.min(prev.length, next.length);
+  let head = 0;
+  while (head < shorter && prev.charCodeAt(head) === next.charCodeAt(head)) head++;
+  let tail = 0;
+  while (tail < shorter - head && prev.charCodeAt(prev.length - 1 - tail) === next.charCodeAt(next.length - 1 - tail)) tail++;
+  // Not inside a surrogate pair.
+  const high = (code: number) => code >= 0xd800 && code <= 0xdbff;
+  if (head > 0 && high(prev.charCodeAt(head - 1))) head--;
+  if (tail > 0 && high(prev.charCodeAt(prev.length - tail - 1)) && prev.length - tail - 1 >= head) tail--;
+  return { start: head, end: prev.length - tail, text: next.slice(head, next.length - tail) };
+}
+
+/**
+ * Where a change came from. Where the edit is owned (Android, docs/textinput.md,
+ * "Owning the edit"), each path says; elsewhere a change is `"keyboard"` or `"js"`.
  */
 export type ChangeSource = "keyboard" | "paste" | "cut" | "drop" | "autofill" | "accessibility" | "undo" | "redo" | "js" | "native";
 

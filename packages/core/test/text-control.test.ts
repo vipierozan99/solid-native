@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { carryCursor, chain, filter, mask, maxLength, upperCase, type TextControl, type TextState } from "@vipierozan99/solid-native-core";
-import { resolveControl } from "../src/text-control";
+import { diffEdit, resolveControl } from "../src/text-control";
 
 const at = (text: string, cursor = text.length, composing: TextState["composing"] = null): TextState => ({
   text,
@@ -116,5 +116,21 @@ describe("controllers", () => {
       expect(run(filter(/[a-z]|\p{Extended_Pictographic}/u), at("a😀1b"))).toBe("a😀b|");
       expect(run(filter(/[a-z]/), at("a😀b"))).toBe("ab|");
     });
+  });
+});
+
+describe("diffEdit", () => {
+  it("is the part that differs", () => {
+    expect(diffEdit("abc", "abc")).toBeNull();
+    expect(diffEdit("ac", "abc")).toEqual({ start: 1, end: 1, text: "b" });
+    expect(diffEdit("abc", "ac")).toEqual({ start: 1, end: 2, text: "" });
+    expect(diffEdit("(555) 1", "(555) 12")).toEqual({ start: 7, end: 7, text: "2" });
+    expect(diffEdit("", "xyz")).toEqual({ start: 0, end: 0, text: "xyz" });
+    expect(diffEdit("aa", "aaa")).toEqual({ start: 2, end: 2, text: "a" });
+  });
+
+  it("doesn't split a surrogate pair", () => {
+    // 😀 and 😃 share their high surrogate.
+    expect(diffEdit("a😀b", "a😃b")).toEqual({ start: 1, end: 3, text: "😃" });
   });
 });

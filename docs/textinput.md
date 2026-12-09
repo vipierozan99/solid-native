@@ -926,9 +926,10 @@ the controller fits iOS at least as well as Android, maybe with a real veto rath
 correction. Unchecked: whether the worklet can be called from that delegate synchronously.
 The composing word is `markedTextRange` there, and ending it is `unmarkText`.
 
-## Proposed: owning the edit (Android)
+## Owning the edit (Android)
 
-Status: designed, being spiked. The API above stays; `info` gains the edit and a real source.
+Status: built (Android); spiked in 69a81e0, made the design after it (below). The API above
+stays; `info` gains the edit and a real source.
 
 ### Why
 
@@ -1125,17 +1126,26 @@ Found on the way:
   that matches it (or matches the edit's own text, when native applies the decision a step
   later) isn't run through the controller again.
 
-Still to do, before it replaces today's design:
+Then, made the design (the commit after 6669f5d):
 
-- Remove what it makes unneeded: the in-watcher `Correction`s, `busy`, the posted writes for
-  keyboard edits, and the mask's country-code rule (an app can read `info.edit` and
-  `info.source === "paste"` instead).
-- The net's veto sets the selection with a posted step (`settle`). Setting it in
-  `afterTextChanged` would make it post-free like the rest.
-- A decision that rewrites a composing word ends the word and restarts the keyboard. That
-  needs checking with a phone keyboard that composes ("Not built yet").
-- `ChangeInfo.edit` is filled in for owned edits only. JS writes and the change events of
-  edits nobody decided still get `{ source: "keyboard" | "js" }`.
+- **Native says when it owns the edit** (`editsOwned`, true once `decideNative` is
+  registered). Then the UI side's change and composing-end handlers don't run the controller
+  or write: they keep the UI side's state, taking a decided edit's selection. The controller
+  runs in one place, before the edit.
+- **The in-change corrections are gone** from `SolidTextInputs` (`Correction`, written from
+  `afterTextChanged`). `write` stays, for JS writes and a controller's answer to a cursor move.
+  `busy` stays too: an edit decided as is may still be a `setText` (autofill, accessibility),
+  whose new Editable has its cursor at 0 for a moment.
+- **The net's selection is set at the change's end**, no posted step. A refused insert makes
+  no change, so its selection is set at once.
+- **`info.edit` everywhere**: a JS write, and a change nobody decided (iOS), get the smallest
+  edit that explains the change (`diffEdit`).
+- **The mask's country-code rule stays.** It's in the helper, which runs on iOS too, where no
+  edit is known for a paste. An app that wants its own rule reads `info.source === "paste"`
+  and `info.edit` on Android.
+- **Left for a phone keyboard that composes** ("Not built yet"): a decision that rewrites a
+  composing word ends the word and restarts the keyboard's input, as the old write did. Only
+  the `ImeDriver`'s played words cover it.
 
 ## Not built yet
 

@@ -86,6 +86,12 @@ struct Decision {
   int end;
 };
 
+/** Whether core's inputs decide their edits before applying them (`decideNative` registered). */
+bool &owned() {
+  static bool value = false;
+  return value;
+}
+
 /** The live applier's decide, or empty. */
 std::function<std::optional<Decision>(DecideRequest)> &decideHook() {
   static std::function<std::optional<Decision>(DecideRequest)> hook;
@@ -154,7 +160,7 @@ bool busy(Tag tag) {
 }
 
 /**
- * Deciding an edit before it's applied (docs/textinput.md, "Proposed: owning the edit"): core's
+ * Deciding an edit before it's applied (docs/textinput.md, "Owning the edit"): core's
  * SolidEditText calls `SolidTextInputs.decideNative` on the main thread with the state before,
  * the state the edit would leave, the edit and its source. The applier's state runs the graph's
  * dispatcher, which takes the request (`takeDecide`), runs the input's controller
@@ -211,6 +217,7 @@ void installDecider() {
       return;
     }
     javaClass()->registerNatives({makeNativeMethod("decideNative", decideNative)});
+    owned() = true;
   });
 }
 #else
@@ -364,6 +371,10 @@ class Applier : public jsi::HostObject {
             }
             return jsi::Value(TextInputs::busy(args[0].asObject(rt).getHostObject<Target>(rt)->tag));
           });
+    }
+    if (property == "editsOwned") {
+      // Whether text inputs run their controller before an edit applies (core's SolidEditText).
+      return jsi::Value(TextInputs::owned());
     }
     if (property == "textNative") {
       // Whether writes apply on the main thread now, with a known result (core's Android library is linked).

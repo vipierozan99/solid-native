@@ -323,3 +323,22 @@ describe("a navigator made again", () => {
     expect(drawer.selected()).toBe("sent");
   });
 });
+
+describe("a query for text a native bar draws", () => {
+  it("says it's a tab item's title, and how to press it", () => {
+    render(() => (
+      <Tabs
+        screens={{
+          home: { component: () => <Text>Home page</Text>, options: { title: "Home" } },
+          settings: { component: () => <Text>Settings page</Text>, options: { title: "Settings" } },
+        }}
+      />
+    ));
+    expect(() => screen.getByText("Settings")).toThrow('native.pressTab("Settings") selects it');
+  });
+
+  it("says it's a stack header's title", () => {
+    render(() => <Stack initial="inbox" screens={{ inbox: { component: () => <Text>Mail</Text>, options: { title: "Inbox" } } }} />);
+    expect(() => screen.getByText("Inbox")).toThrow("is a stack header's title");
+  });
+});

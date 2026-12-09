@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { List, ScrollView, Text, TextInput, mask, upperCase, type TextInputHandle } from "@vipierozan99/solid-native-core";
-import { allowDiagnostics, fireEvent, formatTree, render, screen } from "@vipierozan99/solid-native-testing";
+import { allowDiagnostics, fireEvent, formatTree, render, screen, userEvent } from "@vipierozan99/solid-native-testing";
 
 describe("a TextInput's text in tests", () => {
   it("is what it started with, then what's typed", () => {
@@ -125,5 +125,15 @@ describe("mistakes from React Native habits", () => {
     const printed = formatTree([screen.toJSON()!].flat());
     expect(printed).toContain('value="Ada"');
     expect(printed).not.toContain("mostRecentEventCount");
+  });
+
+  it("keeps to maxLength as Android's filter does: what fits, and no change past it", async () => {
+    const changes: string[] = [];
+    render(() => <TextInput testID="pin" maxLength={4} onChangeText={(text) => changes.push(text)} />);
+    fireEvent.type(screen.getByTestId("pin"), "12345");
+    expect(changes).toEqual(["1", "12", "123", "1234"]);
+    fireEvent.clear(screen.getByTestId("pin"));
+    await userEvent.setup().paste(screen.getByTestId("pin"), "987654");
+    expect(screen.getByTestId("pin")).toHaveDisplayValue("9876");
   });
 });

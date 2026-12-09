@@ -964,6 +964,13 @@ export const fireEvent = Object.assign(
       if (element.props.editable === false) return;
       // Native shows what's typed, then tells JS (whose controller may write over it).
       syncInputTexts();
+      // `maxLength` is Android's length filter: it keeps what fits, and a key past the limit
+      // changes nothing, so no change is sent.
+      const limit = element.props.maxLength;
+      if (typeof limit === "number" && text.length > limit) {
+        text = text.slice(0, limit);
+        if (text === inputText(current().find(element.tag)!)) return;
+      }
       inputTexts.set(element.tag, text);
       dispatch(element, "topChange", { text, eventCount: ++eventCount, selection: { start: text.length, end: text.length } });
     },

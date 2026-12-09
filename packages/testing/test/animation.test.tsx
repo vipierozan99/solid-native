@@ -1,7 +1,8 @@
+import { createSignal, Show } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { Pressable, Text, View } from "@vipierozan99/solid-native-core";
-import { createUIValue, withTiming } from "@vipierozan99/solid-native-animated";
-import { fireEvent, getUIThread, render, screen } from "@vipierozan99/solid-native-testing";
+import { createUIValue, FadeIn, FadeOut, withTiming } from "@vipierozan99/solid-native-animated";
+import { act, fireEvent, getUIThread, render, screen, waitFor } from "@vipierozan99/solid-native-testing";
 
 function Fade() {
   const opacity = createUIValue(0);
@@ -27,5 +28,21 @@ describe("testing an animation", () => {
 
     getUIThread()!.frames(); // to the end
     expect(box).toHaveStyle({ opacity: 1 });
+  });
+
+  it("keeps an exiting view on the screen until its animation ends; waitFor lets the time pass", async () => {
+    const [shown, setShown] = createSignal(true);
+    render(() => (
+      <View>
+        <Show when={shown()}>
+          <View entering={FadeIn} exiting={FadeOut.duration(200)}>
+            <Text>Saved</Text>
+          </View>
+        </Show>
+      </View>
+    ));
+    act(() => setShown(false));
+    expect(screen.getByText("Saved")).toBeOnTheScreen(); // fading out
+    await waitFor(() => expect(screen.queryByText("Saved")).toBeNull());
   });
 });

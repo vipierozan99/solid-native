@@ -600,6 +600,8 @@ export async function waitFor<T>(check: () => T, { timeout = 1000, interval = 50
     const clock = fakeClock();
     if (clock) await clock.advanceTimersByTimeAsync(interval);
     else await new Promise((resolve) => setTimeout(resolve, interval));
+    // The UI thread's time passes too: animations and exits run their frames, as on device.
+    if (rendered) uiThread?.advance(interval);
     waited += interval;
   }
 }

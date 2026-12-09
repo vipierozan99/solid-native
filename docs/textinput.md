@@ -507,6 +507,7 @@ do it without racing the keyboard:
 | Primitive | What a library needs it for |
 |---|---|
 | `handle.text`, `handle.selection`, `handle.composing` | The input's state as last seen: the "user's text" in the merge, and whether a word is mid-composition |
+| `handle.readText()` | The text now, synchronously (next section), for code no event started: a server response, a timer |
 | `handle.focused` (and `onFocus`, `onBlur`) | Touched state, validate on blur, and whether a write must keep the cursor |
 | `setText(text, selection?)` → `Promise<{ applied, text }>` | Writes the server's value. Resolves once the UI side has decided: `applied: false` if the user typed first (the guard), and `text` as the controller left it. The library moves its base only on `applied` |
 | A focused input's `setText` without a selection keeps the cursor (the controllers' rule), and any `setText` ends the composing word first | A refresh landing in the field being edited doesn't move the cursor or fight the keyboard |
@@ -675,6 +676,49 @@ What the primitives cover, in this example:
 | `selection` prop | `setSelection` (in an effect, if it follows state) |
 | A form from the server (`value={draft.name}`, `useEffect` to reset the draft on refetch) | A form library's field, on core's primitives: a three-way merge that keeps edits and reports conflicts |
 | `defaultValue` | Same |
+
+### Synchronous reads and writes
+
+The text has one owner: Android's main thread, where the keyboard edits it. Everything else
+either reads a copy or waits its turn there.
+
+```
+┌──────────────────────────────── Android main thread ─────────────────────────────────┐
+│  Keyboard ──InputConnection──▶ EditText.Editable ──TextWatcher──▶ change event       │
+│  (IME process)                 (the text; touched                     │ same task    │
+│                                 only from here)                       ▼              │
+│                                       ▲                    ┌──────────────────────┐  │
+│                                       └── writes ──────────│ UI runtime: control, │  │
+│                                                            │ the text's mirror    │  │
+│                                                            └──────────▲───────────┘  │
+└──────────────────────────────────────────┬────────────────────────────┼──────────────┘
+                     event queue (FIFO) ───┤                            │ the UI runtime's lock
+                                           ▼                            │ (runOnUISync)
+┌──────────────────────────────── JS thread ────────────────────────────┴──────────────┐
+│  Solid: onChangeText, handle.text (the last event seen)                              │
+└──────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Reads can be synchronous.** The mirror on the UI runtime is updated in the task of each
+change, so `handle.readText()` (under the UI runtime's lock, as `readOnUI`) gives the text as
+of the last finished keystroke, in microseconds. It's fresh, not stable: a keystroke can land
+right after. It's seldom needed: events reach JS in one ordered queue, so in any event handler
+(a press, a submit), `handle.text` already has every keystroke made before that event.
+`readText()` is for code no event started: a server response, a timer, after an `await`.
+
+**Writes can't be, safely.** A write must be decided where keystrokes are ordered, on the main
+thread. Deciding it under the UI runtime's lock from JS isn't enough: the keystroke's edit and
+the change handler are two steps of one main-thread task, and JS can take the lock between
+them, see no new keystroke, and report a write as applied that native then refuses (or that
+overwrites the keystroke, RN's lost characters). Blocking JS until the main thread runs the
+write is correct, but costs up to a frame, and can deadlock: RN's main thread waits for the JS
+runtime in places (`executeSynchronouslyOnSameThread_CAN_DEADLOCK`, the runtime scheduler's
+`executeNowOnTheSameThread`). So `setText` returns a promise: the write runs on the main thread
+as a task of its own (between keystrokes, never inside one), the guard is checked there
+against the real text, and `{ applied, text }` comes back with the next delivery to JS.
+
+Anything that must happen in the keystroke's frame belongs in the controller, which already
+runs in the keystroke's own task.
 
 ### Open questions
 

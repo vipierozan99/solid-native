@@ -1,4 +1,4 @@
-import { createSignal, OBSERVE, useContext } from "solid-js";
+import { createSignal, OBSERVE, untrack, useContext } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "@vipierozan99/solid-native-renderer";
 import { BackHandler, FakeFabric, type FakeNode } from "@vipierozan99/solid-native-renderer/testing";
@@ -248,7 +248,8 @@ describe("nativeComponent", () => {
     const scopes: Record<string, SharedTransitionScope> = {};
     const Scoped = (props: { params?: { id: number } }) => {
       nav = useNavigation<AppRoutes>();
-      scopes[props.params ? `detail-${props.params.id}` : "home"] = useContext(SharedTransitionScopeContext)!;
+      const params = untrack(() => props.params);
+      scopes[params ? `detail-${params.id}` : "home"] = useContext(SharedTransitionScopeContext)!;
       return <View />;
     };
     await mount(() => (

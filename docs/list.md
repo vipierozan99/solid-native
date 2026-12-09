@@ -38,7 +38,10 @@ list.scrollToIndex(500);
 - `onEndReached` is called once per length of `each`, when the end comes within
   `onEndReachedThreshold` dp (default 400).
 - `ListHandle`: `scrollToIndex(index, animated?)`, `scrollToOffset(offset, animated?)` and
-  `scrollToEnd(animated?)`. The ScrollView's `scrollTo` and `scrollToEnd` commands do the scrolling.
+  `scrollToEnd(animated?)`, not animated by default; or as RN's `FlatList` takes them, animated by
+  default: `scrollToIndex({ index, animated, viewPosition, viewOffset })` (`viewPosition` 0.5
+  centers the row, 1 puts it at the bottom; `viewOffset` moves it down that many dp),
+  `scrollToOffset({ offset, animated })`, `scrollToEnd({ animated })`. The ScrollView's `scrollTo` and `scrollToEnd` commands do the scrolling.
 
 FlatList's other props, under Solid names where they take JSX:
 
@@ -148,8 +151,7 @@ stops being is reported then too.
 - **Scrolling up into rows not measured yet** can shift what's on screen when their real
   heights differ from the estimate, unless `maintainVisibleContentPosition` is on (it anchors
   the first visible row). With `itemHeight` this can't happen.
-- Sticky rows with `inverted`, `horizontal` or `numColumns`; `scrollToIndex`'s `viewOffset` and
-  `viewPosition`; `viewabilityConfigCallbackPairs`; `SectionList`'s `SectionSeparatorComponent`.
+- Sticky rows with `inverted`, `horizontal` or `numColumns`; `viewabilityConfigCallbackPairs`; `SectionList`'s `SectionSeparatorComponent`.
 - The benchmark hasn't been run again since these were added. They cost nothing when unused
   (viewability and anchoring do no work without their props), but the rows' wrapper is now
   shared by all of them.

@@ -100,10 +100,30 @@ export interface ListProps<T> {
   ref?: (handle: ListHandle) => void;
 }
 
+/**
+ * RN's `FlatList.scrollToIndex` argument. `viewPosition` places the row in the viewport: 0 at its
+ * top (the default), 0.5 in the middle, 1 at its bottom; `viewOffset` moves it that many dp
+ * further down (up for a negative one).
+ */
+export interface ScrollToIndexParams {
+  index: number;
+  /** Default true, as RN's. */
+  animated?: boolean;
+  viewOffset?: number;
+  viewPosition?: number;
+}
+
+/**
+ * Each takes its arguments positionally (`scrollToIndex(5, true)`, not animated by default) or
+ * as RN's `FlatList` methods take them (`scrollToIndex({ index: 5 })`, animated by default).
+ */
 export interface ListHandle {
   scrollToIndex(index: number, animated?: boolean): void;
+  scrollToIndex(params: ScrollToIndexParams): void;
   scrollToOffset(offset: number, animated?: boolean): void;
+  scrollToOffset(params: { offset: number; animated?: boolean }): void;
   scrollToEnd(animated?: boolean): void;
+  scrollToEnd(params?: { animated?: boolean }): void;
 }
 
 /** A row's views, reused across rows of its type. `i` and `off` mirror the signals for the bookkeeping, which mustn't track them. */
@@ -327,7 +347,7 @@ export function List<T>(props: ListProps<T>): JSX.Element {
       t.queued = true;
       queueMicrotask(() => {
         t.queued = false;
-        const offset = base() + (offsets()[t.unit] ?? 0);
+        const offset = t.at();
         if (t !== target || offset === t.offset) return;
         t.offset = offset;
         scrollTo(offset, false);
@@ -400,23 +420,35 @@ export function List<T>(props: ListProps<T>): JSX.Element {
 
   // A row scrolled to without animation, for a second: its offset is estimated until the rows
   // around it are measured, so measure() follows it.
-  let target: { unit: number; offset: number; until: number; queued?: boolean } | undefined;
+  let target: { unit: number; at: () => number; offset: number; until: number; queued?: boolean } | undefined;
+  /** Where to scroll for row `unit` at `viewPosition` of the viewport, moved by `viewOffset`. */
+  const offsetOf = (unit: number, viewOffset: number, viewPosition: number): number => {
+    const o = offsets();
+    const top = base() + (o[unit] ?? 0);
+    if (!viewOffset && !viewPosition) return top;
+    const row = (o[unit + 1] ?? o[unit] ?? 0) - (o[unit] ?? 0);
+    return Math.max(0, top - viewPosition * (viewport() - row) - viewOffset);
+  };
   props.ref?.({
-    scrollToOffset: (offset, animated = false) => {
+    scrollToOffset: (arg: number | { offset: number; animated?: boolean }, positional: boolean = false) => {
+      const { offset, animated = true }: { offset: number; animated?: boolean } = typeof arg === "number" ? { offset: arg, animated: positional } : arg;
       target = undefined;
       scrollTo(offset, animated);
     },
-    scrollToIndex: (index, animated = false) => {
+    scrollToIndex: (arg: number | ScrollToIndexParams, positional: boolean = false) => {
+      const { index, animated = true, viewOffset = 0, viewPosition = 0 }: ScrollToIndexParams = typeof arg === "number" ? { index: arg, animated: positional } : arg;
       const unit = Math.floor(index / cols);
-      const offset = base() + (offsets()[unit] ?? 0);
-      target = animated ? undefined : { unit, offset, until: performance.now() + 1000 };
+      const at = () => offsetOf(unit, viewOffset, viewPosition);
+      const offset = at();
+      target = animated ? undefined : { unit, at, offset, until: performance.now() + 1000 };
       scrollTo(offset, animated);
     },
-    scrollToEnd: (animated = false) => {
+    scrollToEnd: (arg?: boolean | { animated?: boolean }) => {
+      const animated = typeof arg === "object" ? (arg.animated ?? true) : (arg ?? false);
       target = undefined;
       scroller?.dispatchCommand("scrollToEnd", [animated]);
     },
-  });
+  } as ListHandle);
 
   createViewability(props, {
     cols,

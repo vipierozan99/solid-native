@@ -68,9 +68,9 @@ export function SectionList<S extends Section<unknown>>(props: SectionListProps<
 
   let list: ListHandle | undefined;
   const handle: SectionListHandle = {
-    scrollToIndex: (index, animated) => list?.scrollToIndex(index, animated),
-    scrollToOffset: (offset, animated) => list?.scrollToOffset(offset, animated),
-    scrollToEnd: (animated) => list?.scrollToEnd(animated),
+    scrollToIndex: ((arg: never, animated?: boolean) => list?.scrollToIndex(arg, animated)) as ListHandle["scrollToIndex"],
+    scrollToOffset: ((arg: never, animated?: boolean) => list?.scrollToOffset(arg, animated)) as ListHandle["scrollToOffset"],
+    scrollToEnd: ((arg?: never) => list?.scrollToEnd(arg)) as ListHandle["scrollToEnd"],
     scrollToLocation({ sectionIndex, itemIndex, animated }) {
       const { starts } = entries();
       const start = starts[sectionIndex];

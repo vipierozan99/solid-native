@@ -144,4 +144,26 @@ describe("testing an app's navigation", () => {
     render(() => <Stack initial="list" screens={{ list: { component: () => ((nav = useNavigation()), (<Text>l</Text>)) }, item: { component: () => <Text>i</Text> } }} />);
     expect(() => act(() => nav.push("itme"))).toThrow('<Stack>: no screen named "itme" (its screens: list, item).');
   });
+
+  it("setParams updates the screen's params and the options made from them", () => {
+    type R = { counter: { count: number } };
+    function Counter(props: { params: { count: number } }) {
+      const nav = useNavigation<R>();
+      return (
+        <Pressable onPress={() => nav.setParams({ count: props.params.count + 1 })}>
+          <Text>{`Count ${props.params.count}`}</Text>
+        </Pressable>
+      );
+    }
+    render(() => (
+      <Stack<R>
+        initial={{ name: "counter", params: { count: 0 } }}
+        screens={{ counter: { component: Counter, options: ({ count }) => ({ title: `Counter ${count}` }) } }}
+      />
+    ));
+    fireEvent.press(screen.getByText("Count 0"));
+    fireEvent.press(screen.getByText("Count 1"));
+    expect(screen.getByText("Count 2")).toBeVisible();
+    expect(JSON.stringify(screen.toJSON())).toContain('"title":"Counter 2"'); // the header's
+  });
 });

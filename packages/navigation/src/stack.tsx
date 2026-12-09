@@ -168,6 +168,11 @@ export interface Navigation<R extends Routes = Routes> {
   popToTop(): void;
   /** Replaces this stack's top screen. */
   replace<K extends keyof R & string>(...args: RouteArgs<R, K>): void;
+  /**
+   * Merges into the params of the screen it was read in (the top one outside a screen). Its
+   * `props.params` and `options(params)` follow.
+   */
+  setParams(params: Partial<NonNullable<R[keyof R]>> & object): void;
   /** Merges into the options of the screen it was read in (the top one outside a screen). */
   setOptions(options: ScreenOptions): void;
   canGoBack(): boolean;
@@ -180,7 +185,9 @@ export interface Navigation<R extends Routes = Routes> {
 interface Entry {
   key: string;
   name: string;
-  params: unknown;
+  /** Reactive: `setParams` changes them. */
+  readonly params: unknown;
+  setParams: (params: object) => void;
   options: Accessor<ScreenOptions>;
   setOptions: (options: ScreenOptions) => void;
   /** What's left of a link that led here, for the navigators inside the screen. */
@@ -240,12 +247,16 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
     const [own, setOwn] = createSignal<ScreenOptions>({}, { ownedWrite: true });
     const [link, setLink] = createSignal<Link | null>(null, { ownedWrite: true });
     const [instant, setInstant] = createSignal(false, { ownedWrite: true });
-    const fixed = typeof definition.options === "function" ? definition.options(params) : definition.options;
+    const [current, setCurrent] = createSignal<unknown>(params, { ownedWrite: true });
+    const options = definition.options;
     return {
       key: `${name}-${++nextKey}`,
       name,
-      params,
-      options: () => ({ ...props.screenOptions, ...fixed, ...own() }),
+      get params() {
+        return current();
+      },
+      setParams: (next) => setCurrent((prev: unknown) => ({ ...(prev as object), ...next })),
+      options: () => ({ ...props.screenOptions, ...(typeof options === "function" ? options(current()) : options), ...own() }),
       setOptions: (options) => setOwn((prev) => ({ ...prev, ...options })),
       link,
       setLink,
@@ -316,6 +327,7 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
     popToTop: () => setEntries((list) => list.slice(0, 1)),
     replace: (name: string, params?: unknown) => setEntries((list) => [...list.slice(0, -1), entry(name, params)]),
     setOptions: (options) => (self ?? entries().at(-1)!).setOptions(options),
+    setParams: (params) => (self ?? untrack(entries).at(-1)!).setParams(params),
     canGoBack: () => entries().length > 1,
     isFocused: () => !self || entries().at(-1) === self,
     routes: () => entries().map(({ key, name, params }) => ({ key, name, params })),
@@ -347,7 +359,7 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
       return;
     }
     const list = untrack(entries);
-    const index = list.findIndex((e) => e.name === match.name && sameParams(e.params, match.params));
+    const index = untrack(() => list.findIndex((e) => e.name === match.name && sameParams(e.params, match.params)));
     const rest = { path: match.rest, seq: link.seq, initial: link.initial };
     if (index >= 0) {
       list[index]!.setLink(rest);

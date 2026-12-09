@@ -22,10 +22,15 @@ type Routes = { inbox: undefined; message: { id: number } };
 
 function Message(props: { params: { id: number } }) {
   const nav = useNavigation<Routes>();
-  // nav.push("message", { id: 2 }), nav.pop(), nav.popToTop(), nav.replace(…),
-  // nav.setOptions({ title }), nav.canGoBack(), nav.isFocused(), nav.routes()
+  // nav.push("message", { id: 2 }), nav.navigate(…), nav.goBack(), nav.pop(), nav.popToTop(),
+  // nav.replace(…), nav.setOptions({ title }), nav.canGoBack(), nav.isFocused(), nav.routes()
 }
 ```
+
+`navigate(name, params)` goes back to that screen if it's in the stack (same name and params),
+else pushes it: React Navigation's `navigate` before 7, and what a deep link does. `goBack()` is
+the header's arrow: it pops, or from a nested stack's first screen goes back in the stack around
+it.
 
 `Stack` props: `screens`, `initial`, `screenOptions`, `handleBack` (Android's Back pops the
 stack while it can; default true), `linking` ("Deep links"), `style`. `RouteArgs` types

@@ -152,6 +152,17 @@ export type RouteArgs<R extends Routes, K extends keyof R> = undefined extends R
 
 export interface Navigation<R extends Routes = Routes> {
   push<K extends keyof R & string>(...args: RouteArgs<R, K>): void;
+  /**
+   * Goes back to the screen with this name and params if it's in the stack, else pushes it (as
+   * a deep link does, and React Navigation's `navigate` did before 7).
+   */
+  navigate<K extends keyof R & string>(...args: RouteArgs<R, K>): void;
+  /**
+   * Back, as the header's arrow: pops this stack's top screen, or when it's this stack's first,
+   * goes back in the stack around it (a stack in a screen of another). Nothing to go back to:
+   * nothing happens.
+   */
+  goBack(): void;
   /** Pops `count` screens (default 1), never the first. */
   pop(count?: number): void;
   popToTop(): void;
@@ -221,9 +232,11 @@ const TRANSPARENT = new Set<string>(["transparentModal", "containedTransparentMo
 export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
   // Read once, at creation: untracked, so reactive props (a spread's) don't warn about it.
   const screens = untrack(() => props.screens) as Record<string, ScreenDefinition<unknown>>;
+  // The stack this one is in a screen of, for goBack from this one's first screen.
+  const parent = useContext(NavigationContext);
   const entry = (name: string, params: unknown, saved?: NavigationState): Entry => {
     const definition = screens[name];
-    if (!definition) throw new Error(`<Stack>: no screen named "${name}".`);
+    if (!definition) throw new Error(`<Stack>: no screen named "${name}" (its screens: ${Object.keys(screens).join(", ")}).`);
     const [own, setOwn] = createSignal<ScreenOptions>({}, { ownedWrite: true });
     const [link, setLink] = createSignal<Link | null>(null, { ownedWrite: true });
     const [instant, setInstant] = createSignal(false, { ownedWrite: true });
@@ -288,6 +301,17 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
     });
   const navFor = (self?: Entry): Navigation => ({
     push: (name: string, params?: unknown) => setEntries((list) => [...list, entry(name, params)]),
+    navigate: (name: string, params?: unknown) =>
+      setEntries((list) => {
+        for (let i = list.length - 1; i >= 0; i--) {
+          if (list[i]!.name === name && sameParams(list[i]!.params, params)) return list.slice(0, i + 1);
+        }
+        return [...list, entry(name, params)];
+      }),
+    goBack: () => {
+      if (untrack(entries).length > 1) pop();
+      else parent?.nav.goBack();
+    },
     pop,
     popToTop: () => setEntries((list) => list.slice(0, 1)),
     replace: (name: string, params?: unknown) => setEntries((list) => [...list.slice(0, -1), entry(name, params)]),

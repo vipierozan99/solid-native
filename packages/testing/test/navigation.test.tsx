@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Pressable, Text } from "@vipierozan99/solid-native-core";
 import { Stack, Tabs, useNavigation, useTabs } from "@vipierozan99/solid-native-navigation";
-import { fireEvent, native, render, screen, waitFor } from "@vipierozan99/solid-native-testing";
+import { act, fireEvent, native, render, screen, waitFor } from "@vipierozan99/solid-native-testing";
 
 type Routes = { list: undefined; item: { id: number } };
 
@@ -95,5 +95,53 @@ describe("testing an app's navigation", () => {
     expect(screen.getByText("Item 3")).toBeVisible();
     expect(native.pressBack()).toBe(true);
     expect(screen.getByText("Open 7")).toBeVisible();
+  });
+
+  it("navigate goes back to a screen already in the stack, else pushes; goBack pops", () => {
+    type R = { a: undefined; b: { id: number } };
+    let nav!: ReturnType<typeof useNavigation<R>>;
+    const Screen = (name: string) => (props: { params?: { id: number } }) => {
+      nav = useNavigation<R>();
+      return <Text>{`${name}${props.params ? props.params.id : ""}`}</Text>;
+    };
+    render(() => <Stack<R> initial="a" screens={{ a: { component: Screen("a") }, b: { component: Screen("b") } }} />);
+    act(() => nav.navigate("b", { id: 1 }));
+    act(() => nav.navigate("b", { id: 2 }));
+    expect(nav.routes().map((r) => r.name)).toEqual(["a", "b", "b"]);
+    act(() => nav.navigate("b", { id: 1 }));
+    expect(screen.getByText("b1")).toBeVisible();
+    expect(nav.routes()).toHaveLength(2);
+    act(() => nav.goBack());
+    expect(screen.getByText("a")).toBeVisible();
+    act(() => nav.goBack()); // nothing to go back to
+    expect(screen.getByText("a")).toBeVisible();
+  });
+
+  it("goBack from a nested stack's first screen goes back in the stack around it", () => {
+    let inner!: ReturnType<typeof useNavigation>;
+    const Leaf = () => {
+      inner = useNavigation();
+      return <Text>Leaf</Text>;
+    };
+    const Nested = () => <Stack initial="leaf" screens={{ leaf: { component: Leaf } }} />;
+    function Home() {
+      const nav = useNavigation();
+      return (
+        <Pressable onPress={() => nav.push("nested")}>
+          <Text>Home</Text>
+        </Pressable>
+      );
+    }
+    render(() => <Stack initial="home" screens={{ home: { component: Home }, nested: { component: Nested } }} />);
+    fireEvent.press(screen.getByText("Home"));
+    expect(screen.getByText("Leaf")).toBeVisible();
+    act(() => inner.goBack());
+    expect(screen.getByText("Home")).toBeVisible();
+  });
+
+  it("names the screens there are when one isn't", () => {
+    let nav!: ReturnType<typeof useNavigation>;
+    render(() => <Stack initial="list" screens={{ list: { component: () => ((nav = useNavigation()), (<Text>l</Text>)) }, item: { component: () => <Text>i</Text> } }} />);
+    expect(() => act(() => nav.push("itme"))).toThrow('<Stack>: no screen named "itme" (its screens: list, item).');
   });
 });

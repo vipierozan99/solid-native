@@ -162,8 +162,33 @@ interface Layout {
  * order, in the normal layout flow: a wrong size estimate only moves the spacers, it never
  * overlaps rows. With `numColumns`, a row is a line of items.
  */
+/** FlatList's (and FlashList's) names for props List has under another name. */
+const RN_LIST_PROPS: Record<string, string> = {
+  keyExtractor: "key={(item, index) => …}",
+  ListHeaderComponent: "header",
+  ListFooterComponent: "footer",
+  ListEmptyComponent: "empty",
+  ItemSeparatorComponent: "separator={(index) => …}",
+  getItemType: "itemType",
+  getItemLayout: "itemHeight (every row's height)",
+  estimatedItemSize: "estimatedItemHeight",
+};
+
+/**
+ * Warns, in dev, of each prop given under React Native's name (`keyExtractor`) where the
+ * component takes it under another (`key`): it would be ignored.
+ */
+export function checkRNPropNames(component: string, props: Record<string, unknown>, names: Record<string, string>): void {
+  if (!dev) return;
+  for (const name in names) {
+    if (props[name] === undefined) continue;
+    devWarn("SN_RN_PROP_NAME", `${component}: \`${name}\` is React Native's name; here it's \`${names[name]}\`. As \`${name}\` it's ignored.`, { key: `${component}.${name}` });
+  }
+}
+
 /** FlatList's props where List's go: say so, instead of failing on `each.length`. */
 function checkListProps(props: Record<string, unknown>): void {
+  checkRNPropNames("List", props, RN_LIST_PROPS);
   if (props.each !== undefined && typeof props.children === "function") return;
   const fixes: string[] = [];
   if (props.each === undefined) fixes.push(props.data !== undefined ? "`each`, not `data`, takes the items" : "`each` takes the items, and is missing");

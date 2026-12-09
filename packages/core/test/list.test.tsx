@@ -522,3 +522,32 @@ describe("List diagnostics", () => {
   });
 });
 
+
+describe("React Native's prop names", () => {
+  it("warns of a FlatList name, naming List's", async () => {
+    allowDiagnostics("SN_RN_PROP_NAME");
+    resetDevWarnings();
+    const capture = OBSERVE!.diagnostics.capture();
+    const rnProps = { keyExtractor: (item: string) => item, ListEmptyComponent: <Text>none</Text> } as Record<string, unknown>;
+    await mount(() => (
+      <List each={[] as string[]} {...rnProps}>
+        {(item) => <Text>{item()}</Text>}
+      </List>
+    ));
+    const events = capture.stop().filter((e) => (e.code as string) === "SN_RN_PROP_NAME");
+    expect(events.map((e) => e.message)).toEqual([expect.stringContaining("`key={(item, index) => …}`"), expect.stringContaining("`empty`")]);
+  });
+
+  it("warns of a SectionList name", async () => {
+    allowDiagnostics("SN_RN_PROP_NAME");
+    resetDevWarnings();
+    const capture = OBSERVE!.diagnostics.capture();
+    const rnProps = { renderSectionHeader: () => null } as Record<string, unknown>;
+    await mount(() => (
+      <SectionList sections={[{ title: "A", data: ["a"] }]} {...rnProps}>
+        {(item) => <Text>{item()}</Text>}
+      </SectionList>
+    ));
+    expect(capture.stop().filter((e) => (e.code as string) === "SN_RN_PROP_NAME")[0]!.message).toContain("`sectionHeader={(section) => …}`");
+  });
+});

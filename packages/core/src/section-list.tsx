@@ -1,6 +1,6 @@
 import { createMemo, Show, untrack, type Accessor } from "solid-js";
 import type { JSX } from "@vipierozan99/solid-native-renderer";
-import { List, type ListHandle, type ListProps, type ViewToken } from "./list";
+import { checkRNPropNames, List, type ListHandle, type ListProps, type ViewToken } from "./list";
 
 /** A section: its items in `data`, and whatever else its header and footer read. */
 export interface Section<T> {
@@ -44,8 +44,19 @@ export interface SectionListHandle extends ListHandle {
  * RN's `SectionList`, on `List`: sections flattened into rows of three kinds (header, item,
  * footer), recycled only into rows of their own kind (`itemType`).
  */
+/** SectionList's React Native names for props this one has under another name. */
+const RN_SECTION_LIST_PROPS: Record<string, string> = {
+  keyExtractor: "key={(item, index) => …}",
+  renderItem: "the child function",
+  renderSectionHeader: "sectionHeader={(section) => …}",
+  renderSectionFooter: "sectionFooter={(section) => …}",
+  ItemSeparatorComponent: "separator={(index, section) => …}",
+  stickySectionHeadersEnabled: "stickySectionHeaders",
+};
+
 export function SectionList<S extends Section<unknown>>(props: SectionListProps<S>): JSX.Element {
   type T = S["data"][number];
+  untrack(() => checkRNPropNames("SectionList", props as unknown as Record<string, unknown>, RN_SECTION_LIST_PROPS));
   const entries = createMemo(() => {
     const out: Entry<T, S>[] = [];
     const sticky: number[] = [];

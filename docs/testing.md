@@ -118,6 +118,7 @@ The API, after React Native Testing Library:
 | `allowDiagnostics(...codes)` | With `diagnostics: "fail"`: this test may raise these codes (none given: any). |
 | `act(work)` | Runs `work` and commits: for changes made from the test itself (setting a signal). Events already do it. |
 | `getUIThread()` | Animated's test UI thread for the render: `frames()` runs animations, `applied` has what they set on each view. |
+| `native` | Fakes of RN's imperative APIs from core, put back as a fresh app has them after each test. What the app asked: `alerts`, `openedURLs`, `toasts`, `vibrations`, `shared`, `requestedPermissions`. What native sends, committed like an event: `pressAlertButton(text)`, `dismissAlert()`, `pressBack()`, `openURL(url)` (another app opens a link), `setAppState`, `setDimensions`, `setColorScheme`. What native answers: `linking.initialURL`, `linking.canOpen`, `permissions[name]` (granted unless set). `Platform` is Android. `vi.spyOn(Alert, "alert")` works too. |
 
 **State without a screen.** Logic made of signals (a store with `add`, `toggle`) can be tested
 without `render`. Create it in a root and write to it from outside the root: Solid 2 doesn't
@@ -132,6 +133,19 @@ it("toggles a todo", () => {
   todos.add("Milk"); // written outside it
   flush();
   expect(todos.activeCount()).toBe(1);
+});
+```
+
+**Alerts, links, Back.** Core's `Alert`, `Linking`, `AppState`, `BackHandler` and the rest run on
+fakes in tests (the renderer's `src/testing/react-native/`); `native` drives them:
+
+```tsx
+it("asks before deleting", () => {
+  render(() => <TodoRow todo={milk} />);
+  fireEvent.press(screen.getByText("Delete"));
+  expect(native.alerts[0].title).toBe("Delete Milk?");
+  native.pressAlertButton("Delete");
+  expect(screen.queryByText("Milk")).toBeNull();
 });
 ```
 

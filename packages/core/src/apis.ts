@@ -16,6 +16,10 @@ function lazy<T extends object>(load: () => unknown): T {
       const value = Reflect.get(target(), key);
       return typeof value === "function" ? value.bind(target()) : value;
     },
+    // Writes reach the module: `vi.spyOn(Alert, "alert")` in a test replaces the module's method.
+    set: (_, key, value) => Reflect.set(target(), key, value),
+    defineProperty: (_, key, descriptor) => Reflect.defineProperty(target(), key, descriptor),
+    deleteProperty: (_, key) => Reflect.deleteProperty(target(), key),
     has: (_, key) => key in target(),
     ownKeys: () => Reflect.ownKeys(target()),
     getOwnPropertyDescriptor: (_, key) => {

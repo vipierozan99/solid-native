@@ -43,6 +43,15 @@ const STUBS = {
   "react-native/Libraries/Utilities/Appearance": "AppearanceModule",
   "react-native/Libraries/Components/AccessibilityInfo/NativeAccessibilityInfo": "AccessibilityInfoModule",
   "react-native/Libraries/Components/Clipboard/Clipboard": "Clipboard",
+  "react-native/Libraries/Utilities/PixelRatio": "PixelRatio",
+  "react-native/Libraries/ReactNative/I18nManager": "I18nManager",
+  "react-native/Libraries/AppState/AppState": "AppState",
+  "react-native/Libraries/Linking/Linking": "Linking",
+  "react-native/Libraries/Alert/Alert": "Alert",
+  "react-native/Libraries/Vibration/Vibration": "Vibration",
+  "react-native/Libraries/Share/Share": "Share",
+  "react-native/Libraries/Components/ToastAndroid/ToastAndroid": "ToastAndroid",
+  "react-native/Libraries/PermissionsAndroid/PermissionsAndroid": "PermissionsAndroid",
 };
 
 // Without "browser", Node resolves solid-js to its server build, which has no reactivity.
@@ -102,6 +111,16 @@ function rnFlow() {
       return id === EMPTY ? "export {};" : null;
     },
     async transform(code, id) {
+      // Core's imperative APIs (apis.ts) load RN's modules with `require` on first use, which
+      // Vitest doesn't resolve through the stubs: imports of them instead.
+      if (/(?:[/\\]@vipierozan99[/\\]solid-native-|[/\\]packages[/\\])core[/\\]src[/\\]apis\.ts$/.test(id)) {
+        const imports = [];
+        const out = code.replace(/\brequire\("(react-native\/Libraries\/[^"]+)"\)/g, (_, source) => {
+          imports.push(source);
+          return `__rn${imports.length - 1}`;
+        });
+        return imports.map((source, i) => `import * as __rn${i} from "${source}";\n`).join("") + out;
+      }
       if (!/node_modules\/react-native\/Libraries\/(StyleSheet|Utilities)\/[^/]+\.js$/.test(id)) return null;
       const result = await transformAsync(code, {
         filename: id,

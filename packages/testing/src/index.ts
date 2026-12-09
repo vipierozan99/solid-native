@@ -1,6 +1,7 @@
 import { flush, type DiagnosticEvent } from "solid-js";
 import { muteDevWarnings, render as renderRoot, type JSX } from "@vipierozan99/solid-native-renderer";
 import { FakeFabric, type FakeNode, type JSONNode, type Layout } from "@vipierozan99/solid-native-renderer/testing";
+import * as stubs from "@vipierozan99/solid-native-renderer/testing";
 import { FakeGestureHandler, State } from "@vipierozan99/solid-native-gestures/testing";
 import type { TestUIThread } from "@vipierozan99/solid-native-animated/testing";
 import { installTestUILayer } from "@vipierozan99/solid-native-core/ui/testing";
@@ -617,3 +618,47 @@ export const fireEvent = Object.assign(
 );
 
 export type { JSONNode, TestUIThread };
+
+// --- React Native's imperative APIs -------------------------------------------------------------
+
+/** Runs what native would send (a back press, an app-state change), committing it when something is rendered. */
+function fromNative<T>(work: () => T): T {
+  return rendered ? act(work) : work();
+}
+
+/**
+ * The fakes of RN's imperative APIs (core's `Alert`, `Linking`, `AppState`, …): what the app
+ * asked of them, and what native would send. Put back as a fresh app has them after each test.
+ */
+export const native = {
+  /** Alerts shown and not yet answered, oldest first: `{ title, message, buttons }`. */
+  alerts: stubs.alerts,
+  /** Presses the button labelled `text` in the latest alert ("OK" when it gave none). */
+  pressAlertButton: (text: string): void => fromNative(() => stubs.pressAlertButton(text)),
+  /** Dismisses the latest alert by tapping outside it. */
+  dismissAlert: (): void => fromNative(() => stubs.dismissAlert()),
+  /** URLs `Linking.openURL` opened. */
+  openedURLs: stubs.openedURLs,
+  /** Another app opens `url` in this one: `Linking`'s `url` event. */
+  openURL: (url: string): void => fromNative(() => stubs.openURLFromOutside(url)),
+  /** `initialURL` (what `getInitialURL` gives), `canOpen(url)` (what `canOpenURL` answers; false makes `openURL` reject). */
+  linking: stubs.linking,
+  /** Android's system Back: the latest `BackHandler` listener first. Returns whether one handled it. */
+  pressBack: (): boolean => fromNative(() => stubs.BackHandler.press()),
+  /** The app goes to `background`, comes back `active`: `AppState`'s `change`. */
+  setAppState: (state: "active" | "background" | "inactive"): void => fromNative(() => stubs.setAppState(state)),
+  /** A rotation or resize: `Dimensions`' `change` and `windowDimensions()`. */
+  setDimensions: (dims: Parameters<typeof stubs.setDimensions>[0]): void => fromNative(() => stubs.setDimensions(dims)),
+  /** The system switches to dark or light mode: `colorScheme()`. */
+  setColorScheme: (scheme: "light" | "dark"): void => fromNative(() => stubs.setColorScheme(scheme)),
+  /** `Vibration.vibrate` calls' patterns. */
+  vibrations: stubs.vibrations,
+  /** `Share.share` calls. */
+  shared: stubs.shared,
+  /** `ToastAndroid` messages. */
+  toasts: stubs.toasts,
+  /** Every permission is granted unless set here: `permissions["android.permission.CAMERA"] = "denied"`. */
+  permissions: stubs.permissions,
+  /** Permissions `PermissionsAndroid.request` asked for. */
+  requestedPermissions: stubs.requestedPermissions,
+};

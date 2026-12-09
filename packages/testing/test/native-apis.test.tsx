@@ -1,0 +1,172 @@
+import { createSignal, onCleanup, Show } from "solid-js";
+import { describe, expect, it, vi } from "vitest";
+import {
+  Alert,
+  AppState,
+  BackHandler,
+  colorScheme,
+  Linking,
+  PermissionsAndroid,
+  Platform,
+  Pressable,
+  Text,
+  ToastAndroid,
+  View,
+  windowDimensions,
+} from "@vipierozan99/solid-native-core";
+import { fireEvent, native, render, screen } from "@vipierozan99/solid-native-testing";
+
+function DeleteButton(props: { onDelete: () => void }) {
+  return (
+    <Pressable
+      testID="delete"
+      onPress={() =>
+        Alert.alert("Delete?", "This can't be undone.", [
+          { text: "Cancel", style: "cancel" },
+          { text: "Delete", style: "destructive", onPress: props.onDelete },
+        ])
+      }
+    >
+      <Text>Delete</Text>
+    </Pressable>
+  );
+}
+
+describe("native: RN's imperative APIs in tests", () => {
+  it("records an alert and presses its buttons", () => {
+    const onDelete = vi.fn();
+    render(() => <DeleteButton onDelete={onDelete} />);
+    fireEvent.press(screen.getByTestId("delete"));
+    expect(native.alerts).toMatchObject([{ title: "Delete?", message: "This can't be undone." }]);
+
+    native.pressAlertButton("Cancel");
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(native.alerts).toHaveLength(0);
+
+    fireEvent.press(screen.getByTestId("delete"));
+    native.pressAlertButton("Delete");
+    expect(onDelete).toHaveBeenCalledOnce();
+  });
+
+  it("commits what an alert button's handler changed", () => {
+    function Confirm() {
+      const [done, setDone] = createSignal(false);
+      return (
+        <Pressable testID="go" onPress={() => Alert.alert("Sure?", undefined, [{ text: "Yes", onPress: () => setDone(true) }])}>
+          <Text testID="state">{done() ? "done" : "idle"}</Text>
+        </Pressable>
+      );
+    }
+    render(() => <Confirm />);
+    fireEvent.press(screen.getByTestId("go"));
+    native.pressAlertButton("Yes");
+    expect(screen.getByTestId("state").text).toBe("done");
+  });
+
+  it("says which buttons an alert has when the one asked for isn't there", () => {
+    Alert.alert("Saved");
+    expect(() => native.pressAlertButton("Cancel")).toThrow(`the alert "Saved" has "OK"`);
+    expect(() => {
+      native.pressAlertButton("OK");
+      native.pressAlertButton("OK");
+    }).toThrow("no alert is showing");
+  });
+
+  it("starts each test with no alerts left over", () => {
+    expect(native.alerts).toHaveLength(0);
+  });
+
+  it("records opened URLs and lets a test refuse them", async () => {
+    await Linking.openURL("https://example.com");
+    expect(native.openedURLs).toEqual(["https://example.com"]);
+    native.linking.canOpen = (url) => !url.startsWith("tel:");
+    expect(await Linking.canOpenURL("tel:123")).toBe(false);
+    await expect(Linking.openURL("tel:123")).rejects.toThrow("Could not open URL");
+  });
+
+  it("sends a link from outside and the initial URL", async () => {
+    native.linking.initialURL = "myapp://start";
+    expect(await Linking.getInitialURL()).toBe("myapp://start");
+    function Deep() {
+      const [url, setUrl] = createSignal("none");
+      const sub = Linking.addEventListener("url", (e) => setUrl(e.url));
+      onCleanup(() => sub.remove());
+      return <Text testID="url">{url()}</Text>;
+    }
+    render(() => <Deep />);
+    native.openURL("myapp://item/7");
+    expect(screen.getByTestId("url").text).toBe("myapp://item/7");
+  });
+
+  it("changes the app state, and the next test starts active", () => {
+    function Status() {
+      const [state, setState] = createSignal<string>(String(AppState.currentState));
+      const sub = AppState.addEventListener("change", (s) => setState(String(s)));
+      onCleanup(() => sub.remove());
+      return <Text testID="state">{state()}</Text>;
+    }
+    render(() => <Status />);
+    native.setAppState("background");
+    expect(screen.getByTestId("state").text).toBe("background");
+  });
+
+  it("is active again", () => {
+    expect(AppState.currentState).toBe("active");
+  });
+
+  it("plays system Back on BackHandler's listeners", () => {
+    function Sheet() {
+      const [open, setOpen] = createSignal(true);
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        if (!open()) return false;
+        setOpen(false);
+        return true;
+      });
+      onCleanup(() => sub.remove());
+      return <Show when={open()}><View testID="sheet" /></Show>;
+    }
+    render(() => <Sheet />);
+    expect(native.pressBack()).toBe(true);
+    expect(screen.queryByTestId("sheet")).toBeNull();
+    expect(native.pressBack()).toBe(false);
+  });
+
+  it("changes dimensions and color scheme, and puts them back after the test", () => {
+    render(() => (
+      <Text testID="env">{`${windowDimensions().width} ${colorScheme()}`}</Text>
+    ));
+    native.setDimensions({ window: { width: 800, height: 400, scale: 2, fontScale: 1 }, screen: { width: 800, height: 440, scale: 2, fontScale: 1 } });
+    native.setColorScheme("dark");
+    expect(screen.getByTestId("env").text).toBe("800 dark");
+  });
+
+  it("starts with the default dimensions and light mode", () => {
+    render(() => <Text testID="env">{`${windowDimensions().width} ${colorScheme()}`}</Text>);
+    expect(screen.getByTestId("env").text).toBe("400 light");
+  });
+
+  it("grants permissions unless the test denies one", async () => {
+    const camera = PermissionsAndroid.PERMISSIONS.CAMERA;
+    expect(await PermissionsAndroid.request(camera)).toBe("granted");
+    native.permissions[camera] = "denied";
+    expect(await PermissionsAndroid.request(camera)).toBe("denied");
+    expect(native.requestedPermissions).toEqual([camera, camera]);
+  });
+
+  it("records toasts, and Platform is Android", async () => {
+    ToastAndroid.show("Saved", ToastAndroid.SHORT);
+    expect(native.toasts).toEqual(["Saved"]);
+    expect(Platform.OS).toBe("android");
+    expect(Platform.select({ ios: 1, android: 2 })).toBe(2);
+  });
+
+  it("lets vi.spyOn replace an API's method", async () => {
+    const open = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    await Linking.openURL("https://spied");
+    expect(open).toHaveBeenCalledWith("https://spied");
+    expect(native.openedURLs).toEqual([]);
+    open.mockRestore();
+    await Linking.openURL("https://real");
+    expect(native.openedURLs).toEqual(["https://real"]);
+  });
+});

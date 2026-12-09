@@ -184,6 +184,9 @@ function Inbox() {
   with their options).
 - Closed, a swipe opens it only from the edge; open, a swipe anywhere drags it. A tap on the
   overlay and Android's Back close it.
+- A screen reader skips the closed drawer, and the screens behind the open one
+  (`importantForAccessibility: "no-hide-descendants"`, `accessibilityElementsHidden` on iOS), as
+  React Navigation's; tests' queries leave them out too. Not a permanent drawer.
 - Options: `title` (the item's label), `drawerActiveTintColor`, `drawerInactiveTintColor`,
   `drawerActiveBackgroundColor`, `drawerItemTestID`.
 - A screen that wants a header puts a `Stack` in it, with a menu button as `headerLeft` (the

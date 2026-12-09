@@ -397,9 +397,14 @@ export function Drawer<R extends DrawerRoutes>(
       )}
     </DrawerContext>
   );
+  // As React Navigation's: a screen reader skips the closed drawer, and the screens behind the
+  // open one (a modal panel). Not a permanent drawer, which is always both.
+  const hidden = (when: boolean) => (!permanent && when ? "no-hide-descendants" : "auto");
   const drawer = (
     <View
       testID={props.testID && `${props.testID}-drawer`}
+      importantForAccessibility={hidden(!isOpen())}
+      accessibilityElementsHidden={!permanent && !isOpen()}
       style={[
         { width: width(), backgroundColor: "white" },
         permanent
@@ -420,6 +425,8 @@ export function Drawer<R extends DrawerRoutes>(
   );
   const pages = (
     <View
+      importantForAccessibility={hidden(isOpen())}
+      accessibilityElementsHidden={!permanent && isOpen()}
       style={[
         { flex: 1 },
         permanent ? null : { transform: [{ translateX: screensX }] },

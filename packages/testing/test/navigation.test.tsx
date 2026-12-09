@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { Pressable, Text } from "@vipierozan99/solid-native-core";
 import { Stack, Tabs, useNavigation, useTabs } from "@vipierozan99/solid-native-navigation";
-import { act, fireEvent, native, render, screen, waitFor } from "@vipierozan99/solid-native-testing";
+import { Drawer, useDrawer } from "@vipierozan99/solid-native-navigation/drawer";
+import { act, allowDiagnostics, fireEvent, native, render, screen, waitFor } from "@vipierozan99/solid-native-testing";
 
 type Routes = { list: undefined; item: { id: number } };
 
@@ -165,5 +166,33 @@ describe("testing an app's navigation", () => {
     fireEvent.press(screen.getByText("Count 1"));
     expect(screen.getByText("Count 2")).toBeVisible();
     expect(JSON.stringify(screen.toJSON())).toContain('"title":"Counter 2"'); // the header's
+  });
+
+  it("finds the drawer's items only while it's open, as a screen reader does; Back closes it", async () => {
+    allowDiagnostics("SN_NO_SAFE_AREA_PROVIDER"); // the default drawer content reads the insets
+    type R = { inbox: undefined; settings: undefined };
+    let drawer!: ReturnType<typeof useDrawer<R>>;
+    function Inbox() {
+      drawer = useDrawer<R>();
+      return <Text>Inbox body</Text>;
+    }
+    render(() => (
+      <Drawer<R>
+        screens={{
+          inbox: { component: Inbox, options: { title: "Inbox" } },
+          settings: { component: () => <Text>Settings body</Text>, options: { title: "Settings" } },
+        }}
+      />
+    ));
+    expect(screen.queryByText("Settings")).toBeNull();
+    act(() => drawer.open());
+    await waitFor(() => expect(screen.getByText("Settings")).toBeVisible());
+    expect(screen.queryByText("Inbox body")).toBeNull(); // behind the open drawer
+    expect(native.pressBack()).toBe(true);
+    await waitFor(() => expect(screen.queryByText("Settings")).toBeNull());
+    act(() => drawer.open());
+    await waitFor(() => expect(drawer.isOpen()).toBe(true));
+    fireEvent.press(screen.getByText("Settings"));
+    await waitFor(() => expect(screen.getByText("Settings body")).toBeVisible());
   });
 });

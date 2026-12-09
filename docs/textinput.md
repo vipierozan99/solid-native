@@ -500,23 +500,76 @@ the server's changes: the base, the user's text, and the server's new value.
 | Changed, to the user's text or to what was saved | Edited | The base moves to it; the user's text stays |
 | Changed, to something else | Edited | The user's text stays; `conflict()` gives the server's value |
 
-Doing that by hand for every field is error-prone, so core would have a helper,
-`createTextField(source)`. It's the "explicit effect" from above, with the three-way rule in
-it, and it never writes over what the user typed:
+That rule, dirty state, conflicts and validation are a **form library's** job (what
+react-hook-form or Formik are on RN), not core's. Core's part is primitives that let a library
+do it without racing the keyboard:
+
+| Primitive | What a library needs it for |
+|---|---|
+| `handle.text`, `handle.selection`, `handle.composing` | The input's state as last seen: the "user's text" in the merge, and whether a word is mid-composition |
+| `handle.focused` (and `onFocus`, `onBlur`) | Touched state, validate on blur, and whether a write must keep the cursor |
+| `setText(text, selection?)` → `Promise<{ applied, text }>` | Writes the server's value. Resolves once the UI side has decided: `applied: false` if the user typed first (the guard), and `text` as the controller left it. The library moves its base only on `applied` |
+| A focused input's `setText` without a selection keeps the cursor (the controllers' rule), and any `setText` ends the composing word first | A refresh landing in the field being edited doesn't move the cursor or fight the keyboard |
+| `setText` of the text already there does nothing, and resolves `applied` | A library can write unconditionally after each merge |
+| `onChangeText(text, { composing, source })` | The edits, and whether they're the user's, a JS write's or autofill's |
+| `ref` takes several callbacks (`ref={[mine, theirs]}`) | The library's field and the app both hold the handle |
+| `onChangeUI` and `chain` | A library adds its own controllers (a schema's `maxLength`, a mask) to the app's, in one chain |
+| `defaultValue`, read once, suspends while pending | The input is created with the record's text under `<Loading>`: no empty first frame, no write (to check: a pending read in an untracked `defaultValue` suspends as a JSX read does) |
+
+How a library would build a field on them, in full but for options and errors:
 
 ```ts
-const name = createTextField(() => profile().name);
+// In a form library, not in core.
+export function createField(source: () => string, options?: { key?: () => unknown }) {
+  let input: TextInputHandle | undefined;
+  const [text, setText] = createSignal<string>();
+  const [base, setBase] = createSignal<string>();
+  const [theirs, setTheirs] = createSignal<string>();
+  let sent: string | undefined;
 
-<TextInput {...name.props} />; // ref, defaultValue, onChangeText
-name.text();     // the text, as last seen
-name.dirty();    // edited since the base
-name.conflict(); // the server's value when it changed under an edit, else undefined
-name.accept();   // take the server's value (a conflict)
-name.reset();    // back to the base (discard the edit)
-name.sent();     // mark the current text as saved: the server echoing it isn't a conflict
+  // The one JS → native write: explicit, and only when the user hasn't edited.
+  const write = async (value: string) => {
+    const result = await input!.setText(value);
+    if (result.applied) setBase(result.text), setText(result.text), setTheirs(undefined);
+    // Not applied: the user typed first. Their change event makes the field dirty against
+    // the old base, and the next refresh is merged again.
+  };
+
+  // A new key (a recycled List row showing another item) starts over: no merge.
+  createEffect(
+    () => options?.key?.(),
+    () => {
+      sent = undefined;
+      setBase(undefined);
+    },
+  );
+
+  createEffect(source, (remote) => {
+    const b = untrack(base), local = untrack(text);
+    if (b === undefined || local === b) return void write(remote); // not edited
+    if (remote === b) return;                                     // nothing new
+    if (remote === local || remote === sent) return void setBase(remote);
+    setTheirs(remote);                                            // a conflict
+  });
+
+  return {
+    props: {
+      ref: (h: TextInputHandle) => (input = h),
+      get defaultValue() { return source(); },
+      onChangeText: (t: string) => setText(t),
+    },
+    text: () => text() ?? base(),
+    dirty: () => text() !== undefined && text() !== base(),
+    conflict: theirs,
+    accept: () => theirs() !== undefined && write(theirs()!),
+    reset: () => base() !== undefined && write(base()!),
+    sent: () => void (sent = text()),
+  };
+}
 ```
 
-**8. Edit a profile, save it, refresh it.** Solid 2's async does most of the work. The record is
+**8. Edit a profile, save it, refresh it** (with a form library's `createField`, as above).
+Solid 2's async does most of the work. The record is
 an async memo; `<Loading>` shows the fallback only the first time, so a refresh keeps the
 inputs mounted (an input that unmounted would lose its native text). Saving is an `action`:
 send, then `refresh` the record. When the server's answer is what was sent, nothing moves; when
@@ -537,8 +590,8 @@ function EditProfile(props: { id: string }) {
 }
 
 function ProfileForm(props: { id: string; profile: () => Profile }) {
-  const name = createTextField(() => props.profile().name);
-  const bio = createTextField(() => props.profile().bio);
+  const name = createField(() => props.profile().name);
+  const bio = createField(() => props.profile().bio);
   const [errors, setErrors] = createSignal<Partial<Record<keyof Profile, string>>>({});
   const [saving, setSaving] = createSignal(false);
 
@@ -584,23 +637,18 @@ function ProfileForm(props: { id: string; profile: () => Profile }) {
 }
 ```
 
-Details the helper takes care of:
+What the primitives cover, in this example:
 
-- **The cursor.** When a server value goes into an input that has focus, the cursor is carried
-  over by the controllers' rule (unchanged start and end), not sent to the end. A `setText`
-  without a selection does the same on a focused input.
-- **The composing word.** A field whose user is mid-word is edited, so the server's value never
-  goes in under the keyboard's draft.
-- **The first value.** `props.defaultValue` reads the source, so the form waits in `<Loading>`
-  for the record, and the input is created with the text: no empty first frame, no write.
-  (To check: that a pending read in `defaultValue`, which is read once untracked, suspends to
-  the boundary as a JSX read does.)
-- **Inputs in recycled `List` rows** (an editable list): a slot's item changes as it scrolls,
-  and the field has to start over for the new item, not merge it as a server change.
-  `createTextField(() => item().title, { key: () => item().id })`: a new key resets the base
-  and writes the text, keeping no edit and no conflict. An edit still unsaved when its row
-  scrolls away has to live in JS state (the field's `text()` saved by key), since the native
-  view now shows another item.
+- **The cursor.** The poll's refresh may land in the field that has focus; its `setText` keeps
+  the cursor.
+- **The composing word.** A field whose user is mid-word is edited (its `onChangeText` already
+  ran), so the library doesn't write. If it did, `setText` would end the word first.
+- **A write that loses the race.** The user types between the merge and the write landing:
+  `applied: false`, and the base stays, so the next refresh still sees the edit as an edit.
+- **Inputs in recycled `List` rows** (an editable list): the slot's item changes as it scrolls,
+  and the field starts over for the new item (`key`) instead of merging it as a server change.
+  An edit still unsaved when its row scrolls away has to live in the library's state, by key,
+  since the native view now shows another item.
 
 ### Other common cases
 
@@ -625,7 +673,7 @@ Details the helper takes care of:
 | Mask in `onChangeText` (flashes the raw text) | `onChangeUI={mask(…)}`, never flashes |
 | `maxLength` | Stays a native prop; `maxLength(n)` for a limit that changes (a UI value) |
 | `selection` prop | `setSelection` (in an effect, if it follows state) |
-| A form from the server (`value={draft.name}`, `useEffect` to reset the draft on refetch) | `createTextField(() => record().name)`: three-way, keeps edits, reports conflicts |
+| A form from the server (`value={draft.name}`, `useEffect` to reset the draft on refetch) | A form library's field, on core's primitives: a three-way merge that keeps edits and reports conflicts |
 | `defaultValue` | Same |
 
 ### Open questions

@@ -173,18 +173,21 @@ the frame of the keystroke (with RN's relayout only, each new line was first dra
 height, `h=181 lines=3 scrollY=54`, then grown a frame later); with JS blocked, it grew at
 once.
 
-**Gboard's suggestions**, tapped on its keys (not adb key events). On this emulator Gboard
-doesn't compose: the emulator has a hardware keyboard (`hw.keyboard=yes`), and Gboard then
-commits each letter and keeps the word in its own state; a stock Contacts field shows the same
-(no underline). Within that:
+**Gboard's suggestions**, tapped on its keys (not adb key events). Gboard 15.1 on this
+emulator doesn't compose, with or without the emulator's hardware keyboard (`hw.keyboard` yes
+and no both checked): it commits each letter and keeps the word in its own state, and a stock
+Contacts field shows the same (no underline). Within that:
 
 - `upperCase` rewrote `helo` to `HELO` while Gboard's strip offered `helo` / `hello`; picking
   `hello` gave `HELLO ` (Gboard replaced the word it knew, no doubled letters), and typing on
   gave `HELLO F`.
 - The 5-character limit refused the suggestion `hello ` (6 characters): the field stayed
   `hel`, and typing `p` gave `help`, with `help` in the strip: Gboard took the refusal.
-- Unchecked: the same with Gboard composing (an emulator without a hardware keyboard, or a
-  phone), where a refusal or rewrite under the underlined word is the risky case.
+- Autocorrect: `teh` + space gave `THE ` under `upperCase`, and `the` under the
+  `filter(/[a-z]/)` (the space dropped); typing on gave `thecat`. Nothing doubled.
+- Unchecked: the same with a keyboard that composes (a phone's Gboard, Samsung's keyboard,
+  SwiftKey), where a refusal or rewrite under the underlined word is the risky case; the
+  `ImeDriver` tests cover it with composing played directly.
 
 **Found while checking.** A real keyboard ends a composing word it didn't start: Gboard's
 own connection calls `finishComposingText` about 6 ms after another one composes (the voice
@@ -870,8 +873,7 @@ The composing word is `markedTextRange` there, and ending it is `unmarkText`.
 - iOS (above): the controller, the writes (`writeText` falls back to RN's command there, and
   `applied` is a guess), the composing word.
 - A `"native"` source for paste and autofill (above: not possible in general on Android).
-- A check of suggestions and autocorrect with Gboard composing (an emulator without a hardware
-  keyboard, or a phone).
+- A check of suggestions and autocorrect with a keyboard that composes (a phone).
 - The first growth of an input whose state doesn't point at the cached spannable yet (only
   the first change, before RN's state update has been applied) is RN's.
 - `relayout` adds the input to the backend's registry with no props; like other bound nodes,

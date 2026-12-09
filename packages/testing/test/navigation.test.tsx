@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import { Pressable, Text } from "@vipierozan99/solid-native-core";
+import { Stack, Tabs, useNavigation, useTabs } from "@vipierozan99/solid-native-navigation";
+import { fireEvent, native, render, screen } from "@vipierozan99/solid-native-testing";
+
+type Routes = { list: undefined; item: { id: number } };
+
+function List() {
+  const nav = useNavigation<Routes>();
+  return (
+    <Pressable onPress={() => nav.push("item", { id: 7 })}>
+      <Text>Open 7</Text>
+    </Pressable>
+  );
+}
+function Item(props: { params: { id: number } }) {
+  return <Text>{`Item ${props.params.id}`}</Text>;
+}
+const stack = () => <Stack<Routes> initial="list" screens={{ list: { component: List }, item: { component: Item } }} />;
+
+describe("testing an app's navigation", () => {
+  it("pushes, leaves the covered screen out of queries, and pops on Back", () => {
+    render(stack);
+    fireEvent.press(screen.getByText("Open 7"));
+    expect(screen.getByText("Item 7")).toBeTruthy();
+    // Under the top screen: detached from the window on device, so not found.
+    expect(screen.queryByText("Open 7")).toBeNull();
+    expect(screen.getByText("Open 7", { includeHiddenElements: true })).toBeTruthy();
+
+    expect(native.pressBack()).toBe(true);
+    expect(screen.queryByText("Item 7")).toBeNull();
+    expect(screen.getByText("Open 7")).toBeTruthy();
+    expect(native.pressBack()).toBe(false);
+  });
+
+  type TabNames = { home: undefined; inbox: undefined };
+  function Home() {
+    const tabs = useTabs<TabNames>();
+    return (
+      <Pressable onPress={() => tabs.select("inbox")}>
+        <Text>To inbox</Text>
+      </Pressable>
+    );
+  }
+  const tabs = () => (
+    <Tabs<TabNames>
+      screens={{
+        home: { component: Home, options: { title: "Home" } },
+        inbox: { component: stack, options: { title: "Inbox", tabBarItemTestID: "inbox-tab" } },
+      }}
+    />
+  );
+
+  it("taps tab items by testID or title, and leaves unselected tabs out of queries", () => {
+    render(tabs);
+    native.pressTab("inbox-tab");
+    expect(screen.queryByText("To inbox")).toBeNull();
+    fireEvent.press(screen.getByText("Open 7"));
+    expect(screen.getByText("Item 7")).toBeTruthy();
+
+    native.pressTab("Inbox"); // the selected tab again: its stack pops to the top
+    expect(screen.getByText("Open 7")).toBeTruthy();
+
+    native.pressTab("Home");
+    expect(screen.getByText("To inbox")).toBeTruthy();
+    expect(screen.queryByText("Open 7")).toBeNull();
+  });
+
+  it("selects from JS too, and Back goes to the first tab", () => {
+    render(tabs);
+    fireEvent.press(screen.getByText("To inbox"));
+    expect(screen.getByText("Open 7")).toBeTruthy();
+    expect(native.pressBack()).toBe(true);
+    expect(screen.getByText("To inbox")).toBeTruthy();
+  });
+
+  it("says which tab items there are when one isn't found", () => {
+    render(tabs);
+    expect(() => native.pressTab("Settings")).toThrow(`no tab item with that testID or title. Tab items: "Home", "inbox-tab".`);
+  });
+});

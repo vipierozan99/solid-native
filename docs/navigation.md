@@ -300,6 +300,14 @@ The Fabric half is gone; the effects still run (about 1 ms a screen here). Check
 emulator (`apps/example/e2e/freeze.e2e.ts`): the covered screens show the last value once
 they're on top again, read from native's accessibility tree.
 
+## Testing
+
+With `@vipierozan99/solid-native-testing` (testing.md, "Testing an app"), a test drives the
+navigators as a user does: `fireEvent.press` on what pushes, `native.pressBack()` for Android's
+Back (header back arrow included), `native.pressTab("Inbox")` for a tab bar item (by
+`tabBarItemTestID` or `title`; native draws the bar). Queries leave out what the user can't see:
+a stack's covered screens and unselected tabs.
+
 ## iOS
 
 Not built (CLAUDE.md). What would need work:

@@ -361,6 +361,9 @@ importers:
       '@vipierozan99/solid-native-gestures':
         specifier: workspace:*
         version: link:../gestures
+      '@vipierozan99/solid-native-navigation':
+        specifier: workspace:*
+        version: link:../navigation
       '@vipierozan99/solid-native-renderer':
         specifier: workspace:*
         version: link:../renderer

@@ -219,6 +219,7 @@ export function _unexpectedDiagnostics(events: readonly DiagnosticEvent[]): Diag
 /** Unmounts what `render` rendered. The setup file calls it after each test. */
 export function cleanup(): void {
   muteDevWarnings([]);
+  tabHosts.clear();
   if (!rendered) return;
   const state = rendered;
   rendered = null;
@@ -312,6 +313,7 @@ function hiddenTags(): Set<number> {
     const p = node.props;
     if (
       (parent && hidden.has(parent.tag)) ||
+      offScreen(node, parent) ||
       p.display === "none" ||
       p.importantForAccessibility === "no-hide-descendants" ||
       p.accessibilityElementsHidden === true
@@ -321,6 +323,42 @@ function hiddenTags(): Set<number> {
   });
   return hidden;
 }
+
+/** Screens see-through modals leave visible under them. */
+const SEE_THROUGH = new Set(["transparentModal", "containedTransparentModal"]);
+
+/**
+ * A navigator's screen the user can't see: in a native stack, one covered by a later screen
+ * (react-native-screens detaches it from the window, so TalkBack doesn't read it either); in
+ * native tabs, one not selected.
+ */
+function offScreen(node: FakeNode, parent: FakeNode | undefined): boolean {
+  if (!parent) return false;
+  if (parent.viewName === "RNSScreenStack" && node.viewName === "RNSScreen") {
+    const above = parent.children.slice(parent.children.indexOf(node) + 1);
+    return above.some((screen) => !SEE_THROUGH.has(screen.props.stackPresentation as string));
+  }
+  if (parent.viewName === "RNSTabsHostAndroid" && node.viewName === "RNSTabsScreenAndroid") {
+    const selected = selectedTab(parent);
+    return selected !== undefined && node.props.screenKey !== selected;
+  }
+  return false;
+}
+
+/** What each native tabs host shows, by tag: the tab JS last asked for, or the one a test tapped since. */
+const tabHosts = new Map<number, { request: unknown; selected: string | undefined; provenance: number }>();
+
+function tabHost(host: FakeNode) {
+  const request = host.props.navStateRequest as { selectedScreenKey?: string } | undefined;
+  let state = tabHosts.get(host.tag);
+  if (!state || state.request !== request) {
+    state = { request, selected: request?.selectedScreenKey, provenance: state?.provenance ?? 0 };
+    tabHosts.set(host.tag, state);
+  }
+  return state;
+}
+
+const selectedTab = (host: FakeNode): string | undefined => tabHost(host).selected;
 
 /** The accessible name: the label, else the views it's labelled by, else its text. */
 function nameOf(node: FakeNode): string {
@@ -668,6 +706,33 @@ export const native = {
       return true;
     }
     return fromNative(() => stubs.BackHandler.press());
+  },
+  /**
+   * A tap on a native bottom tab's item (`Tabs`), found by its `tabBarItemTestID` or `title`: the
+   * bar is drawn by native, so it isn't on the screen queries search.
+   */
+  pressTab: (item: string): void => {
+    const { fabric } = current();
+    const items = current()
+      .all()
+      .filter((n) => n.viewName === "RNSTabsScreenAndroid" && (n.props.tabBarItemTestID === item || n.props.title === item));
+    if (items.length !== 1) {
+      const all = current().all().filter((n) => n.viewName === "RNSTabsScreenAndroid").map((n) => `"${n.props.tabBarItemTestID ?? n.props.title}"`);
+      throw new Error(`native.pressTab("${item}"): ${items.length === 0 ? "no tab item" : "several tab items"} with that testID or title. Tab items: ${all.join(", ") || "none"}.`);
+    }
+    const screen = items[0]!;
+    const host = current().all().find((n) => n.children.includes(screen))!;
+    const state = tabHost(host);
+    const key = screen.props.screenKey as string;
+    const isRepeated = state.selected === key;
+    state.selected = key;
+    state.provenance++;
+    const payload = { selectedScreenKey: key, provenance: state.provenance, isRepeated, hasTriggeredSpecialEffect: false, actionOrigin: "user" };
+    fabric.runTask(() => {
+      uiLayer?.emit(host.tag, "topTabSelected", payload);
+      fabric.dispatchEvent(host, "topTabSelected", payload);
+      flush();
+    });
   },
   /** The app goes to `background`, comes back `active`: `AppState`'s `change`. */
   setAppState: (state: "active" | "background" | "inactive"): void => fromNative(() => stubs.setAppState(state)),

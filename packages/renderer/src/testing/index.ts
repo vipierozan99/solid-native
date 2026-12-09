@@ -11,7 +11,7 @@ export { default as BackHandler } from "./react-native/BackHandler";
 export { default as DeviceEventEmitter } from "./react-native/RCTDeviceEventEmitter";
 export { default as StatusBarManager, calls as statusBarCalls } from "./react-native/StatusBarManager";
 /** Sends a dimensions change, as native's `didUpdateDimensions` does. */
-export { setDimensions } from "./react-native/Dimensions";
+export { setDimensions, default as Dimensions } from "./react-native/Dimensions";
 /** Changes the color scheme and tells listeners, as native's `appearanceChanged` does. */
 export { setColorScheme } from "./react-native/AppearanceModule";
 /** The stub of Android's AccessibilityInfo module: set its `state`, read its `announcements`. */

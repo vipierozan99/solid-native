@@ -251,6 +251,10 @@ export function cleanup(): void {
   muteDevWarnings([]);
   tabHosts.clear();
   inputTexts.clear();
+  if (keyboardShown) {
+    keyboardShown = false;
+    stubs.DeviceEventEmitter.emit("keyboardDidHide", null);
+  }
   textsSeen = 0;
   commandsSeen = 0;
   if (!rendered) return;
@@ -597,6 +601,7 @@ function dispatch(element: TestElement, type: string, payload: Record<string, un
   fabric.runTask(() => {
     // As native does: the UI thread's handlers (a TextInput's controller, `on<Event>UI`) first.
     uiLayer?.emit(node.tag, type, payload);
+    flushUI();
     fabric.dispatchEvent(node, type, payload);
     flush();
   });
@@ -753,6 +758,31 @@ export type { JSONNode, TestUIThread };
 
 // --- React Native's imperative APIs -------------------------------------------------------------
 
+let keyboardShown = false;
+
+/** What UI handlers just set reaches native now, not a microtask later: as one frame on device. */
+function flushUI(): void {
+  uiThread?.graph.flush();
+}
+
+function moveKeyboard(height: number): void {
+  const window = stubs.Dimensions.get("window");
+  fromNative(() => {
+    keyboardShown = height > 0;
+    if (height > 0) stubs.DeviceEventEmitter.emit("keyboardDidShow", { endCoordinates: { screenX: 0, screenY: window.height - height, width: window.width, height } });
+    else stubs.DeviceEventEmitter.emit("keyboardDidHide", null);
+    // Animated's keyboard values: react-native-keyboard-controller's frames, on the UI thread.
+    for (const provider of rendered?.all().filter((node) => node.viewName === "KeyboardControllerView") ?? []) {
+      const frame = { height, progress: height > 0 ? 1 : 0, duration: 250, target: -1 };
+      for (const type of ["topKeyboardMoveStart", "topKeyboardMove", "topKeyboardMoveEnd"]) {
+        uiLayer?.emit(provider.tag, type, frame);
+        rendered!.fabric.dispatchEvent(provider, type, frame);
+      }
+    }
+    flushUI();
+  });
+}
+
 /** Runs what native would send (a back press, an app-state change), committing it when something is rendered. */
 function fromNative<T>(work: () => T): T {
   return act(work);
@@ -816,6 +846,14 @@ export const native = {
       flush();
     });
   },
+  /**
+   * The soft keyboard comes up, `height` dp tall (default 300): core's `Keyboard` events
+   * (`KeyboardAvoidingView`, `Keyboard.isVisible()`), and animated's `keyboardHeight()` and
+   * `keyboardProgress()` under a `KeyboardProvider`. Hidden again after each test.
+   */
+  showKeyboard: (height = 300): void => moveKeyboard(height),
+  /** The soft keyboard goes away. */
+  hideKeyboard: (): void => moveKeyboard(0),
   /** The app goes to `background`, comes back `active`: `AppState`'s `change`. */
   setAppState: (state: "active" | "background" | "inactive"): void => fromNative(() => stubs.setAppState(state)),
   /** A rotation or resize: `Dimensions`' `change` and `windowDimensions()`. */

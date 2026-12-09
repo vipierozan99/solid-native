@@ -23,7 +23,8 @@ export interface RouteState {
 
 /**
  * A place in the tree a navigator fills: the container's root, or a route's screen. The
- * navigator restores from `initial` and reports its state with `report`.
+ * navigator restores from `initial` and reports its state with `report`; when it goes, its last
+ * state is the next one's `initial`.
  */
 export interface StateSlot {
   initial: NavigationState | undefined;
@@ -44,14 +45,29 @@ export function useStateSlot(): StateSlot | null {
  */
 export function createSlot(initial: NavigationState | undefined): { slot: StateSlot; state: Accessor<NavigationState | undefined> } {
   const [source, setSource] = createSignal<Accessor<NavigationState> | undefined>(undefined, { ownedWrite: true });
-  return {
-    slot: {
-      initial,
-      report(state) {
-        setSource(() => state);
-        onCleanup(() => setSource((current) => (current === state ? undefined : current)));
-      },
+  // The navigator here now, and what the last one left: a navigator made again here (a prop
+  // it reads once changed, so the app remade it) restores where the last one was, whether it's
+  // made before that one goes or after.
+  let live: Accessor<NavigationState> | undefined;
+  let left = initial;
+  const slot: StateSlot = {
+    get initial() {
+      return live ? untrack(live) : left;
     },
+    report(state) {
+      live = state;
+      setSource(() => state);
+      onCleanup(() => {
+        if (live === state) {
+          left = untrack(state);
+          live = undefined;
+        }
+        setSource((current) => (current === state ? undefined : current));
+      });
+    },
+  };
+  return {
+    slot,
     state: () => source()?.(),
   };
 }

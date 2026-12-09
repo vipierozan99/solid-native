@@ -1,7 +1,7 @@
-import { createSignal } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { Pressable, Text } from "@vipierozan99/solid-native-core";
-import { Stack, Tabs, useNavigation, useTabs } from "@vipierozan99/solid-native-navigation";
+import { NavigationContainer, Stack, Tabs, useNavigation, useTabs } from "@vipierozan99/solid-native-navigation";
 import { Drawer, useDrawer } from "@vipierozan99/solid-native-navigation/drawer";
 import { act, allowDiagnostics, fireEvent, native, render, screen, waitFor } from "@vipierozan99/solid-native-testing";
 
@@ -293,5 +293,33 @@ describe("handleBack", () => {
     act(() => setGuarded(false));
     expect(native.pressBack()).toBe(true);
     expect(nav.routes().map((r) => r.name)).toEqual(["home"]);
+  });
+});
+
+describe("a navigator made again", () => {
+  it("restores where the last one was, in a NavigationContainer (a drawer that's permanent on a wide screen)", () => {
+    allowDiagnostics("SN_NO_SAFE_AREA_PROVIDER");
+    const [width, setWidth] = createSignal(400);
+    let drawer!: ReturnType<typeof useDrawer>;
+    const Screen = (props: { name: string }) => {
+      drawer = useDrawer();
+      return <Text>{props.name}</Text>;
+    };
+    render(() => {
+      const type = createMemo(() => (width() >= 768 ? ("permanent" as const) : ("front" as const)));
+      return (
+        <NavigationContainer>
+          <Show when={type()} keyed>
+            {(drawerType) => (
+              <Drawer drawerType={drawerType} screens={{ inbox: { component: () => <Screen name="Inbox" /> }, sent: { component: () => <Screen name="Sent" /> } }} />
+            )}
+          </Show>
+        </NavigationContainer>
+      );
+    });
+    act(() => drawer.navigate("sent"));
+    act(() => setWidth(1000));
+    expect(screen.getByText("Sent")).toBeOnTheScreen();
+    expect(drawer.selected()).toBe("sent");
   });
 });

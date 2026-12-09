@@ -189,7 +189,12 @@ function Inbox() {
   min(320, screen width - 56)), `overlayColor`, `overlayOpacity`, `swipeEnabled`,
   `swipeEdgeWidth` (32 dp), `animationConfig` (a spring), `handleBack`, `lazy`, `onOpenChange`,
   `drawerContent` (replaces the default list of screens; it gets the navigation and the screens
-  with their options).
+  with their options). `screens`, `initial`, `drawerPosition`, `drawerType` and
+  `overlayOpacity` are read when it's made. For a drawer that's permanent on a wide screen,
+  make it again when that changes, keyed on the type:
+  `<Show when={width() >= 768 ? "permanent" : "front"} keyed>{(type) => <Drawer drawerType={type} … />}</Show>`.
+  In a `NavigationContainer` ("Saving the state"), a navigator made again where one was
+  restores its screens and their state; outside one it starts again from `initial`.
 - Closed, a swipe opens it only from the edge; open, a swipe anywhere drags it. A tap on the
   overlay and Android's Back close it.
 - A screen reader skips the closed drawer, and the screens behind the open one

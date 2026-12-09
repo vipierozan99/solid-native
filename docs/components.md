@@ -5,6 +5,11 @@ What `@vipierozan99/solid-native-core` has beyond `View`, `Text`, `Pressable`, `
 native code of their own. Each takes RN's props and behaves as RN's does, with the differences
 below. The playground's "Component kit" screen (`--es screen kit`) shows all of them.
 
+Events have RN's types and payloads: `LayoutChangeEvent` (`onLayout`), `ScrollEvent`
+(`nativeEvent` is RN's `NativeScrollEvent`), `TextInputChangeEvent`, `TextInputSubmitEditingEvent`
+and the rest of TextInput's, `GestureResponderEvent` (touches, presses), all from core. Their
+`target` and `currentTarget` are host nodes, not components.
+
 | Component | Native view (Android / iOS) | Notes |
 | --- | --- | --- |
 | `Switch` | `AndroidSwitch` / `Switch` | Controlled: a toggle the app doesn't take flips back. A gesture that keeps its drag from a scroll or swipe around it. |

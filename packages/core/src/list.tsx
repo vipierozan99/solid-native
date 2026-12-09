@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, For, getOwner, onCleanup, Show, untrack, type Accessor } from "solid-js";
+import type { ScrollEvent } from "./events";
 import { afterCommit, devWarn, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
 import Dimensions from "react-native/Libraries/Utilities/Dimensions";
 import type { NativeGesture } from "@vipierozan99/solid-native-gestures";
@@ -85,7 +86,7 @@ export interface ListProps<T> {
   onEndReached?: () => void;
   /** Default 400. */
   onEndReachedThreshold?: number;
-  onScroll?: (event: NativeSyntheticEvent) => void;
+  onScroll?: (event: ScrollEvent) => void;
   /** The scroll view's gesture, for your gestures to relate to (`ScrollView`'s `gesture`). */
   gesture?: NativeGesture;
   /** As `ScrollView`'s. */
@@ -394,7 +395,7 @@ export function List<T>(props: ListProps<T>): JSX.Element {
       endReachedAt = n;
       props.onEndReached();
     }
-    props.onScroll?.(event);
+    props.onScroll?.(event as ScrollEvent);
   };
 
   // A row scrolled to without animation, for a second: its offset is estimated until the rows

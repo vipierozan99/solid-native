@@ -26,6 +26,8 @@ declare const __DEV__: boolean | undefined;
 const dev = typeof __DEV__ !== "undefined" && __DEV__;
 
 export type { NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
+import type { LayoutChangeEvent, ScrollEvent } from "./events";
+export type * from "./events";
 
 import type { StyleProp, ViewStyle } from "./style";
 
@@ -37,7 +39,7 @@ export interface ViewProps extends AccessibilityProps {
   style?: Style;
   testID?: string;
   children?: JSX.Element;
-  onLayout?: (event: NativeSyntheticEvent) => void;
+  onLayout?: (event: LayoutChangeEvent) => void;
   onTouchStart?: (event: NativeSyntheticEvent) => void;
   onTouchMove?: (event: NativeSyntheticEvent) => void;
   onTouchEnd?: (event: NativeSyntheticEvent) => void;
@@ -101,7 +103,7 @@ export interface ScrollViewProps extends ViewProps {
   gesture?: NativeGesture;
   /** Style of the content view, which holds the children. */
   contentContainerStyle?: Style;
-  onScroll?: (event: NativeSyntheticEvent) => void;
+  onScroll?: (event: ScrollEvent) => void;
   /** Pull to refresh: a `<RefreshControl refreshing={…} onRefresh={…} />`. */
   refreshControl?: JSX.Element;
   /**
@@ -114,7 +116,7 @@ export interface ScrollViewProps extends ViewProps {
    * pull it down. Default `none`. As RN's.
    */
   keyboardDismissMode?: "none" | "on-drag" | "interactive";
-  onScrollBeginDrag?: (event: NativeSyntheticEvent) => void;
+  onScrollBeginDrag?: (event: ScrollEvent) => void;
   // RN's ScrollView props, passed to native as they are.
   scrollEnabled?: boolean;
   showsVerticalScrollIndicator?: boolean;
@@ -177,7 +179,7 @@ export function ScrollView(props: ScrollViewProps): JSX.Element {
   // iOS's scroll view does `keyboardDismissMode` natively; on Android RN does `on-drag` in JS.
   outer.onScrollBeginDrag = (event: NativeSyntheticEvent) => {
     if (android && props.keyboardDismissMode === "on-drag") Keyboard.dismiss();
-    props.onScrollBeginDrag?.(event);
+    props.onScrollBeginDrag?.(event as ScrollEvent);
   };
   const base = horizontal ? BASE_HORIZONTAL : BASE_VERTICAL;
   Object.defineProperty(outer, "style", {
@@ -355,7 +357,7 @@ export { Text, type TextProps } from "./text";
 export {
   TextInput,
   type TextChangeInfo,
-  type TextInputChangeEvent,
+  type TextInputChangeEventData,
   type TextInputHandle,
   type TextInputProps,
   type WriteResult,

@@ -36,3 +36,21 @@ test("a row tapped right after a filter change re-binds the List takes the press
     expect(left).toBe(expected);
   }
 });
+
+const keyboardShown = async () => /mInputShown=true/.test(await app.adb.adb("shell", "dumpsys", "input_method"));
+
+test("Return adds the todo and the keyboard stays up for the next (submitBehavior=\"submit\")", async () => {
+  await app.open("todo");
+  await app.tap("new-todo", { ignore: ["animations"] });
+  for (let i = 0; i < 30 && !(await keyboardShown()); i++) await new Promise((r) => setTimeout(r, 100));
+  expect(await keyboardShown()).toBe(true);
+  const before = Number((await app.query("active-count")).text.split(" ")[0]);
+  // As the soft keyboard does: commit the word, then its return key (the editor action).
+  await app.ime([["commit", "Milk"], ["action"]]);
+  await app.waitFor("active-count", (n) => Number(n.text.split(" ")[0]) === before + 1);
+  await new Promise((r) => setTimeout(r, 500));
+  expect(await keyboardShown()).toBe(true);
+  // Still focused: the next one types straight in.
+  await app.ime([["commit", "Eggs"], ["action"]]);
+  await app.waitFor("active-count", (n) => Number(n.text.split(" ")[0]) === before + 2);
+});

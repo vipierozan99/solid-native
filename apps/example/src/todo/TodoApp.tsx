@@ -94,6 +94,9 @@ function TodoScreen(props: { storage: TodoStorage }) {
           placeholder="What needs doing?"
           placeholderTextColor="#a0aec0"
           returnKeyType="done"
+          // Return adds the todo and keeps the keyboard up for the next one (a single-line
+          // input's default, "blurAndSubmit", would put it away after each).
+          submitBehavior="submit"
           onChangeText={(text) => (draft = text)}
           onSubmitEditing={submit}
         />

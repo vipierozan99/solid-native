@@ -267,3 +267,23 @@ Done since this list was first written: RN's imperative APIs, the environment as
 worklets, UI values in any prop and swipe to close the keyboard (animated.md); native bottom
 tabs and deep links (navigation.md); SVG (svg.md); Skia (skia.md); testing for apps (testing.md, "Testing an
 app").
+
+## Checked on the emulator, Dec 10
+
+Built overnight against the fake native side, then run on the emulator by an e2e test each
+(`apps/example/e2e/`). Each passed; one needed a fix.
+
+| What | e2e test |
+|---|---|
+| `Button`'s title in uppercase (`textTransform`), as Android's | `components.e2e.ts` |
+| `measureInWindow` and `measureLayout` on a ref; `ScrollView`'s `scrollToEnd`, `scrollTo`, `flashScrollIndicators` | `layout.e2e.ts` (the "Layout from JS" demo) |
+| `Text`'s `onTextLayout`: the lines, again when the text changes | `layout.e2e.ts` |
+| `TextInput` warns of `value` (`SN_TEXT_INPUT_VALUE`) at its JSX | `diagnostics.e2e.ts` |
+| `TextInput`'s `submitBehavior="submit"`: the return key submits and the keyboard stays up | `todo.e2e.ts` (fails without it) |
+| `List`: pull to refresh (`onRefresh`, `refreshing`), `scrollToIndex` with `viewPosition` | `lists.e2e.ts` |
+| `List` and `ScrollView`: the momentum events. **Fixed**: they never fired on Android, as core didn't set `sendMomentumEvents` (RN's ScrollView does when a handler is given) | `lists.e2e.ts` |
+| Stack: `navigate` back to a screen in the stack, `goBack` from a nested stack's first screen, `setParams` changing the native header's title; `isFocused()` inside tabs | `stack-api.e2e.ts` |
+| Drawer: the accessibility tree leaves out the closed drawer, and the screen behind the open one | `drawer.e2e.ts` |
+
+Not checked with TalkBack itself: the accessibility tree (uiautomator's compressed dump) is what
+it reads. `onScrollUI` on a List is covered by the refs demo's `createScrollOffset`, the same path.

@@ -151,6 +151,9 @@ importers:
       '@vipierozan99/solid-native-metro-config':
         specifier: workspace:*
         version: link:../../packages/metro-config
+      '@vipierozan99/solid-native-testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
 
   packages/animated:
     devDependencies:

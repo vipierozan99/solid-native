@@ -112,6 +112,9 @@ export function Button(props: { label: string; testID?: string; onPress: () => v
   return (
     <Pressable
       testID={props.testID}
+      role="button"
+      // 35 dp tall: the slop makes its touch area Material's 48 dp without moving the layout.
+      hitSlop={{ top: 8, bottom: 8 }}
       style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
       onPress={() => props.onPress()}
       onLongPress={props.onLongPress && (() => props.onLongPress!())}

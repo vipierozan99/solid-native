@@ -1,4 +1,4 @@
-import { createSignal, For } from "solid-js";
+import { createEffect, createSignal, For } from "solid-js";
 import { safeAreaInsets, Text, View } from "@vipierozan99/solid-native-core";
 import { NavigationContainer, Tabs, useTabs, type NavigationState } from "@vipierozan99/solid-native-navigation";
 import { Button, Row, styles } from "./App";
@@ -52,10 +52,16 @@ function Home() {
   const insets = safeAreaInsets();
   const tabs = useTabs<TabNames>();
   const [count, setCount] = createSignal(0);
+  // React Navigation's useFocusEffect: runs each time the tab is selected again.
+  const [visits, setVisits] = createSignal(0);
+  createEffect(tabs.isFocused, (focused) => {
+    if (focused) setVisits((n) => n + 1);
+  });
   return (
     <View testID="tab-home-content" style={[styles.screen, { paddingTop: insets().top + 16 }]}>
       <Text style={styles.title}>Home</Text>
       <Text testID="home-count" style={styles.big}>{`Taps: ${count()}`}</Text>
+      <Text testID="home-focus" style={styles.muted}>{`${tabs.isFocused() ? "focused" : "not focused"}, visit ${visits()}`}</Text>
       <Text style={[styles.muted, { marginBottom: 12 }]}>Switch tabs and come back: the count stays (tabs stay mounted).</Text>
       <Row>
         <Button testID="home-tap" label="Tap" onPress={() => setCount(count() + 1)} />

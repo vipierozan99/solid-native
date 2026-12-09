@@ -108,7 +108,12 @@ function Inbox() {
     <ScrollView testID="inbox" style={{ flex: 1, backgroundColor: "#f6f7f9" }} contentContainerStyle={{ padding: 16, gap: 8, paddingBottom: 80 }}>
       <Row>
         <Button testID="compose" label="Compose (modal)" onPress={() => nav.push("compose")} />
+        {/* The stack's first screen: goBack leaves it for the navigator around (the menu, or a tab). */}
+        <Button testID="inbox-back" label="Back (goBack)" onPress={() => nav.goBack()} />
       </Row>
+      <Text testID="inbox-focused" style={styles.muted}>
+        {nav.isFocused() ? "Focused" : "Not focused"}
+      </Text>
       <Text testID="inbox-count" style={styles.muted}>
         {shown().length} messages{query() ? ` matching "${query()}"` : ""}
       </Text>
@@ -151,6 +156,9 @@ function Message(props: { params: { id: number } }) {
         <Button testID="next" label="Next message" onPress={() => nav.push("message", { id: props.params.id + 1 })} />
         <Button testID="pop" label="Pop" onPress={() => nav.pop()} />
         <Button testID="top" label="Pop to top" onPress={() => nav.popToTop()} />
+        <Button testID="to-inbox" label="Inbox (navigate)" onPress={() => nav.navigate("inbox")} />
+        {/* The title is made from the params (options: ({ id }) => …): it follows. */}
+        <Button testID="show-9" label="Show 9 here (setParams)" onPress={() => nav.setParams({ id: 9 })} />
         <Button
           testID="star"
           label={starred() ? "Unstar" : "Star (setOptions)"}

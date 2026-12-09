@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, test } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
 import { App } from "./driver/app";
 
 // The drawer navigator (DrawerDemo.tsx, docs/navigation.md "Drawer"): a native stack in each
@@ -58,4 +58,25 @@ test("navigate() from a screen switches screens, with params", async () => {
     "settings-section",
     (n) => n.text === "Section: notifications",
   );
+});
+
+/** The texts in the accessibility tree: what TalkBack can reach (uiautomator's compressed dump leaves out what's hidden from it). */
+async function accessibleTexts(): Promise<string[]> {
+  await app.adb.adb("shell", "uiautomator", "dump", "--compressed", "/sdcard/a11y.xml");
+  const xml = await app.adb.adb("shell", "cat", "/sdcard/a11y.xml");
+  return [...xml.matchAll(/ text="([^"]*)"/g)].map((m) => m[1]!).filter(Boolean);
+}
+
+test("a screen reader skips the closed drawer, and the screen behind the open one", async () => {
+  await app.open("drawer");
+  const closed = await accessibleTexts();
+  expect(closed).toContain("Drawer closed");
+  expect(closed).not.toContain("Starred");
+  await app.tap("inbox-page-toggle");
+  await state("inbox-page", true);
+  await app.idle({ ignore: ["animations"] });
+  const open = await accessibleTexts();
+  expect(open).toEqual(expect.arrayContaining(["Inbox", "Starred", "Settings"]));
+  expect(open).not.toContain("Drawer open");
+  expect(open).not.toContain("Toggle drawer");
 });

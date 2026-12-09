@@ -36,7 +36,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** The ImeDriver's steps (its doc lists what each does). */
 export type ImeOp =
   | "compose" | "commit" | "finish" | "state" | "select" | "delete" | "region" | "batch" | "endbatch" | "correct"
-  | "paste" | "autofill" | "a11y" | "undo";
+  | "paste" | "autofill" | "a11y" | "undo" | "action";
 
 export interface ImeState {
   text: string;

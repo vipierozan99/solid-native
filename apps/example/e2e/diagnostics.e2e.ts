@@ -47,6 +47,7 @@ const CASES: { scenario: string; code: string; severity: "warn" | "info"; jsx: s
   { scenario: "touch-target", code: "SN_SMALL_TOUCH_TARGET", severity: "info", jsx: `<Pressable testID="target" onPress={() => {}} style={{ width: 24`, tap: true, message: /24 × 24|24x24|24/ },
   { scenario: "image", code: "SN_IMAGE_NO_SIZE", severity: "warn", jsx: `<Image testID="target"`, message: /width|height/ },
   { scenario: "list", code: "SN_LIST_NOT_VIRTUALIZED", severity: "warn", jsx: `<List testID="target"`, message: /./ },
+  { scenario: "text-input-value", code: "SN_TEXT_INPUT_VALUE", severity: "warn", jsx: `<TextInput testID="target"`, message: /defaultValue/ },
   { scenario: "every-frame", code: "SN_PROP_EVERY_FRAME", severity: "info", jsx: `<View testID="animated"`, message: /opacity/ },
   { scenario: "untracked", code: "STRICT_READ_UNTRACKED", severity: "warn", jsx: `<Label text=`, message: /./ },
 ];

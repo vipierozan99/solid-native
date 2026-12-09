@@ -58,7 +58,7 @@ own state.
 ## Testing an app
 
 `@vipierozan99/solid-native-testing` packages L1 for apps: a Vitest plugin and a Testing Library API. New apps
-from `create-solid-native` have it set up, with one test (`test/App.test.tsx`) and `pnpm test`.
+from `create-solid-native` have it set up, with one test (`test/App.test.tsx`) and `pnpm test`. For a fuller app's tests, see the example's: `apps/example/test/todo.test.tsx` (typing and submitting, the field cleared a task later, a checkbox, filter tabs, deleting a row, by role and label) and `App.test.tsx` (presses, a held press and a long press under fake timers, an async page load).
 
 ```ts
 // vitest.config.mts
@@ -200,8 +200,8 @@ What's built:
   - `end`: whether it landed, with the props it lands with; a partner's end too.
   - `overlay`: the overlay's children bottom to top whenever they change, with which are copies
     of kept views.
-- **Tests**: `apps/example/e2e/*.e2e.ts`: the stack, tabs, drawer, header, deep links
-  (`navigation`), lists, keyboard, refs, the kit, SVG, Skia and Transitions demos. `diagnostics.e2e.ts`
+- **Tests**: `apps/example/e2e/*.e2e.ts`: the stack (and its methods, `stack-api`), tabs, drawer, header, deep links
+  (`navigation`), lists, keyboard, refs, layout read from JS (`layout`), core's components, the todo app, the kit, SVG, Skia and Transitions demos. `diagnostics.e2e.ts`
   checks the dev diagnostics (docs/diagnostics.md) with real layout and frames: each mistake in
   `DiagnosticsDemo.tsx` (`--es screen diagnostics --es scenario <name>`) raises its code at its
   JSX's line, the same things done right raise none, a warning reaches logcat (an advisory one at

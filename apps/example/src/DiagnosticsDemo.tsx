@@ -1,6 +1,6 @@
 import { createSignal, onCleanup, onSettled } from "solid-js";
 import type { JSX } from "@vipierozan99/solid-native-renderer";
-import { Image, List, Pressable, ScrollView, Text, View } from "@vipierozan99/solid-native-core";
+import { Image, List, Pressable, ScrollView, Text, TextInput, View } from "@vipierozan99/solid-native-core";
 
 /**
  * The dev diagnostics' mistakes, one per scenario, for the device checks (apps/example/e2e/
@@ -75,6 +75,8 @@ const SCENARIOS: Record<string, () => JSX.Element> = {
       </List>
     </ScrollView>
   ),
+  // RN's controlled input: here native owns the text, and `value` is ignored.
+  "text-input-value": () => <TextInput testID="target" {...({ value: "typed" } as object)} style={{ height: 48, backgroundColor: "#edf2f7" }} />,
   "every-frame": () => <JsAnimated />,
   untracked: () => <Untracked />,
   ok: () => (

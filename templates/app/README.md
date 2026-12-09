@@ -7,6 +7,7 @@ pnpm install
 pnpm start        # Metro; keep it running
 pnpm android      # builds, installs and opens the app
 pnpm test         # unit tests (Vitest)
+pnpm lint         # ESLint, with eslint-plugin-solid's rules for what fails silently in Solid
 ```
 
 Docs: https://vipierozan99.github.io/solid-native/ ([the app and its tooling](https://vipierozan99.github.io/solid-native/guide/dx/),

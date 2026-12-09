@@ -8,6 +8,8 @@ through a seam in the renderer and works only if the app happened to install ani
 plan moves the layer into core, which then requires `react-native-worklets`, and leaves animated
 with UI values and animation.
 
+**Status: done** (steps 1 to 6, 2026-12-09). Unit tests and the e2e suite pass on Android.
+
 ## Why
 
 The package graph today:
@@ -75,10 +77,18 @@ relative to `sourceDir`): the app adds its CMake project and registers it by its
 Unlike the renderer's and animated's pure C++ modules, its codegen runs in core's own Gradle
 build (`com.facebook.react` applied there), not the app's.
 
+As built: the spec is `specs/NativeSolidCore.ts` (`codegenConfig` `SolidCoreSpec`), the module
+`cpp/SolidCoreModule.*` on the generated `NativeSolidCoreCxxSpec`. A hand-written TurboModule
+with no codegen was tried first: autolinking adds its CMake project, but registers a C++ module
+only for a package with a codegen library (`libraryName`), so `SolidCore` was never found.
+
 ### TextInput, after
 
-- On Android the edit is always owned: no `editsOwned`, no `available()`, no
-  `UnsatisfiedLinkError`. The C++ that calls `SolidTextInputs` ships with it.
+- On Android the edit is always owned: no `UnsatisfiedLinkError`, and `available()` is per
+  platform at compile time. The C++ that calls `SolidTextInputs` ships with it. `editsOwned`
+  stays as the platform's answer (true on Android), for the iOS path. Until the applier
+  registers `decideNative` (the UI runtime's first use), `SolidTextInputs.decide` applies edits
+  as they come (`decideReady`).
 - The no-UI-runtime path goes: `SN_TEXT_INPUT_CONTROL_ON_JS`, the controller run on JS, the guess
   for `applied`.
 - The path where the controller corrects after the edit stays for iOS only (not built; see iOS).
@@ -87,6 +97,9 @@ build (`com.facebook.react` applied there), not the app's.
   `<TextInput>` is RN's field and nothing decides its edits. On Android, a `TextInput` that
   mounts as anything but core's `SolidEditText` throws in dev, with the line to put in
   `MainApplication`. The app template has the line, and the Expo plugin adds it.
+  As built: `SolidCorePackage.first(PackageList(this).packages)`. The UI side asks native at
+  the input's first change (`inputKind`); for RN's own input the controller corrects after the
+  edit, as on iOS, and JS's `onChange` throws once in dev with the fix.
 
 ## Steps
 
@@ -101,10 +114,12 @@ the full e2e suite on the emulator, then a commit.
    sets `thread` and `event` itself. The testing fake moves with it.
 3. **Move the native module to core.** `cpp/` with `SolidCoreModule`, the spec, CMake, codegen in
    core's Gradle build, autolinking config. Animated's module keeps the transitions and gains
-   `progress`.
+   `progress` (`createProgress()`, a host object for the UI runtime).
 4. **Delete the fallbacks.** `available()`, `editsOwned`, `UnsatisfiedLinkError`,
    `SN_TEXT_INPUT_CONTROL_ON_JS` and the JS-side controller path; peers flipped (core requires
-   worklets, animated requires core, the Babel preset requires core).
+   worklets, animated requires core, the Babel preset requires core). The Babel plugin moves to
+   `@vipierozan99/solid-native-core/babel`, and the testing package always installs core's
+   test layer.
 5. **The setup check, the template, the Expo plugin.**
 6. **Docs.** architecture.md, animated.md, textinput.md, dx.md, testing.md: where things live now.
 

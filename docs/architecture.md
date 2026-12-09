@@ -157,7 +157,14 @@ UI-thread graph only for animation, gesture and input-transform values (option 3
 
 ## 6. UI-thread reactive graph
 
-Built as `@vipierozan99/solid-native-animated` (docs/animated.md).
+Built in two layers (docs/ui-layer-plan.md):
+
+- **Core's UI-thread layer** (`@vipierozan99/solid-native-core`, `src/ui/` and `cpp/`): the host
+  on the UI runtime (`__solidUI`), `on<Event>UI` events, measure, view commands, text inputs
+  (a `TextInput`'s controller decides each edit), and the one queue of ops from JS. Core
+  requires `react-native-worklets`, so every app has it.
+- **The value graph** (`@vipierozan99/solid-native-animated`, docs/animated.md): UI values,
+  memos, animations and transitions, an extension of core's host. Animated requires core.
 
 - It runs on the `react-native-worklets` UI runtime (split out of Reanimated 4), not a runtime
   of our own. Worklets runs React-free with one Metro redirect.
@@ -225,7 +232,7 @@ Built on Android: docs/textinput.md.
    microtask. Checked with the `mounts` screen (docs/running.md, "One commit per task").
    `measure` on a node that has left the tree doesn't call back, as with React's host instances.
 3. **Worklet closures.** A JS signal read inside a worklet doesn't exist on the UI runtime.
-   *Solved:* `@vipierozan99/solid-native-animated/babel` fails the build when a worklet reads a JS signal
+   *Solved:* `@vipierozan99/solid-native-core/babel` fails the build when a worklet reads a JS signal
    (docs/animated.md, "API"). It works on bindings, so a signal passed through props isn't
    caught.
 4. **Ownership across runtimes.** Disposing a Solid owner must tear down its UI-thread values,
@@ -357,6 +364,7 @@ function SwipeRow(props: { contact: Contact }) {
 | TurboModules, native modules | Fully | Nothing | Works |
 | JS renderer | Nothing | Solid universal renderer, JS mirror, commit scheduler, events | Done |
 | Core components | Native views and view configs | All JS components (docs/components.md) | Common ones done |
+| UI-thread layer | Worklets runtime, AnimationBackend | Core's host: `on<Event>UI`, text inputs, the op queue (docs/ui-layer-plan.md) | Done, Android |
 | Animation | Worklets runtime, AnimationBackend | UI graph, transitions (docs/animated.md, docs/transitions.md) | Done, Android |
 | Gestures | RNGH's native recognizers | Solid API over its protocol (docs/gestures.md) | Done, Android |
 | Expo modules | Function-based modules, native views | Runtime without React, config plugin, `requireNativeView` (docs/dx.md, "Expo") | Done, Android |

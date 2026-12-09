@@ -227,7 +227,7 @@ the app, its Android application id and its Kotlin package.
 - `@vipierozan99/solid-native-babel-preset`: RN's preset without its React JSX transforms, Solid's JSX
   compiler (universal, targeting `@vipierozan99/solid-native-renderer`) for the app's files and the
   Solid Native packages' (they ship TypeScript source), `process.env.EXPO_OS` inlined, the
-  worklet plugins when `@vipierozan99/solid-native-animated` is installed, and `static-styles.cjs`, which
+  worklet plugins (core's, then `react-native-worklets/plugin`), and `static-styles.cjs`, which
   makes a `StyleSheet.create` sheet's styles static in JSX (docs/styling.md).
 
 **Lint.** `npm run lint` runs ESLint with `eslint-plugin-solid`'s Solid 2 config
@@ -327,9 +327,11 @@ Metro warning. A Gradle build of the app, much longer, runs weekly, by hand, and
 moves the Expo, RN or React version.
 
 **`@vipierozan99/solid-native-expo`.**
-- The config plugin (`app.plugin.js`) adds the two feature-flag overrides
-  `@vipierozan99/solid-native-animated` needs to the generated `MainApplication.kt`, as `templates/app` has
-  them by hand. Running prebuild again doesn't add them twice. Expo's autolinking finds our
+- The config plugin (`app.plugin.js`) edits the generated `MainApplication.kt` as
+  `templates/app` has it by hand: the two feature-flag overrides core's UI-thread layer needs,
+  and core's package first among the app's packages
+  (`SolidCorePackage.first(PackageList(this).packages)`, so `<TextInput>` is core's input;
+  docs/textinput.md, "Installing it"). Running prebuild again doesn't add them twice. Expo's autolinking finds our
   native modules on its own: they declare them in `react-native.config.js` (Expo reads `.js`
   and `.ts`, not `.cjs`).
 - `runtime` loads Expo's web globals (`URL`, `TextDecoderStream`, `structuredClone`,

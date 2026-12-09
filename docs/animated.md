@@ -73,7 +73,7 @@ const height = createUIMemo(() => {
 - **Lifetimes.** Values, memos, `toJS` watchers and a node's bindings are disposed with the
   reactive owner that created them; disposing a value stops its animation.
 
-- **Babel plugin** (`@vipierozan99/solid-native-animated/babel`, before `react-native-worklets/plugin`).
+- **Babel plugin** (`@vipierozan99/solid-native-core/babel`, before `react-native-worklets/plugin`; the preset lists both).
   It makes functions passed to `createUIMemo`, `createUIEffect` or `runOnUISync`, given to
   `on<Event>UI` props (core `TextInput`'s `onChangeUI` among them), worklets:
   literals, functions the same file declares and names there (not reassigned), and either
@@ -252,7 +252,7 @@ keeps Reanimated's names where it can.
 | `cancelAnimation(sv)` | Any `set` cancels the running animation (its callback gets `false`) |
 | `entering`, `exiting`, `layout`, `sharedTransitionTag`, `FadeIn`..., `Keyframe` | The same props and builders (docs/transitions.md), on a different mechanism |
 | Gesture callbacks as worklets (RNGH with Reanimated) | `@vipierozan99/solid-native-gestures`: callbacks marked `"worklet"` run on the UI thread through this package's event listener (docs/gestures.md) |
-| Reanimated's Babel plugin makes hook callbacks worklets | `@vipierozan99/solid-native-animated/babel` makes functions given to `createUIMemo`, `createUIEffect`, `runOnUISync`, `on<Event>UI` (`TextInput`'s `onChangeUI` too) worklets (literals, or named functions declared in the same file); elsewhere (gesture callbacks) write `"worklet"` |
+| Reanimated's Babel plugin makes hook callbacks worklets | `@vipierozan99/solid-native-core/babel` makes functions given to `createUIMemo`, `createUIEffect`, `runOnUISync`, `on<Event>UI` (`TextInput`'s `onChangeUI` too) worklets (literals, or named functions declared in the same file); elsewhere (gesture callbacks) write `"worklet"` |
 | `useAnimatedKeyboard` | `keyboardHeight()`, `keyboardProgress()` below a `KeyboardProvider` ("Keyboard") |
 | `useAnimatedRef`, `measure`, `scrollTo`, `dispatchCommand` | `createUIRef`, `measure`, `scrollTo`, `dispatchCommand` ("Refs") |
 | `useScrollViewOffset` | `createScrollOffset(ref)` ("Refs") |
@@ -303,7 +303,7 @@ would copy a plain function as a call back to JS, so each handle is mapped
 (`setSerializableMapping`) to an object that a custom serializable turns into the graph's
 reader on the UI runtime (`src/native.ts`).
 
-**Native** (`cpp/SolidUIModule.cpp`). The graph hands `[target, props, layout]` updates, as raw
+**Native** (core's `cpp/SolidCoreModule.cpp`; animated's `cpp/SolidUIModule.cpp` keeps layout transitions). The graph hands `[target, props, layout]` updates, as raw
 props, to RN's `AnimationBackend`, and the applier commits all of them, layout or not, to the
 shadow tree: one commit per flush, mounted at once, as Reanimated does by default. The
 backend's other path, writing non-layout props straight to the views, was used until the
@@ -338,7 +338,7 @@ goes back with the flush's others through one `scheduleOnRN`.
 
 **Events.** React Native offers every event to the UIManager's listeners first, synchronously,
 on the thread that dispatches it: the main thread, for scrolls and touches on Android (logged:
-all of them). The applier's listener (`cpp/SolidUIModule.cpp`) matches the target against the
+all of them). The applier's listener (core's `cpp/SolidCoreModule.cpp`) matches the target against the
 nodes that have UI handlers (for touches, its ancestors too), queues the match, and runs the
 graph's dispatcher on the UI runtime with worklets' stable C++ API (`runSyncOnRuntime`, which
 takes the runtime's lock). The dispatcher is a worklet serialized by worklets

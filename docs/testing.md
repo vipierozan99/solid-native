@@ -86,8 +86,11 @@ The plugin:
   they're installed (the packages ship TypeScript sources).
 - Stubs React Native's modules that can't load in Node (the renderer's
   `src/testing/react-native/`), and strips Flow from the RN style converters that run as they are.
-- Loads `@vipierozan99/solid-native-animated` without its native bridge: react-native-worklets can't load in
-  Node, so `render` runs the UI graph in the test (`installTestUIThread`).
+- Loads `@vipierozan99/solid-native-core` and `@vipierozan99/solid-native-animated` without their
+  native bridges: react-native-worklets can't load in Node. `render` always installs core's
+  UI-thread layer in the test (`installTestUILayer` from `@vipierozan99/solid-native-core/ui/testing`:
+  a `TextInput`'s controller and `on<Event>UI` handlers run on it), and with animated, its UI
+  graph on top (`installTestUIThread`).
 - Loads `@vipierozan99/solid-native-skia` without its native setup: a test installs its fake,
   `installFakeSkia()` from `@vipierozan99/solid-native-skia/testing` (skia.md, "Testing").
 - Adds a setup file: a fake gesture handler module, and cleanup after each test.

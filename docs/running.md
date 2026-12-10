@@ -1,7 +1,7 @@
 # Running the example app on Android
 
 How to build and run `apps/example`, what to check, and where failures usually come from. The
-emulator is the only device it has run on. iOS has never been built.
+emulator is the only device it has run on. iOS isn't built.
 
 ## Prerequisites
 
@@ -20,8 +20,8 @@ pnpm --filter solid-native-example android   # second terminal: build, install, 
 ```
 
 `android` passes `--active-arch-only`: Gradle builds the C++ libraries for the device's ABI only.
-C++ is almost all of a clean build (455 of 490 s of task time, about 95 s per ABI; Skia 181 s,
-the app's own modules 131 s, measured Dec 2026), so building all four takes about four times as long.
+C++ is almost all of a clean build (about 95 s per ABI on the benchmark host; Skia and the app's
+own modules are most of it), so building all four takes about four times as long.
 
 Start Metro before `android`: the script passes `--no-packager`, so it never starts Metro itself.
 Without that flag and with no Metro on 8081, the CLI tries to open Metro in a new terminal; on
@@ -65,9 +65,9 @@ adb shell am start -n com.solidexample/.MainActivity --es screen basics
    section that shows "Loading…" for 800 ms, then "Page 1 loaded". A blank screen usually means:
    - The process dies about 10 s after the bundle loads, with `Out of memory: Killed process` in
      logcat: a prop carries a huge or cyclic object, and native's `RawProps` conversion allocates
-     until the OOM killer steps in. This was `__self` from React's dev JSX transforms
-     (docs/architecture.md, §14). After changing the Babel config, restart Metro with
-     `--reset-cache`.
+     until the OOM killer steps in. React's dev JSX transforms add such a prop (`__self`), so
+     check the Babel config isn't running them (docs/architecture.md, §14). After changing the
+     Babel config, restart Metro with `--reset-cache`.
    - `registerApp` (`packages/renderer/src/surface.ts`) didn't run: native calls
      `RN$AppRegistry.runApplication("SolidExample", …)` with the root tag.
    - A Fabric call signature differs from `packages/renderer/src/binding.ts`. Compare RN's
@@ -99,8 +99,7 @@ same monotonic clock in ms.
 The `mounts` screen (`src/MountChecks.tsx`) has one button per case: A; A + B; A, then B in a
 microtask; A, then B after `setTimeout 0`. Expect one `[SolidCommit]`, one `schedule` and one
 `mount` per task (the timer case is two tasks). Each tap is also followed by the press-out task
-(the 130 ms minimum press duration), with its own commit and mount. Checked on the emulator,
-release build.
+(the 130 ms minimum press duration), with its own commit and mount.
 
 Two or three commits per tap means the app isn't linking `SolidNative`: the renderer then falls
 back to a microtask commit. Check that `nativeModuleProxy.SolidNative` exists and that
@@ -119,15 +118,14 @@ adb shell input keyevent 4                                                # Back
 adb shell am start -n com.solidexample/.MainActivity --es screen mounts
 ```
 
-On the emulator: 30 reloads at random 0.2–4 s intervals during the benchmark, then 5 Back and
-reopen cycles, with no crash, the same process throughout, and one commit per tap afterwards.
-Back needs RN's `BackHandler` loaded (`setup.ts` loads it): Android sends the press to JS, and
+Expect no crash, the same process throughout, and one commit per tap afterwards. Back needs RN's `BackHandler` loaded (`setup.ts` loads it): Android sends the press to JS, and
 `BackHandler` returns it to the activity when nothing handles it.
 
 ## iOS
 
-Never built (`pod install` not run). The template's Podfile resolves RN with `require.resolve`,
+Not built (`pod install` not run). The template's Podfile resolves RN with `require.resolve`,
 so hoisting should be fine. The renderer's module has a podspec
 (`packages/renderer/SolidNative.podspec`) and an Objective-C++ provider (`packages/renderer/ios/`)
 that codegen's `modulesProvider` points at, written from RN's documented pure C++ module setup
-but never compiled. The same holds for `packages/animated`.
+but never compiled. The same holds for `packages/animated`. Core's `SolidCore` module and its
+text input have no iOS side (`ios: null` in its `react-native.config.js`).

@@ -1,10 +1,10 @@
 # Benchmark
 
-How Solid Native's performance is measured, and the latest numbers. The results are JSON files
-in `benchmarks/`. Every run here is a release build on one Android emulator: AVD `vox_pixel`
+How Solid Native's performance is measured, and the current numbers. Results are JSON files in
+`benchmarks/`. Every run is a release build on one Android emulator: AVD `vox_pixel`
 (`sdk_gphone64_x86_64`, Android 16, x86_64) on an Intel Core Ultra X7 358H host, RN 0.88.1. The
 emulator isn't a phone (x86_64, host load leaks in), so compare runs on the same AVD and host
-only, and treat absolute times as relative. No physical device or iOS numbers exist.
+only, and treat absolute times as relative. There are no physical device or iOS numbers.
 
 Layout transitions have their own benchmark: docs/transitions.md, "Cost".
 
@@ -19,11 +19,11 @@ JAVA_HOME=/path/to/jdk-17 pnpm bench --build --label my-run
 ```
 
 - `--build` builds and installs the release APK. Without it the script uses what's installed and
-  warns if it's a debug build. Debug numbers aren't comparable (one debug run: `counter`'s JS
-  time 4.05 ms against 1.98 in release).
+  warns if it's a debug build, whose numbers aren't comparable (`counter`'s JS time is about
+  twice release's).
 - `--label` names the output file, `benchmarks/<label>.json`.
 - `--startup N` sets how many cold starts to time (default 10, 0 skips them).
-- `--scenario NAME` runs one scenario.
+- `--scenario NAME` runs one scenario (`apps/example/src/Bench.tsx` lists them).
 - `--react` measures the React version instead (see "Compared with React").
 
 A full run takes about 3 minutes plus the build. It leaves `log.tag.SolidMount` at DEBUG, which
@@ -61,12 +61,11 @@ nodes" (`FABRIC_LAYOUT_AFFECTED_NODES`) per step; each is the same in every run.
 over cold launches: process start → bundle start → first commit → first mount.
 
 Results report median, p95 and min of the 30 steps. The same scenario on the same build varies
-by about ±15% from run to run on this emulator (`list-create-1k` flush: 62, 74, 77 ms), so
-compare alternating runs, not one each.
+by about ±15% from run to run on this emulator, so compare alternating runs, not one each.
 
 ### Current numbers
 
-`benchmarks/styling-after-emulator.json`, 2026-12-06, the code of commit 55f4644. Medians in ms:
+`benchmarks/styling-after-emulator.json`. Medians in ms:
 
 | Scenario | js | flush | build | fabric commit | layout | diff | mount | total | created | cloned |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -86,7 +85,7 @@ compare alternating runs, not one each.
 
 `sheet-*` is `list-*` with styles from a module-level `StyleSheet.create`; `color-*` adds four
 colors a row. Startup, process start to first mount: 116 ms median
-(`benchmarks/gestures-virtual-press-emulator.json`, the same day).
+(`benchmarks/gestures-virtual-press-emulator.json`).
 
 What they show:
 
@@ -96,53 +95,43 @@ What they show:
 - **Most of a small update's total is waiting for the frame.** `counter` is on screen about
   17.7 ms after the write; 2 ms of that is JS.
 - **Inserting a row re-measures every row's text.** Appending one row to 1,000 spends about
-  42 ms in Yoga layout; removing one, 7. A simpleperf profile put 70% of the JS thread in
+  42 ms in Yoga layout; removing one, 7. Most of the JS thread is then in
   `ParagraphShadowNode::measureContent` (Java's `TextLayoutManager.measureText` over JNI). The
-  cost is linear in the list's length (append to ~50 / ~137 / 1,000 rows: 3 / 16 / ~45 ms of
-  layout) and vanishes for texts with a fixed size. It isn't RN's 1,024-entry measurement cache
-  overflowing. React pays it too. Why an insert changes the constraints sibling texts are
-  measured with is open; Yoga's measurement caching is the place to look. `List` bounds it by
-  keeping the mounted rows few.
-- **Creating 1,000 rows** makes about 15,000 constant-time host-op calls. Replayed on the device
-  without Solid, they take about 21 ms; the rest of the flush is reactive bookkeeping. Most of
-  what's left is one effect per `Text` child: compiled JSX passes `{row.id}` as a getter whether
-  or not it can change. Hermes interprets bytecode and doesn't inline, so call count is roughly
-  cost.
+  cost is linear in the list's length and vanishes for texts with a fixed size. It isn't RN's
+  1,024-entry measurement cache overflowing, and React pays it too. Why an insert changes the
+  constraints sibling texts are measured with is open; Yoga's measurement caching is the place to
+  look. `List` bounds it by keeping the mounted rows few.
+- **Creating 1,000 rows** makes about 15,000 constant-time host-op calls, about 21 ms of the
+  flush when replayed without Solid; the rest is reactive bookkeeping. Most of that is one effect
+  per `Text` child: compiled JSX passes `{row.id}` as a getter whether or not it can change.
+  Hermes interprets bytecode and doesn't inline, so call count is roughly cost.
 
-### Decisions the renderer benchmark drove
+### What keeps the renderer fast
 
-- **Static props are set once in `View` and `Text`** (554f1c0). They read their props'
-  descriptors: data properties (compiled JSX's static values) are set once, getters share one
-  effect, and children get an `insert`. Merged or proxied props (`{...rest}`) still go through
-  `spread`. Whether a `Text` is nested is decided by `insertNode` from its parent, not by a
-  context provider. The 1,000-row create's flush fell from 143 ms to 57 at the time, and the
-  100-row update's from 11 to 4.7.
-  *Alternative:* pass every prop to `spread`, which makes an effect even when every prop is
-  static.
+Choices the benchmark settled, with the alternative and what it cost:
+
+- **Static props are set once in `View` and `Text`.** They read their props' descriptors: data
+  properties (compiled JSX's static values) are set once, getters share one effect, and children
+  get an `insert`. Merged or proxied props (`{...rest}`) go through `spread`. Whether a `Text` is
+  nested is decided by `insertNode` from its parent, not by a context provider. Passing every prop
+  to `spread` makes an effect even when every prop is static: about 2.5 times the flush for 1,000
+  rows.
 - **Pressable text and `Pressable` attach their taps to one gesture host per window**, not a
-  detector each (docs/gestures.md, decision 7). Wrapping every text with dynamic children in a
-  context provider made `list-create-1k` 314 ms; a detector per `Pressable` added a host node
-  each (800 nodes for 200 pressables instead of 600, about 100 ms total to mount against 75–81).
-- **`StyleSheet` styles are static at compile time, and colors are cached** (docs/styling.md).
-  A hoisted style compiled to a getter, so one effect per element: about 16 ms more per 1,000
-  rows to create and 2.5 ms to clear than inline literals. Colors were parsed on every mount,
-  about 2.5 µs each. Before and after, flush of `create 1,000 rows`, three alternating runs:
-
-  | ms | inline | sheet | sheet + colors |
-  |---|---|---|---|
-  | before | 80, 64, 77 | 86, 87, 97 | 83, 86, 74 |
-  | after | 80, 74, 81 | 66, 62, 62 | 72, 65, 63 |
-
-  `benchmarks/styling-before-emulator.json` (commit 1461772) and `styling-after-emulator.json`.
-- **Unchanged style keys skip conversion** (7ca558e). `card-opacity` changes `opacity` on 200
-  views over a big sheet style with converted keys (`boxShadow`, `filter`, a transform string):
-  total from 41–44 ms to 19.6–20.7 (`benchmarks/card-opacity-*-emulator.json`).
+  detector each (docs/gestures.md). A context provider around every text with dynamic children
+  made `list-create-1k` 314 ms; a detector per `Pressable` adds a host node each (800 nodes for
+  200 pressables instead of 600, about 100 ms to mount against 75–81).
+- **`StyleSheet` styles are static at compile time, and colors are cached** (docs/styling.md). A
+  hoisted style compiled as a getter costs one effect per element (about 16 ms more per 1,000
+  rows to create); parsing colors on every mount costs about 2.5 µs each.
+- **Unchanged style keys skip conversion.** `card-opacity` changes `opacity` on 200 views over a
+  big sheet style with converted keys (`boxShadow`, `filter`, a transform string): about 20 ms
+  total, against about 42 when every key is converted again
+  (`benchmarks/card-opacity-*-emulator.json`).
 
 ## JSI call costs
 
 What one call into `nativeFabricUIManager` costs. `apps/example/src/JsiBench.tsx` times each
-operation 2,000 times per round, median of 15 rounds; its nodes are never committed. Measured
-2026-12-04 (dccfc2c):
+operation 2,000 times per round, median of 15 rounds; its nodes are never committed.
 
 ```bash
 adb shell am start -n com.solidexample/com.solidexample.MainActivity --es screen jsi
@@ -195,24 +184,24 @@ medians in ns:
 - Keeping nodes in C++ saves about 0.7 µs per View (the JS wrapper and its finalizer).
 - Batching saves at most about 2 ms per 1,000 rows.
 
-These are why the renderer stayed on the stock binding (docs/architecture.md §4).
+These are why the renderer uses the stock binding (docs/architecture.md §4).
 
-Build notes for C++ that calls Fabric: the app's `CMakeLists.txt` must compile with RN's
-`folly_FLAGS`, or `folly::dynamic` doesn't match libreactnative's and the first `createNode`
-crashes in `YogaStylableProps`. A C++ TurboModule is reachable in bridgeless mode as
+C++ that calls Fabric must compile with RN's `folly_FLAGS` (in the app's `CMakeLists.txt`), or
+`folly::dynamic` doesn't match libreactnative's and the first `createNode` crashes in
+`YogaStylableProps`. A C++ TurboModule is reachable in bridgeless mode as
 `nativeModuleProxy.<name>`, not through `__turboModuleProxy`.
 
 ## Compared with React
 
-`benchmarks/react-emulator.json` and, for Solid, `benchmarks/m1-emulator.json` (2026-12-04, the
-renderer as of 554f1c0): the same
-scenarios in React (`apps/example/react-bench/index.js`), in the same native app with the same
-instrumentation. Rows are memoized and keyed by id; updates replace only the changed objects.
-Ordinary React, not tuned further. `pnpm bench --build --react --label react-emulator` builds it;
-Gradle's `-PreactBench` switches the JS entry and Metro config and installs it as
+The same scenarios in React (`apps/example/react-bench/index.js`), in the same native app with
+the same instrumentation. Rows are memoized and keyed by id; updates replace only the changed
+objects. Ordinary React, not tuned further. `pnpm bench --build --react --label react-emulator`
+builds it; Gradle's `-PreactBench` switches the JS entry and Metro config and installs it as
 `com.solidexample.react` next to the Solid app.
 
-React has no commit hook here, so this compares "to scheduled". Medians in ms:
+React has no commit hook here, so this compares "to scheduled". `benchmarks/react-emulator.json`
+against `benchmarks/m1-emulator.json`, medians in ms. The Solid side predates the static-style
+and gesture work in "What keeps the renderer fast", so rerun both before quoting a ratio.
 
 | Scenario | Solid to scheduled | React to scheduled | Solid layout | React layout | Solid total | React total |
 |---|---|---|---|---|---|---|
@@ -233,9 +222,6 @@ React has no commit hook here, so this compares "to scheduled". Medians in ms:
 - **Creating and clearing are close**: 174 against 167 ms, 18 against 14.5. What's left is mostly
   the effect per `Text` child and disposing those effects on clear.
 
-Not re-run since; the Solid side has changed (static styles, gestures), so rerun both before
-quoting a ratio.
-
 ## Animations against Reanimated
 
 `pnpm bench:boxes` (`apps/example/scripts/boxes.mjs`) launches the `boxes` screen with N boxes in
@@ -252,7 +238,7 @@ framestats` (polled every second over 8 s, after 3 s of warm-up) and `/proc` for
   for a still screen, so frames overlap and 60 fps holds above 16.7 ms.
 - **dropped**: vsyncs with no frame.
 
-`benchmarks/boxes-emulator.json`, 2026-12-05 (75a10fb), 60 Hz, median of 3 rounds:
+`benchmarks/boxes-emulator.json`, 60 Hz, median of 3 rounds:
 
 | N | | fps | dropped | anim (ms) | ui (ms) | frame (ms) | UI thread CPU | process CPU |
 |---|---|---|---|---|---|---|---|---|
@@ -275,23 +261,20 @@ framestats` (polled every second over 8 s, after 3 s of warm-up) and `/proc` for
 - **Process CPU is within 3–4 points from 400 boxes on.** Up to 200 boxes Solid uses less. JS
   thread CPU is 0% in both.
 
-**Why every UI update is committed, not written to views** (75a10fb). The first run had Solid's
-process using 13–20 points more CPU than Reanimated's from 400 boxes on (the numbers are in git,
-`benchmarks/boxes-emulator.json` at 239d4e5). simpleperf at 800 boxes put about 15% of the main
-thread in the backend's direct path, `synchronouslyUpdateViewOnUIThread`: a JNI map per view per
-frame, plus Android's mount override copying the view's props
-(`overrideBySynchronousMountPropsAtMountingAndroid`), which also fed the GC. Variants at 800 and
-1,600 boxes on a quiet host:
+**Every UI update is committed, not written to views.** The animation backend's direct path
+(`synchronouslyUpdateViewOnUIThread`) builds a JNI map per view per frame, and Android's mount
+override copies the view's props (`overrideBySynchronousMountPropsAtMountingAndroid`), which also
+feeds the GC. Variants on a quiet host:
 
 | Variant | 800 boxes | 1,600 boxes |
 |---|---|---|
-| Direct writes (before) | 50 fps | 26 fps |
-| Everything through one commit per flush, merged per view (chosen) | 55 fps | 29 fps |
+| Direct writes | 50 fps | 26 fps |
+| Everything through one commit per flush, merged per view (used) | 55 fps | 29 fps |
 | Direct writes with the mount override flag off | 58.5 fps | 36.5 fps |
 
-The flag-off variant is fastest but was rejected: without the override, a later JS commit that
-touches the view mounts the stale committed value over the UI thread's for one frame. The commit
-path has no such gap. docs/animated.md has the details.
+The flag-off variant is fastest, but without the override a later JS commit that touches the view
+mounts the stale committed value over the UI thread's for one frame. The commit path has no such
+gap. docs/animated.md has the details.
 
 To profile like this: the app's manifest is `<profileable android:shell="true"/>`, and simpleperf
 needs `adb root` on the emulator:
@@ -302,7 +285,7 @@ adb shell simpleperf record -p $(adb shell pidof com.solidexample) -g --duration
 adb shell simpleperf report -i /data/local/tmp/perf.data --sort comm,dso,symbol -g caller
 ```
 
-For symbols in RN's C++, `binary_cache_builder.py -lib` pointed at
+For symbols in RN's C++, point `binary_cache_builder.py -lib` at
 `apps/example/android/app/build/intermediates/cxx/RelWithDebInfo/*/obj/x86_64`, which holds an
 unstripped `libreactnative.so`.
 
@@ -318,7 +301,7 @@ with `input swipe` every 700 ms for 10 s. Frames and CPU are read as for the box
 - **janky**: gfxinfo's count of frames that missed their deadline.
 - **ui**: the main thread's part of each frame, median / p90 / p99, ms.
 
-`benchmarks/list-emulator.json`, 2026-12-05 (f0394c2), median of 3 rounds:
+`benchmarks/list-emulator.json`, median of 3 rounds:
 
 | | mount | frames | janky | ui (ms) | UI thread CPU | JS thread CPU | process CPU |
 |---|---|---|---|---|---|---|---|
@@ -331,9 +314,9 @@ with `input swipe` every 700 ms for 10 s. Frames and CPU are read as for the box
   (`windowSize` 21), against one for `List`.
 - **List has a longer tail on the main thread**: p99 12.8 ms against 7.7, when the window moves
   and one commit mounts several rebound rows. Neither missed frames for it.
-- **Blank areas aren't measured.** None showed in screenshots taken mid-fling.
+- **Blank areas aren't measured.** None show in screenshots taken mid-fling.
 
-## Not covered yet
+## Not covered
 
 - Startup is only the first mount; no app-level time to interactive.
 - JS memory and GC aren't recorded.

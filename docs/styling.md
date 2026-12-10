@@ -55,8 +55,8 @@ const styles = StyleSheet.create({
   | `fontVariant` | `"small-caps"` |
   | `fontVariationSettings` | always converted |
 
-  Without them, the string forms crashed the view manager (`String cannot be cast to
-  ReadableArray`). The example's "Styles" screen (`--es screen styles`) draws each one. Unchecked:
+  Native expects the converted forms: a raw string fails in the view manager (`String cannot be
+  cast to ReadableArray`). The example's "Styles" screen (`--es screen styles`) draws each one;
   `fontVariant: "small-caps"` reaches native without error but draws no different text in the
   default font. The tests run RN's converters too: `vitest.config.ts` parses their Flow.
 - **Colors** become ARGB ints (`processColor` in `renderer/src/props.ts`), with a cache of the
@@ -69,9 +69,9 @@ const styles = StyleSheet.create({
 
 The JSX compiler can't tell whether `styles.box` is reactive (a member expression can read a
 store), so `style={styles.box}` compiles to a getter, and the component makes an effect for it
-that never runs again. `style={{ padding: 8 }}` compiles to a plain value. So hoisting a style, as
-RN recommends, cost an effect per element: about 16 ms more per 1,000 rows to create and 2.5 ms
-to clear (docs/benchmark.md, "Decisions the renderer benchmark drove").
+that never runs again. `style={{ padding: 8 }}` compiles to a plain value. Left alone, hoisting a
+style, as RN recommends, would cost an effect per element: about 16 ms more per 1,000 rows to
+create (docs/benchmark.md, "What keeps the renderer fast").
 
 The Babel preset's `static-styles.cjs` removes that cost. It moves `styles.row` (and arrays of a
 sheet's styles) to a module-level `const` after the sheet, and the attribute names that; Solid's
@@ -111,8 +111,8 @@ keys; the rest is sent as usual.
   the second replaces the first, as in RN. Put the static parts in the animated array.
 - The UI thread converts colors only. A UI memo that returns a transform string, a `boxShadow` or
   a `filter` string reaches native unconverted; use the object forms
-  (``[{ rotate: `${a()}deg` }]``). Porting RN's converters to worklets, as was done for colors
-  (`animated/src/colors.ts`), would lift this.
+  (``[{ rotate: `${a()}deg` }]``). Colors work because animated has a worklet port of RN's color
+  converter (`animated/src/colors.ts`); the others have none.
 - Once a key has held a UI value it stays with the UI thread (docs/animated.md, "Keys stay
   UI-owned").
 
@@ -123,9 +123,9 @@ keys; the rest is sent as usual.
 subscribe to RN's `Dimensions` and `Appearance` change events on first read, so Metro's inline
 requires can't make them miss one, and they skip changes that leave the values as they were.
 
-Checked on the emulator (the "APIs" screen, `--es screen apis`): `Appearance.setColorScheme("dark")`
-and the system's night mode both switched `colorScheme()`, and the screen restyled in place;
-`font_scale 1.3` set `fontScale()`; rotating swapped the window's width and height.
+The "APIs" screen (`--es screen apis`) shows them: `Appearance.setColorScheme("dark")` or the
+system's night mode switches `colorScheme()` and the screen restyles in place, `font_scale` sets
+`fontScale()`, and rotating swaps the window's width and height.
 
 ## Imperative APIs
 
@@ -136,15 +136,14 @@ RN's index does, so core runs no native module lookups at load and the Node test
 them. The React-free `react-native` shim also serves `import { Alert } from "react-native"`
 (docs/dx.md, "Libraries").
 
-Checked on the emulator, debug and release: `Alert.alert` with two buttons (OK's `onPress` ran),
-`ToastAndroid.show`, `Vibration.vibrate(80)`, `Share.share` (resolved `sharedAction` after
-Back), `Linking.canOpenURL` and `Linking.openSettings`, `AppState` around Settings,
-`PermissionsAndroid.check`. As in any RN app, `Vibration` needs `android.permission.VIBRATE` in
-the manifest, and `Linking.canOpenURL("https://…")` a `<queries>` intent for `https` (Android
-11's package visibility). RN's `AppState` forwards native's events without dropping repeats, so
-the release build reported `active` twice right after launch.
+The APIs screen exercises `Alert`, `ToastAndroid`, `Vibration`, `Share`, `Linking`, `AppState`
+and `PermissionsAndroid` (checked on the emulator, debug and release). As in any RN app,
+`Vibration` needs `android.permission.VIBRATE` in the manifest, and
+`Linking.canOpenURL("https://…")` a `<queries>` intent for `https` (Android 11's package
+visibility). RN's `AppState` forwards native's events without dropping repeats, so it can report
+`active` twice right after launch.
 
-`Clipboard` (`getString`, `setString`) is RN's, which RN deprecates for
+`Clipboard` (`getString`, `setString`) is RN's, which RN deprecates in favor of
 @react-native-clipboard/clipboard; its native module is still in RN. `AccessibilityInfo`
 (`core/src/accessibility-info.ts`) has RN's API on Android's module, written again because RN's
 imports its React renderer; its `sendAccessibilityEvent(node, "focus")` takes a host node (a
@@ -186,72 +185,35 @@ const insets = safeAreaInsets();          // below a provider
   differ: read them when the component is created.
 - Outside any provider, `safeAreaInsets()` gives the window's insets at launch, which don't
   update, and warns in dev. The library throws.
-- `SafeAreaView` replaces RN's (deprecated in RN 0.81). Without `edges` it insets all four sides.
-  It measures natively in the layout pass, so it doesn't jump a frame.
-- On the emulator (release): the APIs screen showed top 51.8 and bottom 24 in portrait; rotated,
-  left 51.8 (the cutout) and top 28.2, updated in place. The kit screen's full-screen `Modal` in a
-  `SafeAreaView` cleared both bars.
+- `SafeAreaView` is the library's, not RN's own (which RN deprecates). Without `edges` it insets
+  all four sides. It measures natively in the layout pass, so it doesn't jump a frame.
+- The APIs screen shows the insets, which update in place on rotation; the kit screen has a
+  full-screen `Modal` in a `SafeAreaView`.
 
-## Decisions
+## Why it's built this way
 
-### Converting in JS, not native CSS parsing
-
-Chosen: RN's JS converters. It's what every RN 0.88 app runs, and it's testable in Node.
-
-Alternative: turn on `enableNativeCSSParsing` with the feature flags we already override, and send
-the raw values. Less JS per prop, but experimental, and a per-app native flag that drops the JS
-fallback.
-
-### `StyleSheet` as identity, not a cache
-
-Chosen: `create` returns the app's objects, as RN does today. The costs a cache would save are
-handled elsewhere: the effect at compile time, colors by a string cache.
-
-Alternatives:
-- `create` returns pre-converted styles. Faster for its own styles, but the values are no longer
-  the objects the app wrote, which matters to devtools, to `flatten`, and to code that reads a
-  style back.
-- A `WeakMap` of converted colors per style object. Only safe for objects that can't change, and
-  `create` freezes them only in dev; it wouldn't help inline literals either.
-
-### Static styles at compile time, not at runtime
-
-Chosen: the Babel plugin. Free at runtime and visible in the compiled code, but it only sees
-sheets in the same file.
-
-Alternatives:
-- At runtime, drop an effect whose first run read nothing. It covers every case (imported sheets,
-  any member expression), but Solid 2 keeps what an effect read in internal fields (`_deps`) with
-  no public API.
-- Solid's `/*@static*/` marker, from the plugin. Its compiler drops markers inside nested JSX it
-  hasn't compiled yet (a `<For>`'s row, where list styles are). Tried first; the benchmark didn't
-  move.
-- Follow imports across files, as Tamagui's compiler does. More machinery than the remaining
-  case is worth.
-
-Later, for sheets imported from another file: hoist into the component (`const _styles_row =
-styles.row` as the first statement of the function with the JSX; module-level consts of an
-import break on circular imports), and decide which imports are sheets by convention (imports
-from `*.styles.ts`, or a preset option), since Metro caches each file's transform on that file
-alone.
-
-### Signals for the environment, with hook names as aliases
-
-Chosen: signals. `windowDimensions().width` in a style updates just that view. The `use*` names
-are aliases for ports; in Solid a "hook" is a function call.
-
-Alternative: RN's hook names only. Same code, but it hides that the result is tracked.
-
-### An explicit `SafeAreaProvider`
-
-Chosen: the app writes it, as RN apps already do.
-
-Alternative: a provider around every surface (as the gesture root is), so insets work with no
-setup. It costs a native view on every surface, and a `Modal`'s window still needs its own.
-
-### Not imitating RN's styling libraries
-
-Unistyles 3 keeps styles in C++ to update the shadow tree without re-rendering; Tamagui compiles
-styled components away; RN's advice to hoist styles avoids a new object per render. Solid gets
-these for free: a component runs once, a style that reads a signal updates only the views that
-read it. What's left is compatibility with RN's keys and APIs, and the environment as signals.
+- **Converting in JS, not native CSS parsing.** RN's JS converters are what every RN 0.88 app
+  runs, and they're testable in Node. `enableNativeCSSParsing` would mean less JS per prop, but
+  it's experimental, and a per-app native flag that drops the JS fallback.
+- **`StyleSheet.create` returns the app's objects**, as RN's does, rather than pre-converted
+  styles or a cache. The values stay the objects the app wrote, which devtools, `flatten` and
+  code that reads a style back rely on. The costs a cache would save are handled elsewhere: the
+  effect at compile time, colors by a string cache. A per-object `WeakMap` would only be safe for
+  frozen objects (`create` freezes only in dev) and wouldn't help inline literals.
+- **Static styles at compile time.** The Babel plugin is free at runtime and visible in the
+  compiled code, but sees only sheets in the same file. Dropping an effect whose first run read
+  nothing would cover every case, but Solid 2 keeps what an effect read in internal fields
+  (`_deps`) with no public API. Solid's `/*@static*/` marker doesn't work here: its compiler drops
+  markers inside nested JSX it hasn't compiled yet (a `<For>`'s row, where list styles are).
+  Following imports across files, as Tamagui's compiler does, is more machinery than the
+  remaining case is worth.
+- **Signals for the environment.** `windowDimensions().width` in a style updates just that view.
+  The `use*` names are aliases for ports; in Solid a "hook" is a function call.
+- **An explicit `SafeAreaProvider`**, as RN apps already write. A provider around every surface
+  (as the gesture root is) would cost a native view on every surface, and a `Modal`'s window
+  would still need its own.
+- **Not imitating RN's styling libraries.** Unistyles 3 keeps styles in C++ to update the
+  shadow tree without re-rendering; Tamagui compiles styled components away; RN's advice to
+  hoist styles avoids a new object per render. Solid gets these for free: a component runs once, a style that reads a
+  signal updates only the views that read it. What's left is compatibility with RN's keys and
+  APIs, and the environment as signals.

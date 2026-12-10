@@ -310,7 +310,7 @@ export function ScrollView(props: ScrollViewProps): JSX.Element {
  * A scroll view's gesture (a Native gesture, as RNGH's own `ScrollView` configures it): once it
  * scrolls, nothing interrupts it, and a drag that leaves it keeps scrolling. Without
  * `disallowInterruption`, a drag that starts on a press inside the list would scroll only once
- * the press failed (docs/gestures.md, spike findings).
+ * the press failed (docs/gestures.md, "Built-ins on top").
  */
 export function createScrollGesture(config: Parameters<typeof createNativeGesture>[0] = {}): NativeGesture {
   return createNativeGesture({ disallowInterruption: true, shouldCancelWhenOutside: false, ...config });

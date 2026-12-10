@@ -1,8 +1,9 @@
 # List: a recycling list
 
-M5 (docs/architecture.md §13). `List` and `SectionList` are in `@vipierozan99/solid-native-core` (`src/list.tsx`, `src/section-list.tsx`). It's plain Solid on
-top of `ScrollView` and `View`, with no native code, so it isn't tied to a platform. It has
-been checked on the Android emulator; iOS isn't built.
+`List` and `SectionList`, in `@vipierozan99/solid-native-core` (`src/list.tsx`,
+`src/section-list.tsx`), render only the rows on and near the screen and reuse their views as
+you scroll. They're plain Solid on top of `ScrollView` and `View`, with no native code. Checked
+on the Android emulator; iOS isn't built.
 
 ## API
 
@@ -155,9 +156,8 @@ stops being is reported then too.
   heights differ from the estimate, unless `maintainVisibleContentPosition` is on (it anchors
   the first visible row). With `itemHeight` this can't happen.
 - Sticky rows with `inverted`, `horizontal` or `numColumns`; `viewabilityConfigCallbackPairs`; `SectionList`'s `SectionSeparatorComponent`.
-- The benchmark hasn't been run again since these were added. They cost nothing when unused
-  (viewability and anchoring do no work without their props), but the rows' wrapper is now
-  shared by all of them.
+- The benchmark (docs/benchmark.md) doesn't cover the layouts and props above. Viewability
+  and anchoring do no work without their props, but all of them share the rows' wrapper.
 
 ## iOS
 

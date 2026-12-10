@@ -21,8 +21,8 @@ import com.facebook.react.views.textinput.ReactTextInputManager
 import java.lang.ref.WeakReference
 
 /**
- * A text input's text, from the UI runtime (docs/textinput.md, "Proposed: control on the UI
- * thread"). Called through JNI by core's C++ module
+ * A text input's text, from the UI runtime (docs/textinput.md, "How it works
+ * (Android)"). Called through JNI by core's C++ module
  * (cpp/SolidCoreModule.cpp, `TextInputs`), always on the main thread: the thread that owns the
  * text, where keystrokes are ordered.
  *
@@ -186,8 +186,8 @@ object SolidTextInputs {
   ): String?
 
   /**
-   * Runs input `tag`'s controller on an edit before it's applied (docs/textinput.md, "Proposed:
-   * owning the edit"), on the UI runtime, synchronously: this is the main thread, where it runs.
+   * Runs input `tag`'s controller on an edit before it's applied (docs/textinput.md, "Owning
+   * the edit"), on the UI runtime, synchronously: this is the main thread, where it runs.
    * `prev` and `next` are `[selectionStart, selectionEnd, composingStart, composingEnd]` (-1:
    * none); `edit` is `[start, end]` of `prevText` replaced by `editText` ([-1, -1]: no text
    * change). Null: apply the edit as is (no controller, or the UI runtime isn't set up yet).

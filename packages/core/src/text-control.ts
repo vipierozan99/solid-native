@@ -1,4 +1,4 @@
-// A text input's controller (docs/textinput.md, "Proposed: control on the UI thread"): the
+// A text input's controller (docs/textinput.md, "The controller"): the
 // worklet that decides the text in the keystroke's own task, and the ready-made ones. All of
 // it runs on the UI runtime (and on JS when the app has none), so everything here is a worklet.
 

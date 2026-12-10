@@ -393,6 +393,10 @@ export function cleanup(): void {
   safeArea.insets = { top: 0, right: 0, bottom: 0, left: 0 };
   safeArea.changed = false;
   unmountRendered();
+  if (keyboardShown) {
+    keyboardShown = false;
+    stubs.DeviceEventEmitter.emit("keyboardDidHide", null);
+  }
 }
 
 /** Unmounts the last render and forgets what native held for its views. */
@@ -404,10 +408,6 @@ function unmountRendered(): void {
   uiProps.clear();
   appliedSeen = 0;
   collectedSeen = 0;
-  if (keyboardShown) {
-    keyboardShown = false;
-    stubs.DeviceEventEmitter.emit("keyboardDidHide", null);
-  }
   textsSeen = 0;
   commandsSeen = 0;
   if (!rendered) return;

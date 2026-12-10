@@ -102,3 +102,11 @@ describe("keyboardShouldPersistTaps", () => {
     expect(Keyboard.isVisible()).toBe(true);
   });
 });
+
+describe("a keyboard shown before render", () => {
+  it("is up for what render mounts, as native's state is the test's", () => {
+    native.showKeyboard(300);
+    render(() => <Text testID="kb">{`${Keyboard.isVisible()} ${Keyboard.metrics()?.height}`}</Text>);
+    expect(screen.getByTestId("kb")).toHaveTextContent("true 300");
+  });
+});

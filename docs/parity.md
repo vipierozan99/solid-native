@@ -4,57 +4,52 @@ This page compares Solid Native with what an app gets from React Native 0.88, Ex
 react-native-gesture-handler, Reanimated 4 and React Navigation (native stack, bottom tabs,
 drawer). Each feature links to the doc that covers it in detail.
 
-**Status words:**
-- **Same**: same behavior, and usually the same names.
-- **Different**: works, but with a different API or model, on purpose.
-- **Partial**: the main case works; the rest of what RN does is listed.
-- **Unchecked**: reachable, but never run on a device.
-- **Missing**: not there.
-- **Ahead**: does something the RN stack doesn't.
+**Status:** **Same** (same behavior, usually the same names), **Different** (works, with a
+different API on purpose), **Partial** (the main case works; gaps listed), **Unchecked** (never run
+on a device), **Missing**, **Ahead** (does something the RN stack doesn't). **Effort:** S is a day
+or less, M a few days, L a week or more.
 
-**Effort:** S is a day or less. M is a few days. L is a week or more.
-
-Unless a row says otherwise, everything was built and checked on the Android emulator (x86_64,
-debug and release). **iOS has never been built.** Read every "Same" below as "Same on Android".
+Everything is checked on the Android emulator (debug and release) unless a row says otherwise.
+**iOS has never been built:** read "Same" as "Same on Android".
 
 ## Summary
 
 | Area | Where it stands |
 |---|---|
-| Platform | Android only. iOS is the biggest gap and the riskiest one. |
+| Platform | Android only. iOS is the biggest and riskiest gap. |
 | Rendering | Fabric, through our own renderer. Even with React or faster (benchmark.md). |
-| Core components | The common ones exist, ImageBackground included. |
-| Imperative APIs | RN's own (`Alert`, `Linking`, `Share`, `AppState`, …) from core, checked on device. The environment (`windowDimensions()`, `colorScheme()`, `fontScale()`) is signals. |
-| Styling | RN's keys, types and CSS-like strings (shadows, filters, gradients), `StyleSheet`, `PlatformColor`. |
-| Touch and gestures | One gesture system (RNGH) for everything, by design. Pressable has focus but no ripple or hover. |
-| Animation | Reanimated's model and names on a Solid API. Transitions, refs in worklets (`measure`, `scrollTo`) and UI values in any prop included. |
-| Text input | Native-owned text, decided by a controller on the UI thread. Ahead of RN for masks. No `value` prop. |
-| Lists | A recycling `List` that uses less CPU than FlatList, with FlatList's layouts (horizontal, columns, inverted, sticky rows, sections). |
-| Navigation | A native stack (with header views and a search bar), native bottom tabs and a drawer, with deep links. No file-based routing. |
-| Native modules and Expo | Expo's tooling and imperative modules work. Native views go through `nativeComponent` and `requireNativeView`. React wrappers can't be used; SVG has a Solid one. |
+| Core components | The common ones exist. |
+| Imperative APIs | RN's own (`Alert`, `Linking`, `AppState`, …) from core. Window size, color scheme and font scale are signals. |
+| Styling | RN's keys, types and CSS-like strings, `StyleSheet`, `PlatformColor`. |
+| Touch and gestures | One gesture system (RNGH) for everything. Pressable has no ripple or hover. |
+| Animation | Reanimated's model and names on a Solid API, transitions included. |
+| Text input | Native-owned text, decided by a controller on the UI thread. No `value` prop. |
+| Lists | A recycling `List` with FlatList's layouts, using less CPU than FlatList. |
+| Navigation | Native stack, native bottom tabs, a drawer, deep links. No file-based routing. |
+| Native modules and Expo | Expo's tooling and imperative modules work; native views through `nativeComponent` and `requireNativeView`. React wrappers can't be used. |
 | Dev tools | Fast refresh, error overlay, DevTools' JS tabs and an Elements tab. No Solid component tree. |
-| Testing | Apps get unit tests (`@vipierozan99/solid-native-testing`: a Vitest plugin and a Testing Library API). The repo also runs emulator scenario tests. |
-| Shipping | 0.0.1 on npm. Store builds, OTA updates, EAS, dev client and a physical device are untried. |
+| Testing | Unit tests for apps (Vitest + a Testing Library API). |
+| Shipping | 0.0.1 on npm. Store builds, OTA updates, EAS and physical devices untried. |
 
 ## Platform and runtime
 
 | Feature | Status | Notes | Effort |
 |---|---|---|---|
-| Android, new architecture (Fabric, TurboModules, Hermes) | Same | The only architecture we target. | |
-| iOS | Missing | Not built. The renderer's C++ module (commit scheduling, mount pipeline), the UI-thread graph, transitions, TextInput relayout and keyboard observer are all written for Android or from RN's code. | L |
+| Android, new architecture (Fabric, TurboModules, Hermes) | Same | The only target. | |
+| iOS | Missing | The renderer's C++ module, the UI-thread graph, transitions, TextInput relayout and the keyboard observer are written for Android. | L |
 | Web, Windows, macOS, TV | Missing | Not planned. | |
-| Old architecture (Paper) | Missing | Not planned. Fabric-only by design (architecture.md). | |
-| Physical device | Unchecked | Emulator only so far. | S |
+| Old architecture (Paper) | Missing | Not planned: Fabric only (architecture.md). | |
+| Physical device | Unchecked | Emulator only. | S |
 
 ## Rendering
 
 | Feature | Status | Notes | Effort |
 |---|---|---|---|
-| Host tree, commits | Different | Solid's universal renderer over RN's own binding, one `completeRoot` per task (architecture.md §4). | |
-| Update cost | Ahead | A prop 50 levels down takes half React's time. Row updates are even or favor Solid. 1k-row create and clear are close to React's: 174 against 167 ms, 18 against 14.5 (benchmark.md, "Compared with React"). | |
-| Error boundaries, Suspense, transitions | Different | Solid 2's `<Errored>`, `<Loading>` and async primitives replace React's. | |
-| Multiple surfaces (`AppRegistry`) | Partial | `registerApp(name, App)`. Modal hosts work. Headless JS tasks are untried. | S |
-| Concurrent rendering, `startTransition` | Different | Not applicable. Solid has no render phase to interrupt. | |
+| Host tree, commits | Different | Solid's universal renderer over RN's binding, one `completeRoot` per task (architecture.md §4). | |
+| Update cost | Ahead | A prop 50 levels down takes half React's time; row updates even or better. 1k-row create and clear: 174 vs 167 ms, 18 vs 14.5 ms (benchmark.md, "Compared with React"). | |
+| Error boundaries, Suspense, transitions | Different | Solid 2's `<Errored>`, `<Loading>` and async primitives. | |
+| Multiple surfaces (`AppRegistry`) | Partial | `registerApp(name, App)`; modal hosts work. Headless JS untried. | S |
+| Concurrent rendering, `startTransition` | Different | Not applicable: Solid has no render phase to interrupt. | |
 
 ## Components
 
@@ -62,73 +57,73 @@ docs/components.md has the details.
 
 | RN | Status | Notes | Effort |
 |---|---|---|---|
-| `View`, `Text`, nested text | Same | Nested `<Text>` becomes a virtual span, as in RN. `onTextLayout` gives the lines. | |
-| `ScrollView` | Same | With `keyboardShouldPersistTaps` and `keyboardDismissMode` (gestures.md). Its `ref` (`ScrollViewNode`) has `scrollTo({ x, y, animated })`, `scrollToEnd`, `flashScrollIndicators`; any view's has `measure`, `measureInWindow`, `measureLayout`. | |
-| `Image` | Same | Sources, resize modes, events. RN's statics on `Image`: `getSize`, `getSizeWithHeaders`, `prefetch`, `abortPrefetch`, `queryCache`, `resolveAssetSource` (Android's image loader; iOS has its own module, `NativeImageLoaderIOS`, whose `getSize` resolves to `[width, height]`: not built). | |
-| `ImageBackground` | Same | RN's: `style` on the view, the rest on the image, `imageStyle`, `imageRef`. | |
+| `View`, `Text`, nested text | Same | Nested `<Text>` is a virtual span. `onTextLayout` gives the lines. | |
+| `ScrollView` | Same | With `keyboardShouldPersistTaps`, `keyboardDismissMode` (gestures.md). Its ref has `scrollTo`, `scrollToEnd`, `flashScrollIndicators`; every view's has `measure*`. | |
+| `Image` | Same | Sources, resize modes, events, and RN's statics (`getSize`, `prefetch`, `queryCache`, …) through Android's image loader; iOS's loader isn't built. | |
+| `ImageBackground` | Same | RN's, with `imageStyle` and `imageRef`. | |
 | `TextInput` | Different | See "Text input" below. | |
-| `Pressable` | Partial | Press, long press, in and out, `hitSlop`, focus, blur, keyboard press. No `android_ripple`, no hover (`onHoverIn`/`Out`). | M |
-| `TouchableOpacity`, `TouchableHighlight`, `TouchableWithoutFeedback`, `TouchableNativeFeedback` | Missing | Not planned: RN's docs point new code to `Pressable`, which covers them with a style function. | |
-| `Button` | Same | Android's look, on `Pressable`; dims while pressed where RN's ripples. | |
+| `Pressable` | Partial | Press, long press, in/out, `hitSlop`, focus, keyboard press. No `android_ripple`, no hover. | M |
+| `TouchableOpacity`, `TouchableHighlight`, `TouchableWithoutFeedback`, `TouchableNativeFeedback` | Missing | Use `Pressable` with a style function (RN's docs point there too). | |
+| `Button` | Same | Android's look, on `Pressable`; dims while pressed instead of rippling. | |
 | `Switch` | Same | | |
 | `ActivityIndicator` | Same | | |
 | `Modal` | Same | | |
-| `SafeAreaView` | Same | react-native-safe-area-context's, with `edges` and `mode` (RN deprecated its own). `SafeAreaProvider`, and the insets and frame as signals (`safeAreaInsets()`, `useSafeAreaInsets` for ports). No `SafeAreaListener`, `withSafeAreaInsets`. | |
+| `SafeAreaView` | Same | react-native-safe-area-context's, with `edges` and `mode`. `SafeAreaProvider`; insets and frame as signals (`safeAreaInsets()`, `useSafeAreaInsets`). No `SafeAreaListener`, `withSafeAreaInsets`. | |
 | `StatusBar` | Same | | |
-| `KeyboardAvoidingView` | Same | Below `KeyboardProvider` (@vipierozan99/solid-native-animated, on react-native-keyboard-controller), it follows the keyboard frame by frame, which RN's doesn't on Android (checked on the emulator). `keyboardHeight()` and `keyboardProgress()` as UI values. No interactive dismiss on Android yet. | |
-| `RefreshControl` | Same | Android checked. iOS half written, not run. | |
-| `FlatList`, `VirtualizedList` | Different | `List` (see "Lists"). | |
+| `KeyboardAvoidingView` | Same | Under `KeyboardProvider` (animated, on react-native-keyboard-controller) it follows the keyboard frame by frame, which RN's doesn't on Android. `keyboardHeight()`, `keyboardProgress()` as UI values. No interactive dismiss on Android. | |
+| `RefreshControl` | Same | iOS half written, not run. | |
+| `FlatList`, `VirtualizedList` | Different | Use `List` (see "Lists"). | |
 | `SectionList` | Same | On `List`, with row types (list.md). | |
-| `DrawerLayoutAndroid` | Missing | The navigation package's `Drawer` does the job on both platforms. | S |
+| `DrawerLayoutAndroid` | Missing | Use navigation's `Drawer`. | S |
 | `InputAccessoryView` | Missing | iOS only. | S |
-| Third-party native views | Different | `nativeComponent(name, …)` for a Fabric component, `requireNativeView` for an Expo module's. The library's React wrapper can't be used; its JS logic has to be redone (dx.md, "Native views from libraries"). | per library |
+| Third-party native views | Different | `nativeComponent(name, …)` for a Fabric component, `requireNativeView` for an Expo module's. The React wrapper's JS logic has to be redone (dx.md, "Native views from libraries"). | per library |
 
 ## Imperative APIs
 
-docs/styling.md has the details. Core exports RN's own modules, each loaded on first use. The
-React-free `react-native` shim (`packages/metro-config/react-native-without-react.js`) also
-serves `import { Alert } from "react-native"`, in the app's code as in libraries'.
+docs/styling.md has the details. Core exports RN's own modules, loaded on first use. The
+React-free `react-native` shim (`packages/metro-config/react-native-without-react.js`) also serves
+`import { Alert } from "react-native"`, in apps and libraries.
 
 | RN | Status | Notes | Effort |
 |---|---|---|---|
 | `Platform`, `PixelRatio`, `NativeModules`, `TurboModuleRegistry`, event emitters | Same | | |
-| `Keyboard` | Same | Core's own, a reactive observer. | |
-| `BackHandler` | Same | Used by navigation. | |
-| `Dimensions`, `useWindowDimensions` | Same | Plus `windowDimensions()`, `screenDimensions()` and `fontScale()` as signals; `useWindowDimensions` is the first. Rotation and font scale checked. | |
-| `Appearance`, `useColorScheme` | Same | Plus `colorScheme()` as a signal; `useColorScheme` is the same. App override and system night mode checked. | |
-| `Alert`, `Linking`, `Share`, `Vibration`, `ToastAndroid`, `PermissionsAndroid`, `AppState`, `I18nManager` | Same | Checked on device, debug and release. `Vibration` and `Linking.canOpenURL` need the manifest entries any RN app needs. | |
-| `AccessibilityInfo`, `Clipboard` | Same | In core (styling.md, "Imperative APIs"); `AccessibilityInfo` Android only for now, plus `screenReaderEnabled()`/`reduceMotionEnabled()` signals. | |
-| `Settings`, `ActionSheetIOS`, `LayoutAnimation`, `UIManager`, `findNodeHandle` | Missing | Not in the shim. `LayoutAnimation` is covered by `layout` transitions. `findNodeHandle` is a `ref` to a host node. | S each |
-| `Animated`, `PanResponder`, `Easing` (RN's) | Different | `@vipierozan99/solid-native-animated` and `@vipierozan99/solid-native-gestures` replace them. | |
+| `Keyboard` | Same | Core's own, reactive. | |
+| `BackHandler` | Same | | |
+| `Dimensions`, `useWindowDimensions` | Same | Plus `windowDimensions()`, `screenDimensions()`, `fontScale()` as signals. | |
+| `Appearance`, `useColorScheme` | Same | Plus `colorScheme()` as a signal. | |
+| `Alert`, `Linking`, `Share`, `Vibration`, `ToastAndroid`, `PermissionsAndroid`, `AppState`, `I18nManager` | Same | `Vibration` and `Linking.canOpenURL` need the usual manifest entries. | |
+| `AccessibilityInfo`, `Clipboard` | Same | Plus `screenReaderEnabled()`, `reduceMotionEnabled()` signals. `AccessibilityInfo` Android only. | |
+| `Settings`, `ActionSheetIOS`, `LayoutAnimation`, `UIManager`, `findNodeHandle` | Missing | For `LayoutAnimation` use `layout` transitions; for `findNodeHandle`, a `ref`. | S each |
+| `Animated`, `PanResponder`, `Easing` (RN's) | Different | Use `@vipierozan99/solid-native-animated` and `@vipierozan99/solid-native-gestures`. | |
 
 ## Styling and layout
 
 | Feature | Status | Notes | Effort |
 |---|---|---|---|
-| Style props, Yoga layout, transforms | Same | Passed to Fabric as RN's. | |
-| CSS-like values: `boxShadow`, `filter`, gradients, transform and `transformOrigin` strings, `aspectRatio: "16/9"` | Same | RN's converters, run by the renderer. | |
-| Typed styles | Same | RN's `ViewStyle`, `TextStyle`, `ImageStyle`; any value may also be a UI value. | |
-| Style arrays, falsy entries | Same | Flattened in the renderer. | |
-| `StyleSheet.create`, `flatten`, `compose`, `hairlineWidth`, `absoluteFill` | Same | With `setStyleAttributePreprocessor`. A sheet's styles in the same file cost nothing per element (the Babel preset makes them static); one imported from another file costs an effect. | |
-| `PlatformColor`, `DynamicColorIOS` | Same | RN's. `PlatformColor` checked on Android; `DynamicColorIOS` unbuilt (iOS). | |
-| `accessible`, `accessibilityLabel`, `accessibilityRole`, … | Same | Passed to native. Not audited with TalkBack. | M |
-| `aria-*`, `role`, `id`, `tabIndex` aliases | Same | Mapped as RN maps them, once in the renderer for every component (`packages/renderer/src/aria.ts`). | |
+| Style props, Yoga layout, transforms | Same | | |
+| CSS-like values: `boxShadow`, `filter`, gradients, transform and `transformOrigin` strings, `aspectRatio: "16/9"` | Same | RN's converters. | |
+| Typed styles | Same | RN's `ViewStyle`, `TextStyle`, `ImageStyle`; any value may be a UI value. | |
+| Style arrays, falsy entries | Same | | |
+| `StyleSheet.create`, `flatten`, `compose`, `hairlineWidth`, `absoluteFill` | Same | A sheet in the same file costs nothing per element (the Babel preset makes it static); an imported one costs an effect. | |
+| `PlatformColor`, `DynamicColorIOS` | Same | `DynamicColorIOS` unbuilt (iOS). | |
+| `accessible`, `accessibilityLabel`, `accessibilityRole`, … | Same | Not audited with TalkBack. | M |
+| `aria-*`, `role`, `id`, `tabIndex` aliases | Same | Mapped as RN maps them, in the renderer (`aria.ts`). | |
 | `testID`, `nativeID`, `onLayout`, `pointerEvents` | Same | | |
 
 ## Touch and gestures
 
-docs/gestures.md has the details. It also has a table comparing APIs with RN and RNGH.
+docs/gestures.md has the details and an API comparison with RN and RNGH.
 
 | Feature | Status | Notes | Effort |
 |---|---|---|---|
-| One gesture system | Ahead | Built-ins (Pressable, Text presses, ScrollView, Switch) are RNGH gestures on one per-window host. RN components and RNGH gestures can't fight, because there's no JS responder. | |
-| RNGH gestures: tap, long press, pan, pinch, rotation, fling, hover, native, manual | Same | `create*Gesture`. Composition through `simultaneous`, `exclusive`, `competing`. | |
-| Gesture callbacks on the UI thread | Same | `"worklet"` callbacks, as with RNGH and Reanimated. | |
-| `onStartShouldSetResponder` and the responder system | Different | Removed. `onTouch*` events only observe. Code built on `PanResponder` has to move to gestures. | |
-| `keyboardShouldPersistTaps` | Same | For built-ins. Third-party native controls in `never` mode aren't covered. | M |
-| Pressable `android_ripple` | Missing | Needs the native ripple drawable on the view (RN's `nativeBackgroundAndroid`). | M |
-| Pressable hover | Missing | RN's needs `dispatchPointerEvents`. RNGH's hover gesture is the likely path. | M |
-| Host scaling | Unchecked | The host's virtual-children list is sent whole on each change. Measured to 200 pressables; not beyond. | M |
+| One gesture system | Ahead | Built-ins (Pressable, Text presses, ScrollView, Switch) are RNGH gestures, so they can't fight RNGH gestures: there's no JS responder. | |
+| RNGH gestures: tap, long press, pan, pinch, rotation, fling, hover, native, manual | Same | `create*Gesture`; `simultaneous`, `exclusive`, `competing`. | |
+| Gesture callbacks on the UI thread | Same | `"worklet"` callbacks. | |
+| `onStartShouldSetResponder` and the responder system | Different | None. `onTouch*` events only observe; move `PanResponder` code to gestures. | |
+| `keyboardShouldPersistTaps` | Same | For built-ins; third-party native controls in `never` mode aren't covered. | M |
+| Pressable `android_ripple` | Missing | Needs RN's `nativeBackgroundAndroid` on the view. | M |
+| Pressable hover | Missing | Likely through RNGH's hover gesture. | M |
+| Host scaling | Unchecked | The host's virtual-children list is sent whole on each change; measured to 200 pressables. | M |
 
 ## Animation
 
@@ -139,11 +134,11 @@ docs/animated.md and docs/transitions.md have the details.
 | Shared values, derived values, animated styles | Different | `createUIValue`, `createUIMemo`, a UI value in any `style`. No `Animated.*` components or hooks. | |
 | `withTiming`, `withSpring`, `withDecay`, `withDelay`, `withSequence`, `withRepeat`, `Easing`, `interpolate`, `interpolateColor` | Same | Same names and main options. | |
 | `runOnJS`, `useAnimatedReaction` | Different | `scheduleOnRN`, `toJS`. | |
-| Reading a shared value synchronously from JS | Different | `readOnUI(x)` in place of `sv.value`: a blocking read, as Reanimated's. `toJS` mirrors it to a signal (animated.md, "API"). | |
-| `useAnimatedProps` | Different | No hook: a UI value goes in any prop (`strokeDashoffset` on an SVG circle). | |
-| `entering`, `exiting`, `layout`, `sharedTransitionTag`, `Keyframe` | Same | Same props and builders, on a different mechanism. Limits are in transitions.md, "Limitations". | |
-| `useAnimatedKeyboard`, `useScrollViewOffset`, `useAnimatedRef`, `measure`, `scrollTo`, `dispatchCommand` | Different | `keyboardHeight()`, `keyboardProgress()`, `createScrollOffset(ref)`, `createUIRef()`; `measure`, `scrollTo` and `dispatchCommand` take the ref in a worklet (animated.md, "Refs"). | |
-| Swipe down to close the keyboard (keyboard-controller's `KeyboardGestureArea`) | Same | `KeyboardGestureArea`, Android 11+ (animated.md, "Swipe to dismiss"). | |
+| Reading a shared value synchronously from JS | Different | `readOnUI(x)`, a blocking read; `toJS` mirrors it to a signal (animated.md, "API"). | |
+| `useAnimatedProps` | Different | Not needed: a UI value goes in any prop. | |
+| `entering`, `exiting`, `layout`, `sharedTransitionTag`, `Keyframe` | Same | Same props and builders; limits in transitions.md, "Limitations". | |
+| `useAnimatedKeyboard`, `useScrollViewOffset`, `useAnimatedRef`, `measure`, `scrollTo`, `dispatchCommand` | Different | `keyboardHeight()`, `keyboardProgress()`, `createScrollOffset(ref)`, `createUIRef()`; the rest take the ref in a worklet (animated.md, "Refs"). | |
+| Swipe down to close the keyboard (`KeyboardGestureArea`) | Same | Android 11+ (animated.md, "Swipe to dismiss"). | |
 | Cost | Same | Even with Reanimated up to 400 animated boxes; fewer dropped frames at 800 and 1,600 (benchmark.md, "Animations against Reanimated"). | |
 
 ## Text input
@@ -153,10 +148,10 @@ docs/textinput.md has the details.
 | Feature | Status | Notes | Effort |
 |---|---|---|---|
 | Uncontrolled input, events, keyboard props | Same | | |
-| Controlled `value` | Different | No `value` prop. Native owns the text; a controller (`onChangeUI`) can refuse or rewrite each change, and JS writes with `setText` through `ref`, which says whether it was applied. | |
-| Formatting and masks | Ahead | `onChangeUI` runs on the UI thread, so the raw keystroke is never drawn; `mask`, `filter`, `upperCase`, `maxLength` place the cursor and respect the keyboard's composing word. | |
-| `selection` prop | Different | `setSelection` through `ref` (in an effect, if it follows state). | |
-| Growing multiline | Ahead | No one-frame flicker (RN relays it out a frame late). | |
+| Controlled `value` | Different | No `value` prop. A controller (`onChangeUI`) refuses or rewrites each change; JS writes with `setText` on the ref. | |
+| Formatting and masks | Ahead | The raw keystroke is never drawn; `mask`, `filter`, `upperCase`, `maxLength` place the cursor and respect the composing word. | |
+| `selection` prop | Different | `setSelection` on the ref (in an effect, if it follows state). | |
+| Growing multiline | Ahead | No one-frame flicker. | |
 | `onKeyPress` for hardware keys | Partial | Soft keyboard only on Android, as in RN. | |
 | iOS | Missing | | |
 
@@ -166,12 +161,12 @@ docs/list.md has the details.
 
 | FlatList | Status | Notes | Effort |
 |---|---|---|---|
-| Virtualized vertical list, `onEndReached`, `scrollToIndex`, `scrollToOffset` | Same | `List` recycles slots and creates no views while scrolling. It uses less JS and UI CPU than FlatList (benchmark.md, "Lists against FlatList"), but has a longer p99 tail on the main thread. | |
+| Virtualized vertical list, `onEndReached`, `scrollToIndex`, `scrollToOffset` | Same | `List` recycles slots and creates no views while scrolling: less JS and UI CPU than FlatList, a longer p99 tail on the main thread (benchmark.md, "Lists against FlatList"). | |
 | `horizontal`, `numColumns` | Same | | |
 | `ItemSeparatorComponent`, `ListHeaderComponent`, `ListFooterComponent`, `ListEmptyComponent` | Same | `separator`, `header`, `footer`, `empty`. | |
-| `stickyHeaderIndices` | Same | Drawn over the list; the push-out follows scroll events in JS. Vertical, one column, not inverted. | |
+| `stickyHeaderIndices` | Same | Vertical, one column, not inverted. | |
 | `inverted` (chat) | Same | | |
-| `maintainVisibleContentPosition` | Same | In JS, by the first visible row's key; also anchors on measurement. | |
+| `maintainVisibleContentPosition` | Same | Anchors on the first visible row's key. | |
 | `viewabilityConfig`, `onViewableItemsChanged` | Same | No `viewabilityConfigCallbackPairs`. | |
 | Row types (pools per kind) | Same | `itemType`, as FlashList's `getItemType`. | |
 
@@ -181,13 +176,13 @@ docs/navigation.md has the details.
 
 | React Navigation / Expo Router | Status | Notes | Effort |
 |---|---|---|---|
-| Native stack (react-native-screens): push, pop, replace, options, Back, swipe back, modal presentations | Same | Options follow React Navigation's names. | |
+| Native stack: push, pop, replace, options, Back, swipe back, modals | Same | React Navigation's option names. | |
 | Header buttons, custom header views, search bar | Same | `headerLeft`, `headerRight`, `headerTitle`, `headerSearchBarOptions` (navigation.md, "Header views"). | |
-| Tabs (bottom, native) | Partial | `Tabs` on react-native-screens' native tabs (a Material bar on Android): icons, badges, colors, lazy tabs, Back to the first tab, reselect pops the stack inside. No JS tab bar or top tabs. | M |
-| Drawer | Same | JS on gestures and UI values (navigation.md, "Drawer"). The system's back gesture takes the edge (no exclusion rects). The accessibility tree leaves out the closed drawer, and the screen behind the open one. | |
-| Deep links, linking config | Partial | `linking` on `Stack`, `Tabs` and `Drawer`: prefixes, path patterns with params and `parse`, query strings, nested navigators, the URL the app opened with. No custom `getStateFromPath`. | S |
-| State persistence | Same | `NavigationContainer` with `initialState` and `onStateChange`: the nested state as JSON (navigation.md, "Saving the state"). | |
-| Freezing hidden screens | Partial | `freezeOnBlur`: native commits nothing for a hidden screen until it shows (navigation.md, "Hidden screens"). Solid's effects in it still run; React's freeze skips the render too. | |
+| Tabs (bottom, native) | Partial | `Tabs` on react-native-screens' native tabs: icons, badges, lazy tabs, reselect pops. No JS tab bar or top tabs. | M |
+| Drawer | Same | On gestures and UI values (navigation.md, "Drawer"). The system back gesture takes the edge. | |
+| Deep links, linking config | Partial | `linking` on `Stack`, `Tabs`, `Drawer`: prefixes, path patterns, `parse`, query strings, nesting, the launch URL. No custom `getStateFromPath`. | S |
+| State persistence | Same | `initialState` and `onStateChange` on `NavigationContainer` (navigation.md, "Saving the state"). | |
+| Freezing hidden screens | Partial | `freezeOnBlur`: nothing is committed for a hidden screen, but its effects still run (navigation.md, "Hidden screens"). | |
 | File-based routing (Expo Router) | Missing | | L |
 | Typed routes | Same | `Stack<Routes>`, `Drawer<Routes>`, `useNavigation<Routes>()`, `useDrawer<Routes>()`. | |
 
@@ -198,15 +193,15 @@ docs/dx.md, "Libraries" and "Expo", has the details.
 | Feature | Status | Notes | Effort |
 |---|---|---|---|
 | TurboModules and autolinking | Same | | |
-| Libraries that import `react-native` for imperative APIs | Same | Through the shim. React APIs read as `undefined`. | |
-| Bottom sheet | Partial | `@vipierozan99/solid-native-bottom-sheet` (bottom-sheet.md): snap points, fling, backdrop, on the UI thread. No scrollable contents handing off the drag, dynamic sizing or modal sheets. | M |
-| Libraries whose API is React components or hooks | Missing | For example `react-native-mmkv`'s hooks (its imperative API works). Each needs a Solid wrapper. | per library |
-| `react-native-svg` | Same | `@vipierozan99/solid-native-svg` (svg.md): every element and filter react-native-svg draws, touch on shapes, `SvgXml` and `SvgUri`, UI values in number props, `fill`, `stroke` and transforms. No `SvgCss` (`<style>` and classes), `LocalSvg`, or the elements' ref methods (`getBBox`, `toDataURL`). | |
-| `@shopify/react-native-skia` | Same | `@vipierozan99/solid-native-skia` (skia.md): every element, its recorder and native view, UI values in any prop animating on the UI thread, loaders as accessors. No `onSize`, offscreen element helpers, or web. | |
+| Libraries that import `react-native` for imperative APIs | Same | Through the shim; React APIs read as `undefined`. | |
+| Bottom sheet | Partial | `@vipierozan99/solid-native-bottom-sheet` (bottom-sheet.md): snap points, fling, backdrop. No scrollable contents, dynamic sizing or modal sheets. | M |
+| Libraries whose API is React components or hooks | Missing | Each needs a Solid wrapper (e.g. `react-native-mmkv`'s hooks; its imperative API works). | per library |
+| `react-native-svg` | Same | `@vipierozan99/solid-native-svg` (svg.md). No `SvgCss`, `LocalSvg`, or element ref methods (`getBBox`, `toDataURL`). | |
+| `@shopify/react-native-skia` | Same | `@vipierozan99/solid-native-skia` (skia.md). No `onSize`, offscreen helpers, or web. | |
 | Expo CLI: `expo start`, `prebuild`, config plugins, `export:embed` | Same | | |
-| Expo modules with an imperative API | Same | `expo-constants`, `expo-file-system` and `expo-keep-awake` were checked. | |
-| Expo modules' native views | Different | `requireNativeView`. `expo-image` and `expo-linear-gradient` were checked. | |
-| Expo modules' hooks | Missing | React hooks. Solid equivalents are per module. | per module |
+| Expo modules with an imperative API | Same | e.g. `expo-constants`, `expo-file-system`, `expo-keep-awake`. | |
+| Expo modules' native views | Different | `requireNativeView` (e.g. `expo-image`, `expo-linear-gradient`). | |
+| Expo modules' hooks | Missing | React hooks; Solid equivalents per module. | per module |
 | `expo-router` | Missing | See "Navigation". | L |
 | `expo-dev-client`, EAS Build, EAS Update | Unchecked | | M |
 
@@ -217,21 +212,21 @@ docs/dx.md and docs/devtools.md have the details.
 | Feature | Status | Notes | Effort |
 |---|---|---|---|
 | Metro, HMR, fast refresh | Same | Keeps state above the edited component. | |
-| Error overlay (LogBox) | Partial | Shows compile and uncaught errors. Warnings, Solid's and Solid Native's diagnostics included, go only to the Console (by design: docs/diagnostics.md). | S |
+| Error overlay (LogBox) | Partial | Compile and uncaught errors. Warnings go only to the Console (docs/diagnostics.md). | S |
 | DevTools: Console, Sources, Network | Same | | |
-| DevTools: Elements tab, element inspector | Ahead | A live native view tree with editable styles. RN has none. | |
-| Component tree and props (React DevTools) | Missing | A Solid tree with signals is planned (devtools.md, "What doesn't"). | L |
+| DevTools: Elements tab, element inspector | Ahead | A live native view tree with editable styles. | |
+| Component tree and props (React DevTools) | Missing | devtools.md, "What doesn't". | L |
 | Performance and Memory tabs | Unchecked | | S |
-| New app (`create-expo-app`) | Partial | `pnpm create @vipierozan99/solid-native` copies a template whose packages come from npm (from a checkout, packed into `vendor/`); `--expo` makes it on Expo's tooling, with prebuild in place of `android/` (dx.md, "New app", "Expo"). | S |
+| New app (`create-expo-app`) | Partial | `pnpm create @vipierozan99/solid-native`; `--expo` for Expo's tooling (dx.md, "New app", "Expo"). | S |
 | TypeScript | Same | | |
 
 ## Testing
 
 | Feature | Status | Notes | Effort |
 |---|---|---|---|
-| Unit tests with a fake native side (Jest + RN's preset) | Different | Vitest, not Jest: `@vipierozan99/solid-native-testing/vitest` sets it up (testing.md, "Testing an app"). New apps have it, with a test. | |
-| Testing Library (`render`, `screen`, `fireEvent`) | Same | `render` (with `wrapper`), `screen`, `within`, `renderHook`, `userEvent`, the `getBy`/`getAllBy`/`queryBy`/`queryAllBy`/`findBy`/`findAllBy` queries by testID, text, display value, placeholder, label and hint, `fireEvent` (press, long press, pan, text, scroll, layout, any event; RN Testing Library's names such as `fireEvent(el, "changeText", text)` work as written), `waitFor`, `act`, role queries (`getByRole` with name and state, as RN Testing Library's). Hidden views left out of every query, as RN Testing Library's (`includeHiddenElements`). RN Testing Library's matchers (`toBeDisabled`, `toHaveTextContent`, …). `native` drives RN's imperative APIs (alerts, links, Back, tabs). | S |
-| E2E (Maestro, Detox) | Partial | The repo's emulator scenario tests (testing.md, L3) aren't packaged for apps. `testID` reaches the accessibility tree, so Maestro should work unchanged; not set up. | S |
+| Unit tests with a fake native side (Jest + RN's preset) | Different | Vitest: `@vipierozan99/solid-native-testing/vitest` (testing.md, "Testing an app"). New apps have it. | |
+| Testing Library (`render`, `screen`, `fireEvent`) | Same | RN Testing Library's API: queries (role, text, testID, label, …), `fireEvent` with its event names, `userEvent`, `waitFor`, `renderHook`, its matchers; hidden views excluded. `native` drives alerts, links, Back and tabs. | S |
+| E2E (Maestro, Detox) | Partial | The repo's emulator tests (testing.md, L3) aren't packaged for apps. `testID` reaches the accessibility tree, so Maestro should work; not set up. | S |
 
 ## Shipping
 
@@ -246,14 +241,12 @@ docs/dx.md and docs/devtools.md have the details.
 
 In priority order.
 
-1. **iOS** (L). Half the users, and Expo's DX assumes it. It is the main risk: the binding, the
-   scheduler, the UI graph and the transitions are made on Android only.
-2. **More dogfooding** (S each). Build the next app on the npm packages and release 0.0.2 with
-   `pnpm release`. Open from the last one (TODO.md): a dropped tap after a List re-binds rows,
-   not reproduced.
-3. **Navigation breadth**: a file-based layer (L). Android predictive back can't scrub shared
-   transitions across screens (transitions.md, "Shared transitions") until
-   react-native-screens supports it.
+1. **iOS** (L). The main risk: the binding, the scheduler, the UI graph and the transitions are
+   Android only.
+2. **Dogfooding** (S each). Build the next app on the npm packages; release 0.0.2 with
+   `pnpm release`. Open (TODO.md): a dropped tap after a List re-binds rows, not reproduced.
+3. **Navigation** (L). A file-based layer. Android predictive back can't scrub shared transitions
+   across screens until react-native-screens supports it (transitions.md, "Shared transitions").
 4. **Lists**: run the list benchmark again.
 5. **Ecosystem wrappers** (per library). The bottom sheet's scrollable contents.
 6. **Testing** (S). The CI emulator job (testing.md, "Not built yet").
@@ -261,5 +254,4 @@ In priority order.
 8. **DevTools' Solid tree** (L). devtools.md, "What doesn't".
 9. **Shipping** (M). A physical device, a store build, OTA updates, the dev client.
 
-Accessibility hasn't been checked with TalkBack itself, only through the accessibility tree
-(uiautomator's dump), which is what it reads.
+Accessibility is checked through the accessibility tree (uiautomator's dump), not with TalkBack.

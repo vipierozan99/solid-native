@@ -19,21 +19,17 @@ pnpm --filter solid-native-example start     # Metro first; keep it running
 pnpm --filter solid-native-example android   # second terminal: build, install, open
 ```
 
-`android` passes `--active-arch-only`: Gradle builds the C++ libraries for the device's ABI only.
-C++ is almost all of a clean build (about 95 s per ABI on the benchmark host; Skia and the app's
-own modules are most of it), so building all four takes about four times as long.
+`android` builds the C++ libraries for the device's ABI only (`--active-arch-only`); C++ is
+almost all of a clean build, about 95 s per ABI.
 
-Start Metro before `android`: the script passes `--no-packager`, so it never starts Metro itself.
-Without that flag and with no Metro on 8081, the CLI tries to open Metro in a new terminal; on
-Linux it usually finds none, runs Metro inside its own process and blocks on it, so Gradle never
-starts.
+Start Metro first: `android` passes `--no-packager`. Without it, on Linux the CLI tends to run
+Metro inside its own process and block on it, so Gradle never starts.
 
-`pnpm check:bundle` bundles the app and fails if React gets in. Run it before touching the device
-when something looks wrong.
+`pnpm check:bundle` bundles the app and fails if React gets in: run it first when something
+looks wrong.
 
-The app opens on the playground menu (`src/Playground.tsx`), the first screen of a native stack
-(`@vipierozan99/solid-native-navigation`). Each demo opens above it with a native header: its back arrow, or
-Back, returns to the menu. `--es screen <id>` opens a demo directly, with the menu under it:
+The app opens on the playground menu (`src/Playground.tsx`); each demo opens above it in a native
+stack. `--es screen <id>` opens a demo directly, with the menu under it:
 
 ```bash
 adb shell am start -n com.solidexample/.MainActivity --es screen basics
@@ -47,35 +43,32 @@ adb shell am start -n com.solidexample/.MainActivity --es screen basics
    (`reactNativeDir`, `codegenDir`, `cliFile`, `hermesCommand`). A "cannot find
    gradle-plugin", codegen or hermesc error almost certainly comes from one of these paths.
 
-   The renderer's `SolidNative`, core's `SolidCore` and animated's `SolidUI` C++ modules are
-   autolinked as C++ TurboModules (`react-native.config.js` in each package): Gradle runs codegen for the
-   package's `specs/`, builds its `cpp/CMakeLists.txt` into the app's `libappmodules.so`, and
-   registers the module in the generated `autolinking.cpp`. The app's own `jni/` folder only adds
-   the example's measurement modules (SolidBench, SolidUISpike). Gradle caches the autolinking
-   config (`android/build/generated/autolinking/autolinking.json`) and refreshes it only when a
-   lockfile changes. After changing a package's `react-native.config.js` or `codegenConfig`,
-   delete that file (`npx react-native config` in `apps/example` shows what it should contain).
+   The renderer's `SolidNative`, core's `SolidCore` and animated's `SolidUI` are autolinked C++
+   TurboModules (`react-native.config.js` in each package): Gradle runs codegen for the package's
+   `specs/`, builds its `cpp/CMakeLists.txt` into `libappmodules.so`, and registers it in the
+   generated `autolinking.cpp`. Gradle caches the autolinking config
+   (`android/build/generated/autolinking/autolinking.json`) until a lockfile changes: after
+   changing a package's `react-native.config.js` or `codegenConfig`, delete that file
+   (`npx react-native config` in `apps/example` shows what it should contain).
 2. **The bundle loads.** Expected warnings: Metro says
-   `react-native/src/private/setup/setUpPerformance` isn't in RN's `exports` (it falls back to the
-   file), and logcat has one "Deep imports from the 'react-native' package are deprecated" per RN
-   module the Metro config redirects (`packages/metro-config/react-native-without-react.js`). JS
-   errors show in the dev overlay (debug builds, docs/dx.md), in Metro's terminal, and in
+   `react-native/src/private/setup/setUpPerformance` isn't in RN's `exports`, and logcat has one
+   "Deep imports from the 'react-native' package are deprecated" per RN module the Metro config
+   redirects. JS errors show in the dev overlay (debug builds, docs/dx.md), Metro's terminal, and
    `adb logcat ReactNativeJS:V ReactNative:V *:S`.
 3. **First mount.** The playground menu shows. **Basics** has a counter, a list and an async
    section that shows "Loading…" for 800 ms, then "Page 1 loaded". A blank screen usually means:
-   - The process dies about 10 s after the bundle loads, with `Out of memory: Killed process` in
-     logcat: a prop carries a huge or cyclic object, and native's `RawProps` conversion allocates
-     until the OOM killer steps in. React's dev JSX transforms add such a prop (`__self`), so
-     check the Babel config isn't running them (docs/architecture.md, §14). After changing the
-     Babel config, restart Metro with `--reset-cache`.
+   - The process dies about 10 s after the bundle loads (`Out of memory: Killed process` in
+     logcat): a prop carries a huge or cyclic object, which native's props conversion follows
+     until the OOM killer steps in. React's dev JSX transforms add one (`__self`): check the Babel
+     config isn't running them (docs/architecture.md, §14), then restart Metro with
+     `--reset-cache`.
    - `registerApp` (`packages/renderer/src/surface.ts`) didn't run: native calls
      `RN$AppRegistry.runApplication("SolidExample", …)` with the root tag.
    - A Fabric call signature differs from `packages/renderer/src/binding.ts`. Compare RN's
      `UIManagerBinding.cpp` with the error in logcat.
 4. **Taps.** `+` / `−` change the count; a button darkens while held and doesn't fire if you
-   slide off it; long-pressing `+` adds 10. If nothing reacts at all, someone else registered
-   Fabric's single event handler, which means React loaded: run `pnpm check:bundle`. For press
-   problems, see docs/gestures.md.
+   slide off it; long-pressing `+` adds 10. If nothing reacts at all, React loaded and took
+   Fabric's single event handler: run `pnpm check:bundle`. Press problems: docs/gestures.md.
 
 Taps can be scripted: `adb shell input tap X Y`, `adb shell input swipe X Y X Y 900` for a long
 press, `adb shell input motionevent DOWN|MOVE|UP X Y` for press and slide off.
@@ -91,25 +84,23 @@ adb shell am start -n com.solidexample/.MainActivity --es screen mounts
 adb logcat -s SolidMount:D ReactNativeJS:V
 ```
 
-Each JS `completeRoot` logs `[SolidCommit] start=… end=… created=… cloned=…` (`observeCommits`,
-`apps/example/src/Root.tsx`). Native logs `schedule t=…` when a commit produces a mount
-transaction and `mount start=… end=…` when the UI thread runs it (`MountLogger.kt`). Both use the
-same monotonic clock in ms.
+Each JS commit logs `[SolidCommit] start=… end=… created=… cloned=…`; native logs `schedule t=…`
+when a commit produces a mount transaction and `mount start=… end=…` when the UI thread runs it
+(`MountLogger.kt`), on the same clock.
 
-The `mounts` screen (`src/MountChecks.tsx`) has one button per case: A; A + B; A, then B in a
-microtask; A, then B after `setTimeout 0`. Expect one `[SolidCommit]`, one `schedule` and one
-`mount` per task (the timer case is two tasks). Each tap is also followed by the press-out task
-(the 130 ms minimum press duration), with its own commit and mount.
+The `mounts` screen has one button per case: A; A + B; A, then B in a microtask; A, then B after
+`setTimeout 0`. Expect one `[SolidCommit]`, one `schedule` and one `mount` per task (the timer
+case is two tasks), plus one more for the press-out task after each tap.
 
-Two or three commits per tap means the app isn't linking `SolidNative`: the renderer then falls
-back to a microtask commit. Check that `nativeModuleProxy.SolidNative` exists and that
-`SolidNativeModule` is in the generated `autolinking.cpp`.
+Two or three commits per tap means `SolidNative` isn't linked and the renderer fell back to a
+microtask commit. Check that `nativeModuleProxy.SolidNative` exists and that `SolidNativeModule`
+is in the generated `autolinking.cpp`.
 
 ## Reload and Back
 
-Reloading tears down the React instance (and with it the renderer's C++ module and its JS
-callback) while the process lives; Back stops the surface and keeps the instance. Both must leave
-the app working. With a debug build and Metro running:
+Reloading tears down the RN instance (and the renderer's C++ module with it) while the process
+lives; Back stops the surface and keeps the instance. Both must leave the app working. With a
+debug build and Metro running:
 
 ```bash
 adb shell am start -n com.solidexample/.MainActivity --es screen bench   # commits constantly
@@ -118,14 +109,14 @@ adb shell input keyevent 4                                                # Back
 adb shell am start -n com.solidexample/.MainActivity --es screen mounts
 ```
 
-Expect no crash, the same process throughout, and one commit per tap afterwards. Back needs RN's `BackHandler` loaded (`setup.ts` loads it): Android sends the press to JS, and
-`BackHandler` returns it to the activity when nothing handles it.
+Expect no crash, the same process throughout, and one commit per tap afterwards. Back needs RN's
+`BackHandler` loaded (`setup.ts` loads it): Android sends the press to JS, which returns it to the
+activity when nothing handles it.
 
 ## iOS
 
-Not built (`pod install` not run). The template's Podfile resolves RN with `require.resolve`,
-so hoisting should be fine. The renderer's module has a podspec
-(`packages/renderer/SolidNative.podspec`) and an Objective-C++ provider (`packages/renderer/ios/`)
-that codegen's `modulesProvider` points at, written from RN's documented pure C++ module setup
-but never compiled. The same holds for `packages/animated`. Core's `SolidCore` module and its
-text input have no iOS side (`ios: null` in its `react-native.config.js`).
+Not built (`pod install` not run). The template's Podfile resolves RN with `require.resolve`, so
+pnpm's hoisting should be fine. The renderer and animated each have a podspec and an
+Objective-C++ module provider, written from RN's documented pure C++ module setup but never
+compiled. Core's `SolidCore` module and its text input have no iOS side (`ios: null` in its
+`react-native.config.js`).

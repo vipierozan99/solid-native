@@ -3,12 +3,9 @@
 In dev builds, Solid 2 reports common reactivity mistakes as diagnostics: a code
 (`STRICT_READ_UNTRACKED`), a message, the component path, and a link to its docs. Solid Native
 adds its own, for mistakes that only show up on the native side: a color native can't read, a
-list that doesn't virtualize. Both go to the same place, the Console (logcat, RN DevTools), and
-to `OBSERVE.diagnostics` (from `solid-js`), which tests and tools can read. Nothing is drawn on
-the device: the dev overlay is for errors.
-
-Release builds have none of this: Solid's production build reports nothing, and the renderer's
-checks are behind `__DEV__`.
+list that doesn't virtualize. Both go to the Console (logcat, RN DevTools) and to
+`OBSERVE.diagnostics` (from `solid-js`), which tests and tools can read. Release builds have none
+of this.
 
 ## Reading one
 
@@ -19,16 +16,18 @@ checks are behind `__DEV__`.
 [SN_NO_SAFE_AREA_PROVIDER] what it means and how to fix it: https://vipierozan99.github.io/solid-native/guide/diagnostics/#sn_no_safe_area_provider
 ```
 
-The second line is the component path, outermost first; the third, where the innermost
-component is written (dev builds compile each component call with its tag and location:
-`@vipierozan99/solid-native-babel-preset`'s `source-names.cjs`, and the Vitest plugin). Solid's
-own warnings get both too. A warning raised while a native prop is written ends its path with
-the view and the prop: `in <Card> › <View> › RCTView.style`. Each warning is printed once per
-code and value (one per bad color, not one per render). The link is printed the first time a
-code shows up.
+The component path (outermost first) and the innermost component's location come from dev
+builds compiling each component call with its tag and location (the Babel preset, and the Vitest
+plugin). A warning raised while writing a native prop ends with the view and prop:
+`in <Card> › <View> › RCTView.style`. Each warning prints once per code and value.
 
-`devWarn(code, message, options)` (renderer) is how a package reports one. In a test,
-`OBSERVE.diagnostics.capture()` collects them:
+**Where they show:** logcat (`adb logcat -s ReactNativeJS`) and RN DevTools' Console, not Metro's
+terminal. Advisory codes print with `console.info`, so a Console filtered to warnings hides them.
+Nothing is drawn on the device: the overlay is for errors.
+
+**In tests**, `solidNative({ diagnostics: "fail" })` in the Vitest plugin fails a test that raises
+a warning it didn't allow with `allowDiagnostics(code)` (testing.md). New apps run that way. By
+hand:
 
 ```ts
 import { OBSERVE } from "solid-js";
@@ -37,189 +36,149 @@ render(() => <Screen />);
 expect(capture.stop()).toEqual([]);
 ```
 
-`@vipierozan99/solid-native-testing`'s Vitest plugin does this for every test with
-`solidNative({ diagnostics: "fail" })`: a test that raises a warning it didn't allow with
-`allowDiagnostics(code)` fails (testing.md). This repo's tests and new apps run that way.
-
-On a device, `apps/example/e2e/diagnostics.e2e.ts` (testing.md, L3) checks the ones that need
-real layout and frames: each code from a scenario in `DiagnosticsDemo.tsx`, located at its JSX;
-the same views done right raise nothing; and the playground's demos raise no warning.
-
-## Where they show
-
-In the Console only: logcat (`adb logcat -s ReactNativeJS`) and RN DevTools' Console. RN doesn't
-forward the console to Metro's terminal. Warnings print with `console.warn`;
-advisory ones (`info`) with `console.info`, so a Console filtered to warnings hides them. The dev
-overlay doesn't show them: it's for errors, which stop the app, and anything drawn over the app
-would cover it and take its taps. Applying an edit lets the code that warned warn again.
+A package reports one with `devWarn(code, message, options)` from the renderer.
 
 ## Codes
 
-Solid's own codes are documented at
+Solid's own codes are at
 [docs.solidjs.com](https://docs.solidjs.com/reference/solid-js/diagnostics/). These are Solid
 Native's.
 
 ### SN_NO_OWNER
 
-Something that lives on the native side (a UI value, a gesture's handler) was made with no
-owner: after an `await`, in an event handler or a timer. Nothing disposes it, so it stays until
-the app exits. Make it while the component is created, or inside a root. At a module's top level
-it's fine, and not reported: it lives with the app.
+A UI value or a gesture's handler was made with no owner (after an `await`, in an event handler
+or a timer), so nothing disposes it until the app exits. Make it while the component is created,
+or inside a root. A module's top level is fine.
 
 ### SN_NO_GESTURE_ROOT
 
-A gesture, or a `<Text onPress>`, rendered with no gesture root view around it. On Android
-nothing recognizes without one. The renderer puts every surface in one when it can load
-`@vipierozan99/solid-native-gestures`; a window of your own needs a `GestureHandlerRootView`.
+A gesture or `<Text onPress>` rendered with no gesture root view around it: on Android nothing
+recognizes. Every surface gets one when `@vipierozan99/solid-native-gestures` is installed; a
+window of your own needs a `GestureHandlerRootView`.
 
 ### SN_NO_SAFE_AREA_PROVIDER
 
-Safe-area insets were read with no `SafeAreaProvider` above: they're the window's insets at
-launch, and don't follow rotation or a resized window. Put a `SafeAreaProvider` at the root.
+Safe-area insets read with no `SafeAreaProvider` above: they're the launch insets and don't
+follow rotation. Put a `SafeAreaProvider` at the root.
 
 ### SN_NO_KEYBOARD_PROVIDER
 
-`keyboardHeight()` or `keyboardProgress()` was read with no `KeyboardProvider` mounted: they
-stay 0. Put one at the root.
+`keyboardHeight()` or `keyboardProgress()` read with no `KeyboardProvider` mounted: they stay 0.
+Put one at the root.
 
 ### SN_UNKNOWN_GESTURE_OPTION
 
-A gesture was given an option its kind doesn't have (a typo, or one from another kind). It's
-ignored.
+A gesture got an option its kind doesn't have (a typo, or another kind's). It's ignored.
 
 ### SN_UNMATCHED_LINK
 
-A deep link reached a `<Stack>` or `<Tabs>` whose `linking.screens` has no path that matches it.
+A deep link reached a `<Stack>` or `<Tabs>` whose `linking.screens` has no matching path.
 
 ### SN_INVALID_SVG_PROP
 
-An SVG prop that can't be read: a reference that isn't `url(#id)`, a length that isn't a number
-or percentage, a `<Use href>` that isn't `#id`, a gradient stop with a bad color or offset. Also
-an `SvgXml` filter primitive that isn't supported yet, which is left out.
+An unreadable SVG prop: a reference that isn't `url(#id)`, a length that isn't a number or
+percentage, a `<Use href>` that isn't `#id`, a bad gradient stop. Also an unsupported `SvgXml`
+filter primitive, which is left out.
 
 ### SN_INVALID_CANVAS_CHILD
 
-Something that isn't a Skia element (text, a view) was put in a `<Canvas>`. It's skipped.
+Something that isn't a Skia element (text, a view) inside a `<Canvas>`. It's skipped.
 
 ### SN_NO_NATIVE_VIEW
 
-`requireNativeView` (Expo) found no view by that name in the module: the module isn't linked,
-or the name is wrong.
+`requireNativeView` (Expo) found no view by that name: the module isn't linked, or the name is
+wrong.
 
 ### SN_STYLE_PROCESSOR_REPLACED
 
-`setStyleProcessor` replaced another processor for the same style key. Two libraries set one,
-and the last wins.
+Two libraries called `setStyleProcessor` for the same style key; the last wins.
 
 ### SN_INVALID_COLOR
 
-A color prop or style key got a value that isn't a color: a typo (`"blu"`), a CSS form RN
-doesn't take, a `PlatformColor` that doesn't exist. Native gets nothing for it, as if it were
-unset. RN's own color names and formats are those of `@react-native/normalize-colors`: names,
-`#rgb[a]`, `#rrggbb[aa]`, `rgb[a]()`, `hsl[a]()`, `hwb()`, and integers.
+A color that native can't read (`"blu"`, a CSS form RN doesn't take, a missing `PlatformColor`):
+it's treated as unset. Valid forms are `@react-native/normalize-colors`': names, `#rgb[a]`,
+`#rrggbb[aa]`, `rgb[a]()`, `hsl[a]()`, `hwb()`, integers.
 
 ### SN_HANDLER_NOT_FUNCTION
 
-An event prop (`onPress`, `onLayout`, `onChangeText`) got something other than a function:
-usually what calling the function returns, `onPress={save()}`, which runs `save` while
-rendering and passes its result (a Promise, `undefined`). Nothing is called on the event. Pass
-the function: `onPress={save}`, or `onPress={() => save(id)}`. `null`, `undefined` and `false`
-mean "no handler" and aren't reported. A Pressable reports it when pressed, at the component.
+An event prop got something other than a function, usually a call's result:
+`onPress={save()}` runs `save` while rendering. Pass `onPress={save}` or
+`onPress={() => save(id)}`. `null`, `undefined` and `false` mean "no handler".
 
 ### SN_UNKNOWN_STYLE_KEY
 
-A style key that isn't one of React Native's: a typo (`backgroundColour`), CSS's spelling
-(`margin-top`), or a web-only property (`transition`). Native drops it, as if unset. The warning
-suggests the key it most likely meant. The list is RN's `ReactNativeStyleAttributes.js`.
+A style key React Native doesn't have: a typo (`backgroundColour`), CSS spelling
+(`margin-top`), or web-only (`transition`). Native drops it; the warning suggests the likely key.
 
 ### SN_STYLE_FUNCTION
 
-A style value is a function that isn't a UI value: most likely a signal passed without reading
-it, `opacity: opacity` for `opacity: opacity()`. Native gets nothing for it. A function is a
-style value only when it's a UI value from `@vipierozan99/solid-native-animated`.
+A style value is a function that isn't a UI value, most likely an unread signal:
+`opacity: opacity` for `opacity: opacity()`. Only UI values from
+`@vipierozan99/solid-native-animated` may be functions.
 
 ### SN_PROP_EVERY_FRAME
 
-Advisory. A style key changed from JS on each frame for about a second (60 frames in a row): an
-animation driven by a signal, or a style that follows an `onScroll` in JS. Each step waits on
-JS and goes through a commit, so it drops frames whenever JS is busy. A UI value runs it on the
-UI thread instead: `createUIMemo`, `withTiming`, `withSpring`, or an `onScrollUI` worklet from
-`@vipierozan99/solid-native-animated` (docs/animated.md). A JS animation can be what you want (it's simple,
-and short ones are fine), so this is a note, not a warning: it isn't printed to the console.
+Advisory. A style key changed from JS every frame for about a second: an animation driven by a
+signal, or a style following a JS `onScroll`. Each step waits on JS and a commit, so it drops
+frames when JS is busy. Run it on the UI thread with `createUIMemo`, `withTiming`/`withSpring` or
+an `onScrollUI` worklet (docs/animated.md). Short JS animations are fine, so it's only a note.
 
 ### SN_LIST_NOT_VIRTUALIZED
 
-A `List` (or `SectionList`) laid out at more than one and a half screens along its scroll axis.
-A list renders the rows in and near its visible part; a list that big wasn't given a size, so
-it grew to hold its rows, and every row is in its "visible part": all are rendered, none
-recycled. It looks right, and gets slow as the list grows. It's usually inside a `ScrollView`
-that scrolls the same way, or in a parent sized by its content. Give the list a size
-(`flex: 1` in a parent that has one), and move what scrolled around it into its `header` and
-`footer`. A ScrollView inside another (nested scrolling) is fine: only a list needs a size of
-its own.
+A `List` (or `SectionList`) laid out taller than one and a half screens along its axis: it had no
+size, grew to hold every row, and renders all of them. Usually it's inside a `ScrollView` that
+scrolls the same way, or in a content-sized parent. Give it a size (`flex: 1` in a sized parent)
+and move what scrolled around it into `header` and `footer`.
 
 ### SN_IMAGE_NO_SIZE
 
-An `Image` from a URI was laid out with no width or no height, so it doesn't show. React Native
-doesn't size a view by a file it hasn't loaded: an image from a URI needs a width and a height
-(or a width and an `aspectRatio`) in its style, or `width` and `height` in its source. A
-bundled image (`require("./a.png")`) is sized by the file, and isn't reported. Dev listens to
-each Image's layout for this.
+An `Image` from a URI laid out with no width or height, so it doesn't show: RN doesn't size a
+view by a file it hasn't loaded. Give it a width and height (or width and `aspectRatio`) in
+`style`, or in its source. Bundled images (`require("./a.png")`) are sized by the file.
 
 ### SN_TEXT_INPUT_VALUE
 
-A `TextInput` got a `value` prop. It has none: native owns the text, and JS writes to it only on
-purpose (docs/textinput.md, "No `value`, and JS writes as an explicit effect"), so the prop is
-ignored. In place of RN's `value={v} onChangeText={setV}`:
+A `TextInput` got a `value` prop, which it ignores: native owns the text (docs/textinput.md,
+"No `value`, and JS writes as an explicit effect"). In place of `value={v} onChangeText={setV}`:
 
-- `defaultValue` for the text it starts with;
+- `defaultValue` for the starting text;
 - `onChangeText` to follow what's typed;
 - `onChangeUI` to refuse or rewrite a keystroke before it's drawn (`mask`, `filter`, `maxLength`);
-- the ref's `setText(text)` (or `clear()`) to change it from JS, in an effect if it follows a
-  signal.
+- the ref's `setText(text)` or `clear()` to change it from JS, in an effect if it follows a signal.
 
 ### SN_SCROLL_VIEW_CHILD_LAYOUT
 
-A `ScrollView`'s `style` has `alignItems` or `justifyContent`. A scroll view has one child, its
-content view, which holds yours: these lay out that content view, so `alignItems: "center"`
-shrinks it to its content's width and the children aren't laid out as meant. Put them in
-`contentContainerStyle`, which styles the content view. React Native throws an invariant here;
-Solid Native warns.
+`alignItems` or `justifyContent` in a `ScrollView`'s `style`. Those lay out the scroll view's
+content view, not your children (`alignItems: "center"` shrinks it to its content). Put them in
+`contentContainerStyle`. React Native throws here.
 
 ### SN_RN_PROP_NAME
 
-A `List` or `SectionList` got a prop under FlatList's (or FlashList's, or SectionList's) name,
-which it takes under another: `keyExtractor` is `key`, `ListHeaderComponent` is `header`,
-`ListEmptyComponent` is `empty`, `ItemSeparatorComponent` is `separator`, `renderSectionHeader`
-is `sectionHeader`, `getItemLayout` is `itemHeight`. Under React Native's name it's ignored; the
-warning names the one to use (list.md has the whole table). TypeScript flags these too, as
-props the component doesn't have; the warning is for JavaScript and spread props.
+A `List` or `SectionList` got a FlatList/FlashList/SectionList prop name: `keyExtractor` is
+`key`, `ListHeaderComponent` is `header`, `ListEmptyComponent` is `empty`,
+`ItemSeparatorComponent` is `separator`, `renderSectionHeader` is `sectionHeader`,
+`getItemLayout` is `itemHeight` (list.md has the table). It's ignored. TypeScript flags these
+too; the warning is for JavaScript and spread props.
 
 ### SN_PRESSED_READ_ONCE
 
-A `Pressable`'s function child read `pressed` while it ran, most likely by destructuring it,
-`({ pressed }) => <Text>{pressed ? "Pressed" : "Press me"}</Text>`, as React Native writes it.
-The child is called once, with a reactive state: what it read then doesn't change. Take the
-state and read `state.pressed` where it's shown: `(state) => <Text>{state.pressed ? "Pressed" :
-"Press me"}</Text>`. A `style` function is different: it's called again on each change, so
-`style={({ pressed }) => …}` works.
+A `Pressable`'s function child destructured `pressed`, as RN code does:
+`({ pressed }) => <Text>{pressed ? "Pressed" : "Press me"}</Text>`. The child runs once, so that
+value never changes. Read it where it's shown:
+`(state) => <Text>{state.pressed ? "Pressed" : "Press me"}</Text>`. A `style` function is called
+again on each change, so `style={({ pressed }) => …}` works.
 
 ### SN_SMALL_TOUCH_TARGET
 
-Advisory. A `Pressable`'s touch area, its size plus its `hitSlop`, is under the platform's
-minimum: 48 dp on Android (Material), 44 pt on iOS (Apple). It's hard to hit, and harder for
-people with motor impairments. Add padding, a `minWidth`/`minHeight`, or a `hitSlop`. Checked
-when it's pressed, from the size it measures then.
+Advisory. A `Pressable`'s size plus `hitSlop` is under the platform minimum (48 dp on Android,
+44 pt on iOS), measured when it's pressed. Add padding, `minWidth`/`minHeight`, or `hitSlop`.
 
 ## Not checked
 
 **Props a native view doesn't have.** Fabric drops a prop no view reads, so a typo in one does
-nothing, as with style keys. On Android each view's native config is there
-(`RN$LegacyInterop_UIManager_getConstantsForViewManager`, third-party views included), but it
-isn't the whole list under Fabric: C++ parses some props itself. Measured on the emulator,
-`RCTText`'s config lacks `color`, `fontWeight`, `lineHeight` and `text`, which Fabric's text
-props take. A check against it would warn about correct code. TypeScript catches most of these
-for Solid Native's components.
+nothing. Android's view configs can't be used to check: C++ parses some props itself, so the
+configs miss correct ones (`RCTText`'s lacks `color` and `fontWeight`). TypeScript catches most
+of these for Solid Native's components.
 
 ## iOS
 

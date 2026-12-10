@@ -9,7 +9,9 @@ on an approach that can't work there (write it in the design's doc, under "iOS")
 ## Docs
 
 `docs/*.md` is the public documentation: `apps/docs` publishes every file there except those in
-`PRIVATE` in `apps/docs/scripts/sync-docs.mjs`. Public docs explain the current state of things:
+`PRIVATE` in `apps/docs/scripts/sync-docs.mjs`. Public docs explain the current state of things,
+for a developer using or working on Solid Native: what they need to know, with examples,
+gotchas, architecture and mental models.
 
 - No history. Don't say what an API replaced or used to be ("`format` goes", "it used to…",
   "since removed"), how something was first built or recorded, or what a spike or review found.

@@ -8,7 +8,9 @@ describe("a TextInput's text in tests", () => {
     expect(screen.getByTestId("name").text).toBe("Ada");
     fireEvent.changeText(screen.getByTestId("name"), "Ada L");
     expect(screen.getByTestId("name").text).toBe("Ada L");
-    expect(screen.getByText("Ada L").type).toBe("AndroidTextInput");
+    // As RN Testing Library's: a text query finds texts, the display value finds an input's.
+    expect(screen.queryByText("Ada L")).toBeNull();
+    expect(screen.getByDisplayValue("Ada L").type).toBe("AndroidTextInput");
   });
 
   it("is what a controller made of the keystroke", () => {

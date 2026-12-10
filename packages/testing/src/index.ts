@@ -463,9 +463,12 @@ const byPlaceholder = (text: TextMatch): Finder => (nodes) => nodes.filter((n) =
 const byLabel = (text: TextMatch): Finder => (nodes) => nodes.filter((n) => matches(n.props.accessibilityLabel ?? n.props["aria-label"], text));
 const byHint = (text: TextMatch): Finder => (nodes) => nodes.filter((n) => matches(n.props.accessibilityHint, text));
 const byDisplayValue = (value: TextMatch): Finder => (nodes) => nodes.filter((n) => n.viewName === "AndroidTextInput" && matches(inputText(n), value));
-/** Text views whose whole text matches, outermost only (a nested Text is part of its parent's). */
+/**
+ * Text views whose whole text matches, outermost only (a nested Text is part of its parent's).
+ * Not a TextInput's text, as RN Testing Library's: `getByDisplayValue` finds that.
+ */
 const byText = (text: TextMatch): Finder => (nodes) => {
-  const found = nodes.filter((n) => (n.viewName === "RCTText" || n.viewName === "RCTVirtualText" || n.viewName === "AndroidTextInput") && matches(textOf(n), text));
+  const found = nodes.filter((n) => (n.viewName === "RCTText" || n.viewName === "RCTVirtualText") && matches(textOf(n), text));
   const inside = new Set<number>();
   for (const n of found) walk(n.children, (child) => void inside.add(child.tag));
   return found.filter((n) => !inside.has(n.tag));

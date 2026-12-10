@@ -124,7 +124,7 @@ function detectorNode(): HostNode {
 
 /** JS: RNGH dispatches these when the handler's `dispatchesReanimatedEvents` is false. */
 const JS_EVENTS = ["onGestureHandlerEvent", "onGestureHandlerStateChange", "onGestureHandlerTouchEvent"] as const;
-/** UI runtime: when it's true. `@vipierozan99/solid-native-animated` listens to them there (`on<Event>UI`). */
+/** UI runtime: when it's true. Core's UI-thread layer listens to them there (`on<Event>UI`). */
 const UI_EVENTS = ["onGestureHandlerReanimatedEventUI", "onGestureHandlerReanimatedStateChangeUI", "onGestureHandlerReanimatedTouchEventUI"] as const;
 
 /** Keeps the detector's handler tags, virtual children, event props and relations up to date. */

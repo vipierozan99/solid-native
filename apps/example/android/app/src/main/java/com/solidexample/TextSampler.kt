@@ -12,7 +12,7 @@ import android.widget.TextView
  * Text input check (docs/textinput.md), with the `textinput` screen (src/TextInputDemo.tsx):
  * logs the text the `formatted` input holds right before each draw (`OnPreDrawListener`), each
  * time it changes. Every logged text is one a frame was drawn with, so a raw keystroke that
- * `format` rewrites must never appear.
+ * the controller (`onChangeUI`) rewrites must never appear.
  */
 class TextSampler(private val activity: Activity) : ViewTreeObserver.OnPreDrawListener, ViewTreeObserver.OnDrawListener {
   private var view: TextView? = null

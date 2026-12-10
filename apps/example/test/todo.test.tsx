@@ -35,6 +35,19 @@ describe("the todo app", () => {
     await waitFor(() => expect(screen.getByPlaceholderText("What needs doing?")).toHaveDisplayValue(""));
   });
 
+  // The input's submitBehavior="submit" keeps the keyboard up after Return on device; here each
+  // Return adds one todo and the field empties for the next.
+  it("adds one todo per Return", async () => {
+    const storage = memory();
+    render(() => <App storage={storage} />);
+    const field = screen.getByPlaceholderText("What needs doing?");
+    const user = userEvent.setup();
+    await user.type(field, "Milk\n", { skipBlur: true });
+    await waitFor(() => expect(screen.getByPlaceholderText("What needs doing?")).toHaveDisplayValue(""));
+    await user.type(screen.getByPlaceholderText("What needs doing?"), "Eggs\n", { skipBlur: true });
+    expect(storage.saved.map((t) => t.title)).toEqual(["Milk", "Eggs"]);
+  });
+
   it("adds with the Add button too, and not an empty title", async () => {
     render(() => <App storage={memory()} />);
     const user = userEvent.setup();

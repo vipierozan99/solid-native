@@ -200,8 +200,8 @@ What's built:
   - `end`: whether it landed, with the props it lands with; a partner's end too.
   - `overlay`: the overlay's children bottom to top whenever they change, with which are copies
     of kept views.
-- **Tests**: `apps/example/e2e/*.e2e.ts`: the stack, tabs, drawer, header, deep links
-  (`navigation`), lists, keyboard, refs, the kit, SVG, Skia and Transitions demos. `diagnostics.e2e.ts`
+- **Tests**: `apps/example/e2e/*.e2e.ts`: the stack (and its methods, `stack-api`), tabs, drawer, header, deep links
+  (`navigation`), lists, keyboard, refs, layout read from JS (`layout`), core's components, the todo app, the kit, SVG, Skia and Transitions demos. `diagnostics.e2e.ts`
   checks the dev diagnostics (docs/diagnostics.md) with real layout and frames: each mistake in
   `DiagnosticsDemo.tsx` (`--es screen diagnostics --es scenario <name>`) raises its code at its
   JSX's line, the same things done right raise none, a warning reaches logcat (an advisory one at

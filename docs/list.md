@@ -57,7 +57,7 @@ FlatList's other props, under Solid names where they take JSX:
 | `viewabilityConfig`, `onViewableItemsChanged` | The same; tokens are `{ item, key, index, isViewable }` |
 | FlashList's `getItemType` | `itemType` |
 | `refreshControl`, or `onRefresh` and `refreshing` | The same: `onRefresh` makes a default `RefreshControl` |
-| `onScrollBeginDrag`, `onScrollEndDrag`, `onMomentumScrollBegin`, `onMomentumScrollEnd`, `scrollEnabled` | The same, on its ScrollView |
+| `onScrollBeginDrag`, `onScrollEndDrag`, `onMomentumScrollBegin`, `onMomentumScrollEnd`, `scrollEnabled` | The same, on its ScrollView (a momentum handler turns on Android's `sendMomentumEvents`, as RN's does) |
 | Reanimated's scroll handler | `onScrollUI`, a worklet on the UI thread (`event.contentOffset`) |
 | `SectionList` | `SectionList` (below) |
 

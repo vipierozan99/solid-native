@@ -94,6 +94,8 @@ class ImeDriver(private val activity: Activity) : BroadcastReceiver() {
                 Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) },
             )
         "undo" -> input.onTextContextMenuItem(android.R.id.undo)
+        // The soft keyboard's return key: the editor action the input asked for (imeOptions).
+        "action" -> connection?.performEditorAction(input.imeOptions and android.view.inputmethod.EditorInfo.IME_MASK_ACTION)
         else -> Unit
       }
       // After this task (and the writes it posted to the front of the queue): what's there.

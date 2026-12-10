@@ -63,6 +63,19 @@ function spacers(): [number, number] {
 const Row = (props: { item: () => string }) => <View testID={`row:${props.item()}`} />;
 
 describe("List", () => {
+  it("takes ref={handle}, a variable, as Solid's components do", async () => {
+    let handle!: ListHandle;
+    await mount(() => (
+      <List testID="list" each={items(100)} estimatedItemHeight={20} ref={handle}>
+        {(item) => <Row item={item} />}
+      </List>
+    ));
+    await layout(100);
+    handle.scrollToOffset(40);
+    const tag = fabric.findByTestID(ROOT, "list").tag;
+    expect(fabric.commands.map(([t, name]) => [t, name])).toEqual([[tag, "scrollTo"]]);
+  });
+
   it("follows the target row when measuring moves it", async () => {
     let handle!: ListHandle;
     await mount(() => (

@@ -32,7 +32,8 @@ export interface SectionListProps<S extends Section<unknown>, T = S["data"][numb
   /** Section headers stick to the top until the next pushes them out. Default false, as RN's on Android. */
   stickySectionHeaders?: boolean;
   onViewableItemsChanged?: (info: { viewableItems: ViewToken<T>[]; changed: ViewToken<T>[] }) => void;
-  ref?: (handle: SectionListHandle) => void;
+  /** Gets the handle: a callback, or (`ref={handle}`) a variable, which Solid's compiler assigns. */
+  ref?: SectionListHandle | ((handle: SectionListHandle) => void);
 }
 
 export interface SectionListHandle extends ListHandle {
@@ -90,7 +91,8 @@ export function SectionList<S extends Section<unknown>>(props: SectionListProps<
       list?.scrollToIndex(start + header + Math.max(-header, itemIndex), animated);
     },
   };
-  props.ref?.(handle);
+  const ref = props.ref;
+  if (typeof ref === "function") ref(handle);
 
   const sticky = untrack(() => props.stickySectionHeaders === true && props.sectionHeader !== undefined);
   const { sections: _sections, children: _children, sectionHeader: _h, sectionFooter: _f, key: _k, separator: _s, stickySectionHeaders: _st, onViewableItemsChanged: _v, ref: _r, ...rest } = props;

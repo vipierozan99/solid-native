@@ -1,3 +1,4 @@
+import { createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { Text } from "@vipierozan99/solid-native-core";
 import { BottomSheet } from "@vipierozan99/solid-native-bottom-sheet";
@@ -41,5 +42,17 @@ describe("BottomSheet, as the user moves it", () => {
     renderSheet(changes);
     fireEvent.pan(screen.getByText("Details"), { y: 500 });
     await waitFor(() => expect(changes).toEqual([-1]));
+  });
+});
+
+describe("BottomSheet with props from signals", () => {
+  it("reads none of them untracked (Solid's dev build would warn)", () => {
+    const [n] = createSignal(1);
+    const [on] = createSignal(true);
+    render(() => (
+      <BottomSheet snapPoints={[100 * n(), 300]} index={n() - 1} enablePanDownToClose={on()} backdrop={on()}>
+        <Text>Details</Text>
+      </BottomSheet>
+    ));
   });
 });

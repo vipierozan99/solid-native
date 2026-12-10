@@ -40,7 +40,7 @@ export type ExpoViewHandle<Functions extends object = {}> = Functions & {
 export function requireNativeView<P extends object = {}, Functions extends object = {}>(
   moduleName: string,
   viewName?: string,
-): (props: P & Omit<ViewProps, "ref"> & { ref?: (handle: ExpoViewHandle<Functions>) => void }) => JSX.Element {
+): (props: P & Omit<ViewProps, "ref"> & { ref?: ExpoViewHandle<Functions> | ((handle: ExpoViewHandle<Functions>) => void) }) => JSX.Element {
   const expo = (globalThis as { expo?: ExpoGlobal }).expo;
   if (!expo) throw new Error("requireNativeView: Expo's native modules aren't installed (expo-modules-core).");
   const app = expo.__expo_app_identifier__;
@@ -58,7 +58,7 @@ export function requireNativeView<P extends object = {}, Functions extends objec
 
   return (props) => {
     const ref = props.ref;
-    if (!ref) return Component(props as never);
+    if (typeof ref !== "function") return Component(props as never);
     // The same props (getters stay getters), with a ref that gets the handle instead of the node.
     const forwarded: Record<string, unknown> = {};
     for (const key of Object.keys(props)) if (key !== "ref") Object.defineProperty(forwarded, key, Object.getOwnPropertyDescriptor(props, key)!);

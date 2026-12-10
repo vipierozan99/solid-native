@@ -35,7 +35,7 @@ export interface NativeComponentConfig {
 export function nativeComponent<P extends object = { [prop: string]: unknown }>(
   viewName: string,
   config: NativeComponentConfig = {},
-): (props: P & ViewProps & { ref?: (node: HostNode) => void }) => JSX.Element {
+): (props: P & ViewProps & { ref?: HostNode | ((node: HostNode) => void) }) => JSX.Element {
   if (config.colors?.length || config.process) registerViewProps(viewName, { colors: config.colors, process: config.process });
   if (config.directEvents) registerEventTypes({ direct: config.directEvents });
   if (config.bubblingEvents) {

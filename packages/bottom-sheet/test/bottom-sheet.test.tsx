@@ -80,7 +80,7 @@ describe("BottomSheet", () => {
 
   it("starts closed at index -1, and its backdrop takes touches only when open", async () => {
     let sheet!: BottomSheetHandle;
-    await mount(() => <BottomSheet testID="bs" index={-1} snapPoints={[300]} backdrop ref={(h) => (sheet = h)} />);
+    await mount(() => <BottomSheet testID="bs" index={-1} snapPoints={[300]} backdrop ref={sheet} />);
     await layout();
     ui.frames();
     expect(translateY()).toBe(800);

@@ -15,7 +15,13 @@ const src = join(here, '../../../docs');
 const out = join(here, '../src/content/docs/guide');
 
 // Working notes and plans: kept in the repo, not published.
-const PRIVATE = new Set(['refactor-plan', 'devtools-plan', 'styling-plan', 'upstream-issues']);
+const PRIVATE = new Set([
+  'refactor-plan',
+  'devtools-plan',
+  'styling-plan',
+  'upstream-issues',
+  'state-access-plan',
+]);
 
 const files = readdirSync(src).filter((f) => f.endsWith('.md'));
 const names = new Set(files.map((f) => f.slice(0, -3)));

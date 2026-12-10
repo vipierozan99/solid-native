@@ -42,7 +42,7 @@ a memo or a handler; read once in the component's body (`const id = props.params
 dev build warns (`STRICT_READ_UNTRACKED`), and `untrack(() => props.params.id)` says it's
 meant.
 
-`Stack` props: `screens`, `initial`, `screenOptions`, `handleBack` (Android's Back pops the
+`Stack` props: `screens`, `initial` (default: the first screen), `screenOptions`, `handleBack` (Android's Back pops the
 stack while it can; default true; read at each press, so `handleBack={!editing()}` lets a
 screen with unsaved edits take Back itself), `linking` ("Deep links"), `style`. `RouteArgs` types
 `push`/`replace`'s arguments (the params are optional when the route's may be undefined);

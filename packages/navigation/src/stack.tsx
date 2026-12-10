@@ -211,9 +211,10 @@ export interface StackProps<R extends Routes> {
   screens: { [K in keyof R]: ScreenDefinition<R[K]> };
   /**
    * The first screen: its name, or its name and params. Or several, bottom first, for a stack
-   * that opens deep (a link to a detail, with its list under it for Back).
+   * that opens deep (a link to a detail, with its list under it for Back). Default: the first
+   * screen in `screens`, as for `Tabs` and `Drawer`.
    */
-  initial: InitialRoute<R> | InitialRoute<R>[];
+  initial?: InitialRoute<R> | InitialRoute<R>[];
   /** Every screen's defaults; a screen's own options override them. */
   screenOptions?: ScreenOptions;
   style?: Style;
@@ -263,9 +264,11 @@ export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
       child: createSlot(saved),
     };
   };
-  const initialRoutes = untrack(() => props.initial);
+  const initialRoutes = untrack(() => props.initial) ?? Object.keys(screens)[0];
+  if (initialRoutes === undefined) throw new Error("<Stack>: `screens` is empty.");
   const initial = (Array.isArray(initialRoutes) ? initialRoutes : [initialRoutes]).map((r) => (typeof r === "string" ? { name: r, params: undefined } : r));
   if (initial.length === 0) throw new Error("<Stack>: `initial` needs a screen.");
+  for (const r of initial) if (!(r.name in screens)) throw new Error(`<Stack>: \`initial\` names "${r.name}", which isn't in \`screens\` (${Object.keys(screens).join(", ")}).`);
   // A NavigationContainer's saved state, if it fits these screens; else `initial`.
   const slot = useStateSlot();
   const restored = restorable(slot, "stack", screens);

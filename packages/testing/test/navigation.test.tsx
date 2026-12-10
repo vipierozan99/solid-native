@@ -1,6 +1,6 @@
 import { createMemo, createSignal, Show } from "solid-js";
 import { describe, expect, it } from "vitest";
-import { Pressable, Text } from "@vipierozan99/solid-native-core";
+import { Pressable, SafeAreaProvider, Text } from "@vipierozan99/solid-native-core";
 import { NavigationContainer, Stack, Tabs, useNavigation, useTabs } from "@vipierozan99/solid-native-navigation";
 import { Drawer, useDrawer } from "@vipierozan99/solid-native-navigation/drawer";
 import { act, allowDiagnostics, fireEvent, native, render, screen, waitFor } from "@vipierozan99/solid-native-testing";
@@ -349,4 +349,36 @@ describe("a navigator written as React Navigation's", () => {
     // @ts-expect-error: the mistake this is about
     expect(() => render(() => <Stack initialRouteName="list" />)).toThrow("Screens are a prop, not children");
   });
+});
+
+describe("Stack's initial", () => {
+  it("defaults to the first screen, as Tabs' and Drawer's do", () => {
+    render(() => <Stack<Routes> screens={{ list: { component: List }, item: { component: Item } }} />);
+    expect(screen.getByText("Open 7")).toBeOnTheScreen();
+  });
+
+  it("says when it names a screen that isn't there", () => {
+    allowDiagnostics("REACTIVITY_HALTED");
+    expect(() =>
+      // @ts-expect-error: the mistake this is about
+      render(() => <Stack<Routes> initial="lst" screens={{ list: { component: List }, item: { component: Item } }} />),
+    ).toThrow('<Stack>: `initial` names "lst", which isn\'t in `screens` (list, item).');
+  });
+});
+
+// Every option from a signal, as apps pass them: no navigator reads one untracked (Solid's dev
+// build would warn, and the tests fail on it). As reactive-props.test.tsx for core.
+describe("navigators with props from signals", () => {
+  const [color] = createSignal("#123456");
+  const [title] = createSignal("Title");
+  const [on] = createSignal(true);
+  const A = () => <Text>a</Text>;
+  it("Stack", () => void render(() => <Stack screenOptions={{ headerTintColor: color(), headerShown: on() }} handleBack={on()} screens={{ a: { component: A, options: { title: title() } } }} />));
+  it("Tabs", () => void render(() => <Tabs screenOptions={{ tabBarActiveTintColor: color() }} lazy={on()} screens={{ a: { component: A, options: { title: title() } } }} />));
+  it("Drawer", () =>
+    void render(() => (
+      <SafeAreaProvider>
+        <Drawer screenOptions={{ drawerActiveTintColor: color() }} swipeEnabled={on()} screens={{ a: { component: A, options: { title: title() } } }} />
+      </SafeAreaProvider>
+    )));
 });

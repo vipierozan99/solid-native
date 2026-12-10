@@ -5,9 +5,13 @@ const initial = () => ({ window: { width: 400, height: 800, scale: 2, fontScale:
 let dims = initial();
 const listeners = new Set<(dims: { window: Metrics; screen: Metrics }) => void>();
 
-export function setDimensions(next: { window: Metrics; screen: Metrics }): void {
-  dims = next;
-  for (const listener of listeners) listener(next);
+/**
+ * New metrics, merged into the current ones: `{ window: { width: 800, height: 400 } }` turns the
+ * window and keeps its scale, font scale and the screen.
+ */
+export function setDimensions(next: { window?: Partial<Metrics>; screen?: Partial<Metrics> }): void {
+  dims = { window: { ...dims.window, ...next.window }, screen: { ...dims.screen, ...next.screen } };
+  for (const listener of listeners) listener(dims);
 }
 
 /** Back to 400 × 800 at scale 2, between tests: a change event if that's a change. */

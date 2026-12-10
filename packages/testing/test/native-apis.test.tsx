@@ -140,7 +140,8 @@ describe("native: RN's imperative APIs in tests", () => {
     render(() => (
       <Text testID="env">{`${windowDimensions().width} ${colorScheme()}`}</Text>
     ));
-    native.setDimensions({ window: { width: 800, height: 400, scale: 2, fontScale: 1 }, screen: { width: 800, height: 440, scale: 2, fontScale: 1 } });
+    // Merged into the current metrics: the scale, font scale and screen stay.
+    native.setDimensions({ window: { width: 800, height: 400 } });
     native.setColorScheme("dark");
     expect(screen.getByTestId("env").text).toBe("800 dark");
   });

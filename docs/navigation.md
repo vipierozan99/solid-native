@@ -1,10 +1,14 @@
 # Navigation
 
-`@vipierozan99/solid-native-navigation` is a native stack, native bottom tabs ("Tabs") and a drawer
-("Drawer"), with deep links for all three ("Deep links"). In the stack, each screen is a native screen of
-react-native-screens (a fragment under a Material toolbar on Android, a `UINavigationController`
-entry on iOS), so transitions, the header and Back are the platform's. The demo is the example's
-"Native stack" (`--es screen stack`).
+`@vipierozan99/solid-native-navigation` is a native stack, native bottom tabs and a drawer, with
+deep links for all three, saving and restoring which screens are open, and freezing hidden
+screens.
+
+## Stack
+
+Each screen is a native screen of react-native-screens (a fragment under a Material toolbar on
+Android, a `UINavigationController` entry on iOS), so transitions, the header and Back are the
+platform's. The demo is the example's "Native stack" (`--es screen stack`).
 
 ```tsx
 import { Stack, useNavigation } from "@vipierozan99/solid-native-navigation";
@@ -141,10 +145,6 @@ const tabs = useTabs<TabNames>(); // tabs.selected(), tabs.select("settings"), t
   scroll-to-top on reselect is left on.
 - The content fills the space above the bar; it isn't padded below the status bar
   (`safeAreaInsets()`), as with a hidden header.
-- Checked on the emulator (`apps/example/e2e/tabs.e2e.ts`): switching tabs by the bar and by
-  `select`, a tab's state kept while another shows, Back through the inbox's stack then to Home,
-  reselect popping the inbox's stack. Two taps that never reach JS as touches count as inputs for
-  the tests' `idle()`: the header's back arrow and `topTabSelected`.
 - Not there: iOS (below), a bottom accessory, `tabBarHidden` animation, per-tab colors on iOS.
 
 ## Drawer
@@ -206,15 +206,11 @@ function Inbox() {
   demo). On Android RN Screens drops the toolbar's title when there's a left view, so the demo
   shows its title through `headerTitle` too.
 - **The system's back gesture.** With Android's gesture navigation, a swipe from the screen's
-  edge is the system's Back, over about 24 to 30 dp (it was 30 dp on the emulator), and
-  injected swipes too. A drawer whose edge is narrower than that can't be swiped open; the
+  edge is the system's Back, over about 24 to 30 dp (30 dp on the emulator), injected swipes
+  included. A drawer whose edge is narrower than that can't be swiped open; the
   default 32 dp leaves a thin strip. The demo uses 48. React Navigation's drawer has the same
   conflict. Android lets an app take up to 200 dp of each edge back from the system
   (`View.setSystemGestureExclusionRects`); that needs a native view and isn't done.
-- Checked on the emulator (`apps/example/e2e/drawer.e2e.ts`): the menu button opens it and an item
-  navigates and closes it; a swipe from the edge opens it, and the overlay and Back close it;
-  `navigate()` from a screen switches screens, and the settings screen shows its
-  `initialParams` from the list and the params `navigate` gave it from the inbox.
 - Not there: `keyboardDismissMode`,
   gestures in `drawerContent` that conflict with the drawer's own (they aren't coordinated).
 
@@ -249,11 +245,6 @@ the path, so one URL can reach a screen several navigators deep:
   scheme on the main activity (the example's `AndroidManifest.xml`). The activity is
   `singleTask` (RN's template), so a link to the running app comes as an event, not a new
   activity.
-- Checked on the emulator (`apps/example/e2e/tabs.e2e.ts`): `solidexample://demo/tabs/inbox/message/3`
-  opened the app on message 3, in the inbox tab, in the tabs demo, with Back leading to the inbox,
-  Home and the menu in turn; `solidexample://demo/stack/message/5` sent to the running app pushed
-  message 5, and `…/demo/stack` then went back to the inbox. The e2e driver has `openURL` and
-  `sendURL`.
 - Not there: building URLs from routes, universal links' verification
   (Android App Links' `autoVerify` and its hosted file are the app's to set up).
 
@@ -282,10 +273,8 @@ const saved = await load(); // the app's storage: MMKV, a file, AsyncStorage
 - Params are saved as they are: they have to survive JSON (no functions or class instances).
 - Deep links are the navigators' own (`linking`). An app opened by a link usually shouldn't
   restore: check `Linking.getInitialURL()` first, as React Navigation's docs do.
-- Outside a container nothing is saved, and navigators work as before.
-- Checked on the emulator (`apps/example/e2e/tabs.e2e.ts`): the Tabs demo keeps its state in
-  memory, and its Remount makes the tabs again from it; message 1, pushed in the inbox tab before,
-  is there after, and Back pops it.
+- Outside a container nothing is saved.
+- The Tabs demo keeps its state in memory, and its Remount button makes the tabs again from it.
 
 ## Hidden screens
 
@@ -322,9 +311,8 @@ a live store); a change on a user's action costs once. With `freezeOnBlur` (`<hi
 | 4, frozen | 30.5 ms | 24.2 ms | 209 |
 | 9, frozen | 34.0 ms | 23.6 ms | 209 |
 
-The Fabric half is gone; the effects still run (about 1 ms a screen here). Checked on the
-emulator (`apps/example/e2e/freeze.e2e.ts`): the covered screens show the last value once
-they're on top again, read from native's accessibility tree.
+Frozen screens cost no Fabric work; their effects still run (about 1 ms a screen here). Once on
+top again, a screen shows the latest value (`apps/example/e2e/freeze.e2e.ts`).
 
 ## Testing
 
@@ -383,8 +371,7 @@ RNSScreenStack
 
 The package also loads react-native-screens' module (`RNSModule`), as its own JS does on import.
 On Android the module installs a mounting listener that tells a popped screen it's going before
-Fabric removes its views, so the screen keeps them for its exit animation. Without it, a popped
-screen slid out empty.
+Fabric removes its views, so the screen keeps them for its exit animation.
 
 JS owns the stack. A push or pop changes the entries (a signal), `<For>` adds or removes one
 screen, and native animates the change; the screens below stay mounted. What native pops on its
@@ -399,5 +386,5 @@ Each screen's content gets a `SharedTransitionScopeContext` (from core): `shared
 match only within a screen and between the two screens of the latest push or pop, and a flight
 between them follows the screen's transition (docs/transitions.md, decisions 30 and 31).
 
-Not there yet: iOS's bar button items (`headerRightBarButtonItems`, native menus), freezing
-hidden screens, transition progress in JS, and state persistence.
+Not there yet: iOS's bar button items (`headerRightBarButtonItems`, native menus), and a
+transition's progress in JS.

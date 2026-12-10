@@ -1,7 +1,7 @@
 # Developer experience
 
-Fast refresh, the error overlay, owners and module scope, new apps, libraries and Expo. Built and
-checked on the Android emulator; iOS isn't built. Debugging with DevTools: docs/devtools.md.
+Fast refresh, the error overlay, owners and module scope, new apps, libraries and Expo, on
+Android; iOS isn't built. Debugging with DevTools: docs/devtools.md.
 
 ## Fast refresh
 
@@ -30,14 +30,8 @@ those modules hold to its family. In release builds the check is a single boolea
 you're on, native state such as scroll positions outside it. The edited component's own
 signals and native views start over.
 
-**Checked on the emulator** (debug build, `pnpm --filter solid-native-example start`):
-- Editing `ListDemo.tsx` updated its title in place, with no reload.
-- After opening it from the playground menu, an edit kept the menu's state: the demo stayed
-  open.
-- Editing `App.tsx`, which also exports `styles`, re-ran it, `Playground.tsx` and `Root.tsx`,
-  and re-rendered from the root: the menu came back, with no reload.
-- `packages/core/test/refresh.test.tsx` covers the swap: the parent doesn't run again, and its
-  other children keep their views.
+`packages/core/test/refresh.test.tsx` covers the swap: the parent doesn't run again, and its
+other children keep their views.
 
 **Limits.**
 - `register` runs as every module loads, solid-js's own included, so it must not call Solid. A
@@ -53,9 +47,7 @@ signals and native views start over.
 ## Error overlay
 
 In a debug build, errors are drawn over the app instead of going only to logcat. RN's LogBox
-is a React surface, so the renderer stubs it out and draws its own overlay. Without one, compile
-errors and uncaught errors were dropped silently, and a component that threw halted Solid with
-the screen frozen as it was.
+is a React surface, so the renderer stubs it out and draws its own overlay.
 
 **What it shows.**
 - **Compile errors:** Metro's syntax and resolution errors on save, with its code frame. The
@@ -77,7 +69,8 @@ the screen frozen as it was.
   It has a header for the kind and the message, the details and a shortened stack, and
   ‹ › / Dismiss / Reload buttons. Core registers it with `setDevOverlay`. The surface renders
   it next to the app, reading it after the app has rendered: Metro's inline requires load core
-  only when the app first uses it.
+  only when the app first uses it. The surface also loads core itself (`surface.ts`), so an app
+  that throws before it uses core still gets the overlay.
 - **Recovery:** when Metro applies the next edit, the HMR client calls `LogBox.clearAllLogs()`.
   That clears the store and, 50 ms later (after Metro's refresh, 30 ms after the edited
   modules run), retries the boundaries that caught errors. Saving the fix closes the overlay
@@ -98,17 +91,6 @@ the screen frozen as it was.
   code, sent along and dropped from the result.
 - Without Metro (a release-like bundle loaded from the APK), the raw stack stays.
 
-**Checked on the emulator:**
-- A syntax error in `ListDemo.tsx` showed as "Compile error" with Metro's code frame. Saving
-  the fix closed the overlay.
-- In an app made by `create-solid-native`: a throw on `App`'s first line showed `src/App.tsx`'s
-  code frame and `App (src/App.tsx:10:41)`, with 48 framework frames folded. A throw in a
-  `setTimeout` from a tap handler showed as "Uncaught error" with its code frame. The first case
-  needs the surface to load `@vipierozan99/solid-native-core` itself (`surface.ts`): the app threw before it
-  loaded core, which registers the overlay.
-- A throw in `ListDemo`'s body showed as "Render error" with its stack, and Solid didn't halt.
-  Saving the fix rendered the screen again.
-
 `packages/core/test/dev-overlay.test.tsx` covers render errors and their recovery, compile
 errors, and Dismiss.
 
@@ -124,7 +106,7 @@ errors, and Dismiss.
 
 Solid ties what a component creates (memos, effects, cleanups, context lookups) to an owner,
 the component, and disposes it with the component. JavaScript can't carry the owner across an
-`await`, so code after one runs with none. Checked with Solid 2.0.4:
+`await`, so code after one runs with none. With Solid 2.0.4:
 
 | After an `await`, or in a handler or timer | What happens | Whose |
 |---|---|---|
@@ -132,9 +114,9 @@ the component, and disposes it with the component. JavaScript can't carry the ow
 | `onCleanup` | Never runs; dev warns (`NO_OWNER_CLEANUP`) | Solid |
 | `createMemo`, `createEffect` | Work, and are never disposed; no warning | Solid |
 | `createUIValue`, `createUIMemo`, `toUI` | Kept on the UI thread until the app exits | Ours, see below |
-| `safeAreaInsets()` | The root provider's live insets (it threw, from `useContext`) | Ours, changed |
-| `keyboardHeight()`, `keyboardProgress()` | Work (they threw, from `useContext`) | Ours, changed |
-| A module's top-level code, first loaded during a render | Ran under that component's owner | Metro, fixed below |
+| `safeAreaInsets()` | The root provider's live insets | Ours |
+| `keyboardHeight()`, `keyboardProgress()` | Work | Ours |
+| A module's top-level code, first loaded during a render | Runs with no owner ("Module scope" below) | Metro's, handled by ours |
 
 The pattern: create things while the component is created, read what you need before the
 `await`, and let Solid 2's async memos do the awaiting. `runWithOwner(getOwner(), ...)`, with
@@ -142,20 +124,17 @@ the owner taken before the `await`, restores it for code that must create things
 
 **Module scope.** With Metro's inline requires (on by default in React Native), a module runs
 the first time one of its exports is used, often inside a component's body. Its top-level code
-then ran under that component's owner: a module-level `createMemo` or UI value was disposed when
-that component went away, and stopped updating with no error. On the web, ES modules run before
-the app renders, so Solid has no such case. The fix runs every module's factory with no owner:
+would run under that component's owner: a module-level `createMemo` or UI value would be disposed
+when that component went away, and stop updating with no error. (On the web, ES modules run
+before the app renders, so Solid has no such case.) So every module's factory runs with no owner:
 - `@vipierozan99/solid-native-metro-config` adds a polyfill, `module-owner.js`, that wraps Metro's define
   (`__d`), so each factory runs through `global.__solidNativeRunModule` once it exists.
 - The renderer's setup installs that function (`module-scope.ts`): `runWithOwner(null, ...)`,
   which also stops tracking. It holds Solid's `runWithOwner` from the start: loaded lazily, Solid
-  would have loaded through the runner and read it from its own half-loaded module (it did: the
-  app failed to start with "undefined is not a function").
+  would load through the runner and read it from its own half-loaded module.
 - `evaluatingModule()` (renderer) says whether a module's top-level code is running.
-- Checked on the emulator, release and debug: a module first imported from a component's body
-  saw no owner; every playground screen opened without errors; fast refresh applied an edit.
-  `packages/renderer/test/module-scope.test.ts` runs the polyfill over a fake define.
-- Alternatives: inline requires off (slower startup, and libraries' modules too); a Babel plugin
+- `packages/renderer/test/module-scope.test.ts` runs the polyfill over a fake define.
+- Not chosen: inline requires off (slower startup, libraries' modules included); a Babel plugin
   wrapping top-level calls of reactive primitives (misses helpers that create them inside).
 
 **UI values with no owner.** A signal with no owner is garbage collected when nothing refers to
@@ -176,9 +155,8 @@ What trips people up first (Solid 2's own docs have the rest):
 - **Writes are batched until the next flush.** `setCount(2); count()` still gives the old value
   in the same handler; the new one shows after the flush (`flush()` forces it). A handler that
   reads what it just wrote should compute from the updater instead:
-  `setTodos((prev) => [...prev, todo])`, and check conditions inside it. The dogfooding todo
-  app hit this as a real bug: two quick entries both passed an "is it done?" check made before
-  the write.
+  `setTodos((prev) => [...prev, todo])`, and check conditions inside it: otherwise two quick
+  entries can both pass a check made before the first one's write.
 - **No writes in an owned scope.** Writing a signal in a component's body or a memo is an
   error (`REACTIVE_WRITE_IN_OWNED_SCOPE`): write from event handlers, effects' callbacks, or
   outside a root.
@@ -219,7 +197,7 @@ the app, its Android application id and its Kotlin package.
   reinstall without the lockfile: pnpm keeps a `file:` tarball it has seen under the same
   version.
 
-**The config it uses.** Two packages hold what the example's configs used to:
+**Config.** Two packages hold it, for the template and the example alike:
 - `@vipierozan99/solid-native-metro-config`: `withSolidNative(config, { root?, devtools? })` runs the renderer's setup
   before the entry instead of RN's InitializeCore, resolves LogBox to the renderer's stub, and
   gives libraries a React-free `react-native` (see "Libraries" below). `root` is for a monorepo; `devtools: false` leaves RN DevTools as RN
@@ -234,8 +212,8 @@ the app, its Android application id and its Kotlin package.
 (`eslint.config.mjs`). It catches the mistakes that fail silently in Solid: destructured props,
 early returns in components, and signals or props read once outside JSX or a tracked scope.
 Off: the plugin's web-only rules (CSS names and units in `style`, HTML nesting). `toUI` counts
-as a tracked scope. On the example app it gives 59 warnings and no errors: launch arguments
-read once on purpose, and one-shot timers started from props.
+as a tracked scope. On the example app it gives warnings and no errors: launch arguments read
+once on purpose, and one-shot timers started from props.
 
 **Tests.** `npm test` runs Vitest with `@vipierozan99/solid-native-testing`: one test to start from,
 `test/App.test.tsx` (docs/testing.md, "Testing an app").
@@ -243,18 +221,12 @@ read once on purpose, and one-shot timers started from props.
 **Render errors in release.** `App.tsx` wraps the app in `CrashScreen`: in release builds an
 `Errored` whose fallback logs the error and offers "Try again" (Errored's `reset`). In dev it
 renders the app bare, so the overlay keeps getting render errors: under an app's own `Errored`,
-the renderer's dev boundaries hand errors to it instead (see "Error overlay"). Checked in a
-release build: a component that threw once showed the fallback and logged the error; "Try
-again" rendered it. Alternatives considered: a default boundary in the renderer (an opinionated
-screen in a library, and it would hide crashes from crash reporters that count them), and an
-`Errored` in dev too (the fallback would replace the overlay's message and code frame).
+the renderer's dev boundaries hand errors to it instead (see "Error overlay"). Not chosen: a
+default boundary in the renderer (an opinionated screen in a library, and it would hide crashes
+from crash reporters that count them), and an `Errored` in dev too (the fallback would replace
+the overlay's message and code frame).
 
-**Checked on the emulator** (debug, x86_64): an app created in a folder outside the repo
-installed, built and ran. A tap sprang the box, an edit to `App.tsx` applied without a reload, a
-throw in `App` showed the overlay, and saving the fix rendered the app again.
-
-**Not done.** iOS. On Expo:
-"Expo" below.
+The template has no iOS project. On Expo: "Expo" below.
 
 ## Libraries
 
@@ -268,8 +240,7 @@ API (`View`, `Image` as a component, `findNodeHandle`, `requireNativeComponent`)
 undefined there. It also resolves a library's load of RN's environment setup
 (`react-native/setup-env`, InitializeCore) to the renderer's, which has already run.
 
-`pnpm check:bundle` keeps it React-free. Metro bundles every API it lists, used or not: 62 KB
-more in the example's release bundle than the worklets-only shim it replaced.
+`pnpm check:bundle` keeps it React-free. Metro bundles every API it lists, used or not.
 
 ### Native views from libraries
 
@@ -297,8 +268,8 @@ module's view has its own helper, `requireNativeView` ("Expo" below).
 ## Expo
 
 An app can use Expo's tooling, and Expo's modules whose JS API is imperative (no components, no
-hooks). Checked on the emulator with Expo SDK 58, which pins RN 0.88.1 and React 19.3.0 like this
-repo: an app made by `create-solid-native`, with `expo prebuild` in place of `android/`.
+hooks), with Expo SDK 58, which pins RN 0.88.1 and React 19.3.0 like this repo: an app made by
+`create-solid-native`, with `expo prebuild` in place of `android/`.
 
 **New app.** `pnpm create @vipierozan99/solid-native <dir> --expo` (or the checkout's
 `node packages/create-solid-native/index.mjs <dir> --expo`, outside this repo, since Expo would
@@ -306,7 +277,7 @@ otherwise be installed into the workspace), then in the app `pnpm install`,
 `pnpm prebuild` (`expo prebuild -p android`: makes `android/`) and `pnpm android`. It's
 `templates/app` without `android/`, with `templates/expo` over it:
 - `expo@~58.1.1` and `@vipierozan99/solid-native-expo` added, from npm or `vendor/` like the other packages;
-  RN's CLI removed. `@vipierozan99/solid-native-expo` uses the app's `expo` without declaring it as a peer
+  no RN CLI. `@vipierozan99/solid-native-expo` uses the app's `expo` without declaring it as a peer
   (pnpm would install Expo into this workspace).
 - `app.json`: an `expo` object with the name, slug, `android.package`, and
   `"plugins": ["@vipierozan99/solid-native-expo"]`.
@@ -338,7 +309,7 @@ moves the Expo, RN or React version.
   `expo/fetch`, …) from `expo/build/winter`, without the `expo` package's entry, which sets up
   React's `AppRegistry`.
 
-**Reusable, checked:**
+**What works:**
 - `expo prebuild` with Expo's default template, its config plugins, and its autolinking. The
   build includes Expo's native modules core.
 - `expo start` (Metro, HMR, fast refresh) and Expo's release bundling (`export:embed`). The dev
@@ -359,7 +330,7 @@ a Solid component over an Expo module's native view, as `requireNativeView` from
 config, sends a `SharedObject` prop by its id, and gives `ref` a handle with the view's functions
 (`AsyncFunction`s in its definition), which Expo resolves from the handle's `nativeTag`. The
 module's React wrapper may convert props in JS first; an app using the view does that itself
-(read the wrapper). Checked on the emulator:
+(read the wrapper). Used with:
 - `expo-linear-gradient`'s view: colors (ints), start and end points.
 - `expo-image`'s view: a network source with `onLoad` and its payload, a `SharedRef` image from
   the module's `loadAsync` as `source`, and the view functions `stopAnimating` and

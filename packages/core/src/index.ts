@@ -206,7 +206,8 @@ function checkScrollStyle(style: unknown): void {
 }
 
 export function ScrollView(props: ScrollViewProps): JSX.Element {
-  const horizontal = !!props.horizontal;
+  // Read once: it picks the native view (Android's horizontal scroll view is another class).
+  const horizontal = untrack(() => !!props.horizontal);
   const android = Platform.OS === "android";
   const scroll = createElement(horizontal && android ? "AndroidHorizontalScrollView" : "RCTScrollView");
   const content = createElement(horizontal && android ? "AndroidHorizontalScrollContentView" : "RCTScrollContentView");

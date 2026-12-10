@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSignal, OBSERVE, untrack } from "solid-js";
 import { render, resetDevWarnings } from "@vipierozan99/solid-native-renderer";
 import { FakeFabric, nextCommit, type FakeNode } from "@vipierozan99/solid-native-renderer/testing";
-import { List, SectionList, Text, View, type ListHandle, type ViewToken } from "@vipierozan99/solid-native-core";
+import { List, ScrollView, SectionList, Text, View, type ListHandle, type ViewToken } from "@vipierozan99/solid-native-core";
 import { allowDiagnostics } from "@vipierozan99/solid-native-testing";
 
 const ROOT = 41;
@@ -577,5 +577,27 @@ describe("React Native's prop names", () => {
       </SectionList>
     ));
     expect(capture.stop().filter((e) => (e.code as string) === "SN_RN_PROP_NAME")[0]!.message).toContain("`sectionHeader={(section) => …}`");
+  });
+});
+
+describe("momentum events", () => {
+  // Android's scroll view sends them only when its sendMomentumEvents prop is on; RN's
+  // ScrollView turns it on when a handler is given.
+  it("are asked of native when a List or ScrollView has a handler, and not otherwise", async () => {
+    // In an object: createSignal(fn) would make a computed signal.
+    const [handler, setHandler] = createSignal<{ end?: () => void }>({ end: () => {} });
+    await mount(() => (
+      <View>
+        <List testID="list" each={items(3)} itemHeight={20} onMomentumScrollEnd={handler().end}>
+          {(item) => <Row item={item} />}
+        </List>
+        <ScrollView testID="plain" />
+      </View>
+    ));
+    expect(fabric.findByTestID(ROOT, "list").props.sendMomentumEvents).toBe(true);
+    expect(fabric.findByTestID(ROOT, "plain").props.sendMomentumEvents).toBe(false);
+    setHandler({});
+    await nextCommit();
+    expect(fabric.findByTestID(ROOT, "list").props.sendMomentumEvents).toBe(false);
   });
 });

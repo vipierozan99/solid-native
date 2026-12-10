@@ -63,6 +63,20 @@ function spacers(): [number, number] {
 const Row = (props: { item: () => string }) => <View testID={`row:${props.item()}`} />;
 
 describe("List", () => {
+  it("shows its last rows at an offset past them (a bounce, a scroll past the end)", async () => {
+    await mount(() => (
+      <List testID="list" each={items(50)} itemHeight={40} overscan={0}>
+        {(item) => <Row item={item} />}
+      </List>
+    ));
+    await layout(400);
+    await scroll(5000);
+    expect(rows().at(-1)).toBe("item 49");
+    expect(rows()).toHaveLength(10);
+    await scroll(-80);
+    expect(rows()[0]).toBe("item 0");
+  });
+
   it("takes ref={handle}, a variable, as Solid's components do", async () => {
     let handle!: ListHandle;
     await mount(() => (
@@ -193,7 +207,8 @@ describe("List", () => {
     expect(reached).toBe(2);
     setList(["a", "b"]);
     await nextCommit();
-    expect(rows()).toEqual([]);
+    // Scrolled past the rows there are now: the rows at the end show, before native's scroll.
+    expect(rows()).toEqual(["a", "b"]);
     await scroll(0);
     expect(rows()).toEqual(["a", "b"]);
   });

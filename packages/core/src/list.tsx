@@ -318,7 +318,9 @@ export function List<T>(props: ListProps<T>): JSX.Element {
     // Before the first layout: one guessed screen, no overscan, so the first commit is small.
     const view = viewport() || 800;
     const over = viewport() ? (props.overscan ?? view) : 0;
-    const y = scrollPos() - base();
+    // Within the rows: a bounce past either end (iOS), a footer, or an offset past the last row
+    // (estimates that measured smaller) still shows the rows at that end.
+    const y = Math.min(Math.max(scrollPos() - base(), 0), Math.max(o[n]! - view, 0));
     // A new viewport (the first layout replaces the 800 dp guess) gets a new window.
     if (prev && view === rangeView) {
       const [first, end] = prev.split(":").map(Number) as [number, number];

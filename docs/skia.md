@@ -1,9 +1,10 @@
 # Skia
 
-`@vipierozan99/solid-native-skia` draws with Skia on react-native-skia's native view. Its components are Solid
-components in place of react-native-skia's React ones. The app installs
-`@shopify/react-native-skia` 2.14 for its native code; this package doesn't load its React code.
-The demo is the example's "Skia" screen (`--es screen skia`).
+`@vipierozan99/solid-native-skia` draws with Skia on react-native-skia's native view, with Solid
+components in place of react-native-skia's React ones. This page covers setup, when to pick it
+over SVG, the elements, animating, testing, and how it compares with react-native-skia on React.
+The app installs `@shopify/react-native-skia` 2.14 for its native code; this package doesn't load
+its React code. The demo is the example's "Skia" screen (`--es screen skia`).
 
 ```tsx
 import { Blur, Canvas, Circle, Group, LinearGradient, RoundedRect, vec } from "@vipierozan99/solid-native-skia";
@@ -165,7 +166,7 @@ The Vitest plugin (`@vipierozan99/solid-native-testing/vitest`) skips the packag
 
 ## iOS
 
-Unbuilt, as the rest of iOS (CLAUDE.md). Nothing here is Android-only: the view is
+Not built yet, like the rest of iOS. Nothing here is Android-only: the view is
 `SkiaPictureView` on iOS too (react-native-skia's codegen `componentProvider`), the native module
 and the recorder are its shared C++, and the UI effect runs on the worklets UI runtime there as
 here. `androidSurfaceType` and `androidWarmup` do nothing on iOS.

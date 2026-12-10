@@ -1,9 +1,10 @@
 # SVG
 
-`@vipierozan99/solid-native-svg` draws vector graphics with react-native-svg's native views. Its components are
-Solid components in place of react-native-svg's React ones. The app installs react-native-svg
-15.16 for its native code; this package doesn't load its React code. The demo is the example's
-"SVG" screen (`--es screen svg`).
+`@vipierozan99/solid-native-svg` draws vector graphics with react-native-svg's native views, with
+Solid components in place of react-native-svg's React ones. This page covers setup, the elements,
+touch, markup, animating, and how it compares with react-native-svg on React. The app installs
+react-native-svg 15.16 for its native code; this package doesn't load its React code. The demo is
+the example's "SVG" screen (`--es screen svg`).
 
 ```tsx
 import { Circle, Defs, LinearGradient, Path, Rect, Stop, Svg, Text } from "@vipierozan99/solid-native-svg";
@@ -177,9 +178,8 @@ for large canvases or many moving elements, `@vipierozan99/solid-native-skia` dr
 
 ## iOS
 
-Unbuilt, as the rest of iOS (CLAUDE.md). Nothing here is Android-only by design: the other
-elements have the same native names on iOS, and the UI-value path is the shared C++ one. One thing
-changes: on iOS, the root view is `RNSVGSvgView`, not `RNSVGSvgViewAndroid`, so `Svg` needs a
-platform switch when iOS is built. Touch on shapes uses the same `responsible` flag and native
+Not built yet, like the rest of iOS. Nothing here is Android-only by design: the elements other
+than `Svg` have the same native names on iOS, and the UI-value path is the shared C++ one. `Svg`
+needs a platform switch: on iOS its native view is `RNSVGSvgView`, not `RNSVGSvgViewAndroid`. Touch on shapes uses the same `responsible` flag and native
 hit-testing there (`RNSVGSvgView`'s `hitTest`), with UIKit's touches reaching React Native's
 touch events as on Android; unchecked.

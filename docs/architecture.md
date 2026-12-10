@@ -448,7 +448,7 @@ Layer notes:
 - **Lynx (ByteDance):** a framework-agnostic engine with a main/background thread design. A
   credible alternative target to Fabric; no mature Solid port known.
 - **Reanimated's C++:** the best example of a non-React writer committing to Fabric's shadow
-  tree, and of layout animations at the mount layer (docs/transitions.md, "Background").
+  tree, and of layout animations at the mount layer.
 - **Jetpack Compose:** snapshot state and recomposition; its `Applier` is the reference design
   for renderer ops one layer down.
 - **SwiftUI's attribute graph:** the closest native example of a fine-grained dependency graph.

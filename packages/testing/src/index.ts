@@ -260,7 +260,8 @@ let animated: { installTestUIThread(): TestUIThread } | null | undefined;
  * rendered. `screen` queries the result.
  */
 export function render(app: () => JSX.Element, options: RenderOptions = {}): RenderResult {
-  cleanup();
+  // What the test set natively before (the insets) stays: only the last render goes.
+  unmountRendered();
   const fabric = new FakeFabric().install();
   const gestures = new FakeGestureHandler(fabric).install();
   // Core's UI-thread layer, always; with @vipierozan99/solid-native-animated, when the app uses
@@ -389,9 +390,14 @@ export function _unexpectedDiagnostics(events: readonly DiagnosticEvent[]): Diag
 
 /** Unmounts what `render` rendered. The setup file calls it after each test. */
 export function cleanup(): void {
-  muteDevWarnings([]);
   safeArea.insets = { top: 0, right: 0, bottom: 0, left: 0 };
   safeArea.changed = false;
+  unmountRendered();
+}
+
+/** Unmounts the last render and forgets what native held for its views. */
+function unmountRendered(): void {
+  muteDevWarnings([]);
   focusedInput = null;
   tabHosts.clear();
   inputTexts.clear();

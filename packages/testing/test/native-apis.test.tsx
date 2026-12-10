@@ -21,6 +21,8 @@ import {
   Text,
   ToastAndroid,
   useColorScheme,
+  useSafeAreaFrame,
+  useSafeAreaInsets,
   useWindowDimensions,
   Vibration,
   View,
@@ -301,6 +303,15 @@ describe("safe areas", () => {
     expect(screen.getByText("top 24")).toBeOnTheScreen();
     act(() => setMore(true));
     expect(screen.getAllByText("top 24")).toHaveLength(2);
+  });
+
+  it("set before render reach the providers it mounts, and the library's hooks read them", () => {
+    native.setSafeAreaInsets({ top: 24, bottom: 16 });
+    function Insets() {
+      return <Text>{`${useSafeAreaInsets().top},${useSafeAreaInsets().bottom} ${useSafeAreaFrame().width}x${useSafeAreaFrame().height}`}</Text>;
+    }
+    render(() => <Insets />, { wrapper: SafeAreaProvider });
+    expect(screen.getByText("24,16 400x800")).toBeOnTheScreen();
   });
 
   it("start at zero in each test", () => {

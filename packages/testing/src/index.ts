@@ -137,7 +137,18 @@ function toJSON(node: FakeNode): JSONNode {
     const value = inputText(node);
     if (value !== "") props.value = value;
   }
+  // Colors as the app writes them, not as native's ARGB integers: a snapshot's diff reads.
+  for (const key in props) if (COLOR_KEY.test(key) && typeof props[key] === "number") props[key] = hexColor(props[key] as number);
   return { type: node.viewName, props, children: node.children.map(toJSON) };
+}
+
+/** A processed color (ARGB, 32 bits) as `#rrggbb`, or `#rrggbbaa` when it isn't opaque. */
+function hexColor(argb: number): string {
+  const n = argb >>> 0;
+  const hex = (v: number) => v.toString(16).padStart(2, "0");
+  const alpha = n >>> 24;
+  const rgb = `#${hex((n >>> 16) & 255)}${hex((n >>> 8) & 255)}${hex(n & 255)}`;
+  return alpha === 255 ? rgb : `${rgb}${hex(alpha)}`;
 }
 
 // --- The rendered app -------------------------------------------------------------------------

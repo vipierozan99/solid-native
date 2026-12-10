@@ -592,3 +592,16 @@ describe("an open Modal", () => {
     expect(presses).toEqual(["behind"]);
   });
 });
+
+describe("the printed tree", () => {
+  it("shows colors as hex, not as native's integers", () => {
+    render(() => (
+      <View style={{ backgroundColor: "rgba(0, 0, 0, 0.5)" }}>
+        <Text style={{ color: "red" }}>Hi</Text>
+      </View>
+    ));
+    const [view] = screen.toJSON() as unknown as [{ props: Record<string, unknown>; children: [{ props: Record<string, unknown> }] }];
+    expect(view.props.backgroundColor).toBe("#00000080");
+    expect(view.children[0].props.color).toBe("#ff0000");
+  });
+});

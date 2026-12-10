@@ -1,3 +1,4 @@
+import { untrack } from "solid-js";
 import { nativeComponent, type ViewProps } from "@vipierozan99/solid-native-core";
 import type { HostNode, JSX } from "@vipierozan99/solid-native-renderer";
 import { devWarn } from "@vipierozan99/solid-native-renderer";
@@ -57,7 +58,8 @@ export function requireNativeView<P extends object = {}, Functions extends objec
   const functions = viewFunctions(moduleName, viewName);
 
   return (props) => {
-    const ref = props.ref;
+    // Read once, untracked: `ref={handle}` is a getter the compiler made.
+    const ref = untrack(() => props.ref);
     if (typeof ref !== "function") return Component(props as never);
     // The same props (getters stay getters), with a ref that gets the handle instead of the node.
     const forwarded: Record<string, unknown> = {};

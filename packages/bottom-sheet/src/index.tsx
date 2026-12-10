@@ -181,7 +181,8 @@ export function BottomSheet(props: BottomSheetProps): JSX.Element {
     position: y,
     animatedIndex,
   };
-  const ref = props.ref;
+  // Read once, untracked: `ref={handle}` is a getter the compiler made.
+  const ref = untrack(() => props.ref);
   if (typeof ref === "function") ref(handle);
 
   let last = initial;

@@ -471,7 +471,8 @@ export function List<T>(props: ListProps<T>): JSX.Element {
     const row = (o[unit + 1] ?? o[unit] ?? 0) - (o[unit] ?? 0);
     return Math.max(0, top - viewPosition * (viewport() - row) - viewOffset);
   };
-  const ref = props.ref;
+  // Read once, untracked: `ref={handle}` is a getter the compiler made.
+  const ref = untrack(() => props.ref);
   if (typeof ref === "function") ref({
     scrollToOffset: (arg: number | { offset: number; animated?: boolean }, positional: boolean = false) => {
       const { offset, animated = true }: { offset: number; animated?: boolean } = typeof arg === "number" ? { offset: arg, animated: positional } : arg;

@@ -39,6 +39,7 @@
     "@react-native/metro-config": "0.88.1",
     "@vipierozan99/solid-native-babel-preset": "workspace:*",
     "@vipierozan99/solid-native-metro-config": "workspace:*",
+    "@vipierozan99/solid-native-testing": "workspace:*",
     "@solidjs/babel-plugin": "2.0.3"
   },
   "engines": {

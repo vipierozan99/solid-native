@@ -112,6 +112,7 @@ export function Button(props: { label: string; testID?: string; onPress: () => v
   return (
     <Pressable
       testID={props.testID}
+      role="button"
       style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
       onPress={() => props.onPress()}
       onLongPress={props.onLongPress && (() => props.onLongPress!())}

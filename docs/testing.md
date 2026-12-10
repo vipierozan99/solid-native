@@ -58,7 +58,7 @@ own state.
 ## Testing an app
 
 `@vipierozan99/solid-native-testing` packages L1 for apps: a Vitest plugin and a Testing Library API. New apps
-from `create-solid-native` have it set up, with one test (`test/App.test.tsx`) and `pnpm test`.
+from `create-solid-native` have it set up, with one test (`test/App.test.tsx`) and `pnpm test`. For a fuller app's tests, see the example's: `apps/example/test/todo.test.tsx` (typing and submitting, the field cleared a task later, a checkbox, filter tabs, deleting a row, by role and label) and `App.test.tsx` (presses, a held press and a long press under fake timers, an async page load).
 
 ```ts
 // vitest.config.mts

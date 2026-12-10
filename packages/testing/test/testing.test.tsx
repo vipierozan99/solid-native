@@ -1,8 +1,8 @@
 import { createContext, createSignal, For, Show, useContext } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
-import { Button, List, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, View } from "@vipierozan99/solid-native-core";
+import { Button, List, Modal, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, View } from "@vipierozan99/solid-native-core";
 import { createUIValue, withTiming } from "@vipierozan99/solid-native-animated";
-import { act, fireEvent, getUIThread, render, renderHook, screen, userEvent, waitFor } from "@vipierozan99/solid-native-testing";
+import { act, fireEvent, getUIThread, native, render, renderHook, screen, userEvent, waitFor } from "@vipierozan99/solid-native-testing";
 
 function Counter() {
   const [count, setCount] = createSignal(0);
@@ -559,5 +559,36 @@ describe("act with an async callback", () => {
       setCount(1);
     });
     expect(screen.getByText("Count 1")).toBeOnTheScreen();
+  });
+});
+
+describe("an open Modal", () => {
+  it("hides what's behind it from queries, and touches don't reach it", async () => {
+    const [open, setOpen] = createSignal(false);
+    const presses: string[] = [];
+    render(() => (
+      <>
+        <Pressable onPress={() => presses.push("behind")}>
+          <Text>Behind</Text>
+        </Pressable>
+        <Pressable onPress={() => setOpen(true)}>
+          <Text>Open</Text>
+        </Pressable>
+        <Modal visible={open()} onRequestClose={() => setOpen(false)}>
+          <Text>In the modal</Text>
+        </Modal>
+      </>
+    ));
+    const behind = screen.getByText("Behind");
+    fireEvent.press(screen.getByText("Open"));
+    expect(await screen.findByText("In the modal")).toBeOnTheScreen();
+    expect(screen.queryByText("Behind")).toBeNull();
+    expect(screen.getByText("Behind", { includeHiddenElements: true })).toBeTruthy();
+    fireEvent.press(behind);
+    expect(presses).toEqual([]);
+    native.pressBack();
+    await waitFor(() => expect(screen.queryByText("In the modal")).toBeNull());
+    fireEvent.press(screen.getByText("Behind"));
+    expect(presses).toEqual(["behind"]);
   });
 });

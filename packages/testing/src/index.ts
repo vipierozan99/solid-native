@@ -530,7 +530,20 @@ function hiddenTags(): Set<number> {
       hidden.add(node.tag);
     }
   });
+  // An open Modal is a window over the app's: TalkBack reads only it, the last one shown.
+  const inside = topModal();
+  if (inside) walk(current().fabric.root(ROOT), (node) => void (inside.has(node.tag) || hidden.add(node.tag)));
   return hidden;
+}
+
+/** The views in the Modal shown last (it and what's in it), or null with none open. */
+function topModal(): Set<number> | null {
+  let top: FakeNode | undefined;
+  walk(current().fabric.root(ROOT), (node) => void (node.viewName === "RCTModalHostView" && (top = node)));
+  if (!top) return null;
+  const inside = new Set([top.tag]);
+  walk(top.children, (node) => void inside.add(node.tag));
+  return inside;
 }
 
 /** Screens see-through modals leave visible under them. */
@@ -718,7 +731,7 @@ function bind(nodes: () => FakeNode[]): Queries {
   const hiddenNote = (find: Finder, options?: QueryOptions) => {
     if (options?.includeHiddenElements) return "";
     const hidden = all(find, { includeHiddenElements: true }).length;
-    return hidden ? ` ${hidden} hidden view${hidden > 1 ? "s" : ""} match (display: "none" or the like); pass { includeHiddenElements: true } to include them.` : "";
+    return hidden ? ` ${hidden} hidden view${hidden > 1 ? "s" : ""} match (display: "none", behind an open Modal, or the like); pass { includeHiddenElements: true } to include them.` : "";
   };
   const kinds = {
     TestId: ["testID", (m) => byTestId(m)],
@@ -830,8 +843,13 @@ function nativeTextNote(kind: string, match: unknown): string {
   return "";
 }
 
-/** Whether a touch can reach the view `tag`: no `pointerEvents: "none"` on it or around it, no `"box-only"` around it. */
+/**
+ * Whether a touch can reach the view `tag`: no `pointerEvents: "none"` on it or around it, no
+ * `"box-only"` around it, and not behind an open Modal (its window takes the touches).
+ */
 function touchable(tag: number): boolean {
+  const modal = topModal();
+  if (modal && !modal.has(tag)) return false;
   for (let node = current().find(tag), self = true; node; node = current().parentOf(node.tag), self = false) {
     const mode = node.props.pointerEvents; // the prop and `style.pointerEvents` both arrive as this
     if (mode === "none" || (!self && mode === "box-only")) return false;

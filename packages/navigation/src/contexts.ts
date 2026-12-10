@@ -1,4 +1,4 @@
-import { createContext, getOwner, useContext, type Accessor, type Context } from "solid-js";
+import { createContext, getOwner, untrack, useContext, type Accessor, type Context } from "solid-js";
 
 /**
  * A navigator's context, for its hook: an error that says why when there's none (no owner: a
@@ -26,3 +26,17 @@ export const TabReselectContext = createContext<((listener: () => void) => void)
  * its navigator's current one and this is true (a stack in an unselected tab has none focused).
  */
 export const FocusContext = createContext<Accessor<boolean>>(() => true);
+
+/**
+ * A navigator's `screens`, read once. Without them, says how they're given: as a prop, not as
+ * React Navigation's `<Stack.Screen>` children, which aren't read.
+ */
+export function screensOf<D>(navigator: string, props: { screens?: unknown; initialRouteName?: unknown }): Record<string, D> {
+  const screens = untrack(() => props.screens);
+  if (screens === null || typeof screens !== "object") {
+    throw new Error(
+      `<${navigator}>: no \`screens\`. Screens are a prop, not children: <${navigator} screens={{ home: { component: Home } }} initial="home" />. React Navigation's <${navigator}.Screen> children and initialRouteName aren't read (docs/navigation.md).`,
+    );
+  }
+  return screens as Record<string, D>;
+}

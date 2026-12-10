@@ -342,3 +342,11 @@ describe("a query for text a native bar draws", () => {
     expect(() => screen.getByText("Inbox")).toThrow("is a stack header's title");
   });
 });
+
+describe("a navigator written as React Navigation's", () => {
+  it("says its screens are a prop, not <Stack.Screen> children", () => {
+    allowDiagnostics("REACTIVITY_HALTED");
+    // @ts-expect-error: the mistake this is about
+    expect(() => render(() => <Stack initialRouteName="list" />)).toThrow("Screens are a prop, not children");
+  });
+});

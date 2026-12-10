@@ -35,7 +35,7 @@ import {
   type Link,
   type LinkingConfig,
 } from "./linking";
-import { FocusContext, navigatorContext } from "./contexts";
+import { FocusContext, navigatorContext, screensOf } from "./contexts";
 import { Freeze } from "./freeze";
 import { createSlot, restorable, routeState, StateSlotContext, useStateSlot, type NavigationState, type StateSlot } from "./state";
 
@@ -180,10 +180,7 @@ export function Drawer<R extends DrawerRoutes>(
   props: DrawerProps<R>,
 ): JSX.Element {
   // Read once, at creation: untracked, so reactive props (a spread's) don't warn about it.
-  const definitions = untrack(() => props.screens) as Record<
-    string,
-    DrawerScreenDefinition<any>
-  >;
+  const definitions = screensOf<DrawerScreenDefinition<any>>("Drawer", props);
   const names = Object.keys(definitions);
   if (names.length === 0)
     throw new Error("<Drawer>: `screens` needs a screen.");

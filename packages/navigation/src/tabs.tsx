@@ -4,7 +4,7 @@ import resolveAssetSource from "react-native/Libraries/Image/resolveAssetSource"
 import processColor from "react-native/Libraries/StyleSheet/processColor";
 import { nativeComponent, type Style } from "@vipierozan99/solid-native-core";
 import { devWarn, addIdleCheck, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
-import { FocusContext, navigatorContext, TabReselectContext } from "./contexts";
+import { FocusContext, navigatorContext, screensOf, TabReselectContext } from "./contexts";
 import { LinkContext, matchPath, useLinks, type Link, type LinkingConfig } from "./linking";
 import { Freeze } from "./freeze";
 import { createSlot, restorable, routeState, StateSlotContext, useStateSlot, type NavigationState, type StateSlot } from "./state";
@@ -131,7 +131,7 @@ interface TabSelectedEvent {
 
 export function Tabs<R extends TabRoutes>(props: TabsProps<R>): JSX.Element {
   // Read once, at creation: untracked, so reactive props (a spread's) don't warn about it.
-  const definitions = untrack(() => props.screens) as Record<string, TabDefinition>;
+  const definitions = screensOf<TabDefinition>("Tabs", props);
   const names = Object.keys(definitions);
   if (names.length === 0) throw new Error("<Tabs>: `screens` needs a tab.");
   const first = untrack(() => props.initial) ?? names[0]!;

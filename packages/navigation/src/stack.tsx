@@ -2,7 +2,7 @@ import { createContext, createMemo, createRenderEffect, createSignal, For, onCle
 import BackHandler from "react-native/Libraries/Utilities/BackHandler";
 import { nativeComponent, SharedTransitionScopeContext, type SharedTransitionGroup, type Style } from "@vipierozan99/solid-native-core";
 import { devWarn, addIdleCheck, type HostNode, type JSX, type NativeSyntheticEvent } from "@vipierozan99/solid-native-renderer";
-import { FocusContext, navigatorContext, TabReselectContext } from "./contexts";
+import { FocusContext, navigatorContext, screensOf, TabReselectContext } from "./contexts";
 import { LinkContext, matchPath, useLinks, type Link, type LinkingConfig } from "./linking";
 import { Freeze } from "./freeze";
 import { createSlot, restorable, routeState, StateSlotContext, useStateSlot, type NavigationState, type StateSlot } from "./state";
@@ -236,7 +236,7 @@ const TRANSPARENT = new Set<string>(["transparentModal", "containedTransparentMo
 
 export function Stack<R extends Routes>(props: StackProps<R>): JSX.Element {
   // Read once, at creation: untracked, so reactive props (a spread's) don't warn about it.
-  const screens = untrack(() => props.screens) as Record<string, ScreenDefinition<unknown>>;
+  const screens = screensOf<ScreenDefinition<unknown>>("Stack", props);
   // The stack this one is in a screen of, for goBack from this one's first screen.
   const parent = useContext(NavigationContext);
   const entry = (name: string, params: unknown, saved?: NavigationState): Entry => {

@@ -208,7 +208,7 @@ export function TextInput(props: TextInputProps): JSX.Element {
     Platform.OS === "android" ? "AndroidTextInput" : untrack(() => props.multiline) ? "RCTMultilineTextInputView" : "RCTSinglelineTextInputView",
   );
   const control = untrack(() => props.onChangeUI) ?? null;
-  // The UI runtime (core's UI-thread layer, docs/ui-layer-plan.md).
+  // The UI runtime (core's UI-thread layer, docs/architecture.md §6).
   const ui = getUILayerBridge();
   // The initial text, as in RN: read once, so a later value doesn't write over what's typed.
   const initial = untrack(() => props.defaultValue) ?? "";

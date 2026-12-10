@@ -10,45 +10,6 @@ the device: the dev overlay is for errors.
 Release builds have none of this: Solid's production build reports nothing, and the renderer's
 checks are behind `__DEV__`.
 
-## Plan
-
-Status: done. Each item was committed on its own.
-
-1. **A channel for our own warnings.** `devWarn` (renderer) sends a diagnostic with an `SN_`
-   code through `OBSERVE.diagnostics.emit`, so it reaches the same subscribers as Solid's. It
-   prints it like Solid does (message, component path, location, a link to this page), once
-   per code and key. The ad-hoc `console.warn`s in the packages move to it.
-2. **Component names and source locations.** `@solidjs/babel-plugin` gives `createComponent`
-   the tag and its `file:line:col` only in DOM and SSR output, not universal. A pass in the
-   babel preset (and the Vitest plugin) adds them, and the renderer's `createComponent` passes
-   them on. Warnings then end with `at src/App.tsx:18:3`.
-3. **Named prop bindings.** The effect that writes a native view's props is named by what it
-   writes (`RCTView.style, onPress`), so a warning raised inside it says which prop.
-4. **~~Warnings in the dev overlay~~** (dropped). A badge on the device counted them and opened
-   them in the overlay. Dropped: the Console and RN DevTools are where warnings are read, and
-   a badge drawn over the app takes its taps (it sat on a bottom tab bar's first tab, and broke
-   the tabs e2e test). See "Where they show".
-5. **Invalid colors** (`SN_INVALID_COLOR`): a color string native can't read becomes nothing.
-6. **Event handlers that aren't functions** (`SN_HANDLER_NOT_FUNCTION`): `onPress={save()}`.
-7. **Style keys React Native doesn't know** (`SN_UNKNOWN_STYLE_KEY`): Fabric drops them, so a
-   typo does nothing. Checked against RN's list of style keys. Props in general can't be
-   checked the same way: see "Not checked" below.
-8. **A prop written from JS on every frame** (`SN_PROP_EVERY_FRAME`): an animation driven by a
-   signal; `createUIMemo` runs it on the UI thread.
-9. **A list that doesn't virtualize** (`SN_LIST_NOT_VIRTUALIZED`): a list that renders every
-   row because it isn't height-limited, typically inside a ScrollView that scrolls the same way.
-10. **Layout checks**: a pressable smaller than the platform's minimum touch target
-    (`SN_SMALL_TOUCH_TARGET`, advisory), an `Image` from a URI with no size (`SN_IMAGE_NO_SIZE`).
-11. **A TextInput given `value`** (`SN_TEXT_INPUT_VALUE`): React Native's controlled input, which
-    this TextInput doesn't have (textinput.md, "No `value`").
-12. **A ScrollView laid out by `style`** (`SN_SCROLL_VIEW_CHILD_LAYOUT`): `alignItems` or
-    `justifyContent` in `style`, which RN refuses with an invariant.
-13. **A list prop under React Native's name** (`SN_RN_PROP_NAME`): `keyExtractor`,
-    `ListHeaderComponent`, `renderSectionHeader`… on `List` or `SectionList`, which take them
-    under other names and would ignore these.
-14. **Tests**: `@vipierozan99/solid-native-testing` collects diagnostics during a test; the repo's tests
-    fail on unexpected ones.
-
 ## Reading one
 
 ```
@@ -60,10 +21,11 @@ Status: done. Each item was committed on its own.
 
 The second line is the component path, outermost first; the third, where the innermost
 component is written (dev builds compile each component call with its tag and location:
-`@vipierozan99/solid-native-babel-preset`'s `source-names.cjs`). Solid's own warnings get both too. A warning raised while a native prop is written ends its
-path with the view and the prop: `in <Card> › <View> › RCTView.style`. Each warning is printed once per code
-and value (one per bad color, not one per render). The link is printed the first time a code
-shows up.
+`@vipierozan99/solid-native-babel-preset`'s `source-names.cjs`, and the Vitest plugin). Solid's
+own warnings get both too. A warning raised while a native prop is written ends its path with
+the view and the prop: `in <Card> › <View> › RCTView.style`. Each warning is printed once per
+code and value (one per bad color, not one per render). The link is printed the first time a
+code shows up.
 
 `devWarn(code, message, options)` (renderer) is how a package reports one. In a test,
 `OBSERVE.diagnostics.capture()` collects them:
@@ -85,8 +47,8 @@ the same views done right raise nothing; and the playground's demos raise no war
 
 ## Where they show
 
-In the Console only: logcat (`adb logcat -s ReactNativeJS`) and RN DevTools' Console. Since RN
-0.77 the console isn't forwarded to Metro's terminal. Warnings print with `console.warn`;
+In the Console only: logcat (`adb logcat -s ReactNativeJS`) and RN DevTools' Console. RN doesn't
+forward the console to Metro's terminal. Warnings print with `console.warn`;
 advisory ones (`info`) with `console.info`, so a Console filtered to warnings hides them. The dev
 overlay doesn't show them: it's for errors, which stop the app, and anything drawn over the app
 would cover it and take its taps. Applying an edit lets the code that warned warn again.
@@ -261,6 +223,4 @@ for Solid Native's components.
 
 ## iOS
 
-Nothing here depends on Android. Item 7 needs the view's config on iOS too: RN reads it from
-the view manager there as well (`getNativeComponentAttributes`), but that's unchecked. Item 10's
-minimum is 44 pt on iOS, 48 dp on Android.
+Nothing here depends on Android. `SN_SMALL_TOUCH_TARGET`'s minimum is 44 pt on iOS.

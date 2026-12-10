@@ -1,11 +1,10 @@
 # Architecture
 
 Solid Native is a native layer for Solid 2.0 (2.0.4) on React Native's bridgeless architecture
-(Fabric, JSI, TurboModules), RN 0.88.1. This page has the design, the decisions with the
-alternatives considered, the known risks, and the milestones. docs/parity.md has where each
-feature stands against React Native and Expo.
+(Fabric, JSI, TurboModules), RN 0.88.1. This page covers how it's built, why, the known risks,
+and what's done. docs/parity.md has where each feature stands against React Native and Expo.
 
-Everything below was built and checked on the Android emulator unless it says otherwise. iOS has
+Everything below runs on Android (checked on the emulator) unless it says otherwise. iOS has
 never been built.
 
 ---
@@ -77,7 +76,7 @@ So the renderer collects Solid's writes and turns each flush's dirty set into on
 
 ## 4. Integration strategy
 
-### Built: Strategy A, a JS mirror over the stock binding
+### A JS mirror over the stock binding
 
 - One JS `HostNode` per host element (`packages/renderer/src/host.ts`): children, current
   native props, pending prop diff, and the last ShadowNode built for it.
@@ -98,36 +97,31 @@ A small C++ TurboModule, `SolidNative` (`packages/renderer/cpp`), adds what JS c
   native views when a node moves to another parent, runs the transition animator, and flies
   views in a per-surface overlay (docs/transitions.md).
 
-Apps get the module through autolinking, with no native setup (checked on Android; the iOS
-podspec is written but has never compiled).
+Apps get the module through autolinking, with no native setup. Its iOS podspec is written but
+has never compiled.
 
-### Considered and dropped: Strategy B, a mutable-handle C++ binding
+### Why not a mutable-handle C++ binding
 
-- A host object whose handles are `ShadowNodeFamily`s: `setProps`, `insertBefore`, `remove`
-  enqueue in C++; `flush()` does one `ShadowTree::commit` cloning all affected paths in one
-  pass, as Reanimated does.
-- The original plan was to prototype with A, then move to B for fewer JSI calls and a
-  Solid-shaped API.
-- **Why it was dropped** (measured on the emulator, docs/benchmark.md, "JSI call costs" and
-  "Props from C++"):
-  - A JSI call costs about 14 ns. The 10,000 calls that build 1,000 rows cost about 0.14 ms in
-    crossings.
-  - Most of `createNode`'s cost is Fabric parsing props (`RawPropsParser`), which every
-    renderer pays. Building props as `folly::dynamic` in C++ moves that work; it doesn't
-    shrink it.
-  - Keeping nodes in C++ (no JS wrapper per ShadowNode) saves about 0.7 µs per View.
-  - Batching ops into one call per 200 rows saves at most about 2 ms per 1,000 rows, for an op
-    encoding, a string table and handle arrays.
-  - B's other reasons (one commit per task, sync flushes for discrete events and layout reads)
-    were done on A, through the `SolidNative` module (§8, §9.2).
-- Cost of staying on A: about 5 ms per 1,000 created rows spent walking the JS mirror, and a
-  JS wrapper per ShadowNode. Revisit if profiling shows the mirror walk matters.
+The alternative is a host object whose handles are `ShadowNodeFamily`s: `setProps`,
+`insertBefore` and `remove` enqueue in C++, and `flush()` does one `ShadowTree::commit` for all
+affected paths, as Reanimated does. Measured on the emulator (docs/benchmark.md, "JSI call
+costs" and "Props from C++"), it saves little:
+
+- A JSI call costs about 14 ns: the 10,000 calls that build 1,000 rows cost about 0.14 ms.
+- Most of `createNode`'s cost is Fabric parsing props (`RawPropsParser`), which every renderer
+  pays. Building props as `folly::dynamic` in C++ moves that work; it doesn't shrink it.
+- Keeping nodes in C++ (no JS wrapper per ShadowNode) saves about 0.7 µs per View.
+- Batching ops into one call per 200 rows saves at most about 2 ms per 1,000 rows, for an op
+  encoding, a string table and handle arrays.
+- One commit per task and sync flushes for discrete events and layout reads work on the JS
+  mirror, through the `SolidNative` module (§8, §9.2).
+
+The mirror costs about 5 ms per 1,000 created rows, and a JS wrapper per ShadowNode.
 
 ---
 
-## 5. Should fine-grained reactivity go further down the stack?
+## 5. Why fine-grained reactivity stops at the commit
 
-Findings:
 
 - **Fabric's diff is already cheap.** Unchanged subtrees are shared by pointer, and the
   Differentiator short-circuits on pointer equality. Diff cost scales with changed paths ×
@@ -137,7 +131,7 @@ Findings:
 - **Layout limits granularity.** A text change can resize its parent and shift siblings, so a
   fine-grained pipeline still needs Yoga's changed frames.
 
-Options considered, least to most radical:
+The alternatives, least to most radical:
 
 1. Emit mutations directly and keep the immutable tree. Skips the diff but needs a fork of
    `MountingCoordinator` (private C++). Modest payoff.
@@ -149,51 +143,87 @@ Options considered, least to most radical:
 4. Skip the shadow tree and drive platform views directly (NativeScript-style). Loses RN's shared
    C++ core.
 
-**Decision:** keep Fabric's immutable tree for mounting, with one commit per task (§4). Add a
-UI-thread graph only for animation, gesture and input-transform values (option 3, narrowly:
-§6). Don't move to a mutable tree unless profiling shows the diff is the bottleneck.
+So Solid Native keeps Fabric's immutable tree for mounting, with one commit per task (§4), and
+has a UI-thread graph only for animation, gesture and text input values (option 3, narrowly:
+§6).
 
 ---
 
-## 6. UI-thread reactive graph
+## 6. UI-thread layer and reactive graph
 
-Built in two layers (docs/ui-layer-plan.md):
+Two layers on the `react-native-worklets` UI runtime (split out of Reanimated 4; it runs
+React-free with one Metro redirect), not a runtime of our own:
 
-- **Core's UI-thread layer** (`@vipierozan99/solid-native-core`, `src/ui/` and `cpp/`): the host
-  on the UI runtime (`__solidUI`), `on<Event>UI` events, measure, view commands, text inputs
-  (a `TextInput`'s controller decides each edit), and the one queue of ops from JS. Core
-  requires `react-native-worklets`, so every app has it.
-- **The value graph** (`@vipierozan99/solid-native-animated`, docs/animated.md): UI values,
-  memos, animations and transitions, an extension of core's host. Animated requires core.
+```
+renderer      pure JS; a seam (setUIPropsHandler) for UI values and on<Event>UI props
+   ▲
+core ──requires──> react-native-worklets
+   │   the UI-thread layer: runtime, native module, ops queue, on<Event>UI props, Babel plugin
+   ▲
+animated      UI values, memos, bindings, animations, colors, transitions, refs, the keyboard
+   ▲
+svg, skia, navigation, bottom-sheet, testing
+```
 
-- It runs on the `react-native-worklets` UI runtime (split out of Reanimated 4), not a runtime
-  of our own. Worklets runs React-free with one Metro redirect.
+**Core's UI-thread layer** (`@vipierozan99/solid-native-core`, `src/ui/`, `cpp/`). Every app has
+it, since core requires `react-native-worklets`.
+
+- The host on the UI runtime, `__solidUI` (`src/ui/host.ts`): each node's `on<Event>UI`
+  handlers and native handle (its target), event dispatch, text inputs' edits decided before they
+  apply (docs/textinput.md), measure, view commands, text writes. Other packages extend it: ops it
+  doesn't know go to them, and so do nodes that leave.
+- The JS side (`src/ui/layer.ts`): `runSync`/`runAsync`, one ops queue that delivers JS's changes
+  right after the commit of the task that made them (an op for a node waits for its first
+  commit; other packages queue theirs on it, so order holds), `on<Event>UI` props through the
+  renderer's seam, and owner cleanup for a node's UI-thread state. `@vipierozan99/solid-native-core/ui`
+  exports it to our packages; it isn't app API.
+- The C++ TurboModule `SolidCore` (`cpp/SolidCoreModule.*`, spec `specs/NativeSolidCore.ts`):
+  `createTarget` and `createApplier`, which commits through RN's AnimationBackend, delivers
+  `on<Event>UI` events, measures, runs view commands and calls core's Android text input
+  (`SolidTextInputs`, `SolidEditText`) through JNI. Core's Android library declares it to
+  autolinking (`react-native.config.js`: `cxxModuleCMakeListsPath`, `cxxModuleHeaderName`); its
+  codegen runs in core's own Gradle build. Autolinking registers a C++ module only for a package
+  with a codegen library, so the module has a spec.
+- The Babel plugin that makes `on<Event>UI` props worklets: `@vipierozan99/solid-native-core/babel`
+  (it also recognizes animated's names, `createUIMemo` and the rest).
+- The fake for unit tests, which runs the host in the JS runtime (`src/ui/testing.ts`).
+
+**The value graph** (`@vipierozan99/solid-native-animated`, docs/animated.md): UI values, memos,
+bindings, animations, colors, refs and scroll offsets, the keyboard, on core's queue and host.
+Its own C++ module, `SolidUI`, holds layout transitions (LayoutAnimator, docs/transitions.md)
+and `progress`.
+
 - Values and memos have Solid-style dynamic tracking: a memo depends on what it read last time.
   Reanimated's mappers capture dependencies statically and recompute whole style objects.
 - RN 0.88's C++ `AnimationBackend` does the native work: frame callbacks, commits from the UI
-  thread, and a registry plus commit hook that keep UI values over later JS commits. So there's
-  no commit hook of our own for this.
+  thread, and a registry plus commit hook that keep UI values over later JS commits. There's no
+  commit hook of our own for this.
 - Every UI update, layout or not, is committed to the shadow tree, one commit per flush, as
-  Reanimated does by default. Writing non-layout props straight to views was the first design;
-  on Android it cost 15% of the main thread at 800 animated views (docs/animated.md, "Two React
-  Native behaviors this depends on").
-- The JS graph stays the source of app state. `toUI` and `toJS` are the only doors between the
+  Reanimated does by default. Writing non-layout props straight to views costs 15% of Android's
+  main thread at 800 animated views (docs/animated.md, "Two React Native behaviors this depends
+  on").
+- The JS graph is the source of app state. `toUI` and `toJS` are the only doors between the
   graphs.
 
 Reanimated proves the model: layout props animate from the UI thread through a commit and Yoga
-per frame; a registry re-applies the latest animated props to every JS commit; shared values
-and mappers are already a reactive graph. Entering, exiting, layout and shared transitions are a
-separate system on top: docs/transitions.md.
+per frame; a registry re-applies the latest animated props to every JS commit; shared values and
+mappers are already a reactive graph.
+
+**iOS.** Core has no podspec yet: it needs one that builds `cpp/`, and codegen's
+`modulesProvider` for `SolidCore`, as the renderer and animated have. Owning a text input's edit
+is possible there: UIKit asks a text field's delegate before each edit
+(`textField:shouldChangeCharactersInRange:replacementString:`, `textView:shouldChangeTextInRange:`),
+which RN's iOS input forwards.
 
 ---
 
 ## 7. Text input: UI-thread transforms
 
-The problem in RN: native applies a keystroke before JS sees it. A controlled `TextInput` that
+In RN, native applies a keystroke before JS sees it. A controlled `TextInput` that
 transforms its value (uppercase, masks, length limits) shows the raw character for a frame, and
 the cursor can jump.
 
-**Decision:**
+So here:
 
 - A controller (`onChangeUI`) runs on the UI thread, synchronously in the native text-change
   callback, before the text is drawn. It's a worklet that accepts, rewrites or refuses each
@@ -201,7 +231,7 @@ the cursor can jump.
 - The text is native-owned: native writes, Solid reads. JS writes are commands (`setText`,
   `setSelection`), not a controlled-value loop.
 
-Built on Android: docs/textinput.md.
+Details: docs/textinput.md.
 
 ---
 
@@ -213,49 +243,67 @@ Built on Android: docs/textinput.md.
 - **Discrete events** (taps, key presses) run Solid's pending work synchronously
   (`events.ts`), so the next event in a batch sees the previous one's writes. The commit still
   waits for the end of the task (§9.2).
-- **Layout reads** (`measure`, `measureInWindow`, `measureLayout`, on a view's `ref`, as RN's) commit pending changes first, like forcing layout in a browser.
-  `flushSync()` commits at once, for code that must hand native a committed tree.
+- **Layout reads** (`measure`, `measureInWindow`, `measureLayout`, on a view's `ref`, as RN's)
+  commit pending changes first, like forcing layout in a browser. `flushSync()` commits at once,
+  for code that must hand native a committed tree.
 
 ---
 
 ## 9. Known holes and risks
 
-1. **JS/UI boundary timing.** A value JS hands to the UI graph must mount in the same frame as
-   the commit it goes with. *Solved on Android:* the values are pushed through the
-   AnimationBackend's commit path right after the renderer's commit, in the same rendering
-   update (docs/animated.md, "Same frame"). Pushing them during the task races the commit.
-2. **Event loop alignment.** Bridgeless RN runs task → microtasks → "update the rendering"
-   (mount). Solid flushes on microtasks, so committing in a microtask made one tap commit two or
-   three times. *Solved:* the renderer queues its commit with
-   `RuntimeScheduler::scheduleRenderingUpdate` (`SolidNative.scheduleRenderingUpdate`), so a
-   task commits once, after its microtasks. Without the module (tests), it commits in a
-   microtask. Checked with the `mounts` screen (docs/running.md, "One commit per task").
-   `measure` on a node that has left the tree doesn't call back, as with React's host instances.
-3. **Worklet closures.** A JS signal read inside a worklet doesn't exist on the UI runtime.
-   *Solved:* `@vipierozan99/solid-native-core/babel` fails the build when a worklet reads a JS signal
-   (docs/animated.md, "API"). It works on bindings, so a signal passed through props isn't
-   caught.
-4. **Ownership across runtimes.** Disposing a Solid owner must tear down its UI-thread values,
-   gestures and running animations. *Done:* they're disposed with their owner. Created with no
-   owner, a UI value lives until the app exits (docs/dx.md, "Owners").
-5. **Pending trees and node identity.** Nodes of a pending branch exist in JS but not in a
-   committed tree. *Done:* UI bindings wait for the node's first commit; the backend works on
-   `ShadowNodeFamily`, which survives clones.
-6. **Lists.** `<For>` keeps identity per item; native virtualization recycles cells. *Done:* a
-   recycling `List` in core (docs/list.md).
-7. **Private C++ API churn.** The `SolidNative` module, the mount pipeline and the
-   AnimationBackend use Fabric internals and two "unstable" feature flags. Pin RN versions.
-   *Open:* no CI against nightlies.
-8. **Ecosystem and tooling.** Native modules and libraries' native sides work unchanged;
-   anything shipped as React components doesn't (docs/dx.md, "Libraries"). Fast refresh, an
-   error overlay and an Elements tab are built (docs/dx.md, docs/devtools.md). React and Solid
-   surfaces in one app are a non-goal (§14).
+### 9.1 JS/UI boundary timing
+
+A value JS hands to the UI graph must mount in the same frame as the commit it goes with. The
+values go through the AnimationBackend's commit path right after the renderer's commit, in the
+same rendering update (docs/animated.md, "Same frame"); pushing them during the task would race
+the commit. Android only.
+
+### 9.2 Event loop alignment
+
+Bridgeless RN runs task → microtasks → "update the rendering" (mount). Solid flushes on
+microtasks, so committing in a microtask would commit two or three times per tap. The renderer
+queues its commit with `RuntimeScheduler::scheduleRenderingUpdate`
+(`SolidNative.scheduleRenderingUpdate`), so a task commits once, after its microtasks. Without
+the module (tests), it commits in a microtask. The `mounts` screen checks it (docs/running.md,
+"One commit per task"). `measure` on a node that has left the tree doesn't call back, as with
+React's host instances.
+
+### 9.3 Worklet closures
+
+A JS signal read inside a worklet doesn't exist on the UI runtime.
+`@vipierozan99/solid-native-core/babel` fails the build when a worklet reads a JS signal
+(docs/animated.md, "API"). It works on bindings, so a signal passed through props isn't caught.
+
+### 9.4 Ownership across runtimes
+
+UI-thread values, gestures and running animations are disposed with their Solid owner. Created
+with no owner, a UI value lives until the app exits (docs/dx.md, "Owners").
+
+### 9.5 Pending trees and node identity
+
+Nodes of a pending branch exist in JS but not in a committed tree. UI bindings wait for the
+node's first commit; the backend works on `ShadowNodeFamily`, which survives clones.
+
+### 9.6 Lists
+
+`<For>` keeps identity per item; native virtualization recycles cells. Core has a recycling
+`List` (docs/list.md).
+
+### 9.7 Private C++ API churn
+
+The `SolidNative` module, the mount pipeline and the AnimationBackend use Fabric internals and
+two "unstable" feature flags, so RN versions are pinned. Open: no CI against nightlies.
+
+### 9.8 Ecosystem
+
+Native modules and libraries' native sides work unchanged; anything shipped as React components
+doesn't (docs/dx.md, "Libraries"). React and Solid surfaces in one app are a non-goal (§14).
 
 ---
 
 ## 10. User code sketch
 
-The current API, in one screen and one row.
+The API in one screen and one row.
 
 ```tsx
 import {
@@ -364,15 +412,15 @@ function SwipeRow(props: { contact: Contact }) {
 | TurboModules, native modules | Fully | Nothing | Works |
 | JS renderer | Nothing | Solid universal renderer, JS mirror, commit scheduler, events | Done |
 | Core components | Native views and view configs | All JS components (docs/components.md) | Common ones done |
-| UI-thread layer | Worklets runtime, AnimationBackend | Core's host: `on<Event>UI`, text inputs, the op queue (docs/ui-layer-plan.md) | Done, Android |
+| UI-thread layer | Worklets runtime, AnimationBackend | Core's host: `on<Event>UI`, text inputs, the op queue (§6) | Done, Android |
 | Animation | Worklets runtime, AnimationBackend | UI graph, transitions (docs/animated.md, docs/transitions.md) | Done, Android |
 | Gestures | RNGH's native recognizers | Solid API over its protocol (docs/gestures.md) | Done, Android |
 | Expo modules | Function-based modules, native views | Runtime without React, config plugin, `requireNativeView` (docs/dx.md, "Expo") | Done, Android |
 | Tooling | Metro, Hermes debugger, Babel, RN DevTools | Metro config, Babel preset, fast refresh, error overlay, Elements tab (docs/dx.md, docs/devtools.md) | Done |
-| Project tooling | Expo prebuild and config plugins | `create-solid-native`, template | Partial: no npm packages |
+| Project tooling | Expo prebuild and config plugins | `create-solid-native`, template, packages on npm (0.0.1) | Done, Android |
 | Routing | react-native-screens' native side | Native stack, native bottom tabs, a drawer, deep links (docs/navigation.md) | Partial: no file-based routing |
 
-Layer notes that still hold:
+Layer notes:
 
 - **Surfaces.** Native starts a surface with a root tag; `registerApp(appKey, App)` installs
   `RN$AppRegistry` and `RN$stopSurface` (`packages/renderer/src/surface.ts`), the globals RN's
@@ -385,8 +433,8 @@ Layer notes that still hold:
   presses, scroll views and switches are gestures (docs/gestures.md).
 - **Expo modules.** Function-based modules work unchanged. View-based modules reuse the native
   view behind a Solid component. A module's React wrapper or hooks can't be used.
-- **Routing.** File-based routing isn't built. Navigation as a Solid
-  transition (keep the old screen until the new screen's data settles) is an idea, not built.
+- **Routing.** File-based routing isn't built, nor is navigation as a Solid transition (keep the
+  old screen until the new screen's data settles).
 
 ---
 
@@ -409,24 +457,22 @@ Layer notes that still hold:
 
 ## 13. Milestones
 
-1. **M1, prove the pipeline.** One surface, `View`/`Text`, events, one `completeRoot` per flush.
-   *Done.*
-2. **M2, native side of the renderer.** One commit per task in the rendering step, sync flush for
-   discrete events and layout reads. *Done on Strategy A.* The mutable-handle binding was
-   measured and dropped (§4).
-3. **M3, UI graph.** `createUIValue`, `createUIMemo`, `toUI`, `toJS`, animations, UI-thread
-   events, the worklet Babel check. *Done, Android* (docs/animated.md). Gestures moved to RNGH
-   (docs/gestures.md).
-4. **M4, TextInput.** A UI-thread controller, native-owned text. *Done, Android*
-   (docs/textinput.md).
-5. **M5, lists.** A recycling `List`. *Done* (docs/list.md).
+1. **M1, the pipeline.** One surface, `View`/`Text`, events, one `completeRoot` per flush. Done.
+2. **M2, the renderer's native side.** One commit per task in the rendering step, sync flush for
+   discrete events and layout reads. Done.
+3. **M3, the UI graph.** `createUIValue`, `createUIMemo`, `toUI`, `toJS`, animations, UI-thread
+   events, the worklet Babel check (docs/animated.md); gestures on RNGH (docs/gestures.md). Done,
+   Android.
+4. **M4, TextInput.** A UI-thread controller, native-owned text (docs/textinput.md). Done,
+   Android.
+5. **M5, lists.** A recycling `List` (docs/list.md). Done.
 6. **M6, DX.** Metro config, fast refresh, error overlay, app template, Expo prebuild and
-   modules, DevTools. *Done, Android* (docs/dx.md, docs/devtools.md).
-7. **M7, ecosystem.** *Started:* a native stack, native tabs, a drawer and deep links (docs/navigation.md),
-   `nativeComponent` for libraries' native views, `requireNativeView` for Expo modules'
-   (docs/dx.md), transitions (docs/transitions.md), the component kit (docs/components.md),
-   SVG (docs/svg.md), Skia (docs/skia.md), a bottom sheet (docs/bottom-sheet.md), unit tests
-   for apps (docs/testing.md).
+   modules, DevTools (docs/dx.md, docs/devtools.md). Done, Android.
+7. **M7, ecosystem.** In progress. Done: a native stack, native tabs, a drawer and deep links
+   (docs/navigation.md), `nativeComponent` for libraries' native views and `requireNativeView`
+   for Expo modules' (docs/dx.md), transitions (docs/transitions.md), the component kit
+   (docs/components.md), SVG (docs/svg.md), Skia (docs/skia.md), a bottom sheet
+   (docs/bottom-sheet.md), unit tests for apps (docs/testing.md).
 
 What to do next is the prioritized list at the end of docs/parity.md.
 
@@ -434,7 +480,7 @@ What to do next is the prioritized list at the end of docs/parity.md.
 
 ## 14. Renderer notes
 
-Things found while building the renderer that constrain its design.
+What constrains the renderer's design.
 
 - **React must never load.** `registerEventHandler` keeps a single callback, and `ReactFabric`
   registers its own as soon as it loads. RN's default environment setup installs React's
@@ -449,13 +495,13 @@ Things found while building the renderer that constrain its design.
 - **Colors.** Fabric parses color strings natively only behind `enableNativeCSSParsing`, so JS
   converts them with `@react-native/normalize-colors` (React-free). C++ reads the int as int64
   and masks it, so the renderer sends signed ARGB on both platforms.
-- **Text nodes.** `@solidjs/universal`'s `normalize` created new text nodes for every string in
+- **Text nodes.** `@solidjs/universal`'s `normalize` creates new text nodes for every string in
   a mixed children array on each update. The renderer vendors the universal renderer
   (`packages/renderer/src/vendor`, see its README) with text reuse in the apply phase, as
-  `@solidjs/web` does. TODO: upstream it and drop the copy.
+  `@solidjs/web` does, until that's upstreamed.
 - **Dev JSX props.** `@react-native/babel-preset` adds `__self` (the global object) and
-  `__source` to every JSX element in dev. Passed to native as props, `__self` made `RawProps`
-  allocate until the OOM killer stopped the app. `setProperty` drops both.
+  `__source` to every JSX element in dev. Passed to native as props, `__self` makes `RawProps`
+  allocate until the OOM killer stops the app, so `setProperty` drops both.
 - **A surface's new size.** When a surface's size changes, RN commits a clone of the root with
   the new layout constraints from Android's main thread (`SurfaceHandler::constraintLayout`).
   Fabric only updates the ShadowNodes JS holds for JS-thread commits, so the renderer's nodes
@@ -465,7 +511,7 @@ Things found while building the renderer that constrain its design.
   constraints changed.
 - **Moves across parents.** Fabric's diff only matches children within one parent, so moving a
   committed node to another parent is `Remove` + `Delete` + `Create` + `Insert` of one tag, and
-  Android runs every `Delete` last: it deleted the view it had just created. React never reuses
+  Android runs every `Delete` last, deleting the view it has just created. React never reuses
   a tag across parents. The mount pipeline's `keepMovedViews` (`MountRewrites.h`) rewrites this
   into a move that keeps the native view (docs/transitions.md, decision 24). Moving a node to
   another surface throws.

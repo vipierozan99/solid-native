@@ -7,7 +7,7 @@
 namespace facebook::react {
 
 /**
- * @vipierozan99/solid-native-core's native side of the UI-thread layer (docs/ui-layer-plan.md):
+ * @vipierozan99/solid-native-core's native side of the UI-thread layer (docs/architecture.md §6):
  * - `createTarget(shadowNode)`: a committed node's handle, which crosses to the UI runtime.
  * - `createApplier(uiRuntimeHolder, dispatcher)`: what the UI runtime's host (src/ui/host.ts)
  *   reaches native through: commits through React Native's AnimationBackend, `on<Event>UI`

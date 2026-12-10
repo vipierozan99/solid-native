@@ -14,7 +14,8 @@ and the rest of TextInput's, `GestureResponderEvent` (touches, presses), all fro
 | --- | --- | --- |
 | `Switch` | `AndroidSwitch` / `Switch` | Controlled: a toggle the app doesn't take flips back. A gesture that keeps its drag from a scroll or swipe around it. |
 | `ActivityIndicator` | `AndroidProgressBar` / `ActivityIndicatorView` | `size`: `small` (20), `large` (36) or a number. |
-| `Image` | `RCTImageView` | `source` as in RN (`require`, `{ uri, headers }`, several sizes), or `src`. |
+| `Image` | `RCTImageView` | `source` as in RN (`require`, `{ uri, headers }`, several sizes), or `src`. RN's statics: `Image.getSize`, `getSizeWithHeaders`, `prefetch`, `abortPrefetch`, `queryCache`, `resolveAssetSource` (Android). |
+| `ImageBackground` | `RCTView` around an `Image` | As RN's: `style` on the view, the rest on the image, `imageStyle`, `imageRef`. |
 | `StatusBar` | `StatusBarManager` module | Renders nothing; a stack of mounted bars, last one wins. |
 | `Modal` | `RCTModalHostView` | Content in a window of its own, with its own gesture root; Back calls `onRequestClose`. Only that: Back goes to the modal's window, not to `BackHandler`, so a `Stack` inside doesn't pop by itself (as in RN). Pop it there: `onRequestClose={() => (nav.canGoBack() ? nav.pop() : close())}`, or use a stack screen with `presentation: "modal"` (navigation.md). |
 | `SafeAreaView` | `RNCSafeAreaView` (react-native-safe-area-context) | Pads (or with `mode="margin"`, margins) by the system bars and cutouts it overlaps, natively; `edges` picks which. Needs no provider. |
@@ -86,11 +87,14 @@ Touch is different throughout: `Pressable`, `ScrollView`, `Switch`, `<Text onPre
 - **`RefreshControl` on Android wraps the scroll view**, as RN's does: layout styles (margin,
   flex, size, position) go on the refresh layout, the rest on the scroll view.
 
-## Not here yet
+## Not here
 
-`ImageBackground`, `Image.getSize`/`prefetch`, `TouchableOpacity`-style wrappers (use
-`Pressable`; not planned, docs/parity.md). The imperative APIs (`Alert`, `Linking`, `Share`,
-`Vibration`, `Dimensions`, `Appearance`, `Clipboard`, `AccessibilityInfo`, …), `StyleSheet`, `PlatformColor` and the environment signals
-(`windowDimensions()`, `colorScheme()`) are in docs/styling.md. iOS is unbuilt, so the iOS halves above
-(`PullToRefreshView`, `UISwitch` commands, `KeyboardObserver`) are written from RN's code and
-not run.
+`TouchableOpacity`-style wrappers: use `Pressable` (not planned, docs/parity.md). The imperative
+APIs (`Alert`, `Linking`, `Share`, `Vibration`, `Dimensions`, `Appearance`, `Clipboard`,
+`AccessibilityInfo`, …), `StyleSheet`, `PlatformColor` and the environment signals
+(`windowDimensions()`, `colorScheme()`) are in docs/styling.md.
+
+## iOS
+
+Not built. The iOS halves above (`PullToRefreshView`, `UISwitch` commands, `KeyboardObserver`)
+are written from RN's code and have never run.

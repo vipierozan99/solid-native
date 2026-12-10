@@ -183,3 +183,18 @@ describe("mistakes from React Native habits", () => {
     expect(log).toEqual(["name"]);
   });
 });
+
+describe("type's submitEditing", () => {
+  it("submits what was typed, then blurs, as RN Testing Library's", async () => {
+    const log: string[] = [];
+    render(() => (
+      <TextInput
+        placeholder="Todo"
+        onSubmitEditing={(e) => log.push(`submit ${e.nativeEvent.text}`)}
+        onBlur={() => log.push("blur")}
+      />
+    ));
+    await userEvent.setup().type(screen.getByPlaceholderText("Todo"), "Milk", { submitEditing: true });
+    expect(log).toEqual(["submit Milk", "blur"]);
+  });
+});

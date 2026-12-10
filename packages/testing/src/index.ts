@@ -1057,9 +1057,10 @@ export const fireEvent = Object.assign(
      * Typing `text` key by key, at the end of what's in the input, as RN Testing Library's
      * `userEvent.type`: focus, then for each key `onKeyPress` and a change, each one going
      * through the input's controller (a mask formats as the user types), then `onEndEditing`
-     * and blur unless `skipBlur`. `"\b"` is Backspace.
+     * and blur unless `skipBlur`. `"\b"` is Backspace. `submitEditing` presses the submit key
+     * after the text (`onSubmitEditing`), before the blur.
      */
-    type(element: TestElement, text: string, options: { skipBlur?: boolean } = {}): void {
+    type(element: TestElement, text: string, options: TypeOptions = {}): void {
       if (element.props.editable === false) return;
       dispatch(element, "topFocus", { text: element.text });
       for (const key of text) {
@@ -1083,6 +1084,7 @@ export const fireEvent = Object.assign(
         }
         fireEvent.changeText(element, key === "\b" ? now.slice(0, -1) : now + key);
       }
+      if (options.submitEditing) dispatch(element, "topSubmitEditing", { text: element.text });
       if (options.skipBlur) return;
       dispatch(element, "topEndEditing", { text: element.text });
       dispatch(element, "topBlur", { text: element.text });
@@ -1138,11 +1140,19 @@ export function renderHook<T>(primitive: () => T, options: Pick<RenderOptions, "
 const safeArea = { insets: { top: 0, right: 0, bottom: 0, left: 0 }, changed: false };
 const safeAreaMetrics = () => ({ insets: { ...safeArea.insets }, frame: { x: 0, y: 0, ...stubs.Dimensions.get("window") } });
 
+/** How `type` types, as RN Testing Library's `userEvent.type`. */
+export interface TypeOptions {
+  /** Keep focus after typing: no `onEndEditing`, no blur. */
+  skipBlur?: boolean;
+  /** Press the submit key after typing (`onSubmitEditing`), before the blur. */
+  submitEditing?: boolean;
+}
+
 /** What RN Testing Library's `userEvent` methods do, here. */
 export interface UserEvent {
   press(element: TestElement): Promise<void>;
   longPress(element: TestElement, options?: { duration?: number }): Promise<void>;
-  type(element: TestElement, text: string, options?: { skipBlur?: boolean }): Promise<void>;
+  type(element: TestElement, text: string, options?: TypeOptions): Promise<void>;
   clear(element: TestElement): Promise<void>;
   /** Pastes `text` at the end of the input: one change, as a paste is. */
   paste(element: TestElement, text: string): Promise<void>;

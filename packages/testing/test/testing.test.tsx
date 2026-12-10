@@ -2,7 +2,7 @@ import { createContext, createSignal, For, Show, useContext } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { Button, List, Modal, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, View } from "@vipierozan99/solid-native-core";
 import { createUIValue, withTiming } from "@vipierozan99/solid-native-animated";
-import { act, fireEvent, getUIThread, native, render, renderHook, screen, userEvent, waitFor } from "@vipierozan99/solid-native-testing";
+import { act, allowDiagnostics, fireEvent, getUIThread, native, render, renderHook, screen, userEvent, waitFor } from "@vipierozan99/solid-native-testing";
 
 function Counter() {
   const [count, setCount] = createSignal(0);
@@ -603,5 +603,33 @@ describe("the printed tree", () => {
     const [view] = screen.toJSON() as unknown as [{ props: Record<string, unknown>; children: [{ props: Record<string, unknown> }] }];
     expect(view.props.backgroundColor).toBe("#00000080");
     expect(view.children[0].props.color).toBe("#ff0000");
+  });
+});
+
+describe("pressIn and pressOut", () => {
+  it("hold the press, then let it go without a press, as RN Testing Library's", async () => {
+    const log: string[] = [];
+    render(() => (
+      <Pressable
+        testID="p"
+        onPressIn={() => log.push("in")}
+        onPressOut={() => log.push("out")}
+        onPress={() => log.push("press")}
+        style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
+      >
+        {(state) => <Text>{state.pressed ? "Down" : "Up"}</Text>}
+      </Pressable>
+    ));
+    fireEvent(screen.getByTestId("p"), "pressIn");
+    expect(screen.getByText("Down")).toBeOnTheScreen();
+    expect(screen.getByTestId("p")).toHaveStyle({ opacity: 0.5 });
+    await fireEvent(screen.getByTestId("p"), "pressOut");
+    expect(screen.getByText("Up")).toBeOnTheScreen();
+    expect(log).toEqual(["in", "out"]);
+  });
+
+  it("warns when the function child destructures pressed, which then never changes", () => {
+    allowDiagnostics("SN_PRESSED_READ_ONCE");
+    render(() => <Pressable onPress={() => {}}>{({ pressed }) => <Text>{pressed ? "Down" : "Up"}</Text>}</Pressable>);
   });
 });

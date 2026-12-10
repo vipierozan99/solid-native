@@ -233,6 +233,15 @@ is `sectionHeader`, `getItemLayout` is `itemHeight`. Under React Native's name i
 warning names the one to use (list.md has the whole table). TypeScript flags these too, as
 props the component doesn't have; the warning is for JavaScript and spread props.
 
+### SN_PRESSED_READ_ONCE
+
+A `Pressable`'s function child read `pressed` while it ran, most likely by destructuring it,
+`({ pressed }) => <Text>{pressed ? "Pressed" : "Press me"}</Text>`, as React Native writes it.
+The child is called once, with a reactive state: what it read then doesn't change. Take the
+state and read `state.pressed` where it's shown: `(state) => <Text>{state.pressed ? "Pressed" :
+"Press me"}</Text>`. A `style` function is different: it's called again on each change, so
+`style={({ pressed }) => …}` works.
+
 ### SN_SMALL_TOUCH_TARGET
 
 Advisory. A `Pressable`'s touch area, its size plus its `hitSlop`, is under the platform's

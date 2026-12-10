@@ -28,7 +28,8 @@ export type SolidNativeCode =
   | "SN_IMAGE_NO_SIZE"
   | "SN_TEXT_INPUT_VALUE"
   | "SN_SCROLL_VIEW_CHILD_LAYOUT"
-  | "SN_RN_PROP_NAME";
+  | "SN_RN_PROP_NAME"
+  | "SN_PRESSED_READ_ONCE";
 
 export interface DevWarnOptions {
   /**

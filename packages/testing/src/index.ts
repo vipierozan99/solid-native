@@ -952,6 +952,8 @@ function step(handler: number, state: State): void {
 }
 
 let eventCount = 0;
+/** RN's Pressability: a press out waits until the press has lasted this long. */
+const MIN_PRESS_DURATION = 130;
 
 /**
  * Sends `element` a native event: `fireEvent(input, "submitEditing", { text })` sends
@@ -965,6 +967,8 @@ export const fireEvent = Object.assign(
     // text): the helper does it as the device would, where a bare event would do nothing.
     if (name === "press") return fireEvent.press(element);
     if (name === "longPress") return fireEvent.longPress(element);
+    if (name === "pressIn") return fireEvent.pressIn(element);
+    if (name === "pressOut") return fireEvent.pressOut(element);
     if (name === "changeText" && typeof payload === "string") return fireEvent.changeText(element, payload);
     if (name === "valueChange" && element.type === "AndroidSwitch") {
       if (payload !== (element.props.on === true)) fireEvent.press(element);
@@ -1042,6 +1046,42 @@ export const fireEvent = Object.assign(
           flush();
         }
       });
+    },
+    /**
+     * A finger down on the element and held there: `onPressIn`, and a Pressable's `pressed`
+     * state, until `pressOut`.
+     */
+    pressIn(element: TestElement): void {
+      const { fabric } = current();
+      const [viewTag, handler] = pressable(element);
+      if (!touchable(viewTag!)) return;
+      fabric.runTask(() => {
+        try {
+          step(handler!, State.BEGAN);
+        } finally {
+          flush();
+        }
+      });
+    },
+    /**
+     * After `pressIn`, the finger leaving without a press (it slid off, a scroll took the touch):
+     * `onPressOut`, and no `onPress`. It comes once the press has lasted RN's minimum (130 ms),
+     * as on device, which this waits for.
+     */
+    async pressOut(element: TestElement): Promise<void> {
+      const { fabric } = current();
+      const [, handler] = pressable(element);
+      fabric.runTask(() => {
+        try {
+          step(handler!, State.CANCELLED);
+        } finally {
+          flush();
+        }
+      });
+      const clock = fakeClock();
+      if (clock) await clock.advanceTimersByTimeAsync(MIN_PRESS_DURATION);
+      else await new Promise((resolve) => setTimeout(resolve, MIN_PRESS_DURATION));
+      flush();
     },
     /** A long press: down, held past `delayLongPress`, then up. Needs fake timers to wait. */
     async longPress(element: TestElement, ms = 600): Promise<void> {

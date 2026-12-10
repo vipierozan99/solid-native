@@ -109,11 +109,23 @@ function Chat() {
   );
 }
 
-/** Posts come in above while you read: the one you're on stays put. */
+/**
+ * Posts come in above while you read: the one you're on stays put. Pull down to refresh (a new
+ * post on top); "center 30" scrolls post 30 to the list's middle (`viewPosition: 0.5`).
+ */
 function Feed() {
   let newest = 0;
   const [posts, setPosts] = createSignal(Array.from({ length: 50 }, (_, i) => -i));
   const [viewable, setViewable] = createSignal("");
+  const [refreshing, setRefreshing] = createSignal(false);
+  const [scrolling, setScrolling] = createSignal("idle");
+  const refresh = () => {
+    setRefreshing(true);
+    setTimeout(() => {
+      setPosts([++newest, ...untrack(posts)]);
+      setRefreshing(false);
+    }, 600);
+  };
   let list!: ListHandle;
   return (
     <View style={{ flex: 1 }}>
@@ -127,7 +139,11 @@ function Feed() {
           }}
         />
         <Button testID="feed-down" label="down" onPress={() => list.scrollToIndex(20)} />
+        <Button testID="feed-center" label="center 30" onPress={() => list.scrollToIndex({ index: untrack(posts).indexOf(-30), viewPosition: 0.5, animated: false })} />
       </Row>
+      <Text testID="feed-scrolling" style={[styles.muted, { paddingHorizontal: 16 }]}>
+        {scrolling()}
+      </Text>
       <Text testID="viewable" style={[styles.muted, { paddingHorizontal: 16 }]}>
         Viewable: {viewable()}
       </Text>
@@ -139,7 +155,13 @@ function Feed() {
         maintainVisibleContentPosition
         viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
         onViewableItemsChanged={({ viewableItems }) => setViewable(viewableItems.map((t) => t.item).join(" "))}
-        ref={(h) => (list = h)}
+        refreshing={refreshing()}
+        onRefresh={refresh}
+        onScrollBeginDrag={() => setScrolling("dragging")}
+        onScrollEndDrag={() => setScrolling("released")}
+        onMomentumScrollBegin={() => setScrolling("gliding")}
+        onMomentumScrollEnd={() => setScrolling("stopped")}
+        ref={list}
       >
         {(p) => (
           <View style={{ margin: 8, padding: 16, borderRadius: 8, backgroundColor: p() > 0 ? "#fefcbf" : "white", height: 50 + (Math.abs(p()) % 3) * 20 }}>

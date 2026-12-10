@@ -77,3 +77,44 @@ test("a feed keeps the post you're on in place when posts come in above it", asy
   expect((await rect(first.id))[1]).toBeCloseTo(first.y, 0);
   expect((await app.query("viewable")).text).toMatch(/Viewable: -?\d/);
 });
+
+test("pulling the feed down refreshes it: onRefresh runs and the spinner goes once refreshing is false", async () => {
+  await app.open("lists");
+  await app.tap("mode-feed");
+  const [x, top, w] = await rect("feed");
+  expect(await app.queryAll("post-1")).toEqual([]);
+  await app.swipe(x + w / 2, top + 30, 0, 500, 700, { ignore: ["animations"] });
+  // The new post comes after the demo's 600 ms "load".
+  const post = await app.waitFor("post-1", (n) => n.rect !== null, { timeout: 5_000 });
+  expect(post.text).toBe("Post 1");
+});
+
+test("scrollToIndex with viewPosition 0.5 puts the row in the list's middle", async () => {
+  await app.open("lists");
+  await app.tap("mode-feed");
+  await app.tap("feed-center");
+  const [, top, , height] = await rect("feed");
+  const post = await app.waitFor("post--30", (n) => n.rect !== null);
+  const [, y, , h] = post.rect!;
+  // Its middle at the list's middle (the post's margin aside).
+  expect(Math.abs(y + h / 2 - (top + height / 2))).toBeLessThan(12);
+});
+
+test("a fling ends with onMomentumScrollEnd", async () => {
+  await app.open("lists");
+  await app.tap("mode-feed");
+  expect((await app.query("feed-scrolling")).text).toBe("idle");
+  const [x, top, w, h] = await rect("feed");
+  // Fast: the list glides on after the finger lifts.
+  await app.swipe(x + w / 2, top + h - 40, 0, -400, 120, { wait: false });
+  const seen = new Set<string>();
+  for (let i = 0; i < 40; i++) {
+    const now = (await app.query("feed-scrolling")).text;
+    seen.add(now);
+    if (now === "stopped") break;
+    await sleep(100);
+  }
+  // onMomentumScrollEnd came: native sends the momentum events only when asked
+  // (sendMomentumEvents, which a handler turns on). The drag events come between polls.
+  expect((await app.query("feed-scrolling")).text).toBe("stopped");
+});

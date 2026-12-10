@@ -21,6 +21,7 @@ import { ListsDemo } from "./ListsDemo";
 import { DrawerDemo } from "./DrawerDemo";
 import { GalleryDemo } from "./GalleryDemo";
 import { TransitionsDemo } from "./TransitionsDemo";
+import { LayoutDemo } from "./LayoutDemo";
 import { RefsDemo } from "./RefsDemo";
 import { TextInputDemo } from "./TextInputDemo";
 import { KeyboardDemo } from "./KeyboardDemo";
@@ -250,6 +251,12 @@ export const DEMOS: { group: string; demos: Demo[] }[] = [
         detail:
           "createScrollOffset fades a bar; a tap gesture's worklet calls scrollTo and measure, with no JS in between",
         render: () => <RefsDemo />,
+      },
+      {
+        id: "js-layout",
+        title: "Layout from JS",
+        detail: "a ref's measureInWindow and measureLayout, a ScrollView's scrollToEnd and scrollTo, a Text's onTextLayout lines",
+        render: () => <LayoutDemo />,
       },
     ],
   },

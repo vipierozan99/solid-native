@@ -1,5 +1,6 @@
 import { OBSERVE } from "solid-js";
 import { getFabric } from "./binding";
+import { BUILT_IN } from "./built-ins";
 import { hostOps, isUIValue, liveRoots, RAW_TEXT, setDevtoolsHook, type HostNode } from "./host";
 
 /**
@@ -142,19 +143,6 @@ function attributes(node: HostNode): string[] {
   return out;
 }
 
-/**
- * Components the tree doesn't name: Solid Native's primitives and Solid's control flow. A
- * view's children are created inside the primitive that holds them, so without this every
- * Text would read as made by `View`.
- */
-const BUILT_IN = new Set([
-  "View", "Text", "ScrollView", "TextInput", "Pressable", "List",
-  "For", "Index", "Repeat", "Show", "Switch", "Match", "Loading", "Errored", "Reveal", "Dynamic", "Portal",
-  // Components without a name: nativeComponent's and requireNativeView's, among others.
-  "Anonymous",
-  // A context's provider (the gesture root's, around every surface).
-  "provider",
-]);
 
 /** The innermost app component the view was created in (`Inbox`), from Solid's owner names. */
 function componentOf(node: HostNode): string | undefined {

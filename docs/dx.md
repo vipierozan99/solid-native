@@ -140,7 +140,10 @@ writes both.
   DevTools without the Elements tab (docs/devtools.md).
 - `@vipierozan99/solid-native-babel-preset`: RN's preset without React's JSX, Solid's JSX compiler
   for the app and the Solid Native packages, the worklet plugins (core's, then
-  `react-native-worklets/plugin`), and the static-styles plugin (docs/styling.md).
+  `react-native-worklets/plugin`), and the static-styles plugin (docs/styling.md). In dev builds
+  it also names components and reactive primitives after the source, as Solid's Vite plugin does
+  (`createSignal(0)` assigned to `count` gets `{ name: "count", loc }`), for diagnostics and
+  tests' state access (docs/testing.md, "App state"). Release output is unchanged.
 
 **Lint.** `npm run lint` runs ESLint with `eslint-plugin-solid`'s Solid 2 config. It catches the
 mistakes that fail silently: destructured props, early returns in components, signals or props

@@ -12,7 +12,8 @@
   "files": [
     "index.cjs",
     "static-styles.cjs",
-    "source-names.cjs"
+    "source-names.cjs",
+    "primitive-names.cjs"
   ],
   "peerDependencies": {
     "@react-native/babel-preset": "0.88.1",

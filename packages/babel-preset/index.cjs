@@ -12,7 +12,8 @@
  * - `static-styles.cjs`: `style={styles.box}` with `styles` from `StyleSheet.create` is marked
  *   static, so Solid's compiler doesn't make an effect for it (docs/styling.md).
  * - In dev, `source-names.cjs`: component calls get their tag and source location, for Solid's
- *   diagnostics (docs/diagnostics.md).
+ *   diagnostics (docs/diagnostics.md). And `primitive-names.cjs`, on every module of ours:
+ *   signals, memos and stores get their variable's name and location, for the dev graph.
  * - Solid's JSX compiler, universal mode, targeting @vipierozan99/solid-native-renderer, for the app's own
  *   .jsx/.tsx files and Solid Native's, which ship as source (not other node_modules: RN's
  *   sources hold React JSX, never bundled).
@@ -38,8 +39,9 @@ module.exports = function solidNativePreset(api, options = {}) {
       ...(worklets ? [require.resolve('@vipierozan99/solid-native-core/babel'), require.resolve('react-native-worklets/plugin')] : []),
     ],
     overrides: [
+      ...(dev ? [{ test: (/** @type {string | undefined} */ file) => !!file && /\.[cm]?[jt]sx?$/.test(file) && ours(file), plugins: [require.resolve('./primitive-names.cjs')] }] : []),
       {
-        test: (/** @type {string | undefined} */ file) => !!file && /\.[jt]sx$/.test(file) && (!/[\\/]node_modules[\\/]/.test(file) || /[\\/]node_modules[\\/]@vipierozan99[\\/]solid-native-/.test(file)),
+        test: (/** @type {string | undefined} */ file) => !!file && /\.[jt]sx$/.test(file) && ours(file),
         plugins: [
           require.resolve('./static-styles.cjs'),
           ...(dev ? [require.resolve('./source-names.cjs')] : []),
@@ -49,6 +51,11 @@ module.exports = function solidNativePreset(api, options = {}) {
     ],
   };
 };
+
+/** The app's own files and Solid Native's, which ship as source. @param {string} file */
+function ours(file) {
+  return !/[\\/]node_modules[\\/]/.test(file) || /[\\/]node_modules[\\/]@vipierozan99[\\/]solid-native-/.test(file);
+}
 
 /**
  * `process.env.EXPO_OS` → the platform, as babel-preset-expo does: Expo's modules read it to

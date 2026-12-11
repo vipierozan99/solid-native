@@ -1,5 +1,5 @@
 /**
- * The UI-thread layer, JS side (docs/ui-layer-plan.md): how JS reaches the UI runtime and native.
+ * The UI-thread layer, JS side (docs/architecture.md §6): how JS reaches the UI runtime and native.
  *
  * - The bridge: `runSync`/`runAsync` on the UI runtime, a committed node's native handle
  *   (its target), and delivering ops. `native.ts` provides the real one (worklets and the C++

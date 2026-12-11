@@ -1,8 +1,8 @@
 # Skia
 
-`@vipierozan99/solid-native-skia` draws with Skia on react-native-skia's native view. Its components are Solid
-components in place of react-native-skia's React ones. The app installs
-`@shopify/react-native-skia` 2.14 for its native code; this package doesn't load its React code.
+`@vipierozan99/solid-native-skia` draws with Skia on react-native-skia's native view, with Solid
+components in place of react-native-skia's React ones. This page covers setup, when to pick it
+over SVG, the elements, animating, testing, and how it compares with react-native-skia on React.
 The demo is the example's "Skia" screen (`--es screen skia`).
 
 ```tsx
@@ -20,9 +20,9 @@ import { Blur, Canvas, Circle, Group, LinearGradient, RoundedRect, vec } from "@
 </Canvas>;
 ```
 
-Setup: add `@shopify/react-native-skia` (2.14) and `@vipierozan99/solid-native-skia` to the app, then rebuild
-the native app so Skia's native code is linked. The app needs `@vipierozan99/solid-native-animated` and
-`react-native-worklets` too, as the template has.
+Setup: add `@shopify/react-native-skia` 2.14 (for its native code; its React code isn't
+loaded) and `@vipierozan99/solid-native-skia`, then rebuild the native app. The app also needs
+`@vipierozan99/solid-native-animated` and `react-native-worklets`, as the template has.
 
 ## When to use it, and when SVG
 
@@ -52,11 +52,10 @@ Every element react-native-skia 2.14 has, under its names, with the defaults its
 | Image filters | `Blur`, `Offset`, `Shadow`, `Morphology`, `DisplacementMap`, `RuntimeShader`, `ImageFilter`, `BackdropFilter`, `BackdropBlur` |
 | Mask, color and path effects | `BlurMask`, `ColorMatrix` (and `OpacityMatrix`), `BlendColor`, `Lerp`, `LumaColorFilter`, `LinearToSRGBGamma`, `SRGBToLinearGamma`, `DashPathEffect`, `CornerPathEffect`, `DiscretePathEffect`, `Path1DPathEffect`, `Path2DPathEffect`, `Line2DPathEffect`, `SumPathEffect` |
 
-Also from react-native-skia, as it exports them: `Skia` (its API: `Skia.Path.Make()`,
-`Skia.Paint()`, `Skia.RuntimeEffect.Make(sksl)`, …), its types and enums, `vec`, `point`, `rect`,
-`rrect`, `bounds` and its other vector and rect helpers (`neg`, `add`, `sub`, `dist`, `topLeft`,
-…, `center`), `processTransform2d`, `createPicture`, and `interpolatePaths`,
-`interpolateVector` (worklets).
+Also re-exported as react-native-skia has them: `Skia` (`Skia.Path.Make()`,
+`Skia.RuntimeEffect.Make(sksl)`, …), its types and enums, `vec`, `rect`, `rrect` and the other
+vector and rect helpers, `processTransform2d`, `createPicture`, and the worklets
+`interpolatePaths` and `interpolateVector`.
 
 Loading, as accessors that are null until loaded (react-native-skia's hooks, as Solid functions):
 
@@ -78,19 +77,19 @@ react-native-skia: name one (`"sans-serif"`, `"serif"`, `"monospace"`).
 
 ## How it works
 
-A Skia component returns an element (a description), not a native view: only the `Canvas` is one
-(`SkiaPictureView`, react-native-skia's Fabric component, found by its `nativeID`). The Canvas
-builds react-native-skia's scene graph from its elements (`{ type, props, children }`, its
-`sksg` nodes) and records it with react-native-skia's own recorder (`ReanimatedRecorder`, its
-`visit`); the native view keeps the recording and replays it on each draw. That's
-react-native-skia's own path for a canvas on native, minus its React reconciler.
+Only the `Canvas` is a native view (`SkiaPictureView`, react-native-skia's Fabric component).
+Every other Skia component returns an element, a description (`{ type, props, children }`). The
+Canvas builds react-native-skia's scene graph (`sksg`) from them and records it with
+react-native-skia's own recorder; the native view replays the recording on each draw. That's
+react-native-skia's path on native, minus its React reconciler.
 
-When a prop read while building changes (a signal), the scene is built and recorded again, and
-the view gets the new recording. That's a JS-side cost per change, as a React re-render of the
-canvas is in react-native-skia: fine for state changes, not for animation.
+**Mental model: signals re-record, UI values don't.** When a signal read while building
+changes, the whole scene is built and recorded again on JS, as a React re-render of the canvas
+is in react-native-skia: fine for state changes, not for animation. For animation, use UI values
+(below).
 
-Skia's native module installs its JSI API when the package loads (`src/native.ts`, as
-react-native-skia's `NativeSetup`, which reaches it through the `react-native` index).
+The package installs Skia's JSI API when it loads (`src/native.ts`, as react-native-skia's
+`NativeSetup`).
 
 ## Animating
 
@@ -113,23 +112,17 @@ t.set(withRepeat(withTiming(1, { duration: 1000, easing: Easing.linear }), -1));
 </Canvas>;
 ```
 
-This is react-native-skia's Reanimated support, with UI values in place of shared values. Its
-recorder takes any object marked as a shared value (`_isReanimatedSharedValue`) as a variable of
-the recording, reading `value`; its native view, given new values for the variables
-(`SkiaViewApi.applyUpdates`), updates the recording and redraws. So the Canvas:
+This is react-native-skia's Reanimated support with UI values in place of shared values. Its
+recorder treats an object marked as a shared value (`_isReanimatedSharedValue`) as a variable
+of the recording, and its native view updates variables without re-recording
+(`SkiaViewApi.applyUpdates`). So the Canvas gives the recorder one such object per UI value, and
+runs one `createUIEffect` that hands the view new values in the frame the animation stepped.
 
-1. gives the recorder an object per UI value, with the UI value's current value, read from the UI
-   thread (`runOnUISync`) when it records;
-2. runs one `createUIEffect` that reads the recording's UI values, and hands them to the view
-   whenever they change: in the frame the animation stepped, before it's drawn.
-
-A prop holding UI values inside an array or object (`transform={[{ rotate: angle }]}`) becomes
-one UI memo of the whole value, as Skia animates whole props. Skia objects from UI memos (a path
-from `interpolatePaths`, or `Skia.Path.Make()` in a worklet) cross between the runtimes through
-react-native-skia's worklets serializer, which the package registers.
-
-The example's demo checks it while JS is blocked for 2 s: the dot keeps orbiting and the path
-keeps morphing (e2e/skia.e2e.ts).
+- A prop with UI values inside an array or object (`transform={[{ rotate: angle }]}`) becomes
+  one UI memo of the whole prop, as Skia animates whole props.
+- Skia objects made in worklets (a path from `interpolatePaths`, `Skia.Path.Make()`) cross
+  runtimes through react-native-skia's worklets serializer, which the package registers.
+- It keeps running while JS is blocked (e2e/skia.e2e.ts blocks JS for 2 s).
 
 ## Testing
 
@@ -152,7 +145,6 @@ The Vitest plugin (`@vipierozan99/solid-native-testing/vitest`) skips the packag
 
 | | react-native-skia (React) | @vipierozan99/solid-native-skia |
 | --- | --- | --- |
-| Elements | All of the above | The same, same names and defaults |
 | Animating | Shared values (Reanimated 4) in props | UI values in props; arrays and objects holding them too |
 | Re-render on state change | The canvas re-renders and re-records | The scene is rebuilt and re-recorded |
 | Hooks (`useImage`, `useFont`, …) | React hooks | `createImage`, `createFont`, … (accessors) |
@@ -160,12 +152,13 @@ The Vitest plugin (`@vipierozan99/solid-native-testing/vitest`) skips the packag
 | `onSize` (a shared value of the canvas's size) | Yes | No: `onLayout` |
 | Offscreen drawing (`drawAsImage`, `Offscreen`) | Yes | No element helper; `Skia.Surface` and `createPicture` are there, untried |
 | Web (CanvasKit) | Yes | No |
-| Gestures | react-native-gesture-handler around the canvas | @vipierozan99/solid-native-gestures around the canvas |
 | Skia's WebGPU / Graphite | Optional | Untried |
+
+Elements have the same names and defaults; gestures go around the canvas, with
+`@vipierozan99/solid-native-gestures`.
 
 ## iOS
 
-Unbuilt, as the rest of iOS (CLAUDE.md). Nothing here is Android-only: the view is
-`SkiaPictureView` on iOS too (react-native-skia's codegen `componentProvider`), the native module
-and the recorder are its shared C++, and the UI effect runs on the worklets UI runtime there as
-here. `androidSurfaceType` and `androidWarmup` do nothing on iOS.
+Not built yet. Nothing here is Android-only: the view is `SkiaPictureView` on iOS too, the
+native module and recorder are react-native-skia's shared C++, and the UI effect runs on the
+worklets UI runtime. `androidSurfaceType` and `androidWarmup` do nothing on iOS.

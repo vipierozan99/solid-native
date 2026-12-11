@@ -124,8 +124,7 @@ export interface TextInputProps extends Omit<ViewProps, "ref"> {
   /**
    * The controller: a worklet run on the UI thread for every change before it's drawn (a
    * keystroke, a cursor move, a JS write), which decides the text (see {@link TextControl}).
-   * Read once, when the input is created. Needs @vipierozan99/solid-native-animated in the app;
-   * without it, it runs on JS and corrects the text after the raw keystroke is drawn.
+   * Read once, when the input is created.
    */
   onChangeUI?: TextControl;
   /** The text after each change, as the controller left it. */
@@ -208,7 +207,7 @@ export function TextInput(props: TextInputProps): JSX.Element {
     Platform.OS === "android" ? "AndroidTextInput" : untrack(() => props.multiline) ? "RCTMultilineTextInputView" : "RCTSinglelineTextInputView",
   );
   const control = untrack(() => props.onChangeUI) ?? null;
-  // The UI runtime (core's UI-thread layer, docs/ui-layer-plan.md).
+  // The UI runtime (core's UI-thread layer, docs/architecture.md §6).
   const ui = getUILayerBridge();
   // The initial text, as in RN: read once, so a later value doesn't write over what's typed.
   const initial = untrack(() => props.defaultValue) ?? "";

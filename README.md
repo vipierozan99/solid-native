@@ -3,15 +3,15 @@
 A native layer for Solid 2.0 on React Native's bridgeless architecture (Fabric, JSI), RN 0.88.1.
 Solid renders through Fabric with no React in the app.
 
-**Status:** Android only, checked on the emulator. iOS has never been built. Version 0.0.1 is
-on npm as `@vipierozan99/solid-native-*`, with
-`pnpm create @vipierozan99/solid-native <dir>` for a new app (docs/dx.md, "New app"). docs/parity.md has where each feature stands against React Native + Expo, and what to do
-next.
+**Status:** Android only, checked on the emulator. iOS isn't built. Version 0.0.1 is on npm as
+`@vipierozan99/solid-native-*`, with `pnpm create @vipierozan99/solid-native <dir>` for a new app
+(docs/dx.md, "New app"). docs/parity.md has where each feature stands against React Native +
+Expo.
 
 What works on Android: the renderer (one commit per task, even with React or faster on the
 benchmark), core components and RN's imperative APIs, UI-thread values and animations,
 entering/exiting/layout/shared transitions, gestures on react-native-gesture-handler, a
-`TextInput` that formats on the UI thread, a recycling `List` and `SectionList`, a native stack,
+`TextInput` whose text a controller decides on the UI thread, a recycling `List` and `SectionList`, a native stack,
 native tabs and a drawer with deep links, SVG and Skia, a bottom sheet, unit tests for apps, Expo's
 tooling and modules, fast refresh, an error overlay, and RN DevTools with an Elements tab.
 
@@ -101,10 +101,5 @@ pnpm --filter solid-native-example start     # 1. Metro; keep it running
 pnpm --filter solid-native-example android   # 2. build a debug APK, install, open
 ```
 
-The `android` script passes `--no-packager`, so it doesn't start Metro itself: without Metro, the
-app opens on an error screen. Without the flag, the CLI tries to open Metro in a new terminal
-window when nothing answers on port 8081. On Linux it usually finds no terminal app, so it runs
-Metro inside its own process and waits on it forever: Gradle never starts and the command looks
-stuck.
-
-More, including troubleshooting: [docs/running.md](docs/running.md).
+The `android` script doesn't start Metro itself. Prerequisites, what to check and
+troubleshooting: [docs/running.md](docs/running.md).

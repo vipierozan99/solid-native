@@ -1,9 +1,9 @@
 # SVG
 
-`@vipierozan99/solid-native-svg` draws vector graphics with react-native-svg's native views. Its components are
-Solid components in place of react-native-svg's React ones. The app installs react-native-svg
-15.16 for its native code; this package doesn't load its React code. The demo is the example's
-"SVG" screen (`--es screen svg`).
+`@vipierozan99/solid-native-svg` draws vector graphics with react-native-svg's native views, with
+Solid components in place of react-native-svg's React ones. This page covers setup, the elements,
+touch, markup, animating, and how it compares with react-native-svg on React. The demo is the
+example's "SVG" screen (`--es screen svg`).
 
 ```tsx
 import { Circle, Defs, LinearGradient, Path, Rect, Stop, Svg, Text } from "@vipierozan99/solid-native-svg";
@@ -22,33 +22,34 @@ import { Circle, Defs, LinearGradient, Path, Rect, Stop, Svg, Text } from "@vipi
 </Svg>;
 ```
 
-Setup: add `react-native-svg` (15.16) and `@vipierozan99/solid-native-svg` to the app, then rebuild the native
-app so react-native-svg's native code is linked.
+Setup: add `react-native-svg` 15.16 (for its native code; its React code isn't loaded) and
+`@vipierozan99/solid-native-svg`, then rebuild the native app.
 
 ## What's there
 
-| Component | Native view | Notes |
-| --- | --- | --- |
-| `Svg` | `RNSVGSvgViewAndroid` | `width`, `height` (both `"100%"` when neither is given), `viewBox`, `preserveAspectRatio`, `color` (for `currentColor`). Fill, stroke and font props given here are inherited by the whole drawing. |
-| `G` | `RNSVGGroup` | Fill, stroke, font and transform for everything in it. |
-| `Path` | `RNSVGPath` | `d`. |
-| `Rect`, `Circle`, `Ellipse`, `Line` | `RNSVGRect`, … | Their geometry props. |
-| `Polygon`, `Polyline` | `RNSVGPath` | `points` (a string or a list of numbers). |
-| `Text`, `TSpan` | `RNSVGText`, `RNSVGTSpan` | Strings in them become spans. Font props, `x`, `y`, `dx`, `dy`, `rotate`. |
-| `Defs` | `RNSVGDefs` | Holds what other elements refer to by id. |
-| `LinearGradient`, `RadialGradient`, `Stop` | `RNSVGLinearGradient`, … | Used by `fill="url(#id)"` or `stroke`. A `Stop` draws nothing: its gradient reads it, and follows changes to it. |
-| `ClipPath`, `Mask` | `RNSVGClipPath`, `RNSVGMask` | Used by `clipPath="url(#id)"`, `mask="url(#id)"`. |
-| `Use` | `RNSVGUse` | Draws `href="#id"` again. |
-| `Symbol` | `RNSVGSymbol` | Drawn only where a `Use` refers to it, scaled from its `viewBox`. |
-| `Pattern` | `RNSVGPattern` | A tile for `fill="url(#id)"` or `stroke`. |
-| `Marker` | `RNSVGMarker` | Drawn at a path's vertices: `markerStart`, `markerMid`, `markerEnd`, `marker`. |
-| `Image` | `RNSVGImage` | `href`: `require("./a.png")`, `{ uri }` or a URL. `onLoad`. |
-| `TextPath` | `RNSVGTextPath` | Text along `href="#path"`, inside a `Text`. |
-| `ForeignObject` | `RNSVGForeignObject` | Solid Native views inside the drawing. |
-| `Filter` and `FeBlend`, `FeColorMatrix`, `FeComposite`, `FeDropShadow`, `FeFlood`, `FeGaussianBlur`, `FeMerge` (`FeMergeNode`), `FeOffset` | `RNSVGFilter`, `RNSVGFe…` | Used by `filter="url(#id)"`. The primitives react-native-svg draws natively; `FeDropShadow` is made of the others, as in react-native-svg. |
-| `SvgXml`, `SvgUri` | | SVG markup, from a string or a URL ("Markup"). |
+| Component | Notes |
+| --- | --- |
+| `Svg` | `width`, `height` (both `"100%"` when neither is given), `viewBox`, `preserveAspectRatio`, `color` (for `currentColor`). Fill, stroke and font props given here are inherited by the whole drawing. |
+| `G` | Fill, stroke, font and transform for everything in it. |
+| `Path` | `d`. |
+| `Rect`, `Circle`, `Ellipse`, `Line` | Their geometry props. |
+| `Polygon`, `Polyline` | `points` (a string or a list of numbers). |
+| `Text`, `TSpan` | Strings in them become spans. Font props, `x`, `y`, `dx`, `dy`, `rotate`. |
+| `Defs` | Holds what other elements refer to by id. |
+| `LinearGradient`, `RadialGradient`, `Stop` | Used by `fill="url(#id)"` or `stroke`. A `Stop` draws nothing: its gradient reads it, and follows changes to it. |
+| `ClipPath`, `Mask` | Used by `clipPath="url(#id)"`, `mask="url(#id)"`. |
+| `Use` | Draws `href="#id"` again. |
+| `Symbol` | Drawn only where a `Use` refers to it, scaled from its `viewBox`. |
+| `Pattern` | A tile for `fill="url(#id)"` or `stroke`. |
+| `Marker` | Drawn at a path's vertices: `markerStart`, `markerMid`, `markerEnd`, `marker`. |
+| `Image` | `href`: `require("./a.png")`, `{ uri }` or a URL. `onLoad`. |
+| `TextPath` | Text along `href="#path"`, inside a `Text`. |
+| `ForeignObject` | Solid Native views inside the drawing. |
+| `Filter` and `FeBlend`, `FeColorMatrix`, `FeComposite`, `FeDropShadow`, `FeFlood`, `FeGaussianBlur`, `FeMerge` (`FeMergeNode`), `FeOffset` | Used by `filter="url(#id)"`. The primitives react-native-svg draws natively; `FeDropShadow` is made of the others, as in react-native-svg. |
+| `SvgXml`, `SvgUri` | SVG markup, from a string or a URL ("Markup"). |
 
-Every shape also takes `onPress`, `onPressIn`, `onPressOut`, `onLongPress` ("Touch"), `fill`, `fillOpacity`, `fillRule`, `stroke` and the other stroke props,
+Each element is react-native-svg's native view (`RNSVGPath`, `RNSVGGroup`, …; `Polygon` and
+`Polyline` are `RNSVGPath`). Every shape also takes `onPress`, `onPressIn`, `onPressOut`, `onLongPress` ("Touch"), `fill`, `fillOpacity`, `fillRule`, `stroke` and the other stroke props,
 `opacity`, `transform` (an SVG transform string, an RN-style list or a matrix), `translate`,
 `scale`, `rotation`, `origin`, `id`, `clipPath`, `mask`, `marker*`, `display`, `style` (merged
 under the props, as in react-native-svg) and `testID`. Prop names and values are
@@ -56,20 +57,17 @@ react-native-svg's, so its docs and examples apply.
 
 ## How it works
 
-Each component ports its element's `render()` from react-native-svg 15.16: the same native
-component and the same native props. The prop conversion is react-native-svg's own code, imported
-compiled (`react-native-svg/lib/module/lib/extract/*`, typed by our own declarations, as the
-package's TypeScript sources don't pass strict settings): fill and stroke become brushes, transform
-props become a matrix, a viewBox becomes its parts. Those modules only
-need `processColor` from `react-native`, which the app's React-free `react-native` provides
-(docs/dx.md, "Libraries"). The responder code (touch handling), the gradient and filter code and the
-markup parser use React, so the package has its own versions of them.
+Each component ports its element's `render()` from react-native-svg 15.16: the same native view
+and native props. The prop conversion (fill and stroke into brushes, transform props into a
+matrix, a viewBox into its parts) is react-native-svg's own compiled code
+(`react-native-svg/lib/module/lib/extract/*`, with our own type declarations); it needs only
+`processColor`, which the app's React-free `react-native` provides (docs/dx.md, "Libraries").
+The touch handling, gradients, filters and markup parser use React upstream, so the package has
+its own versions.
 
-A component reruns its conversion when a prop it reads changes. It sends native only the props
-whose values changed: a rebuilt brush or matrix that equals the last one isn't sent again.
-
-The components also apply react-native-svg's `defaultProps`. Without them native crashes: it reads
-a missing length (a `Rect` with no `x`) as null.
+A component reruns its conversion when a prop it reads changes, and sends native only the
+values that changed. It applies react-native-svg's `defaultProps` too: native reads a missing
+length (a `Rect` with no `x`) as null and crashes.
 
 ## Touch
 
@@ -81,17 +79,15 @@ press the circle.
 <Circle cx={50} cy={50} r={30} fill="#2b6cb0" onPress={() => setCount(count() + 1)} />
 ```
 
-SVG elements are drawn inside the `Svg`'s single native view, so a gesture can't be attached to
-one. Native finds the shape under a finger instead, for shapes marked `responsible`, and React
-Native sends that shape the touch events (`topTouchStart`, …). The package sets `responsible`
-while a shape has a press handler, and makes presses from the touch events, as react-native-svg's
-responder code does: press in, then press (or long press after `delayLongPress`, 500 ms) and press
-out; a move of more than 10 dp cancels. `disabled` turns it off.
+The whole drawing is one native view, so a gesture can't be attached to a shape. Instead the
+package marks a shape with a press handler `responsible`, native hit-tests the shape under the
+finger, and the package turns its touch events into presses, as react-native-svg does: press in,
+then press (or long press after `delayLongPress`, 500 ms) and press out; a move over 10 dp
+cancels. `disabled` turns it off.
 
-These are touch events, not a gesture: a ScrollView around the drawing doesn't wait for them. A
-drag that starts on a shape scrolls the ScrollView and doesn't press the shape (checked on the
-emulator: the finger moves past the slop, or the touch is cancelled). For a press with
-Pressable's feedback, wrap the `Svg` in a `Pressable`.
+Gotcha: these are touch events, not a gesture, so a ScrollView around the drawing doesn't wait
+for them. A drag that starts on a shape scrolls and doesn't press. For Pressable's feedback, wrap
+the `Svg` in a `Pressable`.
 
 ## Markup
 
@@ -114,10 +110,9 @@ engine, `css-select` and `css-tree`), and the filters react-native-svg doesn't d
 
 ## Animating
 
-A UI value from `@vipierozan99/solid-native-animated` can go in a number prop, in `fill` and `stroke`, and in
-the transform props. It is then updated on the UI thread, frame by frame, with no JS involved.
-Example: a progress ring whose `strokeDashoffset` follows a timing, and a dot that moves and
-changes color with it:
+A UI value from `@vipierozan99/solid-native-animated` can go in a number prop, `fill`, `stroke`
+and the transform props, and then updates on the UI thread with no JS. A progress ring, and a dot
+that moves and changes color with it:
 
 ```tsx
 const progress = createUIValue(0);
@@ -137,37 +132,25 @@ const RING = 2 * Math.PI * 40;
 progress.set(withTiming(1));
 ```
 
-This works because the renderer sends a non-style prop that holds a UI value to the UI thread
-(docs/animated.md, "API", the Props item). What native gets depends on the prop:
+The renderer sends a non-style prop holding a UI value to the UI thread (docs/animated.md,
+"The model"). Geometry (`cx`, `r`, `d`, …) goes through as given; a UI memo returning a path string
+animates `d`. Where native wants something converted, the package makes a UI memo per element:
+`fill` and `stroke` colors become brushes (`processColorUI`), and transform props (`rotation`,
+`scale`, `origin`, a `transform` list or matrix, …) become a `matrix`, with react-native-svg's
+transform math ported to a worklet (src/ui.ts). `@vipierozan99/solid-native-animated` is a peer
+dependency for this.
 
-- Geometry (`cx`, `r`, `x`, `width`, `x1`, `d`, …) needs no conversion and goes through as given.
-  A UI memo returning a path string animates `d`.
-- The props extraction converts (`opacity`, `strokeWidth`, `strokeOpacity`, `fillOpacity`,
-  `strokeDashoffset`, `strokeMiterlimit`) skip it when they hold one: extraction would read a UI
-  value as a number.
-- `fill` and `stroke` holding a color: native takes a brush, so a UI memo the package makes
-  converts the color into one on the UI thread (`processColorUI` from `@vipierozan99/solid-native-animated`).
-- The transform props (`translateX`, `rotation`, `scale`, `origin`, …, `x`/`y` on a group, and a
-  `transform` list or matrix) holding UI values anywhere: a UI memo computes the `matrix` on the
-  UI thread, with react-native-svg's transform math ported to a worklet (src/ui.ts).
-
-These memos are made once per element and kept while the UI values they read stay the same.
-The package needs `@vipierozan99/solid-native-animated` for them, a peer dependency.
-
-Things that can't be UI values: a paint server in `fill` (`url(#id)`), an SVG transform string
-(`"rotate(45)"`), `points`, and gradient stops.
-
-Each UI-thread change still redraws the whole `<Svg>`: on Android, react-native-svg draws it into
-a bitmap on the CPU whenever any element changes. That's fine for icons, rings and small charts;
-for large canvases or many moving elements, `@vipierozan99/solid-native-skia` draws on the GPU (docs/skia.md).
+Gotchas:
+- Can't be UI values: a paint server in `fill` (`url(#id)`), an SVG transform string
+  (`"rotate(45)"`), `points`, and gradient stops.
+- Each UI-thread change still redraws the whole `<Svg>`: on Android, react-native-svg draws it
+  into a bitmap on the CPU. Fine for icons, rings and small charts; for large canvases or many
+  moving elements, use `@vipierozan99/solid-native-skia` (docs/skia.md).
 
 ## Compared with react-native-svg on React
 
 | | react-native-svg (React) | @vipierozan99/solid-native-svg |
 | --- | --- | --- |
-| Elements | All of the above | The same |
-| Filters | Those it draws natively; others warn | The same |
-| `SvgXml`, `SvgUri` | Yes | Yes |
 | `SvgCss`, `SvgCssUri` (`<style>` and classes) | Yes | No |
 | `LocalSvg` (an `.svg` asset by `require`) | Yes | No |
 | Touch on shapes (`onPress` on a `Path`) | Yes, through its responder code | Yes ("Touch") |
@@ -177,9 +160,7 @@ for large canvases or many moving elements, `@vipierozan99/solid-native-skia` dr
 
 ## iOS
 
-Unbuilt, as the rest of iOS (CLAUDE.md). Nothing here is Android-only by design: the other
-elements have the same native names on iOS, and the UI-value path is the shared C++ one. One thing
-changes: on iOS, the root view is `RNSVGSvgView`, not `RNSVGSvgViewAndroid`, so `Svg` needs a
-platform switch when iOS is built. Touch on shapes uses the same `responsible` flag and native
-hit-testing there (`RNSVGSvgView`'s `hitTest`), with UIKit's touches reaching React Native's
-touch events as on Android; unchecked.
+Not built yet. Elements other than `Svg` have the same native names on iOS, and the UI-value
+path is shared C++. `Svg` needs a platform switch (`RNSVGSvgView` on iOS, not
+`RNSVGSvgViewAndroid`). Touch on shapes would use the same `responsible` flag and
+`RNSVGSvgView`'s `hitTest`; unchecked.

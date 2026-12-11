@@ -1,7 +1,7 @@
 import { $PROXY, untrack } from "solid-js";
 import Platform from "react-native/Libraries/Utilities/Platform";
 import { createNativeGesture, GestureDetector, InterceptingGestureDetector, type NativeGesture } from "@vipierozan99/solid-native-gestures";
-// The UI-thread layer's bridge: worklets' UI runtime and core's native module (docs/ui-layer-plan.md).
+// The UI-thread layer's bridge: worklets' UI runtime and core's native module (docs/architecture.md §6).
 // Tests run the layer in-process instead (@vipierozan99/solid-native-testing leaves this out).
 import "./ui/native";
 import { createKeyboardTaps, KeyboardTapsContext, type KeyboardShouldPersistTaps } from "./keyboard-taps";
@@ -310,7 +310,7 @@ export function ScrollView(props: ScrollViewProps): JSX.Element {
  * A scroll view's gesture (a Native gesture, as RNGH's own `ScrollView` configures it): once it
  * scrolls, nothing interrupts it, and a drag that leaves it keeps scrolling. Without
  * `disallowInterruption`, a drag that starts on a press inside the list would scroll only once
- * the press failed (docs/gestures.md, spike findings).
+ * the press failed (docs/gestures.md, "Built-ins on top").
  */
 export function createScrollGesture(config: Parameters<typeof createNativeGesture>[0] = {}): NativeGesture {
   return createNativeGesture({ disallowInterruption: true, shouldCancelWhenOutside: false, ...config });

@@ -1,5 +1,5 @@
 /**
- * The UI-thread layer's side on the UI runtime (docs/ui-layer-plan.md): `globalThis.__solidUI`,
+ * The UI-thread layer's side on the UI runtime (docs/architecture.md §6): `globalThis.__solidUI`,
  * installed by {@link installUIHost}. It keeps each node's `on<Event>UI` handlers and native
  * handle (its target), runs them when native delivers events, answers text inputs' edits before
  * they apply (`__solidDecide`), and reaches native through the applier: commits, measure, view

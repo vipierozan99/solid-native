@@ -35,15 +35,13 @@ bottom.
 
 ## How it works
 
-The sheet is a view translated by a UI value. A pan gesture's worklets move it with the finger:
-past the top snap point a third of the finger's travel. On release they pick the snap point
-nearest where it would be 150 ms later at the release velocity, and spring there with that
-velocity. The backdrop's opacity is a UI memo of the sheet's position. JS hears only the snap
-index (`toJS`), which drives `onChange` and turns the backdrop's touches on and off. Drags and
-springs go on while JS is blocked (`apps/example/e2e/kit.e2e.ts`).
-
-The sheet's height is that of its highest snap point, plus 200 dp below the parent's bottom that
-shows when it's pulled past the top.
+The sheet is a view translated by a UI value, as tall as its highest snap point plus 200 dp
+that shows when it's pulled past the top. A pan gesture's worklets move it with the finger (past
+the top snap point, a third of the finger's travel). On release they pick the snap point nearest
+where it would be 150 ms later at the release velocity, and spring there with that velocity. The
+backdrop's opacity is a UI memo of the position. JS hears only the snap index (`toJS`), for
+`onChange` and the backdrop's touches, so drags and springs go on while JS is blocked
+(`apps/example/e2e/kit.e2e.ts`).
 
 ## Not there yet
 
@@ -55,5 +53,4 @@ shows when it's pulled past the top.
 
 ## iOS
 
-Unbuilt, as the rest of iOS (CLAUDE.md). Nothing here is platform-specific: a view, a pan
-gesture and UI values.
+Unbuilt. Nothing here is platform-specific: a view, a pan gesture and UI values.

@@ -342,7 +342,7 @@ export function afterCommit(callback: () => void, force = true): void {
 }
 
 /**
- * Lets a package that drives props from the UI thread (`@vipierozan99/solid-native-animated`) take over
+ * Lets the UI-thread layer (`@vipierozan99/solid-native-core`'s, docs/architecture.md §6) take over
  * style keys whose values live there. Values the handler recognizes never reach the JS
  * commit; neither do later values of the same key on the same node, because the UI thread's
  * record of the key would override them in every commit.
@@ -387,7 +387,7 @@ export interface UIThread {
   runAsync<A extends unknown[], R>(fn: (...args: A) => R, args: A): Promise<R>;
 }
 
-/** The UI runtime, when a package provides one (`@vipierozan99/solid-native-animated`), else null. */
+/** The UI runtime, when core's UI-thread layer provides one, else null. */
 export function uiThread(): UIThread | null {
   return uiHandler?.thread ?? null;
 }

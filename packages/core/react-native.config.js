@@ -4,7 +4,7 @@
 // - its Android library (android/): SolidCorePackage, the text input (SolidEditText) and
 //   SolidTextInputs, which the UI runtime calls on the main thread (docs/textinput.md);
 // - its C++ module, SolidCore (cpp/, paths relative to sourceDir): the UI-thread layer's applier
-//   (docs/ui-layer-plan.md). Codegen for its spec (specs/) runs in core's Android build; the app
+//   (docs/architecture.md §6). Codegen for its spec (specs/) runs in core's Android build; the app
 //   adds both CMake projects and registers the module by its header's class.
 // iOS has no counterpart yet.
 export default {

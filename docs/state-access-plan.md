@@ -6,8 +6,31 @@ it back by parsing text (`"2 left".split(" ")[0]`). This plan lets them, and any
 read and set any signal in a dev build by name, through Solid 2's own devtools API, with nothing
 added to the app.
 
-**Status: not started.** Nothing below is built. What's marked "checked" was tried while writing
-this; the rest is design.
+**Status: built** (steps 1 to 6 below). docs/testing.md, "App state", describes it as it is;
+this plan keeps the reasoning. Differences from the design, found while building:
+
+- **Stores carry no name in a plain dev build.** Solid keeps a store's `name` only when its
+  attribution engine is installed (`nameStore`), and a store's setter isn't reachable from the
+  graph. So the naming pass also wraps each named store's call: `_snStore(createStore(…),
+  "todos", loc)`, a per-module helper that hands the result to `__SOLID_NATIVE_STORE__` (the
+  renderer's `state-access.ts`) when it's installed. That registry gives stores their names and
+  their setters, so a whole-store write is `setter(reconcile(value, "id"))` (limit 2, below). A
+  projection is registered without a setter and refuses writes.
+- **Memos are children, not signals.** `getSignals` lists signals and store proxies; memos are
+  owners under the component (`getChildren`), effects among them (told apart by `_type`).
+- **Solid names unnamed nodes** `signal`, `computed`, `effect`. Without a `loc` those count as
+  unnamed.
+- **Values are read without running app code**: only data properties (a props object's getters
+  would run the component), class instances as `"[Name]"`, depth capped.
+- **"The component that rendered the view" isn't the nearest component.** Children passed to a
+  layout component (`<Section>` in TextInputDemo) are created under it. The lookup takes the
+  nearest component with named state, and `{ component }` names one.
+- **Where it pays off.** `textinput.e2e.ts` converted to read signals instead of its "JS sees"
+  labels: same results, same time (~189 s), 13 lines longer, and tied to variable names. Reading
+  state is only worth it for arranging what the UI can't reach quickly (60 todos) and for what the
+  screen doesn't show; assertions stay on the screen. testing.md says so; todo.e2e.ts follows it.
+- **The CLIs load the TypeScript driver through Vite's `runnerImport`** (Node's type stripping
+  doesn't do parameter properties), and attach with `App.attach()` instead of restarting the app.
 
 ## Why
 

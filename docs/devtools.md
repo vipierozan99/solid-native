@@ -95,6 +95,11 @@ Logs also go to logcat (`adb logcat -s ReactNativeJS`), not to the dev server's 
   - **Show Perf Monitor**: UI-thread FPS and dropped frames. It's a system overlay: the first
     time, Android opens "Display over other apps"; allow it and go back. Or grant it beforehand:
     `adb shell appops set com.solidexample SYSTEM_ALERT_WINDOW allow` (your app's package).
+- **The app's state at a terminal** (in this repo): `pnpm e2e:state <testID>` prints the signals,
+  memos and stores of the component that rendered that view, by name, with their values;
+  `get <name>` and `set <name> <json>` read and write one. `pnpm e2e:eval '<expression>'` evaluates
+  anything in the app's runtime. Both attach to the running app without restarting it
+  (testing.md, "App state").
 
 ## When it doesn't work
 

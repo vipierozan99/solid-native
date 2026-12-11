@@ -88,6 +88,7 @@ differs, and what to know:
 | `userEvent.setup()` | RNTL's `userEvent` (`press`, `longPress`, `type`, `clear`, `paste`, `scrollTo`), async, on top of `fireEvent`. |
 | `fireEvent(el, "focus", payload)` | Any native event by name. Bubbles to the nearest view with a handler: `fireEvent(scrollView, "refresh")` reaches its `RefreshControl`. An `Image` doesn't load by itself: send `"load"` or `"error"`. Also `fireEvent.scroll(el, y)`, `fireEvent.layout(el, { width, height })`. |
 | `waitFor(check, { timeout, interval })` | Retries until `check` passes; with fake timers on, advances them instead of sleeping, and the UI thread's time with them (animations run, an `exiting` view leaves). **What the UI thread sends JS arrives a task later**, as on device: a `BottomSheet`'s `onChange` after a drag, a `setText` (an input cleared in `onSubmitEditing`). Await those with `waitFor`, not `act`. |
+| `state(testID, { index, component })` | From `render`'s result: the state of the component around that view, by name, as L3's `app.state` ("App state", below, including when to use it), synchronous. `get(name)`, `set(name, value)` (commits), `values()`, `dump()`. |
 | `act(work)` | Runs `work` and commits, for changes made from the test (setting a signal). Events already do it. `await act(async () => …)` commits again after the awaited work. |
 | Matchers | RNTL's: `toBeOnTheScreen`, `toBeVisible`, `toHaveTextContent`, `toHaveDisplayValue`, `toBeDisabled` (its own or an ancestor's `disabled`), `toBeChecked`, `toHaveStyle` (colors compared processed), `toHaveProp`, `toHaveAccessibleName`, and the rest of RNTL's set. |
 | `getUIThread()` | The test UI thread: `advance(ms)` runs frames, `frames()` runs animations to their end. What it set shows in `props` and `toHaveStyle`. |
@@ -161,12 +162,13 @@ app starting. Tests run one at a time.
 ```
 
 - **The agent** (`packages/renderer/src/test-agent.ts`, `__SOLID_NATIVE_TEST__`, dev builds only)
-  answers queries, idleness, probes and the dev diagnostics raised since the last call
-  (`app.diagnostics()`). Packages register busy conditions with `addIdleCheck` and readable state
-  with `addTestProbe`.
+  answers queries, idleness, probes, the app's state by name ("App state") and the dev
+  diagnostics raised since the last call (`app.diagnostics()`). Packages register busy conditions
+  with `addIdleCheck` and readable state with `addTestProbe`.
 - **The driver** (`apps/example/e2e/driver/`) is the `app` object: `open`, `openURL`, `idle`,
-  `query`/`queryAll`/`waitFor`, `tap`, `swipe`, `back`, `headerBack`, `reveal`, `probe`,
-  `startTrace`/`takeTrace`, `screenshot`/`snapshot`, `expectImage`.
+  `query`/`queryAll`/`waitFor`, `tap`, `swipe`, `back`, `headerBack`, `reveal`, `state`,
+  `until`, `probe`, `keyboardShown`, `startTrace`/`takeTrace`, `screenshot`/`snapshot`,
+  `expectImage`.
 - **The channel**: the driver attaches to Metro's inspector proxy as a debugger, calls the agent
   with `Runtime.evaluate`, and gets async answers through `Runtime.addBinding` (Hermes ignores
   `awaitPromise`). It sends an `Origin` header (the proxy refuses a debugger without one) and
@@ -214,6 +216,76 @@ on screen and waits for it.
   `apps/example/e2e/images/<name>.png` (a channel off by more than 16 differs; up to 0.2% may
   differ). With no stored image, or `E2E_UPDATE_IMAGES=1`, it stores it and passes: look at it
   before checking it in. A mismatch writes the image and a diff to `apps/example/e2e/.output/`.
+
+### App state
+
+A test can read and set the app's signals, memos and stores by name. It's a way to get a screen
+into a state, not a way to check it:
+
+```ts
+// 60 todos, a third of them done: sixty rounds of typing otherwise.
+await app.state("todo-list").set("todos", Array.from({ length: 60 }, (_, i) => todo(`t${i}`, i % 3 === 0)));
+await app.tap("clear-done");
+expect((await app.query("active-count")).text).toBe("40 items left");
+```
+
+**When to use it.** Tests that read state are tied to the app's variable names, and they check
+what the code holds, not what the user sees. So:
+
+- **Arrange** through state when the UI can't get there in a few steps: a long list, a starting
+  record, a server value the screen only receives.
+- **Act** through input, always. A `set` skips the gesture handler, the List's recycling and the
+  IME, which are what L3 is for.
+- **Assert** on the screen: `query`, `waitFor`, `nativeText`, pixels. Read state only for what the
+  screen doesn't show, such as an id the app generated (to find the row whose testID holds it).
+
+If a screen already shows a value, a test that reads it as state instead gains nothing and gets
+the coupling.
+
+**Finding the state.** `app.state(testID)` finds the view, then the nearest component around it
+that has state of its own, skipping Solid Native's and Solid's built-ins: a row's view inside
+`<For>` belongs to its row component, and a layout component the view is passed into as children
+(`<Section>`) is passed over when it has no state. `{ component: "TodoScreen" }` names the
+component when a nearer one has state of its own; `{ index }` picks one of several views with that
+testID; `app.state(null)` is the state made at a module's top level.
+
+Names come from the babel preset, in dev builds, as Solid's Vite plugin gives them: the variable's
+name, prefixed by the non-component function it's made in (`createTodos.todos`). `get` and `set`
+take the full name, the part after the last dot (`todos`), or a path into a value
+(`settings.theme`, `todos.0.title`). Only the app's own primitives are listed: Solid's and Solid
+Native's internals aren't named.
+
+- `set` writes a signal through Solid's devtools write, and a store through its own setter (a
+  whole store is reconciled by `id`), then waits for idle. A memo or a projection can't be set:
+  the error names what it reads.
+- Values cross as JSON. Functions, UI values, class instances and getters come back as
+  `"[function]"`, `"[UIValue]"`, `"[ClassName]"` and `"[getter]"`; an async memo still loading as
+  `"[pending]"`.
+- `values()` lists every node with its kind, value and source location; `dump()` prints them, with
+  the components below that have state.
+- `app.until(read, predicate)` polls any async read.
+
+**Gotchas.**
+
+- Renaming a variable breaks the tests that name it. A package that wants a stable name exposes a
+  probe instead.
+- A memo nothing reads shows the value from its last run.
+- Persistent storage isn't reached. A `set` doesn't run the app's own setter (the todo app's
+  `save`); the app's next write saves the seeded state too. `adb shell pm clear` resets storage.
+- A store is named only when it's assigned to a variable (or given a literal `name`); others
+  aren't listed.
+
+At a terminal, it's the quickest way to see a screen's state while working on it. Against the app
+as it's running (no restart; they take the device lock like a run):
+
+```bash
+pnpm e2e:state todo-list                         # the component's state
+pnpm e2e:state todo-list get todos
+pnpm e2e:state todo-list set filter '"done"'     # the value is JSON
+pnpm e2e:state name --component TextInputDemo    # a component around the view, by name
+pnpm e2e:state --top                             # module-level state
+pnpm e2e:eval '__SOLID_NATIVE_TEST__.busy()'     # anything, for looking around
+```
 
 ### Input
 

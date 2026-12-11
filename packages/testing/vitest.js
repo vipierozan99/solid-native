@@ -8,6 +8,8 @@
 // What it sets up:
 // - JSX compiled as Metro compiles it: Solid's universal transform onto @vipierozan99/solid-native-renderer,
 //   with the babel preset's static styles and component names and locations.
+// - Signals, memos and stores named after their variables, in every module of ours (the preset's
+//   dev naming), so `state()` and diagnostics read as on the device.
 // - The Solid Native packages compiled from their sources, wherever they're installed.
 // - React Native's style converters run as they are (Flow stripped); the RN modules that can't
 //   load in Node resolve to the renderer's stubs (@vipierozan99/solid-native-renderer/testing).
@@ -24,6 +26,7 @@ const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const staticStyles = require("@vipierozan99/solid-native-babel-preset/static-styles.cjs");
 const sourceNames = require("@vipierozan99/solid-native-babel-preset/source-names.cjs");
+const primitiveNames = require("@vipierozan99/solid-native-babel-preset/primitive-names.cjs");
 const stubsDir = path.join(path.dirname(require.resolve("@vipierozan99/solid-native-renderer/testing")), "react-native");
 
 /** The renderer's stand-in for an RN module that can't load in Node. */
@@ -61,20 +64,36 @@ const conditions = ["browser", "development"];
 /** A file of ours to compile: the app's own, or a Solid Native package's (installed or linked). */
 const ours = (id) => !id.includes("node_modules") || id.includes("/@vipierozan99/solid-native-");
 
-/** Compiles JSX the same way Metro does: Solid's universal transform targeting our renderer. */
+/**
+ * Compiles JSX the same way Metro does: Solid's universal transform targeting our renderer. Other
+ * modules of ours only get their primitives named, and stay TypeScript for Vite.
+ */
 function solidUniversal() {
   return {
     name: "solid-native:jsx",
     enforce: "pre",
     async transform(code, id) {
-      if (!/\.[jt]sx$/.test(id) || !ours(id)) return null;
+      if (!ours(id)) return null;
+      if (/\.[cm]?[jt]s$/.test(id)) {
+        if (!code.includes("solid-js") && !code.includes("@solidjs/signals")) return null;
+        const result = await transformAsync(code, {
+          filename: id,
+          babelrc: false,
+          configFile: false,
+          sourceMaps: true,
+          parserOpts: { plugins: /\.[cm]?ts$/.test(id) ? ["typescript"] : [] },
+          plugins: [primitiveNames],
+        });
+        return result?.code ? { code: result.code, map: result.map } : null;
+      }
+      if (!/\.[jt]sx$/.test(id)) return null;
       const result = await transformAsync(code, {
         filename: id,
         babelrc: false,
         configFile: false,
         sourceMaps: true,
         presets: [[require.resolve("@babel/preset-typescript"), { isTSX: true, allExtensions: true }]],
-        plugins: [staticStyles, sourceNames, [require.resolve("@solidjs/babel-plugin"), { moduleName: "@vipierozan99/solid-native-renderer", generate: "universal" }]],
+        plugins: [primitiveNames, staticStyles, sourceNames, [require.resolve("@solidjs/babel-plugin"), { moduleName: "@vipierozan99/solid-native-renderer", generate: "universal" }]],
       });
       return result?.code ? { code: result.code, map: result.map } : null;
     },

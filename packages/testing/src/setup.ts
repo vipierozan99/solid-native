@@ -4,11 +4,15 @@ import { OBSERVE, resetErrorHalt, type DiagnosticCapture } from "solid-js";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import { resetDevWarnings } from "@vipierozan99/solid-native-renderer";
 import { resetNativeStubs } from "@vipierozan99/solid-native-renderer/testing";
+import { installStateAccess } from "@vipierozan99/solid-native-renderer/state-access";
 import { FakeGestureHandler } from "@vipierozan99/solid-native-gestures/testing";
 import { resetCore } from "@vipierozan99/solid-native-core/testing";
 import { _setAnimated, _unexpectedDiagnostics, cleanup, matchers } from "./index";
 
 new FakeGestureHandler().install();
+
+// Named stores and top-level state register as the app's modules load (docs/testing.md, "App state").
+installStateAccess();
 
 // toBeDisabled, toHaveTextContent and the rest (RN Testing Library's matchers).
 expect.extend(matchers);

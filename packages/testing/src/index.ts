@@ -2,6 +2,7 @@ import { flush, type DiagnosticEvent } from "solid-js";
 import { createComponent, directHandlerName, flattenStyle, muteDevWarnings, processColor, render as renderRoot, type HostNode, type JSX } from "@vipierozan99/solid-native-renderer";
 import { FakeFabric, type FakeNode, type JSONNode, type Layout } from "@vipierozan99/solid-native-renderer/testing";
 import * as stubs from "@vipierozan99/solid-native-renderer/testing";
+import { dumpState, getComponentState, getState, setState, type ComponentState, type StateTarget } from "@vipierozan99/solid-native-renderer/state-access";
 import { FakeGestureHandler, State } from "@vipierozan99/solid-native-gestures/testing";
 import type { TestUIThread } from "@vipierozan99/solid-native-animated/testing";
 import { installTestUILayer, type TestUILayer } from "@vipierozan99/solid-native-core/ui/testing";
@@ -199,6 +200,24 @@ export interface RenderResult extends Queries {
   toJSON(): JSONNode[];
   /** Prints the screen's tree. */
   debug(): void;
+  /**
+   * The state of the component a view with this `testID` stands for (`index` picks one of several
+   * views, `component` a component by name): its signals, memos and stores, by the names the babel
+   * preset gives them (docs/testing.md, "App state"). `null`: state made at a module's top level.
+   */
+  state(testID: string | null, target?: StateTarget): StateHandle;
+}
+
+/** A component's state, by name: `todos`, `createTodos.todos`, or a path in one (`settings.theme`). */
+export interface StateHandle {
+  /** One value, as plain JSON. */
+  get<T = unknown>(name: string): T;
+  /** Writes a signal or a store (or a path in one) as its setter would, and commits. A memo can't be set. */
+  set(name: string, value: unknown): void;
+  /** Every node, with its kind and value, and which component it's in. */
+  values(): ComponentState;
+  /** The same as text, with the components below. */
+  dump(): string;
 }
 
 let uiThread: TestUIThread | null = null;
@@ -352,6 +371,12 @@ export function render(app: () => JSX.Element, options: RenderOptions = {}): Ren
     unmount: cleanup,
     toJSON: () => rootJSON(),
     debug: () => console.log(formatTree(rootJSON())),
+    state: (testID, target = {}) => ({
+      get: <T,>(name: string) => getState(testID, name, target) as T,
+      set: (name, value) => act(() => setState(testID, name, value, target)),
+      values: () => getComponentState(testID, target),
+      dump: () => dumpState(testID, target),
+    }),
   };
 }
 
@@ -1250,6 +1275,7 @@ export const userEvent: UserEvent & { setup(options?: unknown): UserEvent } = {
 };
 
 export type { JSONNode, TestUIThread };
+export type { ComponentState, StateEntry, StateTarget } from "@vipierozan99/solid-native-renderer/state-access";
 
 // --- React Native's imperative APIs -------------------------------------------------------------
 

@@ -2,6 +2,7 @@ import { OBSERVE } from "solid-js";
 import RCTDeviceEventEmitter from "react-native/Libraries/EventEmitter/RCTDeviceEventEmitter";
 import { getFabric } from "./binding";
 import { commitPending, liveRoots, RAW_TEXT, type HostNode } from "./host";
+import { dumpState, getComponentState, getState, installStateAccess, setState, type StateTarget } from "./state-access";
 
 /**
  * The app's side of the end-to-end tests (docs/testing.md, L3). Dev builds install it as
@@ -173,6 +174,17 @@ const api = {
     };
     nextFrame(tick);
   },
+  /**
+   * The signals, memos and stores of the component a view with this `testID` stands for, by name,
+   * with their values (./state-access.ts). `null`: the app's top-level state.
+   */
+  state: (testID: string | null, target: StateTarget = {}) => getComponentState(testID, target),
+  /** One value by name (`todos`, `createTodos.todos`), or a path into one (`settings.theme`). */
+  get: (testID: string | null, name: string, target: StateTarget = {}) => getState(testID, name, target),
+  /** Writes a signal or a store (or a path in one) as its setter would. Refuses a memo. */
+  set: (testID: string | null, name: string, value: unknown, target: StateTarget = {}) => setState(testID, name, value, target),
+  /** The component's state and the components below it, as text, for a terminal. */
+  dump: (testID: string | null = null, target: StateTarget = {}) => dumpState(testID, target),
   /** Calls a probe (`addTestProbe`); throws if none has that name. */
   probe(name: string, ...args: unknown[]): unknown {
     const probe = probes.get(name);
@@ -195,6 +207,8 @@ const diagnostics: TestDiagnostic[] = [];
 
 export function installTestAgent(): void {
   (globalThis as Record<string, unknown>).__SOLID_NATIVE_TEST__ = api;
+  // Before the app's modules load: their stores and top-level signals register as they're made.
+  installStateAccess();
   // Solid's and Solid Native's dev diagnostics, for tests to check: `probe("diagnostics", "take")`
   // returns them and starts afresh, "peek" leaves them.
   OBSERVE?.diagnostics.subscribe((event) => {

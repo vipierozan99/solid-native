@@ -16,7 +16,8 @@
     "./testing": "./src/testing/index.ts",
     "./setup": "./src/setup.ts",
     "./logbox-stub": "./src/logbox-stub.ts",
-    "./devtools": "./src/devtools.ts"
+    "./devtools": "./src/devtools.ts",
+    "./state-access": "./src/state-access.ts"
   },
   "dependencies": {
     "@react-native/normalize-colors": "0.88.1"

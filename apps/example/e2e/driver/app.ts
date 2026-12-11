@@ -1,10 +1,23 @@
 import type { TestDiagnostic, TestNode } from "@vipierozan99/solid-native-renderer";
+import type { ComponentState, StateEntry, StateTarget } from "@vipierozan99/solid-native-renderer/state-access";
 import { Adb } from "./adb";
 import { Cdp, targets } from "./cdp";
 import { decodePng, type Image } from "./image";
 import { Trace, type TraceEvent } from "./trace";
 
-export type { TestDiagnostic, TestNode };
+export type { ComponentState, StateEntry, StateTarget, TestDiagnostic, TestNode };
+
+/** A component's state in the app, by name (`App.state`). */
+export interface StateHandle {
+  /** One value (`todos`, `createTodos.todos`, or a path in one: `settings.theme`), as JSON. */
+  get<T = unknown>(name: string): Promise<T>;
+  /** Writes a signal or a store (or a path in one) as its setter would, then waits for idle. A memo can't be set. */
+  set(name: string, value: unknown, options?: { timeout?: number; ignore?: string[] }): Promise<void>;
+  /** Every node, with its kind and value. */
+  values(): Promise<ComponentState>;
+  /** Prints the component's state and the components below it, and returns it. */
+  dump(): Promise<string>;
+}
 export { Trace };
 
 const PACKAGE = "com.solidexample";
@@ -59,6 +72,26 @@ export class App {
   static async launch(): Promise<App> {
     const adb = await Adb.connect();
     return new App(adb, await adb.density());
+  }
+
+  /** Connects to the app as it's running now, without restarting it: for a terminal (`pnpm e2e:state`). */
+  static async attach(): Promise<App> {
+    const app = await App.launch();
+    const [target] = await targets(PACKAGE);
+    if (!target) throw new Error("The app isn't running: the dev server lists no debuggable runtime for it.");
+    const cdp = await Cdp.connect(target);
+    if (!(await cdp.evaluate<boolean>(`typeof ${AGENT} === "object"`))) {
+      cdp.close();
+      throw new Error(`The app has no ${AGENT} (a release build, or the bundle hasn't run yet).`);
+    }
+    await cdp.addBinding(BINDING, (payload) => app.received(payload));
+    app.cdp = cdp;
+    return app;
+  }
+
+  /** Evaluates `expression` in the app's runtime and returns its value as JSON (`pnpm e2e:eval`). */
+  evaluate<T = unknown>(expression: string): Promise<T> {
+    return this.agent().evaluate<T>(expression);
   }
 
   /**
@@ -182,6 +215,45 @@ export class App {
   /** Calls a probe (`addTestProbe` in the app), e.g. `layoutTransitions` for the animator's counters. */
   probe<T = Record<string, number>>(name: string, ...args: unknown[]): Promise<T> {
     return this.call("probe", name, ...args);
+  }
+
+  /**
+   * The state of the component a view with this `testID` stands for (`index` picks one of several
+   * views, `component` a component by name; `null`: the app's top-level state), by the names the babel preset gives signals,
+   * memos and stores in dev builds (docs/testing.md, "App state"). For arranging and checking:
+   * act through input.
+   */
+  state(testID: string | null, target: StateTarget = {}): StateHandle {
+    return {
+      get: <T = unknown>(name: string) => this.call<T>("get", testID, name, target),
+      set: async (name: string, value: unknown, options: { timeout?: number; ignore?: string[] } = {}) => {
+        await this.call("set", testID, name, value, target);
+        await this.idle(options);
+      },
+      values: () => this.call<ComponentState>("state", testID, target),
+      dump: async () => {
+        const text = await this.call<string>("dump", testID, target);
+        console.log(text);
+        return text;
+      },
+    };
+  }
+
+  /** Polls `read` until `predicate` holds for what it returns; returns that value. */
+  async until<T>(read: () => Promise<T>, predicate: (value: T) => boolean, { timeout = 10_000 } = {}): Promise<T> {
+    const deadline = Date.now() + timeout;
+    let last: T | undefined;
+    while (Date.now() < deadline) {
+      last = await read();
+      if (predicate(last)) return last;
+      await sleep(100);
+    }
+    throw new Error(`until(): not true after ${timeout} ms; last value: ${JSON.stringify(last)}`);
+  }
+
+  /** Whether the soft keyboard is up, as the input method service says. */
+  async keyboardShown(): Promise<boolean> {
+    return /mInputShown=true/.test(await this.adb.adb("shell", "dumpsys", "input_method"));
   }
 
   /**

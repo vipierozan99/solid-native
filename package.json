@@ -7,6 +7,8 @@
     "test": "vitest run",
     "test:cpp": "scripts/test-cpp.sh",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "e2e:state": "node apps/example/scripts/state.mjs",
+    "e2e:eval": "node apps/example/scripts/eval.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "check:bundle": "node apps/example/scripts/check-bundle.mjs",
     "bench": "node apps/example/scripts/bench.mjs",

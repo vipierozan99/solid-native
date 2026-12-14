@@ -3,7 +3,7 @@
 # This source code is licensed under the MIT license found in the
 # LICENSE file in the root directory of this source tree.
 
-# Copied from react-native/ReactAndroid/cmake-utils/default-app-setup (RN 0.88.1), plus folly flags and the
+# Copied from react-native/ReactAndroid/cmake-utils/default-app-setup (RN 0.89.0), plus folly flags and the
 # example's own C++ modules (SolidBench, SolidUISpike) at the end. The renderer's C++ module is
 # autolinked (packages/renderer/react-native.config.js), not listed here. With
 # its own OnLoad.cpp here, ReactNative-application.cmake builds every .cpp in this folder.

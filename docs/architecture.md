@@ -1,9 +1,9 @@
 # Architecture
 
 Solid Native is a native layer for Solid 2.0 (2.0.4) on React Native's bridgeless architecture
-(Fabric, JSI, TurboModules), RN 0.88.1. This page is the mental model: how the layers fit, why
-they're built this way, and the gotchas that follow. docs/parity.md has where each feature stands
-against React Native and Expo.
+(Fabric, JSI, TurboModules), RN 0.89 (0.88 in Expo apps, which Expo SDK 58 pins). This page is
+the mental model: how the layers fit, why they're built this way, and the gotchas that follow.
+docs/parity.md has where each feature stands against React Native and Expo.
 
 Everything below runs on Android (checked on the emulator) unless it says otherwise. iOS has
 never been built.
@@ -228,8 +228,8 @@ node's first commit; the backend keys on `ShadowNodeFamily`, which survives clon
 
 ### 9.7 Private C++ API churn
 
-The `SolidNative` module, the mount pipeline and the AnimationBackend use Fabric internals and two
-"unstable" feature flags, so the RN version is pinned. No CI against RN nightlies.
+The `SolidNative` module, the mount pipeline and the AnimationBackend use Fabric internals, so the
+supported RN minors are pinned (0.88, 0.89). No CI against RN nightlies.
 
 ### 9.8 Ecosystem
 
@@ -389,7 +389,7 @@ Constraints to know before changing the renderer.
   and LogBox. So the renderer has its own environment setup (`packages/renderer/src/setup.ts`):
   RN's polyfills without `AppRegistry`, LogBox or React DevTools. `pnpm check:bundle` fails if
   React's renderer gets into the example's bundle.
-- **Clone calls take children as a plain array** (RN 0.88, `passChildrenWhenCloningPersistedNodes`):
+- **Clone calls take children as a plain array** (`passChildrenWhenCloningPersistedNodes`):
   a rebuilt parent is one JSI call, not 1 + N.
 - **Colors** are converted in JS (`@react-native/normalize-colors`): Fabric parses color strings
   only behind `enableNativeCSSParsing`. The renderer sends signed ARGB ints.

@@ -1,6 +1,7 @@
 # Solid Native
 
-A native layer for Solid 2.0 on React Native's bridgeless architecture (Fabric, JSI), RN 0.88.1.
+A native layer for Solid 2.0 on React Native's bridgeless architecture (Fabric, JSI), RN 0.89
+(0.88 in Expo apps, which Expo SDK 58 pins).
 Solid renders through Fabric with no React in the app.
 
 **Status:** Android only, checked on the emulator. iOS isn't built. Version 0.0.1 is on npm as
@@ -57,7 +58,7 @@ locally). The same pages, in the repo:
 | `packages/expo` (`@vipierozan99/solid-native-expo`) | Expo's runtime without React, a config plugin for `expo prebuild`, and Expo modules' views as Solid components. |
 | `packages/metro-config`, `packages/babel-preset`, `packages/create-solid-native` | `withSolidNative(config)` for Metro, the Babel preset (Solid's JSX, worklets, static styles), and the app template's generator. |
 | `templates/app` | The starter app `create-solid-native` copies. |
-| `apps/example` | Bare RN 0.88.1 app on a React-free startup. Opens on a playground menu with a demo of each feature and the device checks and benchmarks. `--es screen <id>` opens a screen directly. |
+| `apps/example` | Bare RN 0.89 app on a React-free startup. Opens on a playground menu with a demo of each feature and the device checks and benchmarks. `--es screen <id>` opens a screen directly. |
 
 JSX is compiled by `@solidjs/babel-plugin` with `generate: "universal"` and
 `moduleName: "@vipierozan99/solid-native-renderer"`, in Metro (`@vipierozan99/solid-native-babel-preset`) and in the tests

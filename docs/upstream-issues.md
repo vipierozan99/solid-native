@@ -5,7 +5,9 @@ on the docs site.
 
 ## React Native: `AnimatedPropsRegistry` drops removed props
 
-Not filed. Worked around by `RESET_VALUES` (docs/transitions.md, decision 11).
+Not filed, and no longer needed: RN 0.89's registry keeps the null in both merges
+(`mergeAnimatedRawProps`, tested by `nullResetsArePreservedInPendingProps`). Worked around by
+`RESET_VALUES` (docs/transitions.md, decision 11) while Expo apps are on 0.88.
 
 > **Title:** AnimatedPropsRegistry: a null for a removed prop is lost when merged into a pending
 > entry

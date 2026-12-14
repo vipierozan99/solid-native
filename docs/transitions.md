@@ -282,9 +282,9 @@ What was chosen, why, and the main alternative.
     *Alternative:* keep the ghost in the flow, which is `presenceMode="sync"` (decision 21).
 11. **A removed UI-owned style key is set to an explicit default, not null** (`RESET_VALUES`,
     `packages/animated/src/graph.ts`), as when an entering view's own style takes over at
-    `done()`. The AnimationBackend's registry drops a null merged into a pending entry, and the
-    next JS commit restores the old value (a row could stay at opacity 0). Keys without a default
-    still send null. The real fix is upstream (docs/upstream-issues.md).
+    `done()`. In RN 0.88 (Expo SDK 58) the AnimationBackend's registry drops a null merged into a
+    pending entry, and the next JS commit restores the old value (a row could stay at opacity 0).
+    RN 0.89 keeps the null. Keys without a default still send null.
 12. **Shared transitions measure in JS, before the commit.** The arriving view flies in the
     overlay (decision 18); the source isn't copied but hidden (opacity 0 in the commit that
     starts the flight) until native reports the landing (`onSharedEnd`). A counterpart that flies
@@ -379,7 +379,7 @@ remove:
 
 | Problem | Upstream fix | Workaround it removes |
 |---|---|---|
-| The registry drops nulls (`AnimatedPropsRegistry.cpp`) | keep a null in the pending merge (~10 lines) | `RESET_VALUES` (decision 11) |
+| RN 0.88's registry drops nulls (`AnimatedPropsRegistry.cpp`) | done in RN 0.89 | `RESET_VALUES` (decision 11), once Expo apps are on 0.89 |
 | A family's parent is set once (`ShadowNodeFamily::setParent`) | let it change on a move | "a moved view can't reflow" |
 | Yoga takes a reordered list as clean | compare children by identity | appending one by one (decision 16) |
 | Fabric can't reparent | Remove + Insert across parents in the differ and Android's mount layer | `keepMovedViews` |

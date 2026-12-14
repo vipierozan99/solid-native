@@ -18,8 +18,8 @@ namespace facebook::react {
  * spec in specs/NativeSolidCore.ts. The app's autolinking registers it by this header's class
  * (react-native.config.js).
  *
- * Needs the backend, which RN 0.88 only creates with the feature flags
- * `useSharedAnimatedBackend` and (on Android, for direct view writes) `cxxNativeAnimatedEnabled`.
+ * Needs the backend: the feature flags `useSharedAnimatedBackend` and (on Android, for direct view
+ * writes) `cxxNativeAnimatedEnabled`, which RN 0.89 turns on and RN 0.88 leaves off.
  */
 class SolidCoreModule : public NativeSolidCoreCxxSpec<SolidCoreModule> {
  public:

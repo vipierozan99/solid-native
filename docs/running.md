@@ -5,9 +5,9 @@ emulator is the only device it has run on. iOS isn't built.
 
 ## Prerequisites
 
-- Node `^22.13`, `^24.3` or `>= 26` (react-native 0.88.1's `engines`), pnpm 10
+- Node `^22.13`, `^24.3` or `>= 26` (react-native 0.89's `engines`), pnpm 10
   (`corepack enable`).
-- JDK 17+, Android SDK with platform 37 and build tools 37.0.0, NDK 27.1.12297006 (Gradle
+- JDK 17+, Android SDK with platform 37 and build tools 37.0.0, NDK 28.2.13676358 (Gradle
   downloads what's missing if the SDK licenses are accepted). `ANDROID_HOME` set.
 - A running emulator or device (`adb devices` lists it).
 

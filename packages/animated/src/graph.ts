@@ -77,12 +77,12 @@ export interface UIGraph {
 
 /**
  * What a style key that leaves a binding is set to, instead of null. The backend's registry
- * keeps UI props between JS commits in a pending map that only a JS commit drains, and a null
- * merged into a pending entry deletes the key there instead of carrying the null on: the main
- * map keeps the value from before, and the next JS commit puts it back (an `entering` view
- * reset to its own style went back to its first frame, opacity 0). An explicit value merges
- * like any other. Keys with no entry still send null, and can show the same stale value.
- * docs/transitions.md, decision 11.
+ * keeps UI props between JS commits in a pending map that only a JS commit drains. In RN 0.88
+ * (Expo SDK 58), a null merged into a pending entry deletes the key there instead of carrying
+ * the null on: the main map keeps the value from before, and the next JS commit puts it back (an
+ * `entering` view reset to its own style went back to its first frame, opacity 0). RN 0.89 keeps
+ * the null. An explicit value merges like any other in both. Keys with no entry still send null,
+ * and on 0.88 can show the same stale value. docs/transitions.md, decision 11.
  */
 const RESET_VALUES: Record<string, unknown> = {
   opacity: 1,

@@ -18,7 +18,7 @@
   ],
   "peerDependencies": {
     "@vipierozan99/solid-native-renderer": "workspace:*",
-    "react-native": "0.88.1"
+    "react-native": "0.88.x || 0.89.x"
   },
   "publishConfig": {
     "access": "public"

@@ -52,6 +52,12 @@ on the Android emulator (full log: the app's FRICTION.md).
 
 ## Core / runtime
 
+- [ ] **RN 0.89 on the emulator.** The example and the bare template are on 0.89 (Expo apps stay
+      on 0.88.1 until Expo SDK 59), but haven't run on a device yet. Run the device checks and
+      benchmarks, and the transitions demo: RN 0.89's AnimationBackend registry keeps a null as a
+      reset that every later JS commit re-applies, where 0.88 dropped it, so a style key a binding
+      releases with null (no `RESET_VALUES` entry, `packages/animated/src/graph.ts`) may stay at
+      its default instead of returning to the view's own style.
 - [ ] **(flaky) A tap right after List re-binds rows is sometimes dropped.** With `adb shell
       input tap`: change filter (the List's `each` changes, slots re-bound or re-shown), then
       within ~100–200 ms tap a row's Pressable. `onPress` sometimes doesn't fire (4/4 in one

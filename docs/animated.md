@@ -205,11 +205,11 @@ builders (docs/transitions.md) keep their Reanimated names. Gesture callbacks: d
 ## Setup
 
 - `react-native-worklets` 0.14, with its Babel plugin after core's.
-- Two React Native feature flags, set before React Native starts (`MainApplication.kt`; Expo apps
-  get them from `@vipierozan99/solid-native-expo`'s config plugin): `useSharedAnimatedBackend`
-  (without it, the first UI value throws) and, on Android, `cxxNativeAnimatedEnabled` (without
-  it, non-layout updates are dropped). They're set with `dangerouslyForceOverride` after
-  `loadReactNative`. RN marks both unstable: pin the RN version.
+- Two React Native feature flags: `useSharedAnimatedBackend` (without it, the first UI value
+  throws) and, on Android, `cxxNativeAnimatedEnabled` (without it, non-layout updates are
+  dropped). RN 0.89 turns both on. RN 0.88 (Expo SDK 58) leaves them off, and
+  `@vipierozan99/solid-native-expo`'s config plugin sets them in `MainApplication.kt` with
+  `dangerouslyForceOverride` after `loadReactNative`.
 - `@vipierozan99/solid-native-metro-config`, which resolves worklets' `react-native` import to a
   React-free one (docs/dx.md, "Libraries"). Worklets adds about 400 KB to the release bundle.
 - `import '@vipierozan99/solid-native-animated'` once in the app's entry, after the renderer's

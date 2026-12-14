@@ -1,6 +1,6 @@
 # Feature parity with React Native + Expo
 
-This page compares Solid Native with what an app gets from React Native 0.88, Expo SDK 58,
+This page compares Solid Native with what an app gets from React Native 0.89, Expo SDK 58,
 react-native-gesture-handler, Reanimated 4 and React Navigation (native stack, bottom tabs,
 drawer). Each feature links to the doc that covers it in detail.
 

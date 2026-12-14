@@ -1,6 +1,6 @@
 /**
  * The subset of `nativeFabricUIManager` (the JSI host object installed by RN's
- * `UIManagerBinding.cpp`) that Strategy A uses. Signatures follow RN 0.88: clone calls
+ * `UIManagerBinding.cpp`) that Strategy A uses. Signatures follow RN 0.88 and 0.89: clone calls
  * accept the children as a plain array (`passChildrenWhenCloningPersistedNodes`), so a
  * rebuilt parent costs one JSI call instead of one per child.
  */

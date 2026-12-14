@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// Copied from react-native/ReactAndroid/cmake-utils/default-app-setup (RN 0.88.1) to add the
+// Copied from react-native/ReactAndroid/cmake-utils/default-app-setup (RN 0.89.0) to add the
 // example's own C++ modules: the benchmark's, SolidBench, and the M3 spike's, SolidUISpike;
 // otherwise unchanged. The renderer's module, SolidNative, is autolinked.
 //
@@ -35,7 +35,7 @@
 #include <FBReactNativeSpec.h>
 #include <autolinking.h>
 #include <fbjni/fbjni.h>
-#include <react/renderer/componentregistry/ComponentDescriptorProviderRegistry.h>
+#include <React/ComponentRegistry.h>
 
 #ifdef REACT_NATIVE_APP_CODEGEN_HEADER
 #include REACT_NATIVE_APP_CODEGEN_HEADER
@@ -98,7 +98,7 @@ std::shared_ptr<TurboModule> javaModuleProvider(
   // if (module != nullptr) {
   //    return module;
   // }
-  // return rncore_ModuleProvider(name, params);
+  // return FBReactNativeSpec_ModuleProvider(name, params);
 
   // We link app local modules if available
 #ifdef REACT_NATIVE_APP_MODULE_PROVIDER

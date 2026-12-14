@@ -258,7 +258,7 @@ covered screens and unselected tabs.
 
 ## Setup
 
-The app depends on `react-native-screens` (4.31, for RN 0.88) and
+The app depends on `react-native-screens` (4.31) and
 `@vipierozan99/solid-native-navigation`; autolinking builds the native side. MainActivity must set
 react-native-screens' fragment factory before `super.onCreate`, or Android restores the screens'
 fragments after process death without the JS that owns them, and crashes:

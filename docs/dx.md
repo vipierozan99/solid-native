@@ -196,12 +196,13 @@ else the wrapper did in JS (defaults, composing views, state) is yours to redo, 
 ## Expo
 
 An app can use Expo's tooling, and Expo modules whose JS API is imperative (no components, no
-hooks), on Expo SDK 58, which pins RN 0.88.1 like this repo.
+hooks), on Expo SDK 58, which pins RN 0.88.1.
 
 **New app.** `pnpm create @vipierozan99/solid-native <dir> --expo` (from a checkout, run the CLI
 outside this repo, or Expo gets installed into the workspace), then in the app `pnpm install`,
 `pnpm prebuild` (`expo prebuild -p android`) and `pnpm android`. Compared with the plain template:
 - `expo` and `@vipierozan99/solid-native-expo` are dependencies; no RN CLI.
+- RN 0.88.1, the version SDK 58 pins, where the plain template has 0.89.
 - `app.json` has an `expo` object with `"plugins": ["@vipierozan99/solid-native-expo"]`.
 - `metro.config.js` wraps `expo/metro-config`'s `getDefaultConfig` with `withSolidNative`: Expo's
   dev host needs Expo's config.

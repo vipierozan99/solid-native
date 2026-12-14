@@ -37,8 +37,10 @@ const template = join(templates, "app");
 const expoTemplate = join(templates, "expo");
 /** The version of the packages a published scaffolder's app gets: its own. */
 const VERSION = JSON.parse(readFileSync(join(here, "package.json"), "utf8")).version;
-/** What the Expo variant installs: Expo SDK 58, which pins this repo's RN and React. */
+/** What the Expo variant installs: Expo SDK 58. */
 const EXPO_VERSION = "~58.1.1";
+/** The RN that Expo SDK 58 pins, in place of the bare template's. */
+const EXPO_RN = { "react-native": "0.88.1", "@react-native/babel-preset": "0.88.1", "@react-native/metro-config": "0.88.1" };
 
 const { values: args, positionals } = parseArgs({
   allowPositionals: true,
@@ -127,7 +129,10 @@ function toExpo() {
     prebuild: "expo prebuild -p android",
   };
   json.dependencies = { ...json.dependencies, expo: EXPO_VERSION, "@vipierozan99/solid-native-expo": "workspace:*" };
-  for (const dep of ["@react-native-community/cli", "@react-native-community/cli-platform-android"]) delete json.devDependencies[dep];
+  for (const deps of [json.dependencies, json.devDependencies]) {
+    for (const dep in deps) if (dep in EXPO_RN) deps[dep] = EXPO_RN[dep];
+  }
+  for (const dep of ["@react-native-community/cli", "@react-native/community-cli-plugin"]) delete json.devDependencies[dep];
   writeFileSync(file, JSON.stringify(json, null, 2) + "\n");
   const ignore = join(target, ".gitignore");
   writeFileSync(ignore, readFileSync(ignore, "utf8") + "\n# Expo: android/ and ios/ are made by `expo prebuild`\n/android\n/ios\n.expo/\n");
